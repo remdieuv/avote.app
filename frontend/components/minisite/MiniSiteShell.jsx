@@ -11,9 +11,9 @@ import {
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
 
 /**
- * Shell commun du mini-site — Accueil / Participer + Résultats si activé (Lot 2).
- * Bandeau compact sous la nav sur toutes les pages hors Accueil (prépare Lots 3–5).
- * Pas d’onglets Lots 3–5 (Journal, Galerie, À propos), même grisés.
+ * Shell commun du mini-site — Accueil / Participer + onglets facultatifs activés.
+ * Bandeau compact sous la nav sur toutes les pages hors Accueil.
+ * Pas d’onglet À propos (Lot 5), même grisé.
  * @param {{
  *   slug: string;
  *   activeTab: "accueil" | "participer" | "resultats" | string;

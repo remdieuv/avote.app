@@ -186,17 +186,18 @@ test("historique cumulatif multi-buckets + disclaimer", async () => {
   assert.match(hist.disclaimer, /pas le suivi individuel|non le suivi individuel/i);
 });
 
-test("miniSiteTabResults + Journal disponibles ; Galerie/À propos non", () => {
+test("miniSiteTabResults + Journal + Galerie disponibles ; À propos non", () => {
   assert.equal(MINI_SITE_AVAILABLE_OPTIONAL_FLAGS.has("miniSiteTabResults"), true);
   assert.equal(MINI_SITE_AVAILABLE_OPTIONAL_FLAGS.has("miniSiteTabJournal"), true);
-  assert.equal(MINI_SITE_AVAILABLE_OPTIONAL_FLAGS.has("miniSiteTabGallery"), false);
+  assert.equal(MINI_SITE_AVAILABLE_OPTIONAL_FLAGS.has("miniSiteTabGallery"), true);
+  assert.equal(MINI_SITE_AVAILABLE_OPTIONAL_FLAGS.has("miniSiteTabAbout"), false);
   const pub = miniSiteApiFields(
-    { miniSiteTabResults: true, miniSiteTabJournal: true },
+    { miniSiteTabResults: true, miniSiteTabJournal: true, miniSiteTabGallery: true },
     { allowOptionalTabs: false },
   );
   assert.deepEqual(
     pub.tabs.map((t) => t.id),
-    ["accueil", "participer", "resultats", "journal"],
+    ["accueil", "participer", "resultats", "journal", "galerie"],
   );
 });
 

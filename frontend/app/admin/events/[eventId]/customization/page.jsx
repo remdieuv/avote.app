@@ -44,7 +44,8 @@ import {
 } from "@/lib/landingEventPresentation";
 
 /** Limites alignées sur l’API (affichage orga, pas de nouvelle règle métier). */
-const LANDING_SHOWCASE_MAX = 30;
+/** Capacité Galerie incluse (miroir Event.galleryPhotoLimit, défaut 10). */
+const LANDING_SHOWCASE_DEFAULT_MAX = 10;
 const LANDING_LIVE_PHOTOS_MAX = 50;
 const LANDING_PROGRAM_MAX = 40;
 
@@ -286,6 +287,10 @@ export function EventCustomizationEditor({ mode = "live" }) {
   const [miniSiteShowKeyStats, setMiniSiteShowKeyStats] = useState(true);
   const [miniSiteTabResults, setMiniSiteTabResults] = useState(false);
   const [miniSiteTabJournal, setMiniSiteTabJournal] = useState(false);
+  const [miniSiteTabGallery, setMiniSiteTabGallery] = useState(false);
+  const [galleryPhotoLimit, setGalleryPhotoLimit] = useState(
+    LANDING_SHOWCASE_DEFAULT_MAX,
+  );
   const [landingCoverUrl, setLandingCoverUrl] = useState("");
   const [landingTitle, setLandingTitle] = useState("");
   const [landingDescription, setLandingDescription] = useState("");
@@ -451,6 +456,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
         miniSiteShowKeyStats !== baseline.miniSiteShowKeyStats ||
         miniSiteTabResults !== baseline.miniSiteTabResults ||
         miniSiteTabJournal !== baseline.miniSiteTabJournal ||
+        miniSiteTabGallery !== baseline.miniSiteTabGallery ||
         logoUrl !== baseline.logoUrl ||
         primaryColor !== baseline.primaryColor ||
         landingCoverUrl !== baseline.landingCoverUrl ||
@@ -509,6 +515,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
     miniSiteShowKeyStats,
     miniSiteTabResults,
     miniSiteTabJournal,
+    miniSiteTabGallery,
     landingCoverUrl,
     landingTitle,
     landingDescription,
@@ -602,6 +609,12 @@ export function EventCustomizationEditor({ mode = "live" }) {
       const showKeyStats = data.miniSiteShowKeyStats !== false;
       const tabResults = data.miniSiteTabResults === true;
       const tabJournal = data.miniSiteTabJournal === true;
+      const tabGallery = data.miniSiteTabGallery === true;
+      const galLimitRaw = Number(data.galleryPhotoLimit);
+      const galLimit =
+        Number.isFinite(galLimitRaw) && galLimitRaw >= 1
+          ? Math.min(Math.floor(galLimitRaw), 500)
+          : LANDING_SHOWCASE_DEFAULT_MAX;
       const lcov = data.landingCoverUrl;
       const ltit = data.landingTitle;
       const ldesc = data.landingDescription;
@@ -672,6 +685,8 @@ export function EventCustomizationEditor({ mode = "live" }) {
       setMiniSiteShowKeyStats(showKeyStats);
       setMiniSiteTabResults(tabResults);
       setMiniSiteTabJournal(tabJournal);
+      setMiniSiteTabGallery(tabGallery);
+      setGalleryPhotoLimit(galLimit);
       setLandingCoverUrl(
         typeof lcov === "string" ? resolveApiAssetUrl(lcov) : "",
       );
@@ -797,6 +812,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
         miniSiteShowKeyStats: showKeyStats,
         miniSiteTabResults: tabResults,
         miniSiteTabJournal: tabJournal,
+        miniSiteTabGallery: tabGallery,
         landingCoverUrl:
           typeof lcov === "string" ? resolveApiAssetUrl(lcov) : "",
         landingTitle: typeof ltit === "string" ? ltit : "",
@@ -915,6 +931,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
         miniSiteShowKeyStats: Boolean(miniSiteShowKeyStats),
         miniSiteTabResults: Boolean(miniSiteTabResults),
         miniSiteTabJournal: Boolean(miniSiteTabJournal),
+        miniSiteTabGallery: Boolean(miniSiteTabGallery),
         landingCoverUrl:
           landingCoverUrl.trim() === "" ? null : landingCoverUrl.trim(),
         landingTitle:
@@ -1014,6 +1031,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
         miniSiteShowKeyStats: Boolean(miniSiteShowKeyStats),
         miniSiteTabResults: Boolean(miniSiteTabResults),
         miniSiteTabJournal: Boolean(miniSiteTabJournal),
+        miniSiteTabGallery: Boolean(miniSiteTabGallery),
         landingCoverUrl: landingCoverUrl.trim(),
         landingTitle: landingTitle.trim(),
         landingDescription: landingDescription.trim(),
@@ -1146,8 +1164,15 @@ export function EventCustomizationEditor({ mode = "live" }) {
     if (!files.length) return;
     setShowcasePhotoBusy(true);
     setSaveError(null);
+    let uploaded = 0;
+    let currentCount = showcasePhotos.length;
     try {
       for (const file of files) {
+        if (currentCount >= galleryPhotoLimit) {
+          throw new Error(
+            `Galerie limitée à ${galleryPhotoLimit} photos (${currentCount} déjà utilisées).`,
+          );
+        }
         const fd = new FormData();
         fd.append("file", file);
         const res = await adminFetch(
@@ -1156,6 +1181,13 @@ export function EventCustomizationEditor({ mode = "live" }) {
         );
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
+          if (body?.code === "GALLERY_LIMIT") {
+            throw new Error(
+              typeof body.error === "string"
+                ? body.error
+                : `Galerie limitée à ${galleryPhotoLimit} photos.`,
+            );
+          }
           throw new Error(mapApiError(body, res.status, "Photo"));
         }
         if (typeof body.id === "string" && typeof body.url === "string") {
@@ -1173,11 +1205,15 @@ export function EventCustomizationEditor({ mode = "live" }) {
             return [...prev, mapped];
           });
           setShowcaseCaptionDrafts((prev) => ({ ...prev, [body.id]: "" }));
+          currentCount += 1;
+          uploaded += 1;
         }
       }
-      setToast("Galerie événement mise à jour");
-      window.setTimeout(() => setToast(null), 2400);
-      bumpLandingPreview();
+      if (uploaded > 0) {
+        setToast("Galerie mise à jour");
+        window.setTimeout(() => setToast(null), 2400);
+        bumpLandingPreview();
+      }
     } catch (e) {
       setSaveError(e.message || "Envoi photo impossible.");
     } finally {
@@ -1961,7 +1997,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     </h2>
                     <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
                       Accueil et Participer sont toujours disponibles. Activez
-                      Résultats et Journal selon vos besoins.
+                      Résultats, Journal et Galerie selon vos besoins.
                     </p>
                     <div
                       style={{
@@ -2007,6 +2043,25 @@ export function EventCustomizationEditor({ mode = "live" }) {
                           }
                         />
                         Afficher l’onglet Journal
+                      </label>
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.5rem",
+                          fontSize: "0.85rem",
+                          color: "#334155",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={miniSiteTabGallery}
+                          onChange={(e) =>
+                            setMiniSiteTabGallery(e.target.checked)
+                          }
+                        />
+                        Afficher l’onglet Galerie
                       </label>
                     </div>
                   </section>
@@ -3393,7 +3448,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     )}
                   </section>
 
-                  {/* 4. Galerie événement */}
+                  {/* 4. Galerie (mini-site) */}
                   <section style={card}>
                     <div
                       style={{
@@ -3415,7 +3470,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                           color: "#64748b",
                         }}
                       >
-                        Galerie événement
+                        Galerie
                       </h2>
                       <span
                         style={{
@@ -3432,10 +3487,13 @@ export function EventCustomizationEditor({ mode = "live" }) {
                       </span>
                     </div>
                     <p style={{ ...fieldHintStyle, margin: "0 0 0.65rem" }}>
-                      Teaser / ambiance (avant et pendant le live). Légende
-                      facultative par photo.{" "}
-                      {showcasePhotos.length}/{LANDING_SHOWCASE_MAX} photos —
+                      Photos de l’onglet Galerie (et aperçu Accueil si
+                      l’onglet est activé). Légende facultative.{" "}
+                      {showcasePhotos.length} / {galleryPhotoLimit} photos —
                       pas besoin d’Enregistrer pour les images.
+                      {showcasePhotos.length > galleryPhotoLimit
+                        ? " Vos photos existantes sont conservées ; les ajouts sont bloqués jusqu’à repasser sous la limite."
+                        : ""}
                     </p>
                     <label
                       style={{
@@ -3443,12 +3501,12 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         display: "inline-block",
                         cursor:
                           showcasePhotoBusy ||
-                          showcasePhotos.length >= LANDING_SHOWCASE_MAX
+                          showcasePhotos.length >= galleryPhotoLimit
                             ? "not-allowed"
                             : "pointer",
                         opacity:
                           showcasePhotoBusy ||
-                          showcasePhotos.length >= LANDING_SHOWCASE_MAX
+                          showcasePhotos.length >= galleryPhotoLimit
                             ? 0.65
                             : 1,
                         marginBottom: "0.65rem",
@@ -3461,7 +3519,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         style={{ display: "none" }}
                         disabled={
                           showcasePhotoBusy ||
-                          showcasePhotos.length >= LANDING_SHOWCASE_MAX
+                          showcasePhotos.length >= galleryPhotoLimit
                         }
                         onChange={(e) => {
                           const raw = e.target.files;
