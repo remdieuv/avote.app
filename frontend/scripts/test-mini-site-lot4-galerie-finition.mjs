@@ -70,7 +70,7 @@ test("nav mobile : scrollIntoView onglet actif + track scrollable", () => {
   assert.match(shell, /ms-tabs-track/);
   assert.match(shell, /width:\s*max-content/);
   assert.match(shell, /min-width:\s*900px/);
-  assert.match(shell, /mask-image/);
+  assert.match(shell, /ms-tabs-arrow/);
 });
 
 test("accès Galerie désactivée → redirect Accueil", () => {

@@ -2,14 +2,10 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
 import { EventLandingDemoPage } from "@/components/event/EventLandingDemoPage";
 import { LandingEvenementPresentation } from "@/components/event/LandingEvenementPresentation";
 import { LandingHybridFeed } from "@/components/event/LandingHybridFeed";
-import {
-  LandingPhotoLightbox,
-  normalizeLightboxPhotos,
-} from "@/components/event/LandingPhotoLightbox";
 import { MiniSiteHome } from "@/components/minisite/MiniSiteHome";
 import { MiniSiteGalleryPreview } from "@/components/minisite/MiniSiteGallery";
 import { MiniSiteJournalPreview } from "@/components/minisite/MiniSiteJournal";
@@ -43,10 +39,6 @@ export default function EventLandingPage() {
   const { loading, error, payload, setPayload } = useMiniSiteLanding(slug, {
     isDemo: isDemoSlug,
   });
-
-  const [showcaseLightboxIndex, setShowcaseLightboxIndex] = useState(
-    /** @type {number | null} */ (null),
-  );
 
   const softRefreshLiveState =
     typeof payload?.liveState === "string" ? payload.liveState : null;
@@ -93,13 +85,6 @@ export default function EventLandingPage() {
     softRefreshDisplayState,
     setPayload,
   ]);
-
-  const showcaseLightboxPhotos = useMemo(() => {
-    if (!payload) return [];
-    return normalizeLightboxPhotos(
-      Array.isArray(payload.showcasePhotos) ? payload.showcasePhotos : [],
-    );
-  }, [payload]);
 
   if (isDemoSlug) {
     return <EventLandingDemoPage />;
@@ -168,12 +153,12 @@ export default function EventLandingPage() {
     payload.miniSiteTabGallery === true ||
     (Array.isArray(payload.tabs) &&
       payload.tabs.some((t) => t && t.id === "galerie" && t.enabled === true));
-  /** Galerie historique Accueil : masquée si l’onglet Galerie est actif (évite doublon). */
-  const showcasePhotosList = galleryTabOn
-    ? []
-    : Array.isArray(payload.showcasePhotos)
-      ? payload.showcasePhotos
-      : [];
+  /**
+   * Accueil : jamais la galerie historique showcase.
+   * Onglet on → aperçu Lot 4 (3 photos) ; onglet off → rien.
+   * Photos conservées côté admin / onglet Galerie.
+   */
+  const showcasePhotosList = [];
   const landingIntroBody =
     typeof payload.landingIntroBody === "string"
       ? payload.landingIntroBody.trim()
@@ -271,24 +256,9 @@ export default function EventLandingPage() {
             }
             programItems={programItemsList}
             showcasePhotos={showcasePhotosList}
-            onOpenPhoto={(id) => {
-              const idx = showcaseLightboxPhotos.findIndex(
-                (x) => x.id === String(id),
-              );
-              if (idx >= 0) setShowcaseLightboxIndex(idx);
-            }}
+            onOpenPhoto={undefined}
           />
         ) : null}
-
-        <LandingPhotoLightbox
-          open={
-            showcaseLightboxIndex != null && showcaseLightboxPhotos.length > 0
-          }
-          photos={showcaseLightboxPhotos}
-          index={showcaseLightboxIndex ?? 0}
-          onClose={() => setShowcaseLightboxIndex(null)}
-          onIndexChange={setShowcaseLightboxIndex}
-        />
 
         {journalTabOn ? (
           <MiniSiteJournalPreview
