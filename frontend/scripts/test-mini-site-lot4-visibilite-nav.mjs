@@ -55,6 +55,14 @@ test("nav mobile : flèches gauche/droite + scroll + desktop inchangé", () => {
   assert.match(shell, /display:\s*none\s*!important/);
 });
 
+test("nav mobile : flèches en colonnes dédiées, jamais en superposition", () => {
+  assert.match(shell, /\.ms-tabs-wrap\s*\{[^}]*display:\s*flex/s);
+  assert.match(shell, /flex:\s*0\s+0\s+2\.35rem/);
+  assert.match(shell, /\.ms-tabs\s*\{[^}]*min-width:\s*0/s);
+  assert.doesNotMatch(shell, /\.ms-tabs-arrow\s*\{[^}]*position:\s*absolute/s);
+  assert.doesNotMatch(shell, /padding-inline:\s*2\.35rem/);
+});
+
 test("redirect Galerie off + pas Lot 5", () => {
   assert.match(galleryPage, /router\.replace/);
   assert.doesNotMatch(shell, /activeTab=["']a-propos["']/);
