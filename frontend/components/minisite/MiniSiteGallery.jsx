@@ -12,7 +12,7 @@ import {
 } from "@/components/event/LandingPhotoLightbox";
 
 /**
- * Grille Galerie publique (Lot 4) — miniatures + lightbox.
+ * Grille Galerie publique (Lot 4) — miniatures + légendes + lightbox.
  * @param {{
  *   slug: string;
  *   landingPayload?: Record<string, unknown> | null;
@@ -52,8 +52,7 @@ export function MiniSiteGallery({ slug, landingPayload }) {
         return;
       }
       if (res.status === 404 && body?.code === "MINISITE_GALLERY_DISABLED") {
-        setError("L’onglet Galerie n’est pas disponible pour cet événement.");
-        setData(null);
+        window.location.replace(`/e/${encodeURIComponent(slug)}`);
         return;
       }
       if (!res.ok) {
@@ -117,8 +116,53 @@ export function MiniSiteGallery({ slug, landingPayload }) {
         margin: "0 auto",
         padding: "1.25rem clamp(1.15rem, 4vw, 2rem) 2.5rem",
         boxSizing: "border-box",
+        width: "100%",
       }}
     >
+      <style>{`
+        .ms-gallery-grid {
+          list-style: none;
+          margin: 0;
+          padding: 0;
+          display: grid;
+          width: 100%;
+          gap: 0.85rem 0.75rem;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        @media (min-width: 640px) {
+          .ms-gallery-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 1rem 0.85rem;
+          }
+        }
+        @media (min-width: 960px) {
+          .ms-gallery-grid {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+          }
+        }
+        .ms-gallery-thumb {
+          display: block;
+          width: 100%;
+          padding: 0;
+          border: 1px solid rgba(15,23,42,0.08);
+          border-radius: 14px;
+          overflow: hidden;
+          background: #f1f5f9;
+          cursor: zoom-in;
+          aspect-ratio: 1;
+        }
+        .ms-gallery-caption {
+          margin: 0.45rem 0.1rem 0;
+          font-size: 0.82rem;
+          line-height: 1.35;
+          color: #475569;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+      `}</style>
+
       <header style={{ marginBottom: "1.15rem" }}>
         <h1
           style={{
@@ -165,37 +209,18 @@ export function MiniSiteGallery({ slug, landingPayload }) {
       ) : null}
 
       {!loading && !error && photos.length > 0 ? (
-        <ul
-          style={{
-            listStyle: "none",
-            margin: 0,
-            padding: 0,
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(9.5rem, 1fr))",
-            gap: "0.65rem",
-          }}
-        >
+        <ul className="ms-gallery-grid">
           {photos.map((ph, idx) => (
             <li key={ph.id || String(idx)}>
               <button
                 type="button"
+                className="ms-gallery-thumb"
                 onClick={() => setLightboxIndex(idx)}
                 aria-label={
                   ph.caption
                     ? `Agrandir : ${ph.caption}`
                     : `Agrandir la photo ${idx + 1}`
                 }
-                style={{
-                  display: "block",
-                  width: "100%",
-                  padding: 0,
-                  border: "1px solid rgba(15,23,42,0.08)",
-                  borderRadius: "14px",
-                  overflow: "hidden",
-                  background: "#f1f5f9",
-                  cursor: "zoom-in",
-                  aspectRatio: "1",
-                }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -211,6 +236,9 @@ export function MiniSiteGallery({ slug, landingPayload }) {
                   }}
                 />
               </button>
+              {ph.caption ? (
+                <p className="ms-gallery-caption">{ph.caption}</p>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -237,7 +265,7 @@ export function MiniSiteGallery({ slug, landingPayload }) {
 }
 
 /**
- * Aperçu compact Accueil (max 3) — uniquement si onglet Galerie actif.
+ * Aperçu compact Accueil (max 3) — format paysage ~16:9, sans légendes.
  * @param {{
  *   slug: string;
  *   preview: null | {
@@ -263,10 +291,6 @@ export function MiniSiteGalleryPreview({ slug, preview, accent }) {
       return {
         id: String(p?.id || ""),
         url: thumb,
-        caption:
-          typeof p?.caption === "string" && p.caption.trim()
-            ? p.caption.trim()
-            : null,
       };
     })
     .filter(Boolean);
@@ -292,6 +316,24 @@ export function MiniSiteGalleryPreview({ slug, preview, accent }) {
         boxShadow: "0 12px 32px rgba(15,23,42,0.04)",
       }}
     >
+      <style>{`
+        .ms-gallery-preview-grid {
+          list-style: none;
+          margin: 0;
+          padding: 0;
+          display: grid;
+          gap: 0.55rem;
+          grid-template-columns: repeat(var(--ms-gp-cols, 1), minmax(0, 1fr));
+        }
+        .ms-gallery-preview-thumb {
+          display: block;
+          border-radius: 12px;
+          overflow: hidden;
+          border: 1px solid rgba(15,23,42,0.08);
+          aspect-ratio: 16 / 9;
+          background: #f1f5f9;
+        }
+      `}</style>
       <div
         style={{
           display: "flex",
@@ -322,38 +364,26 @@ export function MiniSiteGalleryPreview({ slug, preview, accent }) {
             textDecoration: "none",
           }}
         >
-          Voir la galerie
-          {total > mapped.length ? ` (${total})` : ""}
+          Voir la galerie ({total})
         </Link>
       </div>
       <ul
+        className="ms-gallery-preview-grid"
         style={{
-          listStyle: "none",
-          margin: 0,
-          padding: 0,
-          display: "grid",
-          gridTemplateColumns: `repeat(${Math.min(3, mapped.length)}, minmax(0, 1fr))`,
-          gap: "0.55rem",
+          ["--ms-gp-cols"]: String(Math.min(3, mapped.length)),
         }}
       >
         {mapped.map((ph) => (
           <li key={ph.id}>
             <Link
               href={`/e/${encodeURIComponent(slug)}/galerie`}
-              style={{
-                display: "block",
-                borderRadius: "12px",
-                overflow: "hidden",
-                border: "1px solid rgba(15,23,42,0.08)",
-                aspectRatio: "1",
-                background: "#f1f5f9",
-              }}
-              aria-label={ph.caption || "Voir la galerie"}
+              className="ms-gallery-preview-thumb"
+              aria-label="Voir la galerie"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={ph.url}
-                alt={ph.caption || ""}
+                alt=""
                 loading="lazy"
                 decoding="async"
                 style={{

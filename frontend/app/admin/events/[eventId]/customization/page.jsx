@@ -3488,13 +3488,103 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     </div>
                     <p style={{ ...fieldHintStyle, margin: "0 0 0.65rem" }}>
                       Photos de l’onglet Galerie (et aperçu Accueil si
-                      l’onglet est activé). Légende facultative.{" "}
-                      {showcasePhotos.length} / {galleryPhotoLimit} photos —
-                      pas besoin d’Enregistrer pour les images.
+                      l’onglet est activé). Légende facultative — pas besoin
+                      d’Enregistrer pour les images.
                       {showcasePhotos.length > galleryPhotoLimit
                         ? " Vos photos existantes sont conservées ; les ajouts sont bloqués jusqu’à repasser sous la limite."
                         : ""}
                     </p>
+                    <div
+                      style={{
+                        margin: "0 0 0.85rem",
+                        padding: "0.7rem 0.8rem",
+                        borderRadius: "12px",
+                        border: "1px solid #e2e8f0",
+                        background: "#f8fafc",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          alignItems: "baseline",
+                          justifyContent: "space-between",
+                          gap: "0.35rem",
+                          marginBottom: "0.45rem",
+                        }}
+                      >
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: "0.92rem",
+                            fontWeight: 750,
+                            color: "#0f172a",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {showcasePhotos.length} / {galleryPhotoLimit} photos
+                        </p>
+                        {showcasePhotos.length >= galleryPhotoLimit ? (
+                          <p
+                            style={{
+                              margin: 0,
+                              fontSize: "0.78rem",
+                              fontWeight: 700,
+                              color: "#b45309",
+                            }}
+                          >
+                            Limite de photos atteinte
+                          </p>
+                        ) : null}
+                      </div>
+                      <div
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={galleryPhotoLimit}
+                        aria-valuenow={Math.min(
+                          showcasePhotos.length,
+                          galleryPhotoLimit,
+                        )}
+                        aria-label="Capacité Galerie"
+                        style={{
+                          height: "0.4rem",
+                          borderRadius: "999px",
+                          background: "#e2e8f0",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            height: "100%",
+                            width: `${Math.min(
+                              100,
+                              galleryPhotoLimit > 0
+                                ? (showcasePhotos.length / galleryPhotoLimit) *
+                                  100
+                                : 0,
+                            )}%`,
+                            borderRadius: "999px",
+                            background:
+                              showcasePhotos.length >= galleryPhotoLimit
+                                ? "#f59e0b"
+                                : "#0f766e",
+                            transition: "width 0.2s ease",
+                          }}
+                        />
+                      </div>
+                      {showcasePhotos.length >= galleryPhotoLimit ? (
+                        <p
+                          style={{
+                            margin: "0.5rem 0 0",
+                            fontSize: "0.8rem",
+                            color: "#64748b",
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          Supprimez une photo pour libérer un emplacement.
+                        </p>
+                      ) : null}
+                    </div>
                     <label
                       style={{
                         ...btnPrimary,

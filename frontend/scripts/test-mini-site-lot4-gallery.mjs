@@ -58,7 +58,7 @@ test("nav : Galerie après Journal si enabled", () => {
 test("route /galerie + shell", () => {
   assert.match(galleryPage, /MiniSiteGallery/);
   assert.match(galleryPage, /activeTab=["']galerie["']/);
-  assert.match(galleryPage, /miniSiteTabGallery|galerie/);
+  assert.match(galleryPage, /miniSiteTabGallery|galerie|galleryEnabled/);
   assert.match(shell, /resolveVisibleMiniSiteTabs/);
 });
 
@@ -84,7 +84,10 @@ test("admin : toggle Galerie + compteur / limite", () => {
   assert.match(admin, /galleryPhotoLimit/);
   assert.match(admin, /LANDING_SHOWCASE_DEFAULT_MAX/);
   assert.match(admin, /GALLERY_LIMIT|galleryPhotoLimit/);
-  assert.match(admin, /\{\s*showcasePhotos\.length\s*\}\s*\/\s*\{\s*galleryPhotoLimit\s*\}/);
+  assert.match(
+    admin,
+    /\{\s*showcasePhotos\.length\s*\}\s*\/\s*\{\s*galleryPhotoLimit\s*\}/,
+  );
 });
 
 test("pas Lot 5 À propos dans nav disponible", () => {
