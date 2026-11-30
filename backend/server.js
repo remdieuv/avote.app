@@ -5135,7 +5135,9 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       landingShowcasePhotos: scopeLive
         ? []
         : (event.landingShowcasePhotos || []).map((ph) =>
-            mapShowcasePhotoJson(ph),
+            mapShowcasePhotoJson(ph, {
+              mediaProtectionEnabled: isMediaProtectionEnabled(event),
+            }),
           ),
       landingProgramItems: scopeLive
         ? []
@@ -6756,7 +6758,15 @@ app.patch(
         where: { id: pid },
         data: { caption },
       });
-      return res.json(mapShowcasePhotoJson(row));
+      const evMedia = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { mediaProtectionEnabled: true },
+      });
+      return res.json(
+        mapShowcasePhotoJson(row, {
+          mediaProtectionEnabled: isMediaProtectionEnabled(evMedia || {}),
+        }),
+      );
     } catch (e) {
       console.error(e);
       return res.status(500).json({ error: "Erreur serveur." });
