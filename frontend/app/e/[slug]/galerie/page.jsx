@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { MiniSiteShell } from "@/components/minisite/MiniSiteShell";
 import { MiniSiteGallery } from "@/components/minisite/MiniSiteGallery";
 import { useMiniSiteLanding } from "@/lib/useMiniSiteLanding";
 
 export default function MiniSiteGalleryPage() {
   const params = useParams();
+  const router = useRouter();
   const slugParam = params?.slug;
   const slug =
     typeof slugParam === "string" ? slugParam : slugParam?.[0] ?? null;
@@ -15,6 +17,17 @@ export default function MiniSiteGalleryPage() {
   const { loading, error, payload } = useMiniSiteLanding(slug, {
     isDemo: slug === "demo",
   });
+
+  const tabs = Array.isArray(payload?.tabs) ? payload.tabs : [];
+  const galleryEnabled =
+    tabs.some((t) => t && t.id === "galerie" && t.enabled === true) ||
+    payload?.miniSiteTabGallery === true;
+
+  useEffect(() => {
+    if (!slug || loading || !payload) return;
+    if (galleryEnabled) return;
+    router.replace(`/e/${encodeURIComponent(slug)}`);
+  }, [slug, loading, payload, galleryEnabled, router]);
 
   if (!slug) {
     return (
@@ -62,19 +75,18 @@ export default function MiniSiteGalleryPage() {
     );
   }
 
-  const tabs = Array.isArray(payload.tabs) ? payload.tabs : [];
-  const galleryEnabled = tabs.some(
-    (t) => t && t.id === "galerie" && t.enabled === true,
-  );
-  if (!galleryEnabled && payload.miniSiteTabGallery !== true) {
+  if (!galleryEnabled) {
     return (
-      <main style={{ padding: "2rem", fontFamily: "system-ui, sans-serif" }}>
-        <p style={{ color: "#64748b" }}>
-          L’onglet Galerie n’est pas affiché pour cet événement.
-        </p>
-        <p>
-          <Link href={`/e/${encodeURIComponent(slug)}`}>Retour à l’accueil</Link>
-        </p>
+      <main
+        style={{
+          minHeight: "40vh",
+          display: "grid",
+          placeItems: "center",
+          fontFamily: "system-ui, sans-serif",
+          color: "#64748b",
+        }}
+      >
+        Redirection…
       </main>
     );
   }
