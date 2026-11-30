@@ -22,6 +22,7 @@ export const MINI_SITE_AVAILABLE_OPTIONAL_TAB_IDS = Object.freeze([
   "resultats",
   "journal",
   "galerie",
+  "a-propos",
 ]);
 
 /** @deprecated Lot 1 — conserver pour tests historiques ; utiliser resolveVisibleMiniSiteTabs. */
@@ -33,11 +34,12 @@ const TAB_PATHS = Object.freeze({
   resultats: "resultats",
   journal: "journal",
   galerie: "galerie",
+  "a-propos": "a-propos",
 });
 
 /**
  * Onglets visibles : Accueil + Participer + facultatifs disponibles et enabled.
- * Ne jamais inclure À propos (Lot 5).
+ * Ordre : Accueil / Participer / Résultats / Journal / Galerie / À propos.
  * @param {Array<{ id?: string; path?: string; enabled?: boolean; required?: boolean; available?: boolean }> | null | undefined} apiTabs
  */
 export function resolveVisibleMiniSiteTabs(apiTabs) {

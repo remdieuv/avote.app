@@ -82,8 +82,8 @@ test("accès Galerie désactivée → redirect Accueil", () => {
   assert.match(gallery, /window\.location\.replace\(`\/e\//);
 });
 
-test("pas Lot 5 / régie / vote", () => {
-  assert.doesNotMatch(gallery, /a-propos|À propos/);
+test("pas de régie / vote dans Galerie", () => {
+  assert.match(galleryPage, /activeTab=["']galerie["']/);
   assert.doesNotMatch(galleryPage, /submitVote|régie/i);
 });
 

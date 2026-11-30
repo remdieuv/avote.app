@@ -48,6 +48,37 @@ import {
 const LANDING_SHOWCASE_DEFAULT_MAX = 10;
 const LANDING_LIVE_PHOTOS_MAX = 50;
 const LANDING_PROGRAM_MAX = 40;
+/** Lot 5 — À propos. */
+const ABOUT_PARTNER_MAX = 5;
+const ABOUT_NAME_MAX = 120;
+const ABOUT_BIO_MAX = 4000;
+const ABOUT_PHONE_MAX = 40;
+const ABOUT_EMAIL_MAX = 200;
+const ABOUT_PARTNER_NAME_MAX = 120;
+
+/** @param {unknown} links */
+function socialUrlFromLinks(links, network) {
+  if (!Array.isArray(links)) return "";
+  const row = links.find(
+    (l) =>
+      l &&
+      typeof l === "object" &&
+      String(l.network || "").toLowerCase() === network,
+  );
+  return row && typeof row.url === "string" ? row.url : "";
+}
+
+/** @param {Record<string, string>} map */
+function socialLinksFromMap(map) {
+  /** @type {{ network: string; url: string }[]} */
+  const out = [];
+  for (const [network, url] of Object.entries(map)) {
+    const u = typeof url === "string" ? url.trim() : "";
+    if (!u) continue;
+    out.push({ network, url: u });
+  }
+  return out;
+}
 
 function mapApiError(body, status, fallbackPrefix = "Erreur") {
   const code = String(body?.error || "").trim();
@@ -288,6 +319,26 @@ export function EventCustomizationEditor({ mode = "live" }) {
   const [miniSiteTabResults, setMiniSiteTabResults] = useState(false);
   const [miniSiteTabJournal, setMiniSiteTabJournal] = useState(false);
   const [miniSiteTabGallery, setMiniSiteTabGallery] = useState(false);
+  const [miniSiteTabAbout, setMiniSiteTabAbout] = useState(false);
+  const [aboutOrganizerName, setAboutOrganizerName] = useState("");
+  const [aboutBio, setAboutBio] = useState("");
+  const [aboutWebsite, setAboutWebsite] = useState("");
+  const [aboutEmail, setAboutEmail] = useState("");
+  const [aboutPhone, setAboutPhone] = useState("");
+  const [aboutSocialFacebook, setAboutSocialFacebook] = useState("");
+  const [aboutSocialInstagram, setAboutSocialInstagram] = useState("");
+  const [aboutSocialLinkedin, setAboutSocialLinkedin] = useState("");
+  const [aboutSocialX, setAboutSocialX] = useState("");
+  /** @type {{ id: string; name: string; logoUrl?: string | null; linkUrl?: string | null }[]} */
+  const [aboutPartners, setAboutPartners] = useState([]);
+  const [aboutPartnerDraftName, setAboutPartnerDraftName] = useState("");
+  const [aboutPartnerDraftLink, setAboutPartnerDraftLink] = useState("");
+  const [aboutPartnerBusy, setAboutPartnerBusy] = useState(false);
+  const [aboutPartnerEditId, setAboutPartnerEditId] = useState(
+    /** @type {string | null} */ (null),
+  );
+  const [aboutPartnerEditName, setAboutPartnerEditName] = useState("");
+  const [aboutPartnerEditLink, setAboutPartnerEditLink] = useState("");
   const [galleryPhotoLimit, setGalleryPhotoLimit] = useState(
     LANDING_SHOWCASE_DEFAULT_MAX,
   );
@@ -457,6 +508,16 @@ export function EventCustomizationEditor({ mode = "live" }) {
         miniSiteTabResults !== baseline.miniSiteTabResults ||
         miniSiteTabJournal !== baseline.miniSiteTabJournal ||
         miniSiteTabGallery !== baseline.miniSiteTabGallery ||
+        miniSiteTabAbout !== baseline.miniSiteTabAbout ||
+        aboutOrganizerName !== baseline.aboutOrganizerName ||
+        aboutBio !== baseline.aboutBio ||
+        aboutWebsite !== baseline.aboutWebsite ||
+        aboutEmail !== baseline.aboutEmail ||
+        aboutPhone !== baseline.aboutPhone ||
+        aboutSocialFacebook !== baseline.aboutSocialFacebook ||
+        aboutSocialInstagram !== baseline.aboutSocialInstagram ||
+        aboutSocialLinkedin !== baseline.aboutSocialLinkedin ||
+        aboutSocialX !== baseline.aboutSocialX ||
         logoUrl !== baseline.logoUrl ||
         primaryColor !== baseline.primaryColor ||
         landingCoverUrl !== baseline.landingCoverUrl ||
@@ -516,6 +577,16 @@ export function EventCustomizationEditor({ mode = "live" }) {
     miniSiteTabResults,
     miniSiteTabJournal,
     miniSiteTabGallery,
+    miniSiteTabAbout,
+    aboutOrganizerName,
+    aboutBio,
+    aboutWebsite,
+    aboutEmail,
+    aboutPhone,
+    aboutSocialFacebook,
+    aboutSocialInstagram,
+    aboutSocialLinkedin,
+    aboutSocialX,
     landingCoverUrl,
     landingTitle,
     landingDescription,
@@ -610,6 +681,26 @@ export function EventCustomizationEditor({ mode = "live" }) {
       const tabResults = data.miniSiteTabResults === true;
       const tabJournal = data.miniSiteTabJournal === true;
       const tabGallery = data.miniSiteTabGallery === true;
+      const tabAbout = data.miniSiteTabAbout === true;
+      const aboutName =
+        typeof data.aboutOrganizerName === "string"
+          ? data.aboutOrganizerName
+          : "";
+      const aboutBioVal =
+        typeof data.aboutBio === "string" ? data.aboutBio : "";
+      const aboutWeb =
+        typeof data.aboutWebsite === "string" ? data.aboutWebsite : "";
+      const aboutMail =
+        typeof data.aboutEmail === "string" ? data.aboutEmail : "";
+      const aboutTel =
+        typeof data.aboutPhone === "string" ? data.aboutPhone : "";
+      const aboutLinks = Array.isArray(data.aboutSocialLinks)
+        ? data.aboutSocialLinks
+        : [];
+      const aboutFb = socialUrlFromLinks(aboutLinks, "facebook");
+      const aboutIg = socialUrlFromLinks(aboutLinks, "instagram");
+      const aboutLi = socialUrlFromLinks(aboutLinks, "linkedin");
+      const aboutX = socialUrlFromLinks(aboutLinks, "x");
       const galLimitRaw = Number(data.galleryPhotoLimit);
       const galLimit =
         Number.isFinite(galLimitRaw) && galLimitRaw >= 1
@@ -686,6 +777,39 @@ export function EventCustomizationEditor({ mode = "live" }) {
       setMiniSiteTabResults(tabResults);
       setMiniSiteTabJournal(tabJournal);
       setMiniSiteTabGallery(tabGallery);
+      setMiniSiteTabAbout(tabAbout);
+      setAboutOrganizerName(aboutName);
+      setAboutBio(aboutBioVal);
+      setAboutWebsite(aboutWeb);
+      setAboutEmail(aboutMail);
+      setAboutPhone(aboutTel);
+      setAboutSocialFacebook(aboutFb);
+      setAboutSocialInstagram(aboutIg);
+      setAboutSocialLinkedin(aboutLi);
+      setAboutSocialX(aboutX);
+      if (Array.isArray(data.aboutPartners)) {
+        setAboutPartners(
+          data.aboutPartners
+            .map((p) => ({
+              id: String(p?.id || ""),
+              name:
+                typeof p?.name === "string" && p.name.trim()
+                  ? p.name.trim()
+                  : "",
+              logoUrl:
+                typeof p?.logoUrl === "string" && p.logoUrl.trim()
+                  ? resolveApiAssetUrl(p.logoUrl)
+                  : null,
+              linkUrl:
+                typeof p?.linkUrl === "string" && p.linkUrl.trim()
+                  ? p.linkUrl.trim()
+                  : null,
+            }))
+            .filter((p) => p.id && p.name),
+        );
+      } else {
+        setAboutPartners([]);
+      }
       setGalleryPhotoLimit(galLimit);
       setLandingCoverUrl(
         typeof lcov === "string" ? resolveApiAssetUrl(lcov) : "",
@@ -817,6 +941,16 @@ export function EventCustomizationEditor({ mode = "live" }) {
         miniSiteTabResults: tabResults,
         miniSiteTabJournal: tabJournal,
         miniSiteTabGallery: tabGallery,
+        miniSiteTabAbout: tabAbout,
+        aboutOrganizerName: aboutName,
+        aboutBio: aboutBioVal,
+        aboutWebsite: aboutWeb,
+        aboutEmail: aboutMail,
+        aboutPhone: aboutTel,
+        aboutSocialFacebook: aboutFb,
+        aboutSocialInstagram: aboutIg,
+        aboutSocialLinkedin: aboutLi,
+        aboutSocialX: aboutX,
         landingCoverUrl:
           typeof lcov === "string" ? resolveApiAssetUrl(lcov) : "",
         landingTitle: typeof ltit === "string" ? ltit : "",
@@ -936,6 +1070,35 @@ export function EventCustomizationEditor({ mode = "live" }) {
         miniSiteTabResults: Boolean(miniSiteTabResults),
         miniSiteTabJournal: Boolean(miniSiteTabJournal),
         miniSiteTabGallery: Boolean(miniSiteTabGallery),
+        miniSiteTabAbout: Boolean(miniSiteTabAbout),
+        aboutOrganizerName:
+          aboutOrganizerName.trim() === ""
+            ? null
+            : aboutOrganizerName.trim().slice(0, ABOUT_NAME_MAX),
+        aboutBio:
+          aboutBio.trim() === ""
+            ? null
+            : aboutBio.trim().slice(0, ABOUT_BIO_MAX),
+        aboutWebsite:
+          aboutWebsite.trim() === ""
+            ? null
+            : /^https?:\/\/\S+$/i.test(aboutWebsite.trim())
+              ? aboutWebsite.trim()
+              : null,
+        aboutEmail:
+          aboutEmail.trim() === ""
+            ? null
+            : aboutEmail.trim().slice(0, ABOUT_EMAIL_MAX),
+        aboutPhone:
+          aboutPhone.trim() === ""
+            ? null
+            : aboutPhone.trim().slice(0, ABOUT_PHONE_MAX),
+        aboutSocialLinks: socialLinksFromMap({
+          facebook: aboutSocialFacebook,
+          instagram: aboutSocialInstagram,
+          linkedin: aboutSocialLinkedin,
+          x: aboutSocialX,
+        }),
         landingCoverUrl:
           landingCoverUrl.trim() === "" ? null : landingCoverUrl.trim(),
         landingTitle:
@@ -1036,6 +1199,16 @@ export function EventCustomizationEditor({ mode = "live" }) {
         miniSiteTabResults: Boolean(miniSiteTabResults),
         miniSiteTabJournal: Boolean(miniSiteTabJournal),
         miniSiteTabGallery: Boolean(miniSiteTabGallery),
+        miniSiteTabAbout: Boolean(miniSiteTabAbout),
+        aboutOrganizerName: aboutOrganizerName.trim(),
+        aboutBio: aboutBio.trim(),
+        aboutWebsite: aboutWebsite.trim(),
+        aboutEmail: aboutEmail.trim(),
+        aboutPhone: aboutPhone.trim(),
+        aboutSocialFacebook: aboutSocialFacebook.trim(),
+        aboutSocialInstagram: aboutSocialInstagram.trim(),
+        aboutSocialLinkedin: aboutSocialLinkedin.trim(),
+        aboutSocialX: aboutSocialX.trim(),
         landingCoverUrl: landingCoverUrl.trim(),
         landingTitle: landingTitle.trim(),
         landingDescription: landingDescription.trim(),
@@ -1448,6 +1621,206 @@ export function EventCustomizationEditor({ mode = "live" }) {
       setSaveError(e.message || "Suppression programme impossible.");
     } finally {
       setProgramBusy(false);
+    }
+  }
+
+  async function addAboutPartner() {
+    if (!eventId || aboutPartnerBusy) return;
+    const name = aboutPartnerDraftName.trim();
+    if (!name) {
+      setSaveError("Nom du partenaire requis.");
+      return;
+    }
+    if (aboutPartners.length >= ABOUT_PARTNER_MAX) {
+      setSaveError(`Partenaires limités à ${ABOUT_PARTNER_MAX}.`);
+      return;
+    }
+    setAboutPartnerBusy(true);
+    setSaveError(null);
+    try {
+      const linkRaw = aboutPartnerDraftLink.trim();
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/events/${eventId}/landing/about/partners`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: name.slice(0, ABOUT_PARTNER_NAME_MAX),
+            linkUrl:
+              linkRaw === ""
+                ? null
+                : /^https?:\/\/\S+$/i.test(linkRaw)
+                  ? linkRaw
+                  : null,
+          }),
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(mapApiError(body, res.status, "Partenaire"));
+      }
+      setAboutPartners((prev) => [
+        ...prev,
+        {
+          id: String(body.id),
+          name: String(body.name || name),
+          logoUrl:
+            typeof body.logoUrl === "string" && body.logoUrl.trim()
+              ? resolveApiAssetUrl(body.logoUrl)
+              : null,
+          linkUrl:
+            typeof body.linkUrl === "string" && body.linkUrl.trim()
+              ? body.linkUrl.trim()
+              : null,
+        },
+      ]);
+      setAboutPartnerDraftName("");
+      setAboutPartnerDraftLink("");
+      setToast("Partenaire ajouté");
+      window.setTimeout(() => setToast(null), 2200);
+      bumpLandingPreview();
+    } catch (e) {
+      setSaveError(e.message || "Ajout partenaire impossible.");
+    } finally {
+      setAboutPartnerBusy(false);
+    }
+  }
+
+  async function saveAboutPartnerEdit() {
+    if (!eventId || !aboutPartnerEditId || aboutPartnerBusy) return;
+    const name = aboutPartnerEditName.trim();
+    if (!name) {
+      setSaveError("Nom du partenaire requis.");
+      return;
+    }
+    setAboutPartnerBusy(true);
+    setSaveError(null);
+    try {
+      const linkRaw = aboutPartnerEditLink.trim();
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/events/${eventId}/landing/about/partners/${encodeURIComponent(aboutPartnerEditId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: name.slice(0, ABOUT_PARTNER_NAME_MAX),
+            linkUrl:
+              linkRaw === ""
+                ? null
+                : /^https?:\/\/\S+$/i.test(linkRaw)
+                  ? linkRaw
+                  : null,
+          }),
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(mapApiError(body, res.status, "Partenaire"));
+      }
+      setAboutPartners((prev) =>
+        prev.map((p) =>
+          p.id === aboutPartnerEditId
+            ? {
+                ...p,
+                name: String(body.name || name),
+                linkUrl:
+                  typeof body.linkUrl === "string" && body.linkUrl.trim()
+                    ? body.linkUrl.trim()
+                    : null,
+                logoUrl:
+                  typeof body.logoUrl === "string" && body.logoUrl.trim()
+                    ? resolveApiAssetUrl(body.logoUrl)
+                    : p.logoUrl,
+              }
+            : p,
+        ),
+      );
+      setAboutPartnerEditId(null);
+      setAboutPartnerEditName("");
+      setAboutPartnerEditLink("");
+      setToast("Partenaire mis à jour");
+      window.setTimeout(() => setToast(null), 2200);
+      bumpLandingPreview();
+    } catch (e) {
+      setSaveError(e.message || "Modification partenaire impossible.");
+    } finally {
+      setAboutPartnerBusy(false);
+    }
+  }
+
+  async function removeAboutPartner(partnerId) {
+    if (!eventId || !partnerId || aboutPartnerBusy) return;
+    setAboutPartnerBusy(true);
+    setSaveError(null);
+    try {
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/events/${eventId}/landing/about/partners/${encodeURIComponent(partnerId)}`,
+        { method: "DELETE" },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(mapApiError(body, res.status));
+      }
+      setAboutPartners((prev) => prev.filter((p) => p.id !== partnerId));
+      if (aboutPartnerEditId === partnerId) {
+        setAboutPartnerEditId(null);
+        setAboutPartnerEditName("");
+        setAboutPartnerEditLink("");
+      }
+      setToast("Partenaire retiré");
+      window.setTimeout(() => setToast(null), 2000);
+      bumpLandingPreview();
+    } catch (e) {
+      setSaveError(e.message || "Suppression partenaire impossible.");
+    } finally {
+      setAboutPartnerBusy(false);
+    }
+  }
+
+  async function uploadAboutPartnerLogo(partnerId, fileList) {
+    if (!eventId || !partnerId || !fileList?.length || aboutPartnerBusy) return;
+    const file = Array.from(fileList).find(Boolean);
+    if (!file) return;
+    setAboutPartnerBusy(true);
+    setSaveError(null);
+    try {
+      const prepared = await prepareLandingPhotoForUpload(file);
+      const fd = new FormData();
+      fd.append("file", prepared);
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/events/${eventId}/landing/about/partners/${encodeURIComponent(partnerId)}/logo`,
+        { method: "POST", body: fd },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(mapApiError(body, res.status, "Logo partenaire"));
+      }
+      setAboutPartners((prev) =>
+        prev.map((p) =>
+          p.id === partnerId
+            ? {
+                ...p,
+                logoUrl:
+                  typeof body.logoUrl === "string" && body.logoUrl.trim()
+                    ? resolveApiAssetUrl(body.logoUrl)
+                    : p.logoUrl,
+              }
+            : p,
+        ),
+      );
+      setToast("Logo partenaire mis à jour");
+      window.setTimeout(() => setToast(null), 2200);
+      bumpLandingPreview();
+    } catch (e) {
+      const msg = e?.message || "Upload logo impossible.";
+      setSaveError(
+        msg === LANDING_PHOTO_TOO_HEAVY_MESSAGE ||
+          String(msg).includes("trop volumineux")
+          ? LANDING_PHOTO_TOO_HEAVY_MESSAGE
+          : msg,
+      );
+    } finally {
+      setAboutPartnerBusy(false);
     }
   }
 
@@ -2001,7 +2374,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     </h2>
                     <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
                       Accueil et Participer sont toujours disponibles. Activez
-                      Résultats, Journal et Galerie selon vos besoins.
+                      Résultats, Journal, Galerie et À propos selon vos besoins.
                     </p>
                     <div
                       style={{
@@ -2066,6 +2439,25 @@ export function EventCustomizationEditor({ mode = "live" }) {
                           }
                         />
                         Afficher l’onglet Galerie
+                      </label>
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.5rem",
+                          fontSize: "0.85rem",
+                          color: "#334155",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={miniSiteTabAbout}
+                          onChange={(e) =>
+                            setMiniSiteTabAbout(e.target.checked)
+                          }
+                        />
+                        Afficher l’onglet À propos
                       </label>
                     </div>
                   </section>
@@ -3785,6 +4177,573 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         Aucune photo pour l’instant.
                       </p>
                     ) : null}
+                  </section>
+
+                  {/* 4b. À propos (Lot 5) */}
+                  <section style={card}>
+                    <h2
+                      style={{
+                        margin: "0 0 0.45rem",
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "#64748b",
+                      }}
+                    >
+                      À propos
+                    </h2>
+                    <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
+                      Présentation de l’organisateur et partenaires (max{" "}
+                      {ABOUT_PARTNER_MAX}). Saisie explicite uniquement — jamais
+                      préremplie depuis votre compte. Le logo de l’événement est
+                      réutilisé automatiquement. Validez les textes avec{" "}
+                      <strong style={{ fontWeight: 700, color: "#475569" }}>
+                        Enregistrer la page
+                      </strong>
+                      ; les partenaires sont en ligne dès l’ajout.
+                    </p>
+                    <div
+                      style={{
+                        display: "grid",
+                        gap: "0.65rem",
+                        marginBottom: "1rem",
+                      }}
+                    >
+                      <div>
+                        <label
+                          style={{
+                            display: "block",
+                            fontSize: "0.72rem",
+                            fontWeight: 600,
+                            color: "#64748b",
+                            marginBottom: "0.25rem",
+                          }}
+                        >
+                          Nom de l’organisateur
+                        </label>
+                        <input
+                          type="text"
+                          value={aboutOrganizerName}
+                          maxLength={ABOUT_NAME_MAX}
+                          onChange={(e) =>
+                            setAboutOrganizerName(e.target.value)
+                          }
+                          placeholder="Association, entreprise…"
+                          style={{
+                            width: "100%",
+                            boxSizing: "border-box",
+                            padding: "0.45rem 0.55rem",
+                            borderRadius: "8px",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "0.88rem",
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <label
+                          style={{
+                            display: "block",
+                            fontSize: "0.72rem",
+                            fontWeight: 600,
+                            color: "#64748b",
+                            marginBottom: "0.25rem",
+                          }}
+                        >
+                          Présentation
+                        </label>
+                        <textarea
+                          value={aboutBio}
+                          maxLength={ABOUT_BIO_MAX}
+                          rows={5}
+                          onChange={(e) => setAboutBio(e.target.value)}
+                          placeholder="Qui êtes-vous, votre rôle dans l’événement…"
+                          style={{
+                            width: "100%",
+                            boxSizing: "border-box",
+                            resize: "vertical",
+                            padding: "0.5rem 0.55rem",
+                            borderRadius: "8px",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "0.88rem",
+                            fontFamily: "inherit",
+                            lineHeight: 1.5,
+                          }}
+                        />
+                      </div>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns:
+                            "repeat(auto-fit, minmax(11rem, 1fr))",
+                          gap: "0.55rem",
+                        }}
+                      >
+                        <div>
+                          <label
+                            style={{
+                              display: "block",
+                              fontSize: "0.72rem",
+                              fontWeight: 600,
+                              color: "#64748b",
+                              marginBottom: "0.25rem",
+                            }}
+                          >
+                            Site internet
+                          </label>
+                          <input
+                            type="url"
+                            value={aboutWebsite}
+                            onChange={(e) => setAboutWebsite(e.target.value)}
+                            placeholder="https://"
+                            style={{
+                              width: "100%",
+                              boxSizing: "border-box",
+                              padding: "0.45rem 0.55rem",
+                              borderRadius: "8px",
+                              border: "1px solid #cbd5e1",
+                              fontSize: "0.84rem",
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <label
+                            style={{
+                              display: "block",
+                              fontSize: "0.72rem",
+                              fontWeight: 600,
+                              color: "#64748b",
+                              marginBottom: "0.25rem",
+                            }}
+                          >
+                            E-mail public
+                          </label>
+                          <input
+                            type="email"
+                            value={aboutEmail}
+                            maxLength={ABOUT_EMAIL_MAX}
+                            onChange={(e) => setAboutEmail(e.target.value)}
+                            placeholder="contact@…"
+                            style={{
+                              width: "100%",
+                              boxSizing: "border-box",
+                              padding: "0.45rem 0.55rem",
+                              borderRadius: "8px",
+                              border: "1px solid #cbd5e1",
+                              fontSize: "0.84rem",
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <label
+                            style={{
+                              display: "block",
+                              fontSize: "0.72rem",
+                              fontWeight: 600,
+                              color: "#64748b",
+                              marginBottom: "0.25rem",
+                            }}
+                          >
+                            Téléphone
+                          </label>
+                          <input
+                            type="tel"
+                            value={aboutPhone}
+                            maxLength={ABOUT_PHONE_MAX}
+                            onChange={(e) => setAboutPhone(e.target.value)}
+                            placeholder="+33…"
+                            style={{
+                              width: "100%",
+                              boxSizing: "border-box",
+                              padding: "0.45rem 0.55rem",
+                              borderRadius: "8px",
+                              border: "1px solid #cbd5e1",
+                              fontSize: "0.84rem",
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns:
+                            "repeat(auto-fit, minmax(11rem, 1fr))",
+                          gap: "0.55rem",
+                        }}
+                      >
+                        {[
+                          ["Facebook", aboutSocialFacebook, setAboutSocialFacebook],
+                          [
+                            "Instagram",
+                            aboutSocialInstagram,
+                            setAboutSocialInstagram,
+                          ],
+                          [
+                            "LinkedIn",
+                            aboutSocialLinkedin,
+                            setAboutSocialLinkedin,
+                          ],
+                          ["X", aboutSocialX, setAboutSocialX],
+                        ].map(([label, value, setter]) => (
+                          <div key={String(label)}>
+                            <label
+                              style={{
+                                display: "block",
+                                fontSize: "0.72rem",
+                                fontWeight: 600,
+                                color: "#64748b",
+                                marginBottom: "0.25rem",
+                              }}
+                            >
+                              {label}
+                            </label>
+                            <input
+                              type="url"
+                              value={value}
+                              onChange={(e) => setter(e.target.value)}
+                              placeholder="https://"
+                              style={{
+                                width: "100%",
+                                boxSizing: "border-box",
+                                padding: "0.45rem 0.55rem",
+                                borderRadius: "8px",
+                                border: "1px solid #cbd5e1",
+                                fontSize: "0.84rem",
+                              }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <h3
+                      style={{
+                        margin: "0 0 0.45rem",
+                        fontSize: "0.78rem",
+                        fontWeight: 800,
+                        color: "#334155",
+                      }}
+                    >
+                      Partenaires ({aboutPartners.length}/{ABOUT_PARTNER_MAX})
+                    </h3>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr auto",
+                        gap: "0.45rem",
+                        marginBottom: "0.75rem",
+                        alignItems: "end",
+                      }}
+                    >
+                      <div>
+                        <label
+                          style={{
+                            display: "block",
+                            fontSize: "0.72rem",
+                            fontWeight: 600,
+                            color: "#64748b",
+                            marginBottom: "0.25rem",
+                          }}
+                        >
+                          Nom
+                        </label>
+                        <input
+                          type="text"
+                          value={aboutPartnerDraftName}
+                          maxLength={ABOUT_PARTNER_NAME_MAX}
+                          onChange={(e) =>
+                            setAboutPartnerDraftName(e.target.value)
+                          }
+                          disabled={aboutPartnerBusy}
+                          placeholder="Partenaire"
+                          style={{
+                            width: "100%",
+                            boxSizing: "border-box",
+                            padding: "0.45rem 0.5rem",
+                            borderRadius: "8px",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "0.84rem",
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <label
+                          style={{
+                            display: "block",
+                            fontSize: "0.72rem",
+                            fontWeight: 600,
+                            color: "#64748b",
+                            marginBottom: "0.25rem",
+                          }}
+                        >
+                          Lien (facultatif)
+                        </label>
+                        <input
+                          type="url"
+                          value={aboutPartnerDraftLink}
+                          onChange={(e) =>
+                            setAboutPartnerDraftLink(e.target.value)
+                          }
+                          disabled={aboutPartnerBusy}
+                          placeholder="https://"
+                          style={{
+                            width: "100%",
+                            boxSizing: "border-box",
+                            padding: "0.45rem 0.5rem",
+                            borderRadius: "8px",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "0.84rem",
+                          }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        style={{
+                          ...btnPrimary,
+                          opacity:
+                            aboutPartnerBusy ||
+                            !aboutPartnerDraftName.trim() ||
+                            aboutPartners.length >= ABOUT_PARTNER_MAX
+                              ? 0.65
+                              : 1,
+                          cursor:
+                            aboutPartnerBusy ||
+                            !aboutPartnerDraftName.trim() ||
+                            aboutPartners.length >= ABOUT_PARTNER_MAX
+                              ? "not-allowed"
+                              : "pointer",
+                        }}
+                        disabled={
+                          aboutPartnerBusy ||
+                          !aboutPartnerDraftName.trim() ||
+                          aboutPartners.length >= ABOUT_PARTNER_MAX
+                        }
+                        onClick={() => void addAboutPartner()}
+                      >
+                        Ajouter
+                      </button>
+                    </div>
+                    {aboutPartners.length === 0 ? (
+                      <p style={{ ...fieldHintStyle, margin: 0 }}>
+                        Aucun partenaire pour l’instant.
+                      </p>
+                    ) : (
+                      <ul
+                        style={{
+                          listStyle: "none",
+                          margin: 0,
+                          padding: 0,
+                          display: "grid",
+                          gap: "0.45rem",
+                        }}
+                      >
+                        {aboutPartners.map((partner) => {
+                          const editing = aboutPartnerEditId === partner.id;
+                          return (
+                            <li
+                              key={partner.id}
+                              style={{
+                                padding: "0.55rem 0.65rem",
+                                borderRadius: "10px",
+                                border: "1px solid #e2e8f0",
+                                background: "#fff",
+                              }}
+                            >
+                              {editing ? (
+                                <div style={{ display: "grid", gap: "0.4rem" }}>
+                                  <input
+                                    type="text"
+                                    value={aboutPartnerEditName}
+                                    maxLength={ABOUT_PARTNER_NAME_MAX}
+                                    onChange={(e) =>
+                                      setAboutPartnerEditName(e.target.value)
+                                    }
+                                    disabled={aboutPartnerBusy}
+                                    style={{
+                                      width: "100%",
+                                      boxSizing: "border-box",
+                                      padding: "0.4rem 0.5rem",
+                                      borderRadius: "8px",
+                                      border: "1px solid #cbd5e1",
+                                      fontSize: "0.84rem",
+                                    }}
+                                  />
+                                  <input
+                                    type="url"
+                                    value={aboutPartnerEditLink}
+                                    onChange={(e) =>
+                                      setAboutPartnerEditLink(e.target.value)
+                                    }
+                                    disabled={aboutPartnerBusy}
+                                    placeholder="https://"
+                                    style={{
+                                      width: "100%",
+                                      boxSizing: "border-box",
+                                      padding: "0.4rem 0.5rem",
+                                      borderRadius: "8px",
+                                      border: "1px solid #cbd5e1",
+                                      fontSize: "0.84rem",
+                                    }}
+                                  />
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      flexWrap: "wrap",
+                                      gap: "0.35rem",
+                                    }}
+                                  >
+                                    <button
+                                      type="button"
+                                      style={btnPrimary}
+                                      disabled={aboutPartnerBusy}
+                                      onClick={() => void saveAboutPartnerEdit()}
+                                    >
+                                      Enregistrer
+                                    </button>
+                                    <button
+                                      type="button"
+                                      style={btnSecondary}
+                                      disabled={aboutPartnerBusy}
+                                      onClick={() => {
+                                        setAboutPartnerEditId(null);
+                                        setAboutPartnerEditName("");
+                                        setAboutPartnerEditLink("");
+                                      }}
+                                    >
+                                      Annuler
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    flexWrap: "wrap",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    gap: "0.5rem",
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: "0.55rem",
+                                      minWidth: 0,
+                                    }}
+                                  >
+                                    {partner.logoUrl ? (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img
+                                        src={partner.logoUrl}
+                                        alt=""
+                                        style={{
+                                          width: "2.4rem",
+                                          height: "2.4rem",
+                                          objectFit: "contain",
+                                          borderRadius: "8px",
+                                          border: "1px solid #e2e8f0",
+                                          background: "#f8fafc",
+                                        }}
+                                      />
+                                    ) : null}
+                                    <div style={{ minWidth: 0 }}>
+                                      <p
+                                        style={{
+                                          margin: 0,
+                                          fontSize: "0.9rem",
+                                          fontWeight: 700,
+                                          color: "#0f172a",
+                                        }}
+                                      >
+                                        {partner.name}
+                                      </p>
+                                      {partner.linkUrl ? (
+                                        <p
+                                          style={{
+                                            margin: "0.15rem 0 0",
+                                            fontSize: "0.75rem",
+                                            color: "#64748b",
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap",
+                                            maxWidth: "16rem",
+                                          }}
+                                        >
+                                          {partner.linkUrl}
+                                        </p>
+                                      ) : null}
+                                    </div>
+                                  </div>
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      flexWrap: "wrap",
+                                      gap: "0.35rem",
+                                      alignItems: "center",
+                                    }}
+                                  >
+                                    <label
+                                      style={{
+                                        ...btnSecondary,
+                                        margin: 0,
+                                        cursor: aboutPartnerBusy
+                                          ? "not-allowed"
+                                          : "pointer",
+                                        opacity: aboutPartnerBusy ? 0.65 : 1,
+                                      }}
+                                    >
+                                      Logo
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        hidden
+                                        disabled={aboutPartnerBusy}
+                                        onChange={(e) => {
+                                          void uploadAboutPartnerLogo(
+                                            partner.id,
+                                            e.target.files,
+                                          );
+                                          e.target.value = "";
+                                        }}
+                                      />
+                                    </label>
+                                    <button
+                                      type="button"
+                                      style={btnSecondary}
+                                      disabled={aboutPartnerBusy}
+                                      onClick={() => {
+                                        setAboutPartnerEditId(partner.id);
+                                        setAboutPartnerEditName(partner.name);
+                                        setAboutPartnerEditLink(
+                                          partner.linkUrl || "",
+                                        );
+                                      }}
+                                    >
+                                      Modifier
+                                    </button>
+                                    <button
+                                      type="button"
+                                      style={{
+                                        ...btnSecondary,
+                                        color: "#b91c1c",
+                                        borderColor: "#fecaca",
+                                      }}
+                                      disabled={aboutPartnerBusy}
+                                      onClick={() =>
+                                        void removeAboutPartner(partner.id)
+                                      }
+                                    >
+                                      Supprimer
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </section>
 
                   {/* 5. Fil de l’événement (messages · Moments · résultats) */}

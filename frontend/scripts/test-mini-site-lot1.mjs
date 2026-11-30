@@ -93,19 +93,18 @@ test("Participer : route /e/[slug]/participer sans iframe ni moteur dupliqué", 
   assert.doesNotMatch(part, /submitVote|POST.*\/votes/);
 });
 
-test("Shell : pas d’onglets À propos (ni Bientôt)", () => {
+test("Shell : Accueil/Participer par défaut ; pas de Bientôt", () => {
   assert.match(shell, /resolveVisibleMiniSiteTabs/);
   assert.match(shell, /EventLandingNav/);
   assert.match(shell, /AVOTE/);
   assert.doesNotMatch(shell, /Bientôt/);
-  assert.doesNotMatch(shell, /activeTab=["']a-propos["']/);
   const tabs = resolveVisibleMiniSiteTabs([
     { id: "accueil", enabled: true },
     { id: "participer", enabled: true },
     { id: "resultats", enabled: false },
     { id: "journal", enabled: false },
     { id: "galerie", enabled: false },
-    { id: "a-propos", enabled: true },
+    { id: "a-propos", enabled: false },
   ]);
   assert.deepEqual(
     tabs.map((t) => t.id),

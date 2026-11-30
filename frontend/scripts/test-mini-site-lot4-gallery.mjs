@@ -48,7 +48,7 @@ test("nav : Galerie après Journal si enabled", () => {
       { id: "resultats", enabled: true },
       { id: "journal", enabled: true },
       { id: "galerie", enabled: true },
-      { id: "a-propos", enabled: true },
+      { id: "a-propos", enabled: false },
     ]).map((t) => t.id),
     ["accueil", "participer", "resultats", "journal", "galerie"],
   );
@@ -90,8 +90,8 @@ test("admin : toggle Galerie + compteur / limite", () => {
   );
 });
 
-test("pas Lot 5 À propos dans nav disponible", () => {
-  assert.ok(!MINI_SITE_AVAILABLE_OPTIONAL_TAB_IDS.includes("a-propos"));
+test("Lot 5 À propos aussi disponible dans la nav", () => {
+  assert.ok(MINI_SITE_AVAILABLE_OPTIONAL_TAB_IDS.includes("a-propos"));
 });
 
 if (failed > 0) {

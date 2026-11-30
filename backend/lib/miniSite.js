@@ -26,13 +26,13 @@ const MINI_SITE_TABS = Object.freeze([
 
 /**
  * Onglets facultatifs déjà développés (activables côté public si flag orga).
- * Lot 5 (À propos) reste non disponible.
  */
 const MINI_SITE_AVAILABLE_OPTIONAL_FLAGS = Object.freeze(
   new Set([
     "miniSiteTabResults",
     "miniSiteTabJournal",
     "miniSiteTabGallery",
+    "miniSiteTabAbout",
   ]),
 );
 

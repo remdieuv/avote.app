@@ -51,16 +51,15 @@ await test("schéma + migration additive galleryPhotoLimit", () => {
   assert.doesNotMatch(migration, /DROP |DELETE FROM/i);
 });
 
-await test("onglet Galerie disponible après Journal ; À propos non", () => {
+await test("onglet Galerie disponible après Journal", () => {
   assert.equal(DEFAULT_GALLERY_PHOTO_LIMIT, 10);
   assert.equal(MINI_SITE_AVAILABLE_OPTIONAL_FLAGS.has("miniSiteTabGallery"), true);
-  assert.equal(MINI_SITE_AVAILABLE_OPTIONAL_FLAGS.has("miniSiteTabAbout"), false);
   const pub = miniSiteApiFields(
     {
       miniSiteTabResults: true,
       miniSiteTabJournal: true,
       miniSiteTabGallery: true,
-      miniSiteTabAbout: true,
+      miniSiteTabAbout: false,
       galleryPhotoLimit: 10,
     },
     { allowOptionalTabs: false },
@@ -136,13 +135,8 @@ await test("server : route gallery + gate + FOR UPDATE limite", () => {
   assert.match(protectedMedia, /opts\.width|injectCloudinaryLimitTransform/);
 });
 
-await test("pas de 3e stockage / pas Stripe / pas Lot 5", () => {
+await test("pas de 3e stockage / pas Stripe", () => {
   assert.doesNotMatch(galleryLib, /EventLandingGallery|stripe|Stripe|pack payant/i);
-  assert.doesNotMatch(server, /miniSiteTabAbout\s*=\s*true/);
-  assert.equal(
-    MINI_SITE_AVAILABLE_OPTIONAL_FLAGS.has("miniSiteTabAbout"),
-    false,
-  );
 });
 
 if (failed > 0) {

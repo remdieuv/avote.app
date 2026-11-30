@@ -63,9 +63,8 @@ test("nav mobile : flèches en colonnes dédiées, jamais en superposition", () 
   assert.doesNotMatch(shell, /padding-inline:\s*2\.35rem/);
 });
 
-test("redirect Galerie off + pas Lot 5", () => {
+test("redirect Galerie off", () => {
   assert.match(galleryPage, /router\.replace/);
-  assert.doesNotMatch(shell, /activeTab=["']a-propos["']/);
 });
 
 if (failed > 0) {
