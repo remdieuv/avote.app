@@ -705,11 +705,15 @@ export function EventCustomizationEditor({ mode = "live" }) {
       setLandingKeepResultsAfter(keepResults);
       setLandingKeepMessagesAfter(keepMessages);
       if (Array.isArray(data.landingShowcasePhotos)) {
+        // Garder les lignes même sans URL affichable (médias protégés mal
+        // résolus) pour que le compteur / légendes / suppression restent justes.
         const showcaseMapped = data.landingShowcasePhotos
           .map((p) => ({
             id: String(p?.id || ""),
             url:
-              typeof p?.url === "string" ? resolveApiAssetUrl(p.url) : "",
+              typeof p?.url === "string" && p.url.trim()
+                ? resolveApiAssetUrl(p.url)
+                : "",
             createdAt: typeof p?.createdAt === "string" ? p.createdAt : "",
             caption:
               typeof p?.caption === "string" && p.caption.trim()
@@ -717,7 +721,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                 : null,
             showInGallery: p?.showInGallery !== false,
           }))
-          .filter((p) => p.id && p.url);
+          .filter((p) => p.id);
         setMessagePhotoAssets(showcaseMapped);
         const galleryOnly = showcaseMapped.filter(
           (p) => p.showInGallery !== false,
