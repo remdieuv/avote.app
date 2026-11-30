@@ -17,7 +17,8 @@ const MS_TABS_DESKTOP_MQ = "(min-width: 900px)";
  * Shell commun du mini-site — Accueil / Participer + onglets facultatifs activés.
  * Bandeau compact sous la nav sur toutes les pages hors Accueil.
  * Pas d’onglet À propos (Lot 5), même grisé.
- * Nav mobile : scroll horizontal + flèches si overflow + onglet actif visible.
+ * Nav mobile : scroll horizontal + colonnes flèches dédiées (sans superposition)
+ * si overflow + onglet actif visible.
  * @param {{
  *   slug: string;
  *   activeTab: "accueil" | "participer" | "resultats" | string;
@@ -130,13 +131,16 @@ export function MiniSiteShell({
       <style>{`
         .ms-shell { -webkit-font-smoothing: antialiased; }
         .ms-tabs-wrap {
-          position: relative;
+          display: flex;
+          align-items: stretch;
           border-bottom: 1px solid rgba(15, 23, 42, 0.08);
           background: rgba(255,255,255,0.72);
           backdrop-filter: blur(10px);
         }
         .ms-tabs {
           display: block;
+          flex: 1 1 auto;
+          min-width: 0;
           overflow-x: auto;
           -webkit-overflow-scrolling: touch;
           overscroll-behavior-x: contain;
@@ -156,34 +160,34 @@ export function MiniSiteShell({
         }
         .ms-tabs-arrow {
           display: none;
-          position: absolute;
-          top: 50%;
-          transform: translateY(-50%);
-          z-index: 2;
-          width: 2rem;
-          height: 2rem;
-          border: 1px solid rgba(15, 23, 42, 0.1);
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.96);
+          flex: 0 0 2.35rem;
+          width: 2.35rem;
+          align-self: stretch;
+          border: none;
+          border-radius: 0;
+          background: rgba(226, 232, 240, 0.92);
           color: #334155;
-          font-size: 1.05rem;
+          font-size: 1.15rem;
           line-height: 1;
           cursor: pointer;
-          box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
           align-items: center;
           justify-content: center;
           padding: 0;
+          box-shadow: none;
+          z-index: 1;
         }
-        .ms-tabs-arrow--left { left: 0.35rem; }
-        .ms-tabs-arrow--right { right: 0.35rem; }
-        .ms-tabs-arrow:active { transform: translateY(-50%) scale(0.96); }
+        .ms-tabs-arrow--left {
+          border-right: 1px solid rgba(15, 23, 42, 0.08);
+        }
+        .ms-tabs-arrow--right {
+          border-left: 1px solid rgba(15, 23, 42, 0.08);
+        }
+        .ms-tabs-arrow:active { background: rgba(203, 213, 225, 0.95); }
         @media (max-width: 899px) {
           .ms-tabs-arrow { display: inline-flex; }
-          .ms-tabs-track {
-            padding-inline: 2.35rem 2.35rem;
-          }
         }
         @media (min-width: 900px) {
+          .ms-tabs-wrap { display: block; }
           .ms-tabs {
             overflow-x: visible;
             scroll-snap-type: none;
