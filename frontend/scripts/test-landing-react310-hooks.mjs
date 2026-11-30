@@ -44,12 +44,13 @@ export function assertNoHooksAfterLandingEarlyReturns(src) {
   const before = body.slice(0, earlyMatch.index);
   const after = body.slice(earlyMatch.index);
 
-  assert.match(
+  assert.match(before, /useMiniSiteLanding/);
+  assert.match(before, /useEffect/);
+  assert.doesNotMatch(
     before,
     /showcaseLightboxPhotos\s*=\s*useMemo/,
-    "showcaseLightboxPhotos doit être déclaré AVANT if (!slug)",
+    "lightbox showcase Accueil retiré (Lot 4)",
   );
-  assert.match(before, /useMiniSiteLanding/);
 
   const hookAfter = after.match(
     /\buse(?:Memo|State|Effect|Callback|Ref|LayoutEffect|ImperativeHandle|Reducer|Context)\s*\(/,
@@ -61,23 +62,18 @@ export function assertNoHooksAfterLandingEarlyReturns(src) {
   );
 
   const loadingIdx = body.search(/\n  if \(loading\) \{/);
-  const lightboxMemoIdx = body.search(/showcaseLightboxPhotos\s*=\s*useMemo/);
-  assert.ok(loadingIdx > 0 && lightboxMemoIdx > 0);
-  assert.ok(
-    lightboxMemoIdx < loadingIdx,
-    "useMemo lightbox doit précéder if (loading)",
-  );
+  assert.ok(loadingIdx > 0);
 }
 
 test("page /e : aucun hook après early returns (anti React #310)", () => {
   assertNoHooksAfterLandingEarlyReturns(page);
 });
 
-test("page /e : grille + lightbox conservées", () => {
-  assert.match(page, /LandingPhotoLightbox/);
-  assert.match(page, /showcaseLightboxIndex/);
+test("page /e : fil Accueil + lightbox fil ; plus de lightbox showcase", () => {
+  assert.doesNotMatch(page, /LandingPhotoLightbox|showcaseLightboxIndex/);
   assert.match(feedUi, /ev-landing-feed-list/);
   assert.match(feedUi, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/);
+  assert.match(feedUi, /LandingPhotoLightbox/);
   assert.match(lightbox, /landing-photo-lightbox/);
 });
 

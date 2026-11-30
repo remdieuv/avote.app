@@ -64,7 +64,7 @@ test("programme : carte + chronologie verticale", () => {
   assert.match(evenement, /Programme/);
 });
 
-test("galerie : carte dédiée, captions, lightbox, pas de limite", () => {
+test("galerie composant : carte dédiée, captions, lightbox, pas de limite", () => {
   assert.match(evenement, /landing-evenement-gallery/);
   assert.match(evenement, /Galerie de l&apos;événement/);
   assert.match(evenement, /ev-evenement-gallery-grid/);
@@ -72,7 +72,9 @@ test("galerie : carte dédiée, captions, lightbox, pas de limite", () => {
   assert.match(evenement, /onOpenPhoto/);
   assert.match(evenement, /Agrandir la photo/);
   assert.doesNotMatch(evenement, /LANDING_SHOWCASE_MAX|slice\(0,\s*\d+\)/);
-  assert.match(page, /LandingPhotoLightbox/);
+  // Accueil Lot 4 : showcase historique masqué (aperçu via MiniSiteGalleryPreview).
+  assert.match(page, /const showcasePhotosList = \[\]/);
+  assert.match(page, /MiniSiteGalleryPreview/);
 });
 
 test("responsive : split desktop, stack mobile", () => {
@@ -89,13 +91,11 @@ test("pas de nouvelle API / migration / champs", () => {
   assert.match(backend, /landingEventDate/);
 });
 
-test("page /e : hooks lightbox avant early returns (anti #310)", () => {
+test("page /e : Accueil sans hooks lightbox showcase", () => {
   const start = page.indexOf("export default function EventLandingPage");
   const body = page.slice(start);
-  const memoIdx = body.search(/showcaseLightboxPhotos\s*=\s*useMemo/);
-  const loadingIdx = body.search(/\n  if \(loading\) \{/);
-  assert.ok(memoIdx >= 0 && loadingIdx >= 0);
-  assert.ok(memoIdx < loadingIdx);
+  assert.doesNotMatch(body, /showcaseLightboxPhotos\s*=\s*useMemo/);
+  assert.match(body, /\n  if \(loading\) \{/);
 });
 
 if (failed > 0) {

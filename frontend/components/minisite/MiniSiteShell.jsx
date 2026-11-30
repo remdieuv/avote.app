@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EventLandingNav } from "@/components/event/EventLandingNav";
 import { MiniSiteCompactBanner } from "@/components/minisite/MiniSiteCompactBanner";
 import {
@@ -11,11 +11,13 @@ import {
 } from "@/lib/miniSiteUi";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
 
+const MS_TABS_DESKTOP_MQ = "(min-width: 900px)";
+
 /**
  * Shell commun du mini-site — Accueil / Participer + onglets facultatifs activés.
  * Bandeau compact sous la nav sur toutes les pages hors Accueil.
  * Pas d’onglet À propos (Lot 5), même grisé.
- * Nav mobile : scroll horizontal + onglet actif ramené dans le viewport.
+ * Nav mobile : scroll horizontal + flèches si overflow + onglet actif visible.
  * @param {{
  *   slug: string;
  *   activeTab: "accueil" | "participer" | "resultats" | string;
@@ -40,21 +42,77 @@ export function MiniSiteShell({
   const showCompactBanner = activeTab !== "accueil";
   const tabsNavRef = useRef(/** @type {HTMLElement | null} */ (null));
   const activeTabRef = useRef(/** @type {HTMLElement | null} */ (null));
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScrollHints = useCallback(() => {
+    const nav = tabsNavRef.current;
+    if (!nav || typeof window === "undefined") {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    if (window.matchMedia(MS_TABS_DESKTOP_MQ).matches) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    const maxScroll = nav.scrollWidth - nav.clientWidth;
+    if (maxScroll <= 2) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    setCanScrollLeft(nav.scrollLeft > 2);
+    setCanScrollRight(nav.scrollLeft < maxScroll - 2);
+  }, []);
+
+  const scrollTabsBy = useCallback(
+    (direction) => {
+      const nav = tabsNavRef.current;
+      if (!nav) return;
+      const delta = Math.max(140, Math.round(nav.clientWidth * 0.7));
+      nav.scrollBy({ left: direction * delta, behavior: "smooth" });
+      window.setTimeout(updateScrollHints, 220);
+    },
+    [updateScrollHints],
+  );
 
   useEffect(() => {
     const nav = tabsNavRef.current;
     const activeEl = activeTabRef.current;
-    if (!nav || !activeEl || typeof window === "undefined") return;
+    if (!nav || typeof window === "undefined") return undefined;
 
-    const desktop = window.matchMedia("(min-width: 900px)");
-    if (desktop.matches) return;
+    const desktop = window.matchMedia(MS_TABS_DESKTOP_MQ);
+    if (!desktop.matches && activeEl) {
+      activeEl.scrollIntoView({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
 
-    activeEl.scrollIntoView({
-      behavior: "smooth",
-      inline: "center",
-      block: "nearest",
-    });
-  }, [activeTab, visibleTabs.length]);
+    const onScroll = () => updateScrollHints();
+    const onResize = () => updateScrollHints();
+    nav.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize);
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => updateScrollHints())
+        : null;
+    ro?.observe(nav);
+
+    const t = window.setTimeout(updateScrollHints, 80);
+    const t2 = window.setTimeout(updateScrollHints, 320);
+
+    return () => {
+      nav.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+      ro?.disconnect();
+      window.clearTimeout(t);
+      window.clearTimeout(t2);
+    };
+  }, [activeTab, visibleTabs.length, updateScrollHints]);
 
   return (
     <main
@@ -71,6 +129,12 @@ export function MiniSiteShell({
     >
       <style>{`
         .ms-shell { -webkit-font-smoothing: antialiased; }
+        .ms-tabs-wrap {
+          position: relative;
+          border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+          background: rgba(255,255,255,0.72);
+          backdrop-filter: blur(10px);
+        }
         .ms-tabs {
           display: block;
           overflow-x: auto;
@@ -78,9 +142,6 @@ export function MiniSiteShell({
           overscroll-behavior-x: contain;
           scroll-snap-type: x proximity;
           scrollbar-width: none;
-          border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-          background: rgba(255,255,255,0.72);
-          backdrop-filter: blur(10px);
         }
         .ms-tabs::-webkit-scrollbar { display: none; }
         .ms-tabs-track {
@@ -93,29 +154,44 @@ export function MiniSiteShell({
           padding: 0 0.5rem;
           box-sizing: border-box;
         }
+        .ms-tabs-arrow {
+          display: none;
+          position: absolute;
+          top: 50%;
+          transform: translateY(-50%);
+          z-index: 2;
+          width: 2rem;
+          height: 2rem;
+          border: 1px solid rgba(15, 23, 42, 0.1);
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.96);
+          color: #334155;
+          font-size: 1.05rem;
+          line-height: 1;
+          cursor: pointer;
+          box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+        }
+        .ms-tabs-arrow--left { left: 0.35rem; }
+        .ms-tabs-arrow--right { right: 0.35rem; }
+        .ms-tabs-arrow:active { transform: translateY(-50%) scale(0.96); }
         @media (max-width: 899px) {
-          .ms-tabs {
-            mask-image: linear-gradient(
-              90deg,
-              transparent 0,
-              #000 0.85rem,
-              #000 calc(100% - 0.85rem),
-              transparent 100%
-            );
-          }
+          .ms-tabs-arrow { display: inline-flex; }
           .ms-tabs-track {
-            padding-inline: 0.85rem 1.25rem;
+            padding-inline: 2.35rem 2.35rem;
           }
         }
         @media (min-width: 900px) {
           .ms-tabs {
             overflow-x: visible;
             scroll-snap-type: none;
-            mask-image: none;
           }
           .ms-tabs-track {
             width: 100%;
           }
+          .ms-tabs-arrow { display: none !important; }
         }
         .ms-tab {
           flex: 0 0 auto;
@@ -151,31 +227,53 @@ export function MiniSiteShell({
 
       <EventLandingNav />
 
-      <nav
-        ref={tabsNavRef}
-        className="ms-tabs"
-        aria-label="Navigation du mini-site"
-        style={{
-          padding: `0 max(0px, calc((100% - ${marketingContentMaxWidth()}) / 2))`,
-        }}
-      >
-        <div className="ms-tabs-track">
-          {visibleTabs.map((tab) => {
-            const active = tab.id === activeTab;
-            return (
-              <Link
-                key={tab.id}
-                ref={active ? activeTabRef : undefined}
-                href={miniSiteTabHref(slug, tab.hrefSuffix)}
-                className={active ? "ms-tab ms-tab--active" : "ms-tab"}
-                aria-current={active ? "page" : undefined}
-              >
-                {tab.label}
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
+      <div className="ms-tabs-wrap">
+        {canScrollLeft ? (
+          <button
+            type="button"
+            className="ms-tabs-arrow ms-tabs-arrow--left"
+            aria-label="Onglets précédents"
+            onClick={() => scrollTabsBy(-1)}
+          >
+            ‹
+          </button>
+        ) : null}
+        <nav
+          ref={tabsNavRef}
+          className="ms-tabs"
+          aria-label="Navigation du mini-site"
+          style={{
+            padding: `0 max(0px, calc((100% - ${marketingContentMaxWidth()}) / 2))`,
+          }}
+        >
+          <div className="ms-tabs-track">
+            {visibleTabs.map((tab) => {
+              const active = tab.id === activeTab;
+              return (
+                <Link
+                  key={tab.id}
+                  ref={active ? activeTabRef : undefined}
+                  href={miniSiteTabHref(slug, tab.hrefSuffix)}
+                  className={active ? "ms-tab ms-tab--active" : "ms-tab"}
+                  aria-current={active ? "page" : undefined}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+        {canScrollRight ? (
+          <button
+            type="button"
+            className="ms-tabs-arrow ms-tabs-arrow--right"
+            aria-label="Onglets suivants"
+            onClick={() => scrollTabsBy(1)}
+          >
+            ›
+          </button>
+        ) : null}
+      </div>
 
       {showCompactBanner ? (
         <MiniSiteCompactBanner payload={landingPayload} />

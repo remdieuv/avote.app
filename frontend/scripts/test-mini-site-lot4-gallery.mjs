@@ -66,7 +66,7 @@ test("Accueil : aperçu Galerie si activé, pas de doublon showcase", () => {
   assert.match(homePage, /MiniSiteGalleryPreview/);
   assert.match(homePage, /galleryTabOn/);
   assert.match(homePage, /galleryPreview/);
-  assert.match(homePage, /showcasePhotosList = galleryTabOn/);
+  assert.match(homePage, /const showcasePhotosList = \[\]/);
   assert.match(gallery, /Voir la galerie/);
 });
 

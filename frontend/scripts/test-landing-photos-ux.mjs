@@ -89,11 +89,11 @@ test("Likes / delete / orga préservés dans le fil", () => {
   assert.match(feedUi, /HeartIcon/);
 });
 
-test("Showcase landing aussi branché à la lightbox", () => {
-  assert.match(page, /LandingPhotoLightbox/);
-  assert.match(page, /showcaseLightboxIndex/);
+test("Accueil : plus de lightbox showcase (Galerie via onglet Lot 4)", () => {
+  assert.doesNotMatch(page, /LandingPhotoLightbox|showcaseLightboxIndex/);
   assert.match(page, /LandingEvenementPresentation/);
-  assert.match(page, /onOpenPhoto/);
+  assert.match(page, /const showcasePhotosList = \[\]/);
+  assert.match(page, /MiniSiteGalleryPreview/);
 });
 
 test("Admin Landing : bouton Régie à côté Salle live / Landing", () => {
@@ -119,17 +119,12 @@ test("Pas de changement API / schéma dans ce lot", () => {
   assert.doesNotMatch(lightbox, /fetch\(/);
 });
 
-test("React #310 : showcaseLightboxPhotos useMemo avant if (loading)", () => {
+test("React #310 : pas de hook lightbox showcase Accueil", () => {
   const start = page.indexOf("export default function EventLandingPage");
   assert.ok(start >= 0, "EventLandingPage introuvable");
   const body = page.slice(start);
-  const memoIdx = body.search(/showcaseLightboxPhotos\s*=\s*useMemo/);
-  const loadingIdx = body.search(/\n  if \(loading\) \{/);
-  assert.ok(memoIdx >= 0 && loadingIdx >= 0);
-  assert.ok(
-    memoIdx < loadingIdx,
-    "useMemo après if (loading) → React #310 au passage chargement→contenu",
-  );
+  assert.doesNotMatch(body, /showcaseLightboxPhotos\s*=\s*useMemo/);
+  assert.match(body, /\n  if \(loading\) \{/);
 });
 
 if (failed > 0) {
