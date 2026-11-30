@@ -133,6 +133,10 @@ const {
   buildMinisiteJournalNewsDetail,
 } = require("./lib/miniSiteJournal");
 const {
+  resolveGalleryPhotoLimit,
+  buildMinisiteGallery,
+} = require("./lib/miniSiteGallery");
+const {
   CAPTION_MAX,
   PROGRAM_TITLE_MAX,
   PROGRAM_TIME_MAX,
@@ -602,7 +606,8 @@ const minisiteResultsLimiter = rateLimit({
 const CUSTOM_THEME_MODES = new Set(["dark", "light", "auto"]);
 const CUSTOM_OVERLAY = new Set(["low", "medium", "strong"]);
 const MAX_EVENT_LANDING_PHOTOS = 50;
-const MAX_EVENT_LANDING_SHOWCASE_PHOTOS = 30;
+/** Plafond absolu technique (garde-fou) ; la limite produit = Event.galleryPhotoLimit (défaut 10). */
+const MAX_EVENT_LANDING_SHOWCASE_PHOTOS = 500;
 
 const uploadMiddleware = multer({
   storage: multer.memoryStorage(),
@@ -4485,6 +4490,25 @@ app.get("/events/slug/:slug/landing", async (req, res) => {
             })
           ).items
         : [],
+      galleryPreview: event.miniSiteTabGallery
+        ? (
+            await buildMinisiteGallery(prisma, event, {
+              slug: event.slug,
+              limitPreview: 3,
+              resolveMediaUrl: (u, publicId, opts) =>
+                resolveDeliverableMediaUrl(
+                  u,
+                  publicId ||
+                    (isProtectedUrlMarker(u)
+                      ? String(u).replace(/^protected:\/\//, "")
+                      : null),
+                  mediaEvent,
+                  absolutizeStoredAssetUrl,
+                  opts || {},
+                ),
+            })
+          )
+        : null,
       ...visibilityFields,
       seo: {
         robots: isInviteProtectionEnabled(event)
@@ -4676,6 +4700,74 @@ app.get(
 );
 
 /**
+ * Lot 4 — charge l’événement landing + invite + flag onglet Galerie.
+ * @returns {Promise<{ ok: true; event: object } | { ok: false; status: number; body: object }>}
+ */
+async function resolveMinisiteGalleryAccess(req, slug) {
+  const event = await prisma.event.findUnique({
+    where: { slug },
+    select: {
+      id: true,
+      slug: true,
+      userId: true,
+      landingEnabled: true,
+      inviteEnabled: true,
+      mediaProtectionEnabled: true,
+      miniSiteTabGallery: true,
+      galleryPhotoLimit: true,
+      isLiveConsumed: true,
+      consultationMode: true,
+      selfServiceSelectedPollIds: true,
+      selfServiceOpen: true,
+      visibility: true,
+    },
+  });
+  if (!event) {
+    return {
+      ok: false,
+      status: 404,
+      body: { error: "Événement introuvable." },
+    };
+  }
+  if (!event.landingEnabled) {
+    return {
+      ok: false,
+      status: 404,
+      body: { error: "Landing introuvable.", enabled: false, slug: event.slug },
+    };
+  }
+  const access = await resolveLandingSouvenirAccess(event, req);
+  if (!access.allowed) {
+    return {
+      ok: false,
+      status: 401,
+      body: {
+        error: "Souvenirs protégés — connexion et invitation requises.",
+        code: "INVITE_REQUIRED",
+        enabled: true,
+        slug: event.slug,
+        inviteEnabled: true,
+        invitePath: `/invite/${event.slug}`,
+        joinPath: `/join/${event.slug}`,
+      },
+    };
+  }
+  if (!event.miniSiteTabGallery) {
+    return {
+      ok: false,
+      status: 404,
+      body: {
+        error: "Onglet Galerie désactivé.",
+        code: "MINISITE_GALLERY_DISABLED",
+        enabled: false,
+        slug: event.slug,
+      },
+    };
+  }
+  return { ok: true, event };
+}
+
+/**
  * Lot 3 — charge l’événement landing + invite + flag onglet Journal.
  * @returns {Promise<{ ok: true; event: object } | { ok: false; status: number; body: object }>}
  */
@@ -4828,6 +4920,47 @@ app.get(
         });
       }
       return res.json(built.payload);
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+/** Lot 4 — Galerie publique (grille + miniatures). */
+app.get(
+  "/events/slug/:slug/landing/gallery",
+  minisiteResultsLimiter,
+  async (req, res) => {
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      const slug =
+        typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+      if (!slug) {
+        return res.status(400).json({ error: "Slug invalide." });
+      }
+      const gate = await resolveMinisiteGalleryAccess(req, slug);
+      if (!gate.ok) {
+        return res.status(gate.status).json(gate.body);
+      }
+      const mediaEvent = {
+        mediaProtectionEnabled: isMediaProtectionEnabled(gate.event),
+      };
+      const payload = await buildMinisiteGallery(prisma, gate.event, {
+        slug: gate.event.slug,
+        resolveMediaUrl: (u, publicId, opts) =>
+          resolveDeliverableMediaUrl(
+            u,
+            publicId ||
+              (isProtectedUrlMarker(u)
+                ? String(u).replace(/^protected:\/\//, "")
+                : null),
+            mediaEvent,
+            absolutizeStoredAssetUrl,
+            opts || {},
+          ),
+      });
+      return res.json(payload);
     } catch (e) {
       console.error(e);
       return res.status(500).json({ error: "Erreur serveur." });
@@ -5641,7 +5774,7 @@ app.patch("/events/:eventId/customization", requireAuth, async (req, res) => {
       data.miniSiteShowKeyStats = body.miniSiteShowKeyStats;
     }
 
-    // Lots 2–3 : Résultats + Journal activables ; Lots 4–5 non disponibles.
+    // Lots 2–4 : Résultats + Journal + Galerie ; Lot 5 (À propos) non disponible.
     for (const tabKey of [
       "miniSiteTabResults",
       "miniSiteTabJournal",
@@ -6408,7 +6541,10 @@ app.delete(
   },
 );
 
-/** Galerie « événement » (teaser) — customization uniquement, max 30 (hors message-only). */
+/**
+ * Galerie mini-site (EventLandingShowcasePhoto showInGallery=true).
+ * Limite produit = Event.galleryPhotoLimit (défaut 10) ; FOR UPDATE anti-course.
+ */
 app.post("/events/:eventId/landing/showcase-photos", requireAuth, async (req, res) => {
   try {
     const { eventId } = req.params;
@@ -6425,34 +6561,62 @@ app.post("/events/:eventId/landing/showcase-photos", requireAuth, async (req, re
     if (!req.file) {
       return res.status(400).json({ error: "Fichier manquant (champ file)." });
     }
-    const count = await prisma.eventLandingShowcasePhoto.count({
-      where: { eventId, showInGallery: true },
-    });
-    if (count >= MAX_EVENT_LANDING_SHOWCASE_PHOTOS) {
-      return res.status(400).json({
-        error: `Galerie événement limitée à ${MAX_EVENT_LANDING_SHOWCASE_PHOTOS} photos.`,
-      });
-    }
     const evMedia = await prisma.event.findUnique({
       where: { id: eventId },
-      select: { mediaProtectionEnabled: true },
+      select: {
+        mediaProtectionEnabled: true,
+        galleryPhotoLimit: true,
+      },
     });
+    if (!evMedia) {
+      return res.status(404).json({ error: "Événement introuvable." });
+    }
+    const galleryLimit = resolveGalleryPhotoLimit(evMedia);
     const uploadResult = await uploadImageBufferToCloudinary({
       buffer: req.file.buffer,
       eventId,
       kind: "landing_showcase_photo",
-      authenticated: isMediaProtectionEnabled(evMedia || {}),
+      authenticated: isMediaProtectionEnabled(evMedia),
     });
-    const stored = persistProtectedUploadFields(uploadResult, evMedia || {});
-    const row = await prisma.eventLandingShowcasePhoto.create({
-      data: {
-        eventId,
-        url: stored.url,
-        cloudinaryPublicId: stored.cloudinaryPublicId,
-        showInGallery: true,
-      },
-    });
-    return res.status(201).json(mapShowcasePhotoJson(row, evMedia || {}));
+    const stored = persistProtectedUploadFields(uploadResult, evMedia);
+    try {
+      const row = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`;
+        const count = await tx.eventLandingShowcasePhoto.count({
+          where: { eventId, showInGallery: true },
+        });
+        if (count >= galleryLimit || count >= MAX_EVENT_LANDING_SHOWCASE_PHOTOS) {
+          const err = new Error(
+            `Galerie limitée à ${galleryLimit} photos (${count} déjà utilisées).`,
+          );
+          err.status = 400;
+          err.code = "GALLERY_LIMIT";
+          throw err;
+        }
+        return tx.eventLandingShowcasePhoto.create({
+          data: {
+            eventId,
+            url: stored.url,
+            cloudinaryPublicId: stored.cloudinaryPublicId,
+            showInGallery: true,
+          },
+        });
+      });
+      return res.status(201).json({
+        ...mapShowcasePhotoJson(row, evMedia),
+        galleryPhotoLimit: galleryLimit,
+      });
+    } catch (inner) {
+      void destroyCloudinaryByPublicId(stored.cloudinaryPublicId);
+      if (inner && typeof inner === "object" && inner.code === "GALLERY_LIMIT") {
+        return res.status(400).json({
+          error: inner.message,
+          code: "GALLERY_LIMIT",
+          galleryPhotoLimit: galleryLimit,
+        });
+      }
+      throw inner;
+    }
   } catch (e) {
     if (e && typeof e === "object" && e.code === "LIMIT_FILE_SIZE") {
       return res.status(400).json({ error: "Fichier trop volumineux (max 5 Mo)." });

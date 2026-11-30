@@ -43,22 +43,24 @@ const landingEntry = read("app/admin/events/[eventId]/landing/page.jsx");
 const hook = read("lib/useMiniSiteLanding.js");
 const labels = read("lib/eventPageLabels.js");
 
-test("onglets visibles : Accueil + Participer + Résultats si enabled", () => {
+test("onglets visibles : Accueil + Participer + facultatifs si enabled", () => {
   const withResults = resolveVisibleMiniSiteTabs([
     { id: "accueil", enabled: true },
     { id: "participer", enabled: true },
     { id: "resultats", enabled: true },
     { id: "journal", enabled: true },
+    { id: "galerie", enabled: true },
   ]);
   assert.deepEqual(
     withResults.map((t) => t.id),
-    ["accueil", "participer", "resultats"],
+    ["accueil", "participer", "resultats", "journal", "galerie"],
   );
   const without = resolveVisibleMiniSiteTabs([
     { id: "accueil", enabled: true },
     { id: "participer", enabled: true },
     { id: "resultats", enabled: false },
-    { id: "journal", enabled: true },
+    { id: "journal", enabled: false },
+    { id: "galerie", enabled: false },
   ]);
   assert.deepEqual(
     without.map((t) => t.id),
@@ -91,18 +93,18 @@ test("Participer : route /e/[slug]/participer sans iframe ni moteur dupliqué", 
   assert.doesNotMatch(part, /submitVote|POST.*\/votes/);
 });
 
-test("Shell : pas d’onglets Lots 3–5 (ni Bientôt)", () => {
+test("Shell : pas d’onglets À propos (ni Bientôt)", () => {
   assert.match(shell, /resolveVisibleMiniSiteTabs/);
   assert.match(shell, /EventLandingNav/);
   assert.match(shell, /AVOTE/);
   assert.doesNotMatch(shell, /Bientôt/);
-  assert.doesNotMatch(shell, /journal|galerie|a-propos/);
+  assert.doesNotMatch(shell, /activeTab=["']a-propos["']/);
   const tabs = resolveVisibleMiniSiteTabs([
     { id: "accueil", enabled: true },
     { id: "participer", enabled: true },
     { id: "resultats", enabled: false },
     { id: "journal", enabled: false },
-    { id: "galerie", enabled: true },
+    { id: "galerie", enabled: false },
     { id: "a-propos", enabled: true },
   ]);
   assert.deepEqual(
@@ -139,10 +141,7 @@ test("admin landing : QR distincts + keyStats + toggle Résultats", () => {
   assert.match(admin, /miniSiteTabResults/);
   assert.doesNotMatch(admin, /Bientôt/);
   assert.doesNotMatch(admin, /Lot\s*1|lots suivants/i);
-  assert.doesNotMatch(
-    admin,
-    /id:\s*["']journal["']|id:\s*["']galerie["']/,
-  );
+  assert.match(admin, /Afficher l’onglet Galerie|miniSiteTabGallery/);
   assert.match(admin, /\/join/);
   assert.match(admin, /\/e\//);
 });

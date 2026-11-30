@@ -30,9 +30,20 @@ function toProtectedUrlMarker(publicId) {
  * @param {string | null | undefined} publicId
  * @param {{ mediaProtectionEnabled?: boolean }} event
  * @param {(url: string|null|undefined) => string|null} absolutize
+ * @param {{ width?: number }} [opts] — miniature Cloudinary (w_*, c_limit)
  * @returns {string | null}
  */
-function resolveDeliverableMediaUrl(storedUrl, publicId, event, absolutize) {
+function resolveDeliverableMediaUrl(
+  storedUrl,
+  publicId,
+  event,
+  absolutize,
+  opts = {},
+) {
+  const width =
+    typeof opts.width === "number" && opts.width > 0
+      ? Math.min(Math.floor(opts.width), 2400)
+      : undefined;
   if (isMediaProtectionEnabled(event)) {
     const id =
       (typeof publicId === "string" && publicId.trim()) ||
@@ -44,7 +55,10 @@ function resolveDeliverableMediaUrl(storedUrl, publicId, event, absolutize) {
       return null;
     }
     try {
-      return signedAuthenticatedImageUrl(id);
+      return signedAuthenticatedImageUrl(
+        id,
+        width ? { width } : undefined,
+      );
     } catch {
       return null;
     }
@@ -52,9 +66,28 @@ function resolveDeliverableMediaUrl(storedUrl, publicId, event, absolutize) {
   if (isProtectedUrlMarker(storedUrl)) {
     return null;
   }
-  return typeof absolutize === "function"
-    ? absolutize(storedUrl)
-    : storedUrl || null;
+  const base =
+    typeof absolutize === "function"
+      ? absolutize(storedUrl)
+      : storedUrl || null;
+  if (base && width) {
+    return injectCloudinaryLimitTransform(base, width) || base;
+  }
+  return base;
+}
+
+/**
+ * Insère une transformation limit/quality sur une URL Cloudinary /upload/.
+ * @param {string} url
+ * @param {number} width
+ */
+function injectCloudinaryLimitTransform(url, width) {
+  if (typeof url !== "string" || !url.includes("/upload/")) return null;
+  if (/\/upload\/(?:[^/]+,)*w_\d+/.test(url)) return url;
+  return url.replace(
+    "/upload/",
+    `/upload/w_${width},c_limit,q_auto,f_auto/`,
+  );
 }
 
 /**

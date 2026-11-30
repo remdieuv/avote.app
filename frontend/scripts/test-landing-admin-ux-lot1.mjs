@@ -45,17 +45,17 @@ test("blocs orga stables (Publication → Fil)", () => {
   // Titres de section h2 (commentaire de lot + libellé affiché)
   assert.match(page, /\{\/\* 1\. Publication \*\/\}/);
   assert.match(page, /\{\/\* 2\. Personnalisation \*\/\}/);
-  assert.match(page, /\{\/\* 4\. Galerie événement \*\/\}/);
+  assert.match(page, /\{\/\* 4\. Galerie/);
   assert.match(page, /\{\/\* 5\. Fil de l/);
   assert.match(page, />\s*Publication\s*</);
   assert.match(page, />\s*Personnalisation\s*</);
-  assert.match(page, />\s*Galerie événement\s*</);
+  assert.match(page, />\s*Galerie\s*</);
   assert.match(page, /LandingFeedAdminPanel/);
   assert.match(page, /Fil de l/);
 });
 
-test("vocabulaire canonique Galerie événement + Fil", () => {
-  assert.match(page, /Galerie événement/);
+test("vocabulaire canonique Galerie + Fil", () => {
+  assert.match(page, /Galerie/);
   assert.match(page, /LandingFeedAdminPanel|Fil de l/);
   assert.doesNotMatch(page, /Galerie live/);
   assert.doesNotMatch(page, /Photos live publiées/);
@@ -78,7 +78,7 @@ test("distinction Enregistrer vs galeries immédiates", () => {
   assert.match(feedAdmin, /En ligne dès l’ajout/);
   assert.match(page, /Publication \/ personnalisation non enregistrées \(galeries déjà en ligne\)/);
   assert.match(page, /Publication & personnalisation à jour · galeries immédiates/);
-  assert.match(page, /LANDING_SHOWCASE_MAX/);
+  assert.match(page, /LANDING_SHOWCASE_DEFAULT_MAX|galleryPhotoLimit/);
   assert.match(page, /LANDING_LIVE_PHOTOS_MAX/);
 });
 

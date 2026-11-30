@@ -248,6 +248,11 @@ model Event {
   miniSiteTabJournal Boolean @default(false)
   miniSiteTabGallery Boolean @default(false)
   miniSiteTabAbout   Boolean @default(false)
+  /**
+   * Capacité Galerie mini-site (EventLandingShowcasePhoto showInGallery=true).
+   * Défaut 10 ; augmentable sans nouvelle architecture (packs futurs).
+   */
+  galleryPhotoLimit Int @default(10)
   /** Présentation ✨ L'événement — textes libres optionnels (pas de timezone). */
   landingEventDate String?
   landingVenue     String?

@@ -13,6 +13,7 @@ const {
   filterPollsForPublicSurface,
   landingFeedResultPollsWhere,
 } = require("./publicPollVisibility");
+const { resolveGalleryPhotoLimit } = require("./miniSiteGallery");
 
 const MINI_SITE_TABS = Object.freeze([
   { id: "accueil", path: "", required: true },
@@ -25,10 +26,14 @@ const MINI_SITE_TABS = Object.freeze([
 
 /**
  * Onglets facultatifs déjà développés (activables côté public si flag orga).
- * Lots 4–5 restent non disponibles.
+ * Lot 5 (À propos) reste non disponible.
  */
 const MINI_SITE_AVAILABLE_OPTIONAL_FLAGS = Object.freeze(
-  new Set(["miniSiteTabResults", "miniSiteTabJournal"]),
+  new Set([
+    "miniSiteTabResults",
+    "miniSiteTabJournal",
+    "miniSiteTabGallery",
+  ]),
 );
 
 /**
@@ -87,6 +92,7 @@ function miniSiteApiFields(event, opts = {}) {
     miniSiteTabJournal: flags.journal,
     miniSiteTabGallery: flags.gallery,
     miniSiteTabAbout: flags.about,
+    galleryPhotoLimit: resolveGalleryPhotoLimit(event),
     tabs: publicTabs,
   };
 }

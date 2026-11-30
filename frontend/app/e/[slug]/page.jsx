@@ -11,6 +11,7 @@ import {
   normalizeLightboxPhotos,
 } from "@/components/event/LandingPhotoLightbox";
 import { MiniSiteHome } from "@/components/minisite/MiniSiteHome";
+import { MiniSiteGalleryPreview } from "@/components/minisite/MiniSiteGallery";
 import { MiniSiteJournalPreview } from "@/components/minisite/MiniSiteJournal";
 import { MiniSiteShell } from "@/components/minisite/MiniSiteShell";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
@@ -29,8 +30,8 @@ import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
 import { useMiniSiteLanding } from "@/lib/useMiniSiteLanding";
 
 /**
- * Mini-site — Accueil (Lot 1 + Lot 3 aperçu Journal).
- * Fil hybride conservé si Journal désactivé ; aperçu Journal sinon.
+ * Mini-site — Accueil (Lots 1–4).
+ * Fil hybride si Journal désactivé ; aperçu Journal / Galerie si onglets actifs.
  */
 export default function EventLandingPage() {
   const params = useParams();
@@ -163,9 +164,16 @@ export default function EventLandingPage() {
     (step) =>
       String(step?.timeLabel || "").trim() && String(step?.title || "").trim(),
   );
-  const showcasePhotosList = Array.isArray(payload.showcasePhotos)
-    ? payload.showcasePhotos
-    : [];
+  const galleryTabOn =
+    payload.miniSiteTabGallery === true ||
+    (Array.isArray(payload.tabs) &&
+      payload.tabs.some((t) => t && t.id === "galerie" && t.enabled === true));
+  /** Galerie historique Accueil : masquée si l’onglet Galerie est actif (évite doublon). */
+  const showcasePhotosList = galleryTabOn
+    ? []
+    : Array.isArray(payload.showcasePhotos)
+      ? payload.showcasePhotos
+      : [];
   const landingIntroBody =
     typeof payload.landingIntroBody === "string"
       ? payload.landingIntroBody.trim()
@@ -193,6 +201,12 @@ export default function EventLandingPage() {
   const journalPreviewItems = Array.isArray(payload.journalPreview)
     ? payload.journalPreview
     : [];
+  const galleryPreview =
+    galleryTabOn &&
+    payload.galleryPreview &&
+    typeof payload.galleryPreview === "object"
+      ? /** @type {Record<string, unknown>} */ (payload.galleryPreview)
+      : null;
   const showFeedBlock =
     !journalTabOn &&
     shouldShowLandingFeedBlock({
@@ -280,6 +294,14 @@ export default function EventLandingPage() {
           <MiniSiteJournalPreview
             slug={slug}
             items={journalPreviewItems}
+            accent={accent}
+          />
+        ) : null}
+
+        {galleryTabOn && galleryPreview ? (
+          <MiniSiteGalleryPreview
+            slug={slug}
+            preview={galleryPreview}
             accent={accent}
           />
         ) : null}

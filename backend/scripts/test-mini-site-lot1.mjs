@@ -68,7 +68,7 @@ test("onglets fixes dans l’ordre Accueil → À propos", () => {
   assert.equal(MINI_SITE_TABS[1].required, true);
 });
 
-test("API publique : Accueil/Participer + Résultats/Journal si activés (pas de Lots 4–5)", () => {
+test("API publique : Accueil/Participer + Résultats/Journal/Galerie si activés (pas Lot 5)", () => {
   const fields = miniSiteApiFields(
     {
       miniSiteShowKeyStats: true,
@@ -81,11 +81,12 @@ test("API publique : Accueil/Participer + Résultats/Journal si activés (pas de
   );
   assert.deepEqual(
     fields.tabs.map((t) => t.id),
-    ["accueil", "participer", "resultats", "journal"],
+    ["accueil", "participer", "resultats", "journal", "galerie"],
   );
   assert.equal(fields.tabs.every((t) => t.enabled === true), true);
   assert.equal(fields.miniSiteTabResults, true);
   assert.equal(fields.miniSiteTabJournal, true);
+  assert.equal(fields.miniSiteTabGallery, true);
   assert.equal(fields.miniSiteShowKeyStats, true);
   const off = miniSiteApiFields(
     { miniSiteTabResults: false, miniSiteTabJournal: false },
