@@ -16,7 +16,7 @@ const MS_TABS_DESKTOP_MQ = "(min-width: 900px)";
 /**
  * Shell commun du mini-site — Accueil / Participer + onglets facultatifs activés.
  * Bandeau compact sous la nav sur toutes les pages hors Accueil.
- * Pas d’onglet À propos (Lot 5), même grisé.
+ * Ordre max : Accueil / Participer / Résultats / Journal / Galerie / À propos.
  * Nav mobile : scroll horizontal + colonnes flèches dédiées (sans superposition)
  * si overflow + onglet actif visible.
  * @param {{

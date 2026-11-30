@@ -253,6 +253,17 @@ model Event {
    * Défaut 10 ; augmentable sans nouvelle architecture (packs futurs).
    */
   galleryPhotoLimit Int @default(10)
+  /**
+   * Lot 5 — À propos : présentation organisateur (saisie explicite uniquement).
+   * Ne jamais préremplir depuis User / OrganizerProfile.
+   */
+  aboutOrganizerName String?
+  aboutBio           String?
+  aboutWebsite       String?
+  aboutEmail         String?
+  aboutPhone         String?
+  /** JSON [{ network, url }] — réseaux renseignés explicitement. */
+  aboutSocialLinks   Json?
   /** Présentation ✨ L'événement — textes libres optionnels (pas de timezone). */
   landingEventDate String?
   landingVenue     String?
@@ -294,6 +305,7 @@ model Event {
   landingShowcasePhotos EventLandingShowcasePhoto[]
   landingMessages       EventLandingMessage[]
   landingProgramItems   EventLandingProgramItem[]
+  aboutPartners         EventAboutPartner[]
   guestAccesses         EventGuestAccess[]
 
   @@index([userId])
@@ -416,6 +428,25 @@ model EventLandingProgramItem {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, sortOrder, createdAt])
+}
+
+/**
+ * Lot 5 — partenaires / sponsors (max 5 par événement, appliqué API).
+ */
+model EventAboutPartner {
+  id                 String   @id @default(cuid())
+  eventId            String
+  name               String
+  logoUrl            String?
+  cloudinaryPublicId String?
+  linkUrl            String?
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 

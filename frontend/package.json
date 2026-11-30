@@ -43,6 +43,7 @@
     "test:mini-site-lot4": "node scripts/test-mini-site-lot4-gallery.mjs",
     "test:mini-site-lot4-finition": "node scripts/test-mini-site-lot4-galerie-finition.mjs",
     "test:mini-site-lot4-visibilite-nav": "node scripts/test-mini-site-lot4-visibilite-nav.mjs",
+    "test:mini-site-lot5": "node scripts/test-mini-site-lot5-about.mjs",
     "test:mini-site-bandeau-compact": "node scripts/test-mini-site-bandeau-compact.mjs",
     "test:landing-admin-ux-lot1": "node scripts/test-landing-admin-ux-lot1.mjs",
     "test:landing-admin-preview-sticky": "node scripts/test-landing-admin-preview-sticky.mjs",

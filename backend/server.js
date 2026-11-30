@@ -137,6 +137,20 @@ const {
   buildMinisiteGallery,
 } = require("./lib/miniSiteGallery");
 const {
+  MAX_ABOUT_PARTNERS,
+  ABOUT_NAME_MAX,
+  ABOUT_BIO_MAX,
+  ABOUT_PHONE_MAX,
+  ABOUT_PARTNER_NAME_MAX,
+  normalizeAboutHttpUrl,
+  normalizeAboutEmail,
+  normalizeAboutText,
+  normalizeAboutSocialLinks,
+  mapAboutPartnerJson,
+  buildMinisiteAbout,
+  aboutAdminFields,
+} = require("./lib/miniSiteAbout");
+const {
   CAPTION_MAX,
   PROGRAM_TITLE_MAX,
   PROGRAM_TIME_MAX,
@@ -330,6 +344,7 @@ function eventCustomizationJson(event) {
       landingKeepPhotosAfter: true,
       landingKeepResultsAfter: true,
       landingKeepMessagesAfter: true,
+      ...aboutAdminFields(null),
       ...miniSiteApiFields(null, { allowOptionalTabs: true }),
     };
   }
@@ -369,6 +384,7 @@ function eventCustomizationJson(event) {
     landingKeepPhotosAfter: event.landingKeepPhotosAfter !== false,
     landingKeepResultsAfter: event.landingKeepResultsAfter !== false,
     landingKeepMessagesAfter: event.landingKeepMessagesAfter !== false,
+    ...aboutAdminFields(event),
     ...miniSiteApiFields(event, { allowOptionalTabs: true }),
   };
 }
@@ -3600,6 +3616,12 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
           landingKeepPhotosAfter: source.landingKeepPhotosAfter !== false,
           landingKeepResultsAfter: source.landingKeepResultsAfter !== false,
           landingKeepMessagesAfter: source.landingKeepMessagesAfter !== false,
+          aboutOrganizerName: source.aboutOrganizerName ?? null,
+          aboutBio: source.aboutBio ?? null,
+          aboutWebsite: source.aboutWebsite ?? null,
+          aboutEmail: source.aboutEmail ?? null,
+          aboutPhone: source.aboutPhone ?? null,
+          aboutSocialLinks: source.aboutSocialLinks ?? undefined,
           slug,
           status: "PUBLISHED",
           /** Copie = nouvel événement → privé par défaut (pas de reprise PUBLIC). */
@@ -3631,6 +3653,24 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
             timeLabel: step.timeLabel,
             title: step.title,
             sortOrder: step.sortOrder,
+          },
+        });
+      }
+
+      const sourcePartners = await tx.eventAboutPartner.findMany({
+        where: { eventId: source.id },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        take: MAX_ABOUT_PARTNERS,
+      });
+      for (const partner of sourcePartners) {
+        await tx.eventAboutPartner.create({
+          data: {
+            eventId: event.id,
+            name: partner.name,
+            logoUrl: partner.logoUrl ?? null,
+            cloudinaryPublicId: partner.cloudinaryPublicId ?? null,
+            linkUrl: partner.linkUrl ?? null,
+            sortOrder: partner.sortOrder,
           },
         });
       }
@@ -4969,6 +5009,132 @@ app.get(
 );
 
 /**
+ * Lot 5 — charge l’événement landing + invite + flag onglet À propos.
+ * @returns {Promise<{ ok: true; event: object } | { ok: false; status: number; body: object }>}
+ */
+async function resolveMinisiteAboutAccess(req, slug) {
+  const event = await prisma.event.findUnique({
+    where: { slug },
+    select: {
+      id: true,
+      slug: true,
+      userId: true,
+      landingEnabled: true,
+      inviteEnabled: true,
+      mediaProtectionEnabled: true,
+      miniSiteTabAbout: true,
+      logoUrl: true,
+      primaryColor: true,
+      aboutOrganizerName: true,
+      aboutBio: true,
+      aboutWebsite: true,
+      aboutEmail: true,
+      aboutPhone: true,
+      aboutSocialLinks: true,
+      visibility: true,
+    },
+  });
+  if (!event) {
+    return {
+      ok: false,
+      status: 404,
+      body: { error: "Événement introuvable." },
+    };
+  }
+  if (!event.landingEnabled) {
+    return {
+      ok: false,
+      status: 404,
+      body: { error: "Landing introuvable.", enabled: false, slug: event.slug },
+    };
+  }
+  const access = await resolveLandingSouvenirAccess(event, req);
+  if (!access.allowed) {
+    return {
+      ok: false,
+      status: 401,
+      body: {
+        error: "Souvenirs protégés — connexion et invitation requises.",
+        code: "INVITE_REQUIRED",
+        enabled: true,
+        slug: event.slug,
+        inviteEnabled: true,
+        invitePath: `/invite/${event.slug}`,
+        joinPath: `/join/${event.slug}`,
+      },
+    };
+  }
+  if (!event.miniSiteTabAbout) {
+    return {
+      ok: false,
+      status: 404,
+      body: {
+        error: "Onglet À propos désactivé.",
+        code: "MINISITE_ABOUT_DISABLED",
+        enabled: false,
+        slug: event.slug,
+      },
+    };
+  }
+  return { ok: true, event };
+}
+
+/** Lot 5 — page À propos publique (orga + partenaires). */
+app.get(
+  "/events/slug/:slug/landing/about",
+  minisiteResultsLimiter,
+  async (req, res) => {
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      const slug =
+        typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+      if (!slug) {
+        return res.status(400).json({ error: "Slug invalide." });
+      }
+      const gate = await resolveMinisiteAboutAccess(req, slug);
+      if (!gate.ok) {
+        return res.status(gate.status).json(gate.body);
+      }
+      const mediaEvent = {
+        mediaProtectionEnabled: isMediaProtectionEnabled(gate.event),
+      };
+      const partners = await prisma.eventAboutPartner.findMany({
+        where: { eventId: gate.event.id },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        take: MAX_ABOUT_PARTNERS,
+      });
+      const payload = buildMinisiteAbout(gate.event, partners, {
+        slug: gate.event.slug,
+        resolveLogoUrl: (u) =>
+          resolveDeliverableMediaUrl(
+            u,
+            isProtectedUrlMarker(u)
+              ? String(u).replace(/^protected:\/\//, "")
+              : null,
+            mediaEvent,
+            absolutizeStoredAssetUrl,
+          ),
+        resolveMediaUrl: (u, publicId, opts) =>
+          resolveDeliverableMediaUrl(
+            u,
+            publicId ||
+              (isProtectedUrlMarker(u)
+                ? String(u).replace(/^protected:\/\//, "")
+                : null),
+            mediaEvent,
+            absolutizeStoredAssetUrl,
+            opts || {},
+          ),
+      });
+      return res.json(payload);
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+/**
  * @param {unknown} raw
  * @returns {string | null | undefined} undefined = invalide
  */
@@ -5024,6 +5190,9 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
               orderBy: { createdAt: "asc" },
             },
             landingProgramItems: {
+              orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+            },
+            aboutPartners: {
               orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
             },
           }),
@@ -5148,6 +5317,25 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
               title: step.title,
               sortOrder: step.sortOrder,
               createdAt: step.createdAt.toISOString(),
+            }),
+          ),
+      aboutPartners: scopeLive
+        ? []
+        : (event.aboutPartners || []).map((p) =>
+            mapAboutPartnerJson(p, {
+              resolveMediaUrl: (u, publicId, opts) =>
+                resolveDeliverableMediaUrl(
+                  u,
+                  publicId ||
+                    (isProtectedUrlMarker(u)
+                      ? String(u).replace(/^protected:\/\//, "")
+                      : null),
+                  {
+                    mediaProtectionEnabled: isMediaProtectionEnabled(event),
+                  },
+                  absolutizeStoredAssetUrl,
+                  opts,
+                ),
             }),
           ),
     });
@@ -5776,7 +5964,7 @@ app.patch("/events/:eventId/customization", requireAuth, async (req, res) => {
       data.miniSiteShowKeyStats = body.miniSiteShowKeyStats;
     }
 
-    // Lots 2–4 : Résultats + Journal + Galerie ; Lot 5 (À propos) non disponible.
+    // Lots 2–5 : Résultats + Journal + Galerie + À propos.
     for (const tabKey of [
       "miniSiteTabResults",
       "miniSiteTabJournal",
@@ -5883,6 +6071,50 @@ app.patch("/events/:eventId/customization", requireAuth, async (req, res) => {
         return res.status(400).json({ error: `${photoKey} invalide.` });
       }
       data[photoKey] = normalized;
+    }
+
+    // Lot 5 — À propos (saisie explicite ; jamais prérempli depuis le compte).
+    if (Object.prototype.hasOwnProperty.call(body, "aboutOrganizerName")) {
+      const v = normalizeAboutText(body.aboutOrganizerName, ABOUT_NAME_MAX);
+      if (v === undefined) {
+        return res.status(400).json({ error: "aboutOrganizerName invalide." });
+      }
+      data.aboutOrganizerName = v;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "aboutBio")) {
+      const v = normalizeAboutText(body.aboutBio, ABOUT_BIO_MAX);
+      if (v === undefined) {
+        return res.status(400).json({ error: "aboutBio invalide." });
+      }
+      data.aboutBio = v;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "aboutWebsite")) {
+      const v = normalizeAboutHttpUrl(body.aboutWebsite);
+      if (v === undefined) {
+        return res.status(400).json({ error: "aboutWebsite invalide." });
+      }
+      data.aboutWebsite = v;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "aboutEmail")) {
+      const v = normalizeAboutEmail(body.aboutEmail);
+      if (v === undefined) {
+        return res.status(400).json({ error: "aboutEmail invalide." });
+      }
+      data.aboutEmail = v;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "aboutPhone")) {
+      const v = normalizeAboutText(body.aboutPhone, ABOUT_PHONE_MAX);
+      if (v === undefined) {
+        return res.status(400).json({ error: "aboutPhone invalide." });
+      }
+      data.aboutPhone = v;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "aboutSocialLinks")) {
+      const v = normalizeAboutSocialLinks(body.aboutSocialLinks);
+      if (v === undefined) {
+        return res.status(400).json({ error: "aboutSocialLinks invalide." });
+      }
+      data.aboutSocialLinks = v;
     }
 
     if (Object.keys(data).length === 0) {
@@ -6972,6 +7204,284 @@ app.delete(
     } catch (e) {
       console.error(e);
       return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+/**
+ * @param {object} event
+ * @param {object} partner
+ */
+function mapAboutPartnerAdminJson(event, partner) {
+  const mediaEvent = {
+    mediaProtectionEnabled: isMediaProtectionEnabled(event),
+  };
+  return mapAboutPartnerJson(partner, {
+    resolveMediaUrl: (u, publicId, opts) =>
+      resolveDeliverableMediaUrl(
+        u,
+        publicId ||
+          (isProtectedUrlMarker(u)
+            ? String(u).replace(/^protected:\/\//, "")
+            : null),
+        mediaEvent,
+        absolutizeStoredAssetUrl,
+        opts || {},
+      ),
+  });
+}
+
+/** Lot 5 — partenaires admin (CRUD, max 5). */
+app.get(
+  "/events/:eventId/landing/about/partners",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const event = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { id: true, mediaProtectionEnabled: true },
+      });
+      if (!event) {
+        return res.status(404).json({ error: "Événement introuvable." });
+      }
+      const rows = await prisma.eventAboutPartner.findMany({
+        where: { eventId },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      });
+      return res.json({
+        limit: MAX_ABOUT_PARTNERS,
+        used: rows.length,
+        items: rows.map((p) => mapAboutPartnerAdminJson(event, p)),
+      });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+app.post(
+  "/events/:eventId/landing/about/partners",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const event = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { id: true, mediaProtectionEnabled: true },
+      });
+      if (!event) {
+        return res.status(404).json({ error: "Événement introuvable." });
+      }
+      const count = await prisma.eventAboutPartner.count({ where: { eventId } });
+      if (count >= MAX_ABOUT_PARTNERS) {
+        return res.status(400).json({
+          error: `Partenaires limités à ${MAX_ABOUT_PARTNERS}.`,
+          code: "ABOUT_PARTNER_LIMIT",
+        });
+      }
+      const name = normalizeAboutText(
+        req.body?.name,
+        ABOUT_PARTNER_NAME_MAX,
+      );
+      if (name === undefined || name === null) {
+        return res.status(400).json({ error: "name invalide." });
+      }
+      const linkUrl = Object.prototype.hasOwnProperty.call(
+        req.body || {},
+        "linkUrl",
+      )
+        ? normalizeAboutHttpUrl(req.body.linkUrl)
+        : null;
+      if (linkUrl === undefined) {
+        return res.status(400).json({ error: "linkUrl invalide." });
+      }
+      const sortOrder = count;
+      const row = await prisma.eventAboutPartner.create({
+        data: {
+          eventId,
+          name,
+          linkUrl,
+          sortOrder,
+        },
+      });
+      return res.status(201).json(mapAboutPartnerAdminJson(event, row));
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+app.patch(
+  "/events/:eventId/landing/about/partners/:partnerId",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId, partnerId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const id = typeof partnerId === "string" ? partnerId.trim() : "";
+      if (!id) {
+        return res.status(400).json({ error: "partnerId invalide." });
+      }
+      const event = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { id: true, mediaProtectionEnabled: true },
+      });
+      if (!event) {
+        return res.status(404).json({ error: "Événement introuvable." });
+      }
+      const existing = await prisma.eventAboutPartner.findFirst({
+        where: { id, eventId },
+      });
+      if (!existing) {
+        return res.status(404).json({ error: "Partenaire introuvable." });
+      }
+      /** @type {Record<string, unknown>} */
+      const data = {};
+      if (Object.prototype.hasOwnProperty.call(req.body || {}, "name")) {
+        const name = normalizeAboutText(
+          req.body.name,
+          ABOUT_PARTNER_NAME_MAX,
+        );
+        if (name === undefined || name === null) {
+          return res.status(400).json({ error: "name invalide." });
+        }
+        data.name = name;
+      }
+      if (Object.prototype.hasOwnProperty.call(req.body || {}, "linkUrl")) {
+        const linkUrl = normalizeAboutHttpUrl(req.body.linkUrl);
+        if (linkUrl === undefined) {
+          return res.status(400).json({ error: "linkUrl invalide." });
+        }
+        data.linkUrl = linkUrl;
+      }
+      if (Object.prototype.hasOwnProperty.call(req.body || {}, "sortOrder")) {
+        const n = Number(req.body.sortOrder);
+        if (!Number.isFinite(n) || n < 0 || n > 99) {
+          return res.status(400).json({ error: "sortOrder invalide." });
+        }
+        data.sortOrder = Math.floor(n);
+      }
+      if (Object.keys(data).length === 0) {
+        return res.status(400).json({ error: "Aucun champ à enregistrer." });
+      }
+      const row = await prisma.eventAboutPartner.update({
+        where: { id },
+        data,
+      });
+      return res.json(mapAboutPartnerAdminJson(event, row));
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+app.delete(
+  "/events/:eventId/landing/about/partners/:partnerId",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId, partnerId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const id = typeof partnerId === "string" ? partnerId.trim() : "";
+      if (!id) {
+        return res.status(400).json({ error: "partnerId invalide." });
+      }
+      const existing = await prisma.eventAboutPartner.findFirst({
+        where: { id, eventId },
+      });
+      if (!existing) {
+        return res.status(404).json({ error: "Partenaire introuvable." });
+      }
+      await prisma.eventAboutPartner.delete({ where: { id } });
+      if (existing.cloudinaryPublicId) {
+        destroyLandingCloudinaryAsset(existing.cloudinaryPublicId);
+      }
+      return res.json({ ok: true });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+app.post(
+  "/events/:eventId/landing/about/partners/:partnerId/logo",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId, partnerId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const id = typeof partnerId === "string" ? partnerId.trim() : "";
+      if (!id) {
+        return res.status(400).json({ error: "partnerId invalide." });
+      }
+      const existing = await prisma.eventAboutPartner.findFirst({
+        where: { id, eventId },
+      });
+      if (!existing) {
+        return res.status(404).json({ error: "Partenaire introuvable." });
+      }
+      await new Promise((resolve, reject) => {
+        uploadMiddleware(req, res, (err) => {
+          if (err) reject(err);
+          else resolve(undefined);
+        });
+      });
+      if (!req.file) {
+        return res.status(400).json({ error: "Fichier manquant (champ file)." });
+      }
+      const evMedia = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { mediaProtectionEnabled: true },
+      });
+      const uploadResult = await uploadImageBufferToCloudinary({
+        buffer: req.file.buffer,
+        eventId,
+        kind: "about_partner_logo",
+        authenticated: isMediaProtectionEnabled(evMedia || {}),
+      });
+      const stored = persistProtectedUploadFields(uploadResult, evMedia || {});
+      const prevPublicId = existing.cloudinaryPublicId;
+      const row = await prisma.eventAboutPartner.update({
+        where: { id },
+        data: {
+          logoUrl: stored.url,
+          cloudinaryPublicId: stored.cloudinaryPublicId,
+        },
+      });
+      if (prevPublicId && prevPublicId !== stored.cloudinaryPublicId) {
+        destroyLandingCloudinaryAsset(prevPublicId);
+      }
+      return res.json(mapAboutPartnerAdminJson(evMedia || {}, row));
+    } catch (e) {
+      if (e && typeof e === "object" && e.code === "LIMIT_FILE_SIZE") {
+        return res
+          .status(400)
+          .json({ error: "Fichier trop volumineux (max 5 Mo)." });
+      }
+      console.error(e);
+      return res.status(500).json({ error: e?.message || "Upload impossible." });
     }
   },
 );
