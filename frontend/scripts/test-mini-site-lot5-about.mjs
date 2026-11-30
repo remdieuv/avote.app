@@ -72,6 +72,7 @@ test("page publique : orga + partenaires sans cases vides", () => {
   assert.match(aboutComp, /partners\.map/);
   assert.match(aboutComp, /logoUrl/);
   assert.match(aboutComp, /socialLinks/);
+  assert.match(aboutComp, /Contacter l’organisateur|Contacter l'organisateur/);
   assert.doesNotMatch(aboutComp, /OrganizerProfile|user\.email/);
 });
 
