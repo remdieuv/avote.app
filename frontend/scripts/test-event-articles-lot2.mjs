@@ -1,0 +1,130 @@
+/**
+ * Lot 2 — Articles éditeur admin (structure UI, TipTap dynamique, pas d’expo publique).
+ * Exécution : node frontend/scripts/test-event-articles-lot2.mjs
+ */
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..");
+const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const feed = readFileSync(
+  join(root, "components/event/LandingFeedAdminPanel.jsx"),
+  "utf8",
+);
+const editor = readFileSync(
+  join(root, "components/articles/ArticleEditor.jsx"),
+  "utf8",
+);
+const tiptap = readFileSync(
+  join(root, "components/articles/ArticleTiptapEditor.jsx"),
+  "utf8",
+);
+const bodyView = readFileSync(
+  join(root, "components/articles/ArticleBodyView.jsx"),
+  "utf8",
+);
+const panel = readFileSync(
+  join(root, "components/articles/ArticlesAdminPanel.jsx"),
+  "utf8",
+);
+const journal = readFileSync(
+  join(root, "components/minisite/MiniSiteJournal.jsx"),
+  "utf8",
+);
+
+let failed = 0;
+/** @param {string} name @param {() => void} fn */
+function test(name, fn) {
+  try {
+    fn();
+    console.log(`ok — ${name}`);
+  } catch (e) {
+    failed += 1;
+    console.error(`FAIL — ${name}`);
+    console.error(e);
+  }
+}
+
+test("dépendances TipTap open source présentes", () => {
+  assert.ok(pkg.dependencies["@tiptap/react"]);
+  assert.ok(pkg.dependencies["@tiptap/starter-kit"]);
+  assert.ok(pkg.dependencies["@tiptap/extension-link"]);
+  assert.ok(pkg.dependencies["@tiptap/pm"]);
+});
+
+test("pages admin rédaction / preview existent", () => {
+  assert.equal(
+    existsSync(join(root, "app/admin/events/[eventId]/articles/new/page.jsx")),
+    true,
+  );
+  assert.equal(
+    existsSync(
+      join(root, "app/admin/events/[eventId]/articles/[articleId]/page.jsx"),
+    ),
+    true,
+  );
+  assert.equal(
+    existsSync(
+      join(
+        root,
+        "app/admin/events/[eventId]/articles/[articleId]/preview/page.jsx",
+      ),
+    ),
+    true,
+  );
+});
+
+test("LandingFeed : actualité vs article distincts", () => {
+  assert.match(feed, /Publier une actualité/);
+  assert.match(feed, /ArticlesAdminPanel/);
+  assert.match(feed, /journal-news-compose/);
+  assert.match(panel, /Rédiger un article/);
+  assert.match(panel, /articles-quota/);
+  assert.match(panel, /Lot 3/);
+});
+
+test("TipTap dynamique + schéma restreint", () => {
+  assert.match(editor, /dynamic\(/);
+  assert.match(editor, /ArticleTiptapEditor/);
+  assert.match(tiptap, /levels: \[2, 3\]/);
+  assert.match(tiptap, /code: false/);
+  assert.match(tiptap, /codeBlock: false/);
+  assert.match(tiptap, /https\?:/);
+  assert.doesNotMatch(tiptap, /Image|Table|Youtube|Video/);
+});
+
+test("éditeur : unsaved guard, couverture, preview", () => {
+  assert.match(editor, /beforeunload/);
+  assert.match(editor, /\/cover/);
+  assert.match(editor, /Prévisualiser/);
+  assert.match(editor, /article-private-preview|ArticlePreviewPanel/);
+  assert.match(editor, /ARTICLE_TITLE_MAX|ARTICLE_DEK_MAX|ARTICLE_BODY_TEXT_MAX/);
+});
+
+test("rendu corps sécurisé (pas HTML libre)", () => {
+  assert.match(bodyView, /ArticleBodyView/);
+  assert.doesNotMatch(bodyView, /dangerouslySetInnerHTML/);
+  assert.match(bodyView, /https\?:/);
+});
+
+test("non-régression Journal public : pas d’articles", () => {
+  assert.doesNotMatch(journal, /type === \"article\"|EventArticle|bodyDoc/);
+  assert.match(journal, /type === \"news\"/);
+});
+
+test("pas d’exposition publique articles (routes e/)", () => {
+  const eJournal = readFileSync(
+    join(root, "app/e/[slug]/journal/page.jsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(eJournal, /ArticleEditor|bodyDoc|EventArticle/);
+});
+
+if (failed > 0) {
+  console.error(`\n${failed} test(s) échoué(s)`);
+  process.exit(1);
+}
+console.log("\nTous les tests Lot 2 articles frontend OK");

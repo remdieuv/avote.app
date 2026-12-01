@@ -1,0 +1,186 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import { resolveApiAssetUrlNullable } from "@/lib/assetUrl";
+import { adminContentShellStyle } from "@/lib/adminLayout";
+import { ArticleBodyView } from "@/components/articles/ArticleBodyView";
+import { articleStatusLabel } from "@/lib/articleEditor";
+
+/**
+ * Aperçu privé organisateur — URL admin uniquement (pas d’accès public).
+ */
+export default function ArticlePrivatePreviewPage() {
+  const params = useParams();
+  const eventIdRaw = params?.eventId;
+  const articleIdRaw = params?.articleId;
+  const eventId =
+    typeof eventIdRaw === "string" ? eventIdRaw : eventIdRaw?.[0] ?? null;
+  const articleId =
+    typeof articleIdRaw === "string"
+      ? articleIdRaw
+      : articleIdRaw?.[0] ?? null;
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(/** @type {string | null} */ (null));
+  const [article, setArticle] = useState(/** @type {any | null} */ (null));
+
+  const load = useCallback(async () => {
+    if (!eventId || !articleId) return;
+    try {
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/articles/${encodeURIComponent(articleId)}`,
+        { cache: "no-store" },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(
+          typeof body?.error === "string" ? body.error : "Article introuvable.",
+        );
+        setArticle(null);
+        return;
+      }
+      setArticle(body.article || null);
+      setError(null);
+    } catch {
+      setError("Impossible de charger l’aperçu.");
+      setArticle(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [articleId, eventId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const shell = adminContentShellStyle({
+    fontFamily:
+      'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  });
+
+  if (!eventId || !articleId) {
+    return (
+      <main style={{ padding: "2rem", fontFamily: "system-ui, sans-serif" }}>
+        <p style={{ color: "#b91c1c" }}>Lien invalide.</p>
+      </main>
+    );
+  }
+
+  const editHref = `/admin/events/${encodeURIComponent(eventId)}/articles/${encodeURIComponent(articleId)}`;
+  const cover =
+    article && typeof article.coverUrl === "string"
+      ? resolveApiAssetUrlNullable(article.coverUrl.trim())
+      : null;
+  const title =
+    article && typeof article.title === "string" && article.title.trim()
+      ? article.title.trim()
+      : "Sans titre";
+  const dek =
+    article && typeof article.dek === "string" && article.dek.trim()
+      ? article.dek.trim()
+      : "";
+
+  return (
+    <main style={shell} data-testid="article-preview-page">
+      <p style={{ margin: "0 0 1rem" }}>
+        <Link
+          href={editHref}
+          style={{
+            color: "#0f766e",
+            fontWeight: 700,
+            textDecoration: "none",
+            fontSize: "0.9rem",
+          }}
+        >
+          ← Retour à l’édition
+        </Link>
+      </p>
+      <p
+        style={{
+          margin: "0 0 1rem",
+          fontSize: "0.72rem",
+          fontWeight: 800,
+          letterSpacing: "0.1em",
+          textTransform: "uppercase",
+          color: "#94a3b8",
+        }}
+      >
+        Aperçu privé organisateur — non indexé · non public
+        {article ? ` · ${articleStatusLabel(article.status)}` : ""}
+      </p>
+      <p
+        style={{
+          margin: "0 0 1.25rem",
+          fontSize: "0.84rem",
+          color: "#b45309",
+          background: "#fffbeb",
+          border: "1px solid #fde68a",
+          borderRadius: 10,
+          padding: "0.5rem 0.7rem",
+        }}
+      >
+        La diffusion dans le Journal public sera disponible au Lot 3.
+      </p>
+
+      {loading ? (
+        <p style={{ color: "#64748b" }}>Chargement…</p>
+      ) : error ? (
+        <p role="alert" style={{ color: "#b91c1c", fontWeight: 650 }}>
+          {error}
+        </p>
+      ) : !article ? (
+        <p style={{ color: "#64748b" }}>Article introuvable.</p>
+      ) : (
+        <article style={{ maxWidth: 760, margin: "0 auto" }}>
+          {cover ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={cover}
+              alt=""
+              style={{
+                display: "block",
+                width: "100%",
+                maxHeight: "min(56vw, 360px)",
+                objectFit: "cover",
+                borderRadius: 16,
+                background: "#e2e8f0",
+                marginBottom: "1.15rem",
+              }}
+            />
+          ) : null}
+          <h1
+            style={{
+              margin: 0,
+              fontSize: "clamp(1.45rem, 3vw, 1.9rem)",
+              fontWeight: 780,
+              letterSpacing: "-0.03em",
+              color: "#0f172a",
+              lineHeight: 1.2,
+            }}
+          >
+            {title}
+          </h1>
+          {dek ? (
+            <p
+              style={{
+                margin: "0.85rem 0 0",
+                fontSize: "1.08rem",
+                lineHeight: 1.55,
+                color: "#475569",
+                fontWeight: 500,
+              }}
+            >
+              {dek}
+            </p>
+          ) : null}
+          <div style={{ marginTop: "1.25rem" }}>
+            <ArticleBodyView doc={article.bodyDoc} />
+          </div>
+        </article>
+      )}
+    </main>
+  );
+}

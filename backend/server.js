@@ -148,8 +148,7 @@ const {
   nextHideFields,
   normalizeArticleTitleInput,
   normalizeArticleDekInput,
-  normalizeCoverPublicIdInput,
-  normalizeArticleCoverUrlInput,
+  articleCoverPublicIdBelongsToEvent,
   sanitizeArticleBodyDoc,
   mapArticleAdminJson,
 } = require("./lib/eventArticles");
@@ -6800,29 +6799,18 @@ app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
         code: body.code || "ARTICLE_BODY_INVALID",
       });
     }
-    let coverUrl = null;
-    let coverCloudinaryPublicId = null;
-    if (Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl")) {
-      const c = normalizeArticleCoverUrlInput(
-        req.body.coverUrl,
-        normalizeAssetUrlInput,
-      );
-      if (c === undefined) {
-        return res.status(400).json({ error: "Couverture invalide.", code: "ARTICLE_COVER_INVALID" });
-      }
-      coverUrl = c;
-    }
     if (
-      Object.prototype.hasOwnProperty.call(req.body || {}, "coverCloudinaryPublicId")
+      Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl") ||
+      Object.prototype.hasOwnProperty.call(
+        req.body || {},
+        "coverCloudinaryPublicId",
+      )
     ) {
-      const pid = normalizeCoverPublicIdInput(req.body.coverCloudinaryPublicId);
-      if (pid === undefined) {
-        return res.status(400).json({
-          error: "coverCloudinaryPublicId invalide.",
-          code: "ARTICLE_COVER_INVALID",
-        });
-      }
-      coverCloudinaryPublicId = pid;
+      return res.status(400).json({
+        error:
+          "Couverture : créez d’abord le brouillon, puis POST …/articles/:id/cover.",
+        code: "ARTICLE_COVER_USE_UPLOAD",
+      });
     }
 
     try {
@@ -6857,8 +6845,6 @@ app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
             bodyDoc: body.bodyDoc,
             bodyText: body.bodyText,
             status: ARTICLE_STATUS.DRAFT,
-            coverUrl,
-            coverCloudinaryPublicId,
             createdByUserId: req.userId || null,
           },
         });
@@ -6947,61 +6933,36 @@ app.patch(
         data.bodyDoc = body.bodyDoc;
         data.bodyText = body.bodyText;
       }
+      // Couverture : clear uniquement via PATCH ; upload/replace via POST …/cover.
+      const clearingCover =
+        Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl") &&
+        (req.body.coverUrl === null ||
+          (typeof req.body.coverUrl === "string" &&
+            req.body.coverUrl.trim() === "")) &&
+        (!Object.prototype.hasOwnProperty.call(
+          req.body || {},
+          "coverCloudinaryPublicId",
+        ) ||
+          req.body.coverCloudinaryPublicId === null ||
+          (typeof req.body.coverCloudinaryPublicId === "string" &&
+            req.body.coverCloudinaryPublicId.trim() === ""));
       let previousCoverPublicId = null;
-      if (Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl")) {
-        const c = normalizeArticleCoverUrlInput(
-          req.body.coverUrl,
-          normalizeAssetUrlInput,
-        );
-        if (c === undefined) {
-          return res.status(400).json({
-            error: "Couverture invalide.",
-            code: "ARTICLE_COVER_INVALID",
-          });
-        }
-        data.coverUrl = c;
-      }
-      if (
+      if (clearingCover) {
+        data.coverUrl = null;
+        data.coverCloudinaryPublicId = null;
+        previousCoverPublicId = existing.coverCloudinaryPublicId || null;
+      } else if (
+        Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl") ||
         Object.prototype.hasOwnProperty.call(
           req.body || {},
           "coverCloudinaryPublicId",
         )
       ) {
-        const pid = normalizeCoverPublicIdInput(
-          req.body.coverCloudinaryPublicId,
-        );
-        if (pid === undefined) {
-          return res.status(400).json({
-            error: "coverCloudinaryPublicId invalide.",
-            code: "ARTICLE_COVER_INVALID",
-          });
-        }
-        data.coverCloudinaryPublicId = pid;
-      }
-      if (
-        Object.prototype.hasOwnProperty.call(data, "coverUrl") ||
-        Object.prototype.hasOwnProperty.call(data, "coverCloudinaryPublicId")
-      ) {
-        const nextPid = Object.prototype.hasOwnProperty.call(
-          data,
-          "coverCloudinaryPublicId",
-        )
-          ? data.coverCloudinaryPublicId
-          : existing.coverCloudinaryPublicId;
-        const nextUrl = Object.prototype.hasOwnProperty.call(data, "coverUrl")
-          ? data.coverUrl
-          : existing.coverUrl;
-        if (
-          existing.coverCloudinaryPublicId &&
-          existing.coverCloudinaryPublicId !== nextPid
-        ) {
-          previousCoverPublicId = existing.coverCloudinaryPublicId;
-        }
-        // Remplacement / clear couverture : pas de consommation de quota article.
-        if (nextUrl == null && nextPid == null) {
-          data.coverUrl = null;
-          data.coverCloudinaryPublicId = null;
-        }
+        return res.status(400).json({
+          error:
+            "Couverture : utilisez POST/DELETE …/cover (pas d’URL ou publicId arbitraires).",
+          code: "ARTICLE_COVER_USE_UPLOAD",
+        });
       }
       if (Object.keys(data).length === 0) {
         return res.status(400).json({ error: "Rien à mettre à jour." });
@@ -7193,6 +7154,152 @@ app.delete(
         articleLimit: limit,
         articleUsed: used,
         articleRemaining: Math.max(0, limit - used),
+      });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+/**
+ * Lot 2 — upload / remplacement couverture article.
+ * Persiste publicId ; détruit l’ancienne couverture seulement après succès DB.
+ * En cas d’échec DB, détruit le nouvel upload (anti-orphelin).
+ */
+app.post(
+  "/events/:eventId/articles/:articleId/cover",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId, articleId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const aid = typeof articleId === "string" ? articleId.trim() : "";
+      if (!aid) {
+        return res.status(400).json({ error: "articleId invalide." });
+      }
+      const existing = await prisma.eventArticle.findFirst({
+        where: { id: aid, eventId },
+      });
+      if (!existing) {
+        return res.status(404).json({
+          error: "Article introuvable.",
+          code: "ARTICLE_NOT_FOUND",
+        });
+      }
+      await new Promise((resolve, reject) => {
+        uploadMiddleware(req, res, (err) => {
+          if (err) reject(err);
+          else resolve(undefined);
+        });
+      });
+      if (!req.file) {
+        return res.status(400).json({ error: "Fichier manquant (champ file)." });
+      }
+      const evMedia = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { mediaProtectionEnabled: true, articleLimit: true },
+      });
+      if (!evMedia) {
+        return res.status(404).json({ error: "Événement introuvable." });
+      }
+      const uploadResult = await uploadImageBufferToCloudinary({
+        buffer: req.file.buffer,
+        eventId,
+        kind: "article_cover",
+        authenticated: isMediaProtectionEnabled(evMedia),
+      });
+      if (
+        !articleCoverPublicIdBelongsToEvent(uploadResult.publicId, eventId)
+      ) {
+        destroyLandingCloudinaryAsset(uploadResult.publicId);
+        return res.status(500).json({
+          error: "PublicId couverture hors périmètre événement.",
+          code: "ARTICLE_COVER_OWNERSHIP",
+        });
+      }
+      const stored = persistProtectedUploadFields(uploadResult, evMedia);
+      const previousCoverPublicId = existing.coverCloudinaryPublicId || null;
+      try {
+        const row = await prisma.eventArticle.update({
+          where: { id: aid },
+          data: {
+            coverUrl: stored.url,
+            coverCloudinaryPublicId: stored.cloudinaryPublicId,
+          },
+        });
+        if (
+          previousCoverPublicId &&
+          previousCoverPublicId !== stored.cloudinaryPublicId
+        ) {
+          destroyLandingCloudinaryAsset(previousCoverPublicId);
+        }
+        return res.status(201).json({
+          article: mapEventArticleAdminResponse(row, evMedia, {
+            includeBodyDoc: true,
+          }),
+          articleLimit: resolveArticleLimit(evMedia),
+        });
+      } catch (inner) {
+        destroyLandingCloudinaryAsset(stored.cloudinaryPublicId);
+        throw inner;
+      }
+    } catch (e) {
+      if (e && typeof e === "object" && e.code === "LIMIT_FILE_SIZE") {
+        return res
+          .status(400)
+          .json({ error: "Fichier trop volumineux (max 5 Mo)." });
+      }
+      console.error(e);
+      return res.status(500).json({ error: e?.message || "Upload impossible." });
+    }
+  },
+);
+
+/** Lot 2 — suppression couverture (conserve l’article). */
+app.delete(
+  "/events/:eventId/articles/:articleId/cover",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId, articleId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const aid = typeof articleId === "string" ? articleId.trim() : "";
+      if (!aid) {
+        return res.status(400).json({ error: "articleId invalide." });
+      }
+      const existing = await prisma.eventArticle.findFirst({
+        where: { id: aid, eventId },
+      });
+      if (!existing) {
+        return res.status(404).json({
+          error: "Article introuvable.",
+          code: "ARTICLE_NOT_FOUND",
+        });
+      }
+      const previousCoverPublicId = existing.coverCloudinaryPublicId || null;
+      const row = await prisma.eventArticle.update({
+        where: { id: aid },
+        data: { coverUrl: null, coverCloudinaryPublicId: null },
+      });
+      if (previousCoverPublicId) {
+        destroyLandingCloudinaryAsset(previousCoverPublicId);
+      }
+      const evMedia = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { mediaProtectionEnabled: true, articleLimit: true },
+      });
+      return res.json({
+        article: mapEventArticleAdminResponse(row, evMedia || {}, {
+          includeBodyDoc: true,
+        }),
+        articleLimit: resolveArticleLimit(evMedia || {}),
       });
     } catch (e) {
       console.error(e);

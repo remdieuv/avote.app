@@ -116,6 +116,13 @@ async function migrateEventLandingMediaToProtected(args) {
       aboutPartners: {
         select: { id: true, logoUrl: true, cloudinaryPublicId: true },
       },
+      articles: {
+        select: {
+          id: true,
+          coverUrl: true,
+          coverCloudinaryPublicId: true,
+        },
+      },
     },
   });
   if (!event) return { ok: false, error: "Événement introuvable." };
@@ -159,6 +166,17 @@ async function migrateEventLandingMediaToProtected(args) {
       publicId:
         p.cloudinaryPublicId || extractCloudinaryPublicIdFromUrl(p.logoUrl),
       url: p.logoUrl,
+    });
+  }
+  for (const a of event.articles || []) {
+    if (!a.coverUrl && !a.coverCloudinaryPublicId) continue;
+    assets.push({
+      kind: "article_cover",
+      id: a.id,
+      publicId:
+        a.coverCloudinaryPublicId ||
+        extractCloudinaryPublicIdFromUrl(a.coverUrl),
+      url: a.coverUrl,
     });
   }
 
@@ -210,6 +228,14 @@ async function migrateEventLandingMediaToProtected(args) {
       await prisma.eventAboutPartner.update({
         where: { id: s.id },
         data: { logoUrl: marker, cloudinaryPublicId: s.newPublicId },
+      });
+    } else if (s.kind === "article_cover") {
+      await prisma.eventArticle.update({
+        where: { id: s.id },
+        data: {
+          coverUrl: marker,
+          coverCloudinaryPublicId: s.newPublicId,
+        },
       });
     }
   }
