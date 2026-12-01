@@ -38,7 +38,7 @@ const ArticleTiptapEditor = dynamic(
 );
 
 const PUBLIC_DIFFUSION_HINT =
-  "La diffusion publique des articles dans le Journal sera prochainement disponible. Même publiés, ils n’apparaissent pas encore sur le mini-site.";
+  "Visibilité publique : un article Publié apparaît dans le Journal du mini-site uniquement si l’onglet Journal est activé. Les brouillons et articles masqués restent privés.";
 
 /**
  * Page de rédaction article (création ou édition).

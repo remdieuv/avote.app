@@ -1,16 +1,19 @@
 /**
- * Lot 3 — Journal mini-site (actualités manuelles + auto fiables).
- * Réutilise publicPollVisibility / landingFeed — pas d’architecture parallèle.
+ * Lot 3 — Journal mini-site (actualités manuelles + articles + auto fiables).
+ * Réutilise publicPollVisibility / landingFeed / eventArticles — pas d’architecture parallèle.
  */
 
 const {
   PUBLIC_POLL_SURFACE,
-  filterPollsForPublicSurface,
-  landingFeedResultPollsWhere,
   isPollPubliclyExposable,
 } = require("./publicPollVisibility");
-const { CONSULTATION_MODE, normalizeConsultationMode } = require("./consultationMode");
 const { landingResultCardFromPoll } = require("./landingFeed");
+const {
+  ARTICLE_STATUS,
+  PUBLIC_ARTICLE_LIST_SELECT,
+  mapPublicArticleListItem,
+  mapPublicArticleDetail,
+} = require("./eventArticles");
 
 const JOURNAL_TITLE_MAX = 120;
 const JOURNAL_BODY_MAX = 500;
@@ -193,11 +196,12 @@ async function loadJournalAutoItems(db, event) {
  * @param {{
  *   poll: { findMany: Function };
  *   eventLandingMessage: { findMany: Function };
+ *   eventArticle: { findMany: Function };
  * }} db
  * @param {object} event
  * @param {{
  *   slug: string;
- *   resolveMediaUrl?: (url: string | null | undefined) => string | null;
+ *   resolveMediaUrl?: (url: string | null | undefined, publicId?: string | null) => string | null;
  *   limit?: number;
  * }} ctx
  */
@@ -215,7 +219,7 @@ async function buildMinisiteJournal(db, event, ctx) {
     },
   });
 
-  /** @type {{ type: string; id: string; occurredAt: string; news?: object; auto?: object; result?: object }[]} */
+  /** @type {{ type: string; id: string; occurredAt: string; news?: object; article?: object; auto?: object; result?: object }[]} */
   const items = [];
 
   for (const m of messages) {
@@ -228,6 +232,31 @@ async function buildMinisiteJournal(db, event, ctx) {
       id: `news:${m.id}`,
       occurredAt: news.createdAt || new Date(0).toISOString(),
       news,
+    });
+  }
+
+  const articleRows = await db.eventArticle.findMany({
+    where: {
+      eventId: event.id,
+      status: ARTICLE_STATUS.PUBLISHED,
+      publishedAt: { not: null },
+    },
+    orderBy: { publishedAt: "desc" },
+    take: 100,
+    select: { ...PUBLIC_ARTICLE_LIST_SELECT },
+  });
+
+  for (const row of articleRows) {
+    const article = mapPublicArticleListItem(row, {
+      resolveMediaUrl: ctx.resolveMediaUrl,
+      slug: ctx.slug,
+    });
+    if (!article) continue;
+    items.push({
+      type: "article",
+      id: `article:${article.id}`,
+      occurredAt: article.publishedAt,
+      article,
     });
   }
 
@@ -254,27 +283,30 @@ async function buildMinisiteJournal(db, event, ctx) {
 }
 
 /**
- * Détail public d’une actualité manuelle (URL individuelle partageable).
+ * Détail public Journal : actualité OU article publié (même URL `/journal/[id]`).
+ * Les brouillons / masqués ne sont jamais exposés.
  * @param {{
  *   eventLandingMessage: { findFirst: Function };
+ *   eventArticle: { findFirst: Function };
  * }} db
  * @param {object} event
- * @param {string} messageId
+ * @param {string} entryId
  * @param {{
  *   slug: string;
- *   resolveMediaUrl?: (url: string | null | undefined) => string | null;
+ *   resolveMediaUrl?: (url: string | null | undefined, publicId?: string | null) => string | null;
  * }} ctx
  * @returns {Promise<
  *   | { ok: true; payload: object }
  *   | { ok: false; status: number; code?: string; error: string }
  * >}
  */
-async function buildMinisiteJournalNewsDetail(db, event, messageId, ctx) {
-  const mid = typeof messageId === "string" ? messageId.trim() : "";
+async function buildMinisiteJournalEntryDetail(db, event, entryId, ctx) {
+  const mid = typeof entryId === "string" ? entryId.trim() : "";
   if (!mid) {
-    return { ok: false, status: 400, error: "messageId invalide." };
+    return { ok: false, status: 400, error: "Identifiant invalide." };
   }
-  const row = await db.eventLandingMessage.findFirst({
+
+  const newsRow = await db.eventLandingMessage.findFirst({
     where: { id: mid, eventId: event.id, hidden: false },
     select: {
       id: true,
@@ -284,27 +316,67 @@ async function buildMinisiteJournalNewsDetail(db, event, messageId, ctx) {
       createdAt: true,
     },
   });
-  if (!row) {
+  if (newsRow) {
+    const news = mapPublicJournalNews(newsRow, {
+      resolveMediaUrl: ctx.resolveMediaUrl,
+      slug: ctx.slug,
+    });
     return {
-      ok: false,
-      status: 404,
-      code: "JOURNAL_NEWS_NOT_FOUND",
-      error: "Actualité introuvable.",
+      ok: true,
+      payload: {
+        enabled: true,
+        slug: ctx.slug,
+        isTestMode: event.isLiveConsumed === false,
+        kind: "news",
+        news,
+      },
     };
   }
-  const news = mapPublicJournalNews(row, {
-    resolveMediaUrl: ctx.resolveMediaUrl,
-    slug: ctx.slug,
-  });
-  return {
-    ok: true,
-    payload: {
-      enabled: true,
-      slug: ctx.slug,
-      isTestMode: event.isLiveConsumed === false,
-      news,
+
+  const articleRow = await db.eventArticle.findFirst({
+    where: {
+      id: mid,
+      eventId: event.id,
+      status: ARTICLE_STATUS.PUBLISHED,
+      publishedAt: { not: null },
     },
+    select: {
+      ...PUBLIC_ARTICLE_LIST_SELECT,
+      bodyDoc: true,
+    },
+  });
+  if (articleRow) {
+    const article = mapPublicArticleDetail(articleRow, {
+      resolveMediaUrl: ctx.resolveMediaUrl,
+      slug: ctx.slug,
+    });
+    if (article) {
+      return {
+        ok: true,
+        payload: {
+          enabled: true,
+          slug: ctx.slug,
+          isTestMode: event.isLiveConsumed === false,
+          kind: "article",
+          article,
+        },
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    status: 404,
+    code: "JOURNAL_ENTRY_NOT_FOUND",
+    error: "Publication introuvable.",
   };
+}
+
+/**
+ * @deprecated préférer buildMinisiteJournalEntryDetail (actualités + articles).
+ */
+async function buildMinisiteJournalNewsDetail(db, event, messageId, ctx) {
+  return buildMinisiteJournalEntryDetail(db, event, messageId, ctx);
 }
 
 module.exports = {
@@ -314,6 +386,7 @@ module.exports = {
   journalNewsSharePath,
   loadJournalAutoItems,
   buildMinisiteJournal,
+  buildMinisiteJournalEntryDetail,
   buildMinisiteJournalNewsDetail,
   isJournalSupportedPollType,
 };

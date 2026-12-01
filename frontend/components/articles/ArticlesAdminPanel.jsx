@@ -204,10 +204,10 @@ export function ArticlesAdminPanel({
         </span>
       </div>
       <p style={{ ...hint, margin: "0 0 0.75rem" }}>
-        Contenu éditorial enrichi (brouillon, publication, masquage). La
-        diffusion publique des articles dans le Journal sera prochainement
-        disponible — même publiés, ils n’apparaissent pas encore sur le
-        mini-site.
+        Contenu éditorial enrichi (brouillon, publication, masquage). Les
+        articles publiés apparaissent dans le Journal public si l’onglet
+        Journal est activé sur le mini-site. Les brouillons et articles
+        masqués restent privés.
       </p>
 
       <div

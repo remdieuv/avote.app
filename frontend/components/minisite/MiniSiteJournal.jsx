@@ -113,7 +113,7 @@ export function MiniSiteJournal({ slug, landingPayload }) {
             lineHeight: 1.45,
           }}
         >
-          Actualités de l’événement et moments clés, du plus récent au plus
+          Actualités, articles et moments clés, du plus récent au plus
           ancien.
         </p>
         {isTestMode ? (
@@ -385,6 +385,162 @@ function JournalItemCard({ item, accent, slug, compact = false }) {
                   }}
                 >
                   {compact ? "Lire la suite" : "Voir l’actualité"}
+                </Link>
+              ) : null}
+              {shareUrl ? (
+                <MiniSiteShare
+                  url={shareUrl}
+                  title={title}
+                  accent={accent}
+                  size="compact"
+                  label="Partager"
+                />
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  if (type === "article" && item.article) {
+    const title =
+      typeof item.article.title === "string" && item.article.title.trim()
+        ? item.article.title.trim()
+        : "Article";
+    const excerpt =
+      typeof item.article.excerpt === "string" && item.article.excerpt.trim()
+        ? item.article.excerpt.trim()
+        : typeof item.article.dek === "string" && item.article.dek.trim()
+          ? item.article.dek.trim()
+          : "";
+    const image =
+      typeof item.article.coverUrl === "string"
+        ? resolveApiAssetUrlNullable(item.article.coverUrl.trim())
+        : null;
+    const sharePath =
+      typeof item.article.sharePath === "string" &&
+      item.article.sharePath.startsWith("/")
+        ? item.article.sharePath
+        : item.article.id
+          ? `/e/${encodeURIComponent(slug)}/journal/${encodeURIComponent(
+              String(item.article.id),
+            )}`
+          : null;
+    const shareUrl = sharePath ? absoluteMiniSiteUrl(sharePath) : "";
+    const dateLabel =
+      typeof item.article.publishedAt === "string"
+        ? formatJournalDate(item.article.publishedAt)
+        : at;
+
+    return (
+      <article
+        style={{
+          borderRadius: "16px",
+          border: "1px solid rgba(15,23,42,0.06)",
+          background: "#fff",
+          boxShadow: "0 8px 24px rgba(15,23,42,0.05)",
+          overflow: "hidden",
+        }}
+        data-testid="journal-article-card"
+      >
+        {image && !compact ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={image}
+            alt=""
+            style={{
+              display: "block",
+              width: "100%",
+              aspectRatio: "16 / 9",
+              maxHeight: "min(48vw, 280px)",
+              objectFit: "cover",
+              background: "#e2e8f0",
+            }}
+          />
+        ) : null}
+        <div
+          style={{
+            padding: compact ? "0.85rem 1rem" : "0.95rem 1.1rem 1.1rem",
+            display: compact && image ? "grid" : "block",
+            gridTemplateColumns:
+              compact && image ? "72px minmax(0, 1fr)" : undefined,
+            gap: compact && image ? "0.75rem" : undefined,
+            alignItems: "start",
+          }}
+        >
+          {image && compact ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={image}
+              alt=""
+              style={{
+                width: 72,
+                height: 72,
+                objectFit: "cover",
+                borderRadius: 10,
+                background: "#e2e8f0",
+                display: "block",
+              }}
+            />
+          ) : null}
+          <div style={{ minWidth: 0 }}>
+            <p
+              style={{
+                margin: 0,
+                fontSize: "0.68rem",
+                fontWeight: 800,
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                color: accent,
+              }}
+            >
+              Article{dateLabel ? ` · ${dateLabel}` : ""}
+            </p>
+            <h3
+              style={{
+                margin: "0.35rem 0 0",
+                fontSize: compact ? "1rem" : "1.08rem",
+                fontWeight: 750,
+                letterSpacing: "-0.02em",
+                color: "#0f172a",
+                lineHeight: 1.3,
+              }}
+            >
+              {formatFrenchDisplayText(title)}
+            </h3>
+            {excerpt ? (
+              <p
+                style={{
+                  margin: "0.45rem 0 0",
+                  fontSize: "0.95rem",
+                  lineHeight: 1.5,
+                  color: "#334155",
+                }}
+              >
+                {formatFrenchDisplayText(excerpt)}
+              </p>
+            ) : null}
+            <div
+              style={{
+                marginTop: "0.7rem",
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "0.55rem",
+                alignItems: "center",
+              }}
+            >
+              {sharePath ? (
+                <Link
+                  href={sharePath}
+                  style={{
+                    fontSize: "0.86rem",
+                    fontWeight: 700,
+                    color: accent,
+                    textDecoration: "none",
+                  }}
+                >
+                  {compact ? "Lire l’article" : "Lire l’article"}
                 </Link>
               ) : null}
               {shareUrl ? (

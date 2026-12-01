@@ -9,9 +9,23 @@ async function resolveParams(params) {
   return typeof params?.then === "function" ? await params : params || {};
 }
 
+function siteOrigin() {
+  const fromEnv =
+    typeof process.env.NEXT_PUBLIC_SITE_URL === "string"
+      ? process.env.NEXT_PUBLIC_SITE_URL.trim()
+      : "";
+  if (fromEnv) return fromEnv.replace(/\/$/, "");
+  const vercel =
+    typeof process.env.VERCEL_URL === "string"
+      ? process.env.VERCEL_URL.trim()
+      : "";
+  if (vercel) return `https://${vercel.replace(/\/$/, "")}`;
+  return "";
+}
+
 /**
  * Métadonnées OG pour les crawlers — sans cookies d’invitation.
- * Contenu privé / journal off / masqué → noindex, pas de fuite.
+ * Contenu privé / journal off / masqué / brouillon → noindex, pas de fuite.
  */
 export async function generateMetadata({ params }) {
   const resolved = await resolveParams(params);
@@ -20,11 +34,15 @@ export async function generateMetadata({ params }) {
   const messageId =
     typeof resolved.messageId === "string" ? resolved.messageId.trim() : "";
   const fallback = {
-    title: "Actualité | AVOTE",
-    description: "Actualité d’événement AVOTE",
+    title: "Journal | AVOTE",
+    description: "Publication d’événement AVOTE",
     robots: { index: false, follow: false },
   };
   if (!slug || !messageId) return fallback;
+
+  const sharePath = `/e/${encodeURIComponent(slug)}/journal/${encodeURIComponent(messageId)}`;
+  const origin = siteOrigin();
+  const canonical = origin ? `${origin}${sharePath}` : sharePath;
 
   try {
     const res = await fetch(
@@ -45,6 +63,50 @@ export async function generateMetadata({ params }) {
       return fallback;
     }
     const data = await res.json().catch(() => ({}));
+
+    if (data?.kind === "article" && data.article && typeof data.article === "object") {
+      const article = data.article;
+      const title =
+        typeof article.title === "string" && article.title.trim()
+          ? article.title.trim()
+          : "Article";
+      const dek =
+        typeof article.dek === "string" ? article.dek.trim() : "";
+      const excerpt =
+        typeof article.excerpt === "string" ? article.excerpt.trim() : "";
+      const description = (dek || excerpt || "Article d’événement AVOTE").slice(
+        0,
+        160,
+      );
+      const image =
+        typeof article.coverUrl === "string" && article.coverUrl.trim()
+          ? article.coverUrl.trim()
+          : undefined;
+      /** @type {Record<string, unknown>} */
+      const openGraph = {
+        title,
+        description,
+        type: "article",
+        url: canonical,
+      };
+      if (image && /^https?:\/\//i.test(image)) {
+        openGraph.images = [{ url: image }];
+      }
+      return {
+        title: `${title} | AVOTE`,
+        description,
+        robots: { index: true, follow: true },
+        alternates: { canonical },
+        openGraph,
+        twitter: {
+          card: image ? "summary_large_image" : "summary",
+          title,
+          description,
+          ...(image && /^https?:\/\//i.test(image) ? { images: [image] } : {}),
+        },
+      };
+    }
+
     const news = data?.news && typeof data.news === "object" ? data.news : null;
     if (!news) return fallback;
 
@@ -69,6 +131,7 @@ export async function generateMetadata({ params }) {
       title,
       description,
       type: "article",
+      url: canonical,
     };
     if (image && /^https?:\/\//i.test(image)) {
       openGraph.images = [{ url: image }];
@@ -78,6 +141,7 @@ export async function generateMetadata({ params }) {
       title: `${title} | AVOTE`,
       description,
       robots: { index: true, follow: true },
+      alternates: { canonical },
       openGraph,
       twitter: {
         card: image ? "summary_large_image" : "summary",
