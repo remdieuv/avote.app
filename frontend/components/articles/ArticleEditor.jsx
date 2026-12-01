@@ -245,6 +245,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
     setBusy(true);
     setError(null);
     try {
+      /** prepareLandingPhotoForUpload renvoie un File (comme Galerie / partenaires). */
       let prepared;
       try {
         prepared = await prepareLandingPhotoForUpload(file);
@@ -253,7 +254,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
         return;
       }
       const fd = new FormData();
-      fd.append("file", prepared.file, prepared.file.name || "cover.jpg");
+      fd.append("file", prepared, prepared.name || "cover.jpg");
       const res = await adminFetch(
         `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/articles/${encodeURIComponent(id)}/cover`,
         { method: "POST", body: fd },
@@ -267,8 +268,12 @@ export function ArticleEditor({ eventId, articleId = null }) {
       }
       applyArticle(body.article, body.articleLimit);
       showToast("Couverture enregistrée");
-    } catch {
-      setError("Upload couverture impossible.");
+    } catch (e) {
+      setError(
+        typeof e?.message === "string" && e.message.trim()
+          ? e.message
+          : "Upload couverture impossible.",
+      );
     } finally {
       setBusy(false);
     }
