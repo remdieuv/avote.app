@@ -100,9 +100,10 @@ export function ArticlesAdminPanel({
     if (window.location.hash !== "#articles") return;
     const el = panelRef.current;
     if (!el) return;
+    // Instantané : pas d’animation après le rechargement de la landing.
     const t = window.setTimeout(() => {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 80);
+      el.scrollIntoView({ behavior: "auto", block: "start" });
+    }, 0);
     return () => window.clearTimeout(t);
   }, [loading]);
 

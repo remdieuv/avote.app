@@ -370,7 +370,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
 
   async function removeArticle() {
     if (!currentId) {
-      if (confirmLeave()) router.push(listHref);
+      if (confirmLeave()) router.push(listHref, { scroll: false });
       return;
     }
     if (
@@ -399,7 +399,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
         bodyDoc: cloneJson(bodyDoc),
         coverUrl,
       });
-      router.push(listHref);
+      router.push(listHref, { scroll: false });
     } catch {
       setError("Suppression impossible.");
     } finally {
@@ -432,6 +432,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
         <p style={{ margin: "0 0 0.65rem" }}>
           <Link
             href={listHref}
+            scroll={false}
             onClick={(e) => {
               if (!confirmLeave()) e.preventDefault();
             }}
@@ -623,13 +624,16 @@ export function ArticleEditor({ eventId, articleId = null }) {
                 style={{
                   position: "relative",
                   width: "100%",
-                  aspectRatio: "16 / 9",
+                  aspectRatio: coverPreview ? "16 / 9" : undefined,
+                  height: coverPreview ? undefined : 136,
+                  maxHeight: coverPreview ? undefined : 150,
                   background: coverPreview
                     ? "#0f172a"
                     : "linear-gradient(145deg, #f0fdfa 0%, #e2e8f0 100%)",
-                  borderBottom: "1px solid #e2e8f0",
+                  borderBottom: coverPreview ? "1px solid #e2e8f0" : "none",
                 }}
                 data-testid="article-cover-zone"
+                data-cover-state={coverPreview ? "filled" : "empty"}
               >
                 {coverPreview ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -649,60 +653,90 @@ export function ArticleEditor({ eventId, articleId = null }) {
                       position: "absolute",
                       inset: 0,
                       display: "flex",
-                      flexDirection: "column",
+                      flexDirection: "row",
+                      flexWrap: "wrap",
                       alignItems: "center",
                       justifyContent: "center",
-                      gap: "0.35rem",
-                      padding: "1rem",
+                      gap: "0.55rem 0.85rem",
+                      padding: "0.75rem 1rem",
                       textAlign: "center",
                       color: "#64748b",
                     }}
                   >
-                    <p
+                    <div style={{ minWidth: 0 }}>
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: "0.88rem",
+                          fontWeight: 700,
+                          color: "#0f766e",
+                        }}
+                      >
+                        Image de couverture
+                      </p>
+                      <p
+                        style={{
+                          margin: "0.2rem 0 0",
+                          fontSize: "0.78rem",
+                          maxWidth: 280,
+                        }}
+                      >
+                        Format 16:9 recommandé · facultatif
+                      </p>
+                    </div>
+                    <label
                       style={{
-                        margin: 0,
-                        fontSize: "0.95rem",
-                        fontWeight: 700,
-                        color: "#0f766e",
+                        ...btnSecondary,
+                        display: "inline-block",
+                        cursor: busy ? "not-allowed" : "pointer",
+                        background: "#fff",
                       }}
                     >
-                      Image de couverture
-                    </p>
-                    <p style={{ margin: 0, fontSize: "0.82rem", maxWidth: 360 }}>
-                      Format panoramique 16:9 recommandé. Facultatif.
-                    </p>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        style={{ display: "none" }}
+                        disabled={busy}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          if (f) void uploadCover(f);
+                        }}
+                      />
+                      Ajouter une couverture
+                    </label>
                   </div>
                 )}
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: "0.45rem",
-                  padding: "0.75rem 1rem",
-                }}
-              >
-                <label
+              {coverPreview ? (
+                <div
                   style={{
-                    ...btnSecondary,
-                    display: "inline-block",
-                    cursor: busy ? "not-allowed" : "pointer",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "0.45rem",
+                    padding: "0.75rem 1rem",
                   }}
                 >
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    style={{ display: "none" }}
-                    disabled={busy}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      if (f) void uploadCover(f);
+                  <label
+                    style={{
+                      ...btnSecondary,
+                      display: "inline-block",
+                      cursor: busy ? "not-allowed" : "pointer",
                     }}
-                  />
-                  {coverPreview ? "Remplacer" : "Ajouter une couverture"}
-                </label>
-                {coverPreview ? (
+                  >
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      style={{ display: "none" }}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = "";
+                        if (f) void uploadCover(f);
+                      }}
+                    />
+                    Remplacer
+                  </label>
                   <button
                     type="button"
                     disabled={busy}
@@ -711,8 +745,8 @@ export function ArticleEditor({ eventId, articleId = null }) {
                   >
                     Supprimer
                   </button>
-                ) : null}
-              </div>
+                </div>
+              ) : null}
             </section>
 
             <section style={fieldCard}>
@@ -796,6 +830,10 @@ export function ArticleEditor({ eventId, articleId = null }) {
           [data-testid="article-actions-bar"] label {
             padding: 0.42rem 0.65rem !important;
             font-size: 0.78rem !important;
+          }
+          [data-testid="article-cover-zone"][data-cover-state="empty"] {
+            height: 108px !important;
+            max-height: 120px !important;
           }
         }
       `}</style>

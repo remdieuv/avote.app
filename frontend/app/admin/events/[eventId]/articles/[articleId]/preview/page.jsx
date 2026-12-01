@@ -97,6 +97,7 @@ export default function ArticlePrivatePreviewPage() {
       >
         <Link
           href={listHref}
+          scroll={false}
           style={{
             color: "#0f766e",
             fontWeight: 700,
