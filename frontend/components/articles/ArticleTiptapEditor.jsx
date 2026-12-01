@@ -77,31 +77,41 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
   }
 
   return (
-    <div>
+    <div data-testid="article-tiptap-shell">
       <div
+        role="toolbar"
+        aria-label="Mise en forme"
         style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 4,
           display: "flex",
           flexWrap: "wrap",
-          gap: "0.35rem",
-          marginBottom: "0.55rem",
-          paddingBottom: "0.55rem",
+          gap: "0.28rem",
+          margin: "0 0 0.65rem",
+          padding: "0.45rem 0.35rem",
           borderBottom: "1px solid #e2e8f0",
+          background: "rgba(255,255,255,0.96)",
+          backdropFilter: "blur(6px)",
         }}
       >
         <ToolbarBtn
           label="Gras"
+          icon={<IconBold />}
           active={editor.isActive("bold")}
           disabled={disabled}
           onClick={() => editor.chain().focus().toggleBold().run()}
         />
         <ToolbarBtn
           label="Italique"
+          icon={<IconItalic />}
           active={editor.isActive("italic")}
           disabled={disabled}
           onClick={() => editor.chain().focus().toggleItalic().run()}
         />
         <ToolbarBtn
           label="Titre"
+          icon={<IconHeading level={2} />}
           active={editor.isActive("heading", { level: 2 })}
           disabled={disabled}
           onClick={() =>
@@ -110,6 +120,7 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
         />
         <ToolbarBtn
           label="Sous-titre"
+          icon={<IconHeading level={3} />}
           active={editor.isActive("heading", { level: 3 })}
           disabled={disabled}
           onClick={() =>
@@ -117,19 +128,22 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
           }
         />
         <ToolbarBtn
-          label="Liste"
+          label="Liste à puces"
+          icon={<IconBulletList />}
           active={editor.isActive("bulletList")}
           disabled={disabled}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
         />
         <ToolbarBtn
-          label="Numérotée"
+          label="Liste numérotée"
+          icon={<IconOrderedList />}
           active={editor.isActive("orderedList")}
           disabled={disabled}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
         />
         <ToolbarBtn
           label="Lien"
+          icon={<IconLink />}
           active={editor.isActive("link")}
           disabled={disabled}
           onClick={() => {
@@ -158,42 +172,51 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
         />
         <ToolbarBtn
           label="Annuler"
+          icon={<IconUndo />}
           disabled={disabled || !editor.can().undo()}
           onClick={() => editor.chain().focus().undo().run()}
         />
         <ToolbarBtn
           label="Rétablir"
+          icon={<IconRedo />}
           disabled={disabled || !editor.can().redo()}
           onClick={() => editor.chain().focus().redo().run()}
         />
       </div>
       <style>{`
         .avote-article-tiptap {
-          min-height: 280px;
+          min-height: min(52vh, 520px);
           outline: none;
-          font-size: 1.02rem;
-          line-height: 1.65;
+          font-size: 1.05rem;
+          line-height: 1.7;
           color: #0f172a;
+          padding: 0.15rem 0.15rem 1.25rem;
         }
-        .avote-article-tiptap p { margin: 0 0 0.85rem; }
+        .avote-article-tiptap p { margin: 0 0 0.9rem; }
         .avote-article-tiptap h2 {
-          margin: 1.2rem 0 0.5rem;
-          font-size: 1.35rem;
+          margin: 1.25rem 0 0.55rem;
+          font-size: 1.4rem;
           font-weight: 780;
           letter-spacing: -0.025em;
         }
         .avote-article-tiptap h3 {
-          margin: 1rem 0 0.4rem;
-          font-size: 1.12rem;
+          margin: 1.05rem 0 0.45rem;
+          font-size: 1.15rem;
           font-weight: 750;
         }
         .avote-article-tiptap ul, .avote-article-tiptap ol {
-          margin: 0 0 0.85rem;
-          padding-left: 1.35rem;
+          margin: 0 0 0.9rem;
+          padding-left: 1.4rem;
         }
         .avote-article-tiptap a {
           color: #0f766e;
           font-weight: 650;
+        }
+        @media (max-width: 640px) {
+          .avote-article-tiptap {
+            min-height: 280px;
+            font-size: 1rem;
+          }
         }
       `}</style>
       <EditorContent editor={editor} />
@@ -201,27 +224,124 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
   );
 }
 
-function ToolbarBtn({ label, onClick, active = false, disabled = false }) {
+function ToolbarBtn({ label, icon, onClick, active = false, disabled = false }) {
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
+      aria-label={label}
+      title={label}
       aria-pressed={active}
       style={{
-        padding: "0.35rem 0.65rem",
-        borderRadius: 8,
-        border: active ? "1px solid #0f766e" : "1px solid #cbd5e1",
+        width: 36,
+        height: 36,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 9,
+        border: active ? "1.5px solid #0f766e" : "1px solid #cbd5e1",
         background: active ? "#ecfdf5" : "#fff",
         color: active ? "#0f766e" : "#334155",
-        fontSize: "0.78rem",
-        fontWeight: 650,
+        boxShadow: active ? "inset 0 0 0 1px rgba(15,118,110,0.12)" : "none",
         cursor: disabled ? "not-allowed" : "pointer",
-        opacity: disabled ? 0.55 : 1,
+        opacity: disabled ? 0.5 : 1,
         fontFamily: "inherit",
+        padding: 0,
       }}
     >
-      {label}
+      {icon}
     </button>
+  );
+}
+
+function IconBold() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <path d="M7 5h6.2a3.8 3.8 0 0 1 0 7.6H7V5zm0 7.6h7.1A3.95 3.95 0 0 1 14.1 21H7v-8.4zM9.2 7.1v3.4h3.8a1.7 1.7 0 0 0 0-3.4H9.2zm0 5.5V18.9h4.7a1.85 1.85 0 1 0 0-3.7H9.2z" />
+    </svg>
+  );
+}
+
+function IconItalic() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <path d="M10 5h9v2.1h-3.1l-3.6 9.8H16V19H7v-2.1h3.1L13.7 7.1H10V5z" />
+    </svg>
+  );
+}
+
+function IconHeading({ level }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <text
+        x="3"
+        y="17"
+        fontSize="13"
+        fontWeight="800"
+        fontFamily="ui-sans-serif, system-ui, sans-serif"
+      >
+        {`H${level}`}
+      </text>
+    </svg>
+  );
+}
+
+function IconBulletList() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <circle cx="5" cy="7" r="1.6" />
+      <circle cx="5" cy="12" r="1.6" />
+      <circle cx="5" cy="17" r="1.6" />
+      <rect x="9" y="6" width="12" height="2" rx="1" />
+      <rect x="9" y="11" width="12" height="2" rx="1" />
+      <rect x="9" y="16" width="12" height="2" rx="1" />
+    </svg>
+  );
+}
+
+function IconOrderedList() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <text x="2" y="8.5" fontSize="7" fontWeight="700" fontFamily="ui-sans-serif, system-ui, sans-serif">
+        1
+      </text>
+      <text x="2" y="13.5" fontSize="7" fontWeight="700" fontFamily="ui-sans-serif, system-ui, sans-serif">
+        2
+      </text>
+      <text x="2" y="18.5" fontSize="7" fontWeight="700" fontFamily="ui-sans-serif, system-ui, sans-serif">
+        3
+      </text>
+      <rect x="9" y="6" width="12" height="2" rx="1" />
+      <rect x="9" y="11" width="12" height="2" rx="1" />
+      <rect x="9" y="16" width="12" height="2" rx="1" />
+    </svg>
+  );
+}
+
+function IconLink() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L11 4.93" />
+      <path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07L13 19.07" />
+    </svg>
+  );
+}
+
+function IconUndo() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+    </svg>
+  );
+}
+
+function IconRedo() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m15 14 5-5-5-5" />
+      <path d="M20 9H10a6 6 0 0 0 0 12h3" />
+    </svg>
   );
 }

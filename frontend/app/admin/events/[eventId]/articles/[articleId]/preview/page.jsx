@@ -70,6 +70,7 @@ export default function ArticlePrivatePreviewPage() {
   }
 
   const editHref = `/admin/events/${encodeURIComponent(eventId)}/articles/${encodeURIComponent(articleId)}`;
+  const listHref = `/admin/events/${encodeURIComponent(eventId)}/landing#articles`;
   const cover =
     article && typeof article.coverUrl === "string"
       ? resolveApiAssetUrlNullable(article.coverUrl.trim())
@@ -85,19 +86,39 @@ export default function ArticlePrivatePreviewPage() {
 
   return (
     <main style={shell} data-testid="article-preview-page">
-      <p style={{ margin: "0 0 1rem" }}>
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "0.85rem 1.25rem",
+          marginBottom: "1rem",
+          alignItems: "center",
+        }}
+      >
         <Link
-          href={editHref}
+          href={listHref}
           style={{
             color: "#0f766e",
             fontWeight: 700,
             textDecoration: "none",
             fontSize: "0.9rem",
           }}
+          data-testid="preview-back-to-articles"
         >
-          ← Retour à l’édition
+          ← Retour aux articles
         </Link>
-      </p>
+        <Link
+          href={editHref}
+          style={{
+            color: "#334155",
+            fontWeight: 650,
+            textDecoration: "none",
+            fontSize: "0.88rem",
+          }}
+        >
+          Retour à l’édition
+        </Link>
+      </div>
       <p
         style={{
           margin: "0 0 1rem",
@@ -115,14 +136,16 @@ export default function ArticlePrivatePreviewPage() {
         style={{
           margin: "0 0 1.25rem",
           fontSize: "0.84rem",
-          color: "#b45309",
-          background: "#fffbeb",
-          border: "1px solid #fde68a",
+          color: "#334155",
+          background: "#f0fdfa",
+          border: "1px solid #99f6e4",
           borderRadius: 10,
           padding: "0.5rem 0.7rem",
+          maxWidth: 720,
         }}
       >
-        La diffusion dans le Journal public sera disponible au Lot 3.
+        La diffusion publique des articles dans le Journal sera prochainement
+        disponible.
       </p>
 
       {loading ? (
@@ -134,7 +157,7 @@ export default function ArticlePrivatePreviewPage() {
       ) : !article ? (
         <p style={{ color: "#64748b" }}>Article introuvable.</p>
       ) : (
-        <article style={{ maxWidth: 760, margin: "0 auto" }}>
+        <article style={{ maxWidth: 720, margin: "0 auto" }}>
           {cover ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -143,7 +166,7 @@ export default function ArticlePrivatePreviewPage() {
               style={{
                 display: "block",
                 width: "100%",
-                maxHeight: "min(56vw, 360px)",
+                aspectRatio: "16 / 9",
                 objectFit: "cover",
                 borderRadius: 16,
                 background: "#e2e8f0",
