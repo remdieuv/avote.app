@@ -13,6 +13,7 @@ const {
   PUBLIC_ARTICLE_LIST_SELECT,
   mapPublicArticleListItem,
   mapPublicArticleDetail,
+  resolvePublicArticleInteractive,
 } = require("./eventArticles");
 
 const JOURNAL_TITLE_MAX = 120;
@@ -348,9 +349,15 @@ async function buildMinisiteJournalEntryDetail(db, event, entryId, ctx) {
     },
   });
   if (articleRow) {
+    const interactive = await resolvePublicArticleInteractive(
+      db,
+      event,
+      articleRow.bodyDoc,
+    );
     const article = mapPublicArticleDetail(articleRow, {
       resolveMediaUrl: ctx.resolveMediaUrl,
       slug: ctx.slug,
+      exposablePollIds: interactive.exposablePollIds,
     });
     if (article) {
       return {
@@ -361,6 +368,8 @@ async function buildMinisiteJournalEntryDetail(db, event, entryId, ctx) {
           isTestMode: event.isLiveConsumed === false,
           kind: "article",
           article,
+          /** Axes participation pour embed article (Lot 2) — pas de résultats. */
+          participation: interactive.participation,
           seo: ctx.seo || null,
         },
       };

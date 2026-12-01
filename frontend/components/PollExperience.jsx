@@ -312,6 +312,8 @@ function CarteVoteTermineAttenteResultats({
  *   parentPrimaryColor?: string | null;
  *   parentThemeMode?: string | null;
  *   parentOverlayStrength?: string | null;
+ *   suppressResults?: boolean — V1.1 article embed : jamais de barres / archive / révélation (V1.2)
+ *   onUnavailable?: (() => void) | null — article : masquer le bloc si poll non exposable / 404
  * }} props
  */
 export function PollExperience({
@@ -335,6 +337,8 @@ export function PollExperience({
   parentPrimaryColor = null,
   parentThemeMode = null,
   parentOverlayStrength = null,
+  suppressResults = false,
+  onUnavailable = null,
 }) {
   const [poll, setPoll] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -522,6 +526,23 @@ export function PollExperience({
     if (!shouldPollFetchEventMetaBranding({ embedded })) return;
     void loadEventMetaForBranding();
   }, [embedded, loadEventMetaForBranding]);
+
+  /** Article embed : poll 404 / non exposable → masquer le bloc (pas d’erreur visuelle). */
+  useEffect(() => {
+    if (typeof onUnavailable !== "function") return;
+    if (!suppressResults) return;
+    if (loading) return;
+    if (pollFetch404Slug || (!poll && error)) {
+      onUnavailable();
+    }
+  }, [
+    onUnavailable,
+    suppressResults,
+    loading,
+    pollFetch404Slug,
+    poll,
+    error,
+  ]);
 
   /** Salle : branding + axes live fournis par Join — pas de 2ᵉ GET slug. */
   useEffect(() => {
@@ -1174,21 +1195,27 @@ export function PollExperience({
    * Union poll + axes parent Join : un poll stale (eventDisplayState waiting)
    * ne doit pas masquer un parentDisplayState / liveScene déjà RESULTS.
    */
-  const affichageResultatsPublic =
+  const affichageResultatsPublicRaw =
     displayStateParticipant === "results" ||
     String(eventDisplayStateUi || "").toLowerCase() === "results" ||
     String(parentDisplayState || "").toLowerCase() === "results" ||
     String(liveScene || "").toLowerCase() === "results" ||
     String(parentLiveState || "").toLowerCase() === "results";
+  /** Articles V1.1 : aucun résultat intégré (réservé V1.2). */
+  const affichageResultatsPublic = suppressResults
+    ? false
+    : affichageResultatsPublicRaw;
 
   /** Fiche `/p` archive : barres pour question CLOSE (historique / FINISHED). */
-  const archiveResultsStandalone = shouldPollShowStandaloneArchiveResults({
-    embedded,
-    pollStatus: poll?.status,
-    liveScene,
-    displayState: displayStateParticipant,
-    isPastPollLookup: archiveLookup,
-  });
+  const archiveResultsStandalone = suppressResults
+    ? false
+    : shouldPollShowStandaloneArchiveResults({
+        embedded,
+        pollStatus: poll?.status,
+        liveScene,
+        displayState: displayStateParticipant,
+        isPastPollLookup: archiveLookup,
+      });
 
   /**
    * Session vote ouverte — même règle que `/p` prod (eventVoteState open,
@@ -1212,18 +1239,20 @@ export function PollExperience({
    * Bloc résultats : RESULTS, archive `/p`, ou après mon vote en VOTING **et** CLOSED
    * (continuité manuelle). Pendant décompte auto-reveal : barres masquées.
    */
-  const showBlocResultatsEnDirect = shouldShowParticipantLiveResultsBlock({
-    hasPoll: !!poll,
-    affichageResultatsPublic,
-    archiveResultsStandalone,
-    hasVoted: Boolean(merciPourVote || aDejaVoteEnStockage),
-    voteState: voteStateParticipant,
-    pollStatus: poll?.status,
-    liveScene,
-    pollType: poll?.type,
-    leadEnabled: poll?.leadEnabled,
-    autoRevealShowResultsAt: poll?.autoRevealShowResultsAt ?? null,
-  });
+  const showBlocResultatsEnDirect = suppressResults
+    ? false
+    : shouldShowParticipantLiveResultsBlock({
+        hasPoll: !!poll,
+        affichageResultatsPublic,
+        archiveResultsStandalone,
+        hasVoted: Boolean(merciPourVote || aDejaVoteEnStockage),
+        voteState: voteStateParticipant,
+        pollStatus: poll?.status,
+        liveScene,
+        pollType: poll?.type,
+        leadEnabled: poll?.leadEnabled,
+        autoRevealShowResultsAt: poll?.autoRevealShowResultsAt ?? null,
+      });
 
   const autoRevealUntilIso =
     typeof poll?.autoRevealShowResultsAt === "string"
@@ -1392,6 +1421,11 @@ export function PollExperience({
     shouldPollRenderOfflineBanner({ embedded }) && isOffline && !loading;
 
   useEffect(() => {
+    if (suppressResults) {
+      setContestPublicWinners([]);
+      setIsContestWinnerMe(false);
+      return;
+    }
     if (!poll?.id || !isContestEntry || !poll?.eventSlug) {
       setContestPublicWinners([]);
       setIsContestWinnerMe(false);
@@ -1421,6 +1455,7 @@ export function PollExperience({
       cancelled = true;
     };
   }, [
+    suppressResults,
     poll?.id,
     poll?.eventSlug,
     isContestEntry,
@@ -1734,11 +1769,13 @@ export function PollExperience({
   const isQuiz = String(poll?.type || "").toUpperCase() === "QUIZ";
   const quizRevealed = Boolean(poll?.quizRevealed);
   /** Participant : révélation + verdict uniquement en RESULTS (pas VOTING/CLOSED). */
-  const showQuizAnswerReveal = shouldRevealQuizAnswerToParticipant({
-    isQuiz,
-    quizRevealed,
-    affichageResultatsPublic,
-  });
+  const showQuizAnswerReveal = suppressResults
+    ? false
+    : shouldRevealQuizAnswerToParticipant({
+        isQuiz,
+        quizRevealed,
+        affichageResultatsPublic,
+      });
   const quizCorrectOptionIds = useMemo(() => {
     if (!showQuizAnswerReveal) return [];
     return (Array.isArray(poll?.options) ? poll.options : [])
@@ -1822,6 +1859,7 @@ export function PollExperience({
    */
       /** Libre-service : jamais le message Live « Vote fermé — résultats bientôt ». */
   const attenteProjectionResultats =
+    !suppressResults &&
     !selfServiceModePoll &&
     voteFerme &&
     !affichageResultatsPublic &&
@@ -1832,6 +1870,13 @@ export function PollExperience({
       pollType: poll?.type,
       leadEnabled: Boolean(poll?.leadEnabled),
     });
+
+  /** Article embed : clôture sans résultats — statut poll CLOSED uniquement
+   * (pas event.voteState : évite de confondre pause Libre-service / attente Live). */
+  const articleQuestionClosed =
+    suppressResults &&
+    !!poll &&
+    String(poll.status || "").toUpperCase() === "CLOSED";
 
   const closedAwaitingLabel = isContestEntry
     ? CONTEST_AWAITING_DRAW_LABEL
@@ -2527,6 +2572,45 @@ export function PollExperience({
               </p>
             ) : null}
           </section>
+
+          {articleQuestionClosed ? (
+            <div
+              role="status"
+              data-testid="article-question-closed"
+              style={{
+                marginBottom: "1rem",
+                padding: "0.95rem 1.05rem",
+                borderRadius: 14,
+                border: `1px solid color-mix(in srgb, ${accent} 35%, transparent)`,
+                background: isDark
+                  ? "rgba(15, 23, 42, 0.55)"
+                  : "color-mix(in srgb, #f8fafc 88%, white)",
+              }}
+            >
+              <p
+                style={{
+                  margin: 0,
+                  fontWeight: 800,
+                  color: accent,
+                  fontSize: "1.02rem",
+                }}
+              >
+                Cette question est clôturée.
+              </p>
+              {merciPourVote || aDejaVoteEnStockage || leadSuccess ? (
+                <p
+                  style={{
+                    margin: "0.4rem 0 0",
+                    color: palette.fg2,
+                    fontSize: "0.92rem",
+                    fontWeight: 600,
+                  }}
+                >
+                  Votre participation a bien été enregistrée.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           {attenteProjectionResultats ? (
             <CarteVoteTermineAttenteResultats

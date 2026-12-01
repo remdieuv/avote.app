@@ -12,6 +12,7 @@ import {
 } from "@/lib/miniSiteUi";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
 import { ArticleBodyView } from "@/components/articles/ArticleBodyView";
+import { ArticleParticipationProvider } from "@/components/articles/ArticleParticipationContext";
 
 /**
  * Page individuelle Journal — actualité courte ou article publié.
@@ -34,6 +35,9 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
   const [article, setArticle] = useState(
     /** @type {null | Record<string, unknown>} */ (null),
   );
+  const [participation, setParticipation] = useState(
+    /** @type {null | Record<string, unknown>} */ (null),
+  );
 
   const load = useCallback(async () => {
     try {
@@ -52,6 +56,7 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
         setError("L’onglet Journal n’est pas disponible pour cet événement.");
         setNews(null);
         setArticle(null);
+        setParticipation(null);
         setKind(null);
         return;
       }
@@ -63,28 +68,37 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
         );
         setNews(null);
         setArticle(null);
+        setParticipation(null);
         setKind(null);
         return;
       }
       if (body?.kind === "article" && body.article && typeof body.article === "object") {
         setKind("article");
         setArticle(body.article);
+        setParticipation(
+          body.participation && typeof body.participation === "object"
+            ? body.participation
+            : null,
+        );
         setNews(null);
       } else if (body?.news && typeof body.news === "object") {
         setKind("news");
         setNews(body.news);
         setArticle(null);
+        setParticipation(null);
       } else {
         setError("Publication introuvable.");
         setKind(null);
         setNews(null);
         setArticle(null);
+        setParticipation(null);
       }
       setError(null);
     } catch {
       setError("Impossible de charger la publication.");
       setNews(null);
       setArticle(null);
+      setParticipation(null);
       setKind(null);
     } finally {
       setLoading(false);
@@ -130,6 +144,12 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
           messageId={messageId}
           article={article}
           accent={accent}
+          participation={participation}
+          primaryColor={
+            typeof landingPayload?.primaryColor === "string"
+              ? landingPayload.primaryColor
+              : null
+          }
         />
       ) : kind === "news" && news ? (
         <NewsDetailView
@@ -240,7 +260,14 @@ function NewsDetailView({ slug, messageId, news, accent }) {
   );
 }
 
-function ArticleDetailView({ slug, messageId, article, accent }) {
+function ArticleDetailView({
+  slug,
+  messageId,
+  article,
+  accent,
+  participation,
+  primaryColor,
+}) {
   const title =
     typeof article.title === "string" && article.title.trim()
       ? article.title.trim()
@@ -263,6 +290,11 @@ function ArticleDetailView({ slug, messageId, article, accent }) {
   const dateLabel = publishedAt ? formatNewsDate(publishedAt) : "";
 
   return (
+    <ArticleParticipationProvider
+      slug={slug}
+      participation={participation}
+      primaryColor={primaryColor}
+    >
     <article
       data-testid="journal-article-detail"
       style={{ maxWidth: 1080, margin: "0 auto", width: "100%" }}
@@ -337,9 +369,10 @@ function ArticleDetailView({ slug, messageId, article, accent }) {
         />
       </div>
       <div style={{ marginTop: "1.25rem", maxWidth: 760 }}>
-        <ArticleBodyView doc={article.bodyDoc} />
+        <ArticleBodyView doc={article.bodyDoc} interactiveQuestions />
       </div>
     </article>
+    </ArticleParticipationProvider>
   );
 }
 

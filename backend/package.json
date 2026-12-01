@@ -48,6 +48,7 @@
     "test:event-articles-lot3": "node scripts/test-event-articles-lot3.mjs",
     "test:event-articles-lot4": "node scripts/test-event-articles-lot4.mjs",
     "test:event-articles-v11-lot1": "node scripts/test-event-articles-v11-lot1.mjs",
+    "test:event-articles-v11-lot2": "node scripts/test-event-articles-v11-lot2.mjs",
     "test:public-poll-visibility": "node scripts/test-public-poll-visibility.mjs",
     "test:load-harness": "node scripts/test-load-harness.mjs",
     "load:plan": "node scripts/load-harness.mjs plan",
