@@ -104,6 +104,19 @@ test("éditeur : unsaved guard, couverture, preview", () => {
   assert.match(editor, /ARTICLE_TITLE_MAX|ARTICLE_DEK_MAX|ARTICLE_BODY_TEXT_MAX/);
 });
 
+test("upload couverture : FormData utilise le File renvoyé (pas .file)", () => {
+  // Régression : prepared.file.throw → « Upload couverture impossible. »
+  assert.match(editor, /prepareLandingPhotoForUpload\(file\)/);
+  assert.match(editor, /fd\.append\(\s*"file"\s*,\s*prepared\s*,/);
+  assert.doesNotMatch(editor, /prepared\.file/);
+  const compress = readFileSync(
+    join(root, "lib/compressLandingPhoto.js"),
+    "utf8",
+  );
+  assert.match(compress, /return new File\(/);
+  assert.match(compress, /return file;/);
+});
+
 test("rendu corps sécurisé (pas HTML libre)", () => {
   assert.match(bodyView, /ArticleBodyView/);
   assert.doesNotMatch(bodyView, /dangerouslySetInnerHTML/);
