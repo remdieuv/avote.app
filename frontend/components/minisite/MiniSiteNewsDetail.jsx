@@ -12,7 +12,10 @@ import {
 } from "@/lib/miniSiteUi";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
 import { ArticleBodyView } from "@/components/articles/ArticleBodyView";
-import { ArticleParticipationProvider } from "@/components/articles/ArticleParticipationContext";
+import {
+  ArticleParticipationProvider,
+  useArticleParticipation,
+} from "@/components/articles/ArticleParticipationContext";
 
 /**
  * Page individuelle Journal — actualité courte ou article publié.
@@ -424,10 +427,62 @@ function ArticleDetailView({
         />
       </div>
       <div style={{ marginTop: "1.25rem", maxWidth: 760 }}>
-        <ArticleBodyView doc={bodyDoc} interactiveQuestions />
+        <ArticleBodyInteractiveOrLiveCta
+          slug={slug}
+          bodyDoc={bodyDoc}
+          accent={accent}
+        />
       </div>
     </article>
     </ArticleParticipationProvider>
+  );
+}
+
+/**
+ * Libre-service : blocs interactifs. Live animé : CTA unique « Rejoindre le live ».
+ */
+function ArticleBodyInteractiveOrLiveCta({ slug, bodyDoc, accent }) {
+  const ctx = useArticleParticipation();
+  const inline = ctx?.articleInlineEnabled === true;
+  const showCta = ctx?.showJoinLiveCta === true;
+  const joinHref = `/join/${encodeURIComponent(slug)}`;
+
+  return (
+    <>
+      <ArticleBodyView doc={bodyDoc} interactiveQuestions={inline} />
+      {showCta ? (
+        <div
+          data-testid="article-join-live-cta"
+          style={{ marginTop: "1.35rem" }}
+        >
+          <Link
+            href={joinHref}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              padding: "0.9rem 1.35rem",
+              borderRadius: "999px",
+              background: accent,
+              color: "#fff",
+              fontWeight: 750,
+              textDecoration: "none",
+            }}
+          >
+            Rejoindre le live
+          </Link>
+          <p
+            style={{
+              margin: "0.65rem 0 0",
+              fontSize: "0.9rem",
+              color: "#64748b",
+              lineHeight: 1.5,
+            }}
+          >
+            La participation se déroule dans la salle interactive.
+          </p>
+        </div>
+      ) : null}
+    </>
   );
 }
 

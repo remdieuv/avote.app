@@ -1436,7 +1436,7 @@ test("Finition. Merci une seule fois — VOTING après vote et CLOSED après vot
     "CLOSED après vote : Merci une seule fois (carte)",
   );
 
-  // Non-votant VOTING : strip = instruction, pas de Merci.
+  // Non-votant VOTING (Lot 4) : strip masqué — bandeau violet seul (« Choisis ta réponse »).
   assert.equal(
     resolveParticipantTopStripLabel({
       hasVoted: false,
@@ -1444,7 +1444,7 @@ test("Finition. Merci une seule fois — VOTING après vote et CLOSED après vot
       voteConfirmedLabel: LIVE_UX_LABEL_VOTE_CONFIRMED,
       stateTitle: getLiveStateLabel(LIVE_UX_STATE.VOTING),
     }),
-    getLiveStateLabel(LIVE_UX_STATE.VOTING),
+    null,
   );
   assert.equal(
     countParticipantVoteConfirmedSurfaces({

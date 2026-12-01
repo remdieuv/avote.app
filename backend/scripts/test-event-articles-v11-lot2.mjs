@@ -196,9 +196,27 @@ await test("resolvePublicArticleInteractive : orphelin + mauvais event ignorés"
     ],
   };
   const resolved = await resolvePublicArticleInteractive(fakeDb, liveEvent, doc);
-  assert.deepEqual([...resolved.exposablePollIds], ["keep"]);
+  // Lot 4 : liveEvent sans SELF_SERVICE → pas d’inline / pas d’exposable public.
+  assert.deepEqual([...resolved.exposablePollIds], []);
   assert.equal(resolved.participation.eventId, "evt1");
-  assert.equal(resolved.participation.interactiveSync, true);
+  assert.equal(resolved.participation.articleInlineEnabled, false);
+  assert.equal(resolved.participation.hasStoredQuestions, true);
+  assert.equal(resolved.participation.interactiveSync, false);
+
+  const ssResolveEvent = {
+    ...liveEvent,
+    consultationMode: "SELF_SERVICE",
+    selfServiceOpen: true,
+    selfServiceSelectedPollIds: ["keep"],
+  };
+  const resolvedSs = await resolvePublicArticleInteractive(
+    fakeDb,
+    ssResolveEvent,
+    doc,
+  );
+  assert.deepEqual([...resolvedSs.exposablePollIds], ["keep"]);
+  assert.equal(resolvedSs.participation.articleInlineEnabled, true);
+  assert.equal(resolvedSs.participation.interactiveSync, true);
 });
 
 await test("journal détail + axes participation branchés", () => {

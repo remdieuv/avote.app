@@ -8,6 +8,10 @@ const {
   PUBLIC_POLL_SURFACE,
   isPollPubliclyExposable,
 } = require("./publicPollVisibility");
+const {
+  CONSULTATION_MODE,
+  normalizeConsultationMode,
+} = require("./consultationMode");
 
 const ARTICLE_STATUS = Object.freeze({
   DRAFT: "DRAFT",
@@ -298,6 +302,14 @@ async function resolvePublicArticleInteractive(db, event, bodyDoc) {
   const ids = collectArticleQuestionPollIds(bodyDoc);
   /** @type {Set<string>} */
   const exposablePollIds = new Set();
+  const mode = normalizeConsultationMode(event?.consultationMode);
+  const isSelfService = mode === CONSULTATION_MODE.SELF_SERVICE;
+  const hasStoredQuestions = ids.length > 0;
+  /**
+   * V1.1 Lot 4 — participation intégrée aux articles : Libre-service uniquement.
+   * Live animé : bodyDoc public sans blocs questions (filtrage serveur).
+   */
+  const articleInlineEnabled = isSelfService;
 
   const participation = {
     eventId: eventId || null,
@@ -305,23 +317,25 @@ async function resolvePublicArticleInteractive(db, event, bodyDoc) {
     displayState: String(event?.displayState || "").toLowerCase() || null,
     liveState: String(event?.liveState || "").toLowerCase() || null,
     isLocked: Boolean(event?.isLocked),
-    consultationMode: String(event?.consultationMode || "").toLowerCase() || null,
+    consultationMode: isSelfService ? "self_service" : "live",
     selfServiceOpen:
       event?.selfServiceOpen == null ? null : Boolean(event.selfServiceOpen),
     activePollId:
       typeof event?.activePollId === "string" && event.activePollId.trim()
         ? event.activePollId.trim()
         : null,
+    /** Booléen : l’article admin contient des références question (sans pollId). */
+    hasStoredQuestions,
+    /** Participation inline autorisée (Libre-service uniquement). */
+    articleInlineEnabled,
     /**
-     * V1.1 Lot 3 — signal booléen uniquement (pas de pollId).
-     * true si le bodyDoc admin contient au moins une référence question,
-     * même si toutes sont filtrées côté public → autorise Socket + resync
-     * pour réapparition sécurisée.
+     * Socket + sync blocs : uniquement Libre-service + références stockées.
+     * Live animé : false (pas de Socket.IO article).
      */
-    interactiveSync: ids.length > 0,
+    interactiveSync: articleInlineEnabled && hasStoredQuestions,
   };
 
-  if (!eventId || ids.length === 0) {
+  if (!eventId || ids.length === 0 || !articleInlineEnabled) {
     return { exposablePollIds, participation };
   }
 

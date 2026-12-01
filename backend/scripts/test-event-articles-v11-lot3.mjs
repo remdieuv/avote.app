@@ -44,7 +44,7 @@ const liveEvent = {
   activePollId: "keep",
 };
 
-await test("interactiveSync true même si aucune question exposable", async () => {
+await test("Live : hasStoredQuestions sans interactiveSync / exposable", async () => {
   const fakeDb = {
     poll: {
       async findMany() {
@@ -66,8 +66,41 @@ await test("interactiveSync true même si aucune question exposable", async () =
   };
   const resolved = await resolvePublicArticleInteractive(fakeDb, liveEvent, doc);
   assert.equal(resolved.exposablePollIds.size, 0);
-  assert.equal(resolved.participation.interactiveSync, true);
+  assert.equal(resolved.participation.hasStoredQuestions, true);
+  assert.equal(resolved.participation.articleInlineEnabled, false);
+  assert.equal(resolved.participation.interactiveSync, false);
   assert.equal(resolved.participation.eventId, "evt1");
+});
+
+await test("Libre-service : interactiveSync true même si aucune exposable", async () => {
+  const fakeDb = {
+    poll: {
+      async findMany() {
+        return [
+          {
+            id: "draft",
+            type: "SINGLE_CHOICE",
+            status: "DRAFT",
+            leadEnabled: false,
+            landingResultHidden: false,
+          },
+        ];
+      },
+    },
+  };
+  const doc = {
+    type: "doc",
+    content: [{ type: ARTICLE_QUESTION_NODE, attrs: { pollId: "draft" } }],
+  };
+  const ssEvent = {
+    ...liveEvent,
+    consultationMode: "SELF_SERVICE",
+    selfServiceOpen: true,
+  };
+  const resolved = await resolvePublicArticleInteractive(fakeDb, ssEvent, doc);
+  assert.equal(resolved.exposablePollIds.size, 0);
+  assert.equal(resolved.participation.articleInlineEnabled, true);
+  assert.equal(resolved.participation.interactiveSync, true);
 });
 
 await test("interactiveSync false sans référence question", async () => {
@@ -84,6 +117,7 @@ await test("interactiveSync false sans référence question", async () => {
   };
   const resolved = await resolvePublicArticleInteractive(fakeDb, liveEvent, doc);
   assert.equal(resolved.participation.interactiveSync, false);
+  assert.equal(resolved.participation.hasStoredQuestions, false);
 });
 
 await test("filtrage public ne fuit pas les pollId non exposables", () => {

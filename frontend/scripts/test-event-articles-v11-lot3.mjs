@@ -38,11 +38,13 @@ function test(name, fn) {
   }
 }
 
-test("helpers : socket article seulement si interactiveSync / exposable", () => {
+test("helpers : socket article seulement si Libre-service + sync/exposable", () => {
   assert.equal(
     shouldArticleOpenLiveSocket({
       eventId: "e1",
       interactiveSync: true,
+      articleInlineEnabled: true,
+      consultationMode: "self_service",
       exposablePollIds: [],
     }),
     true,
@@ -51,9 +53,21 @@ test("helpers : socket article seulement si interactiveSync / exposable", () => 
     shouldArticleOpenLiveSocket({
       eventId: "e1",
       interactiveSync: false,
+      articleInlineEnabled: true,
+      consultationMode: "self_service",
       exposablePollIds: ["p1"],
     }),
     true,
+  );
+  assert.equal(
+    shouldArticleOpenLiveSocket({
+      eventId: "e1",
+      interactiveSync: true,
+      articleInlineEnabled: false,
+      consultationMode: "live",
+      exposablePollIds: ["p1"],
+    }),
+    false,
   );
   assert.equal(
     shouldArticleOpenLiveSocket({
