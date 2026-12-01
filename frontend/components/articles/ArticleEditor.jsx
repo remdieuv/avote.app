@@ -37,6 +37,9 @@ const ArticleTiptapEditor = dynamic(
   },
 );
 
+const PUBLIC_DIFFUSION_HINT =
+  "La diffusion publique des articles dans le Journal sera prochainement disponible. Même publiés, ils n’apparaissent pas encore sur le mini-site.";
+
 /**
  * Page de rédaction article (création ou édition).
  * @param {{
@@ -84,7 +87,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
   );
 
   const bodyChars = countTipTapTextChars(bodyDoc);
-  const listHref = `/admin/events/${encodeURIComponent(eventId)}/customization`;
+  const listHref = `/admin/events/${encodeURIComponent(eventId)}/landing#articles`;
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -327,8 +330,8 @@ export function ArticleEditor({ eventId, articleId = null }) {
       applyArticle(body.article, body.articleLimit);
       showToast(
         status === ARTICLE_STATUS.HIDDEN
-          ? "Article republié (diffusion publique au Lot 3)"
-          : "Article publié (diffusion publique au Lot 3)",
+          ? "Article republié"
+          : "Article publié",
       );
     } catch {
       setError("Publication impossible.");
@@ -421,35 +424,38 @@ export function ArticleEditor({ eventId, articleId = null }) {
     <main style={shell} data-testid="article-editor-page">
       <div
         style={{
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          gap: "0.75rem",
-          marginBottom: "1rem",
-          alignItems: "center",
+          maxWidth: 1080,
+          margin: "0 auto",
+          width: "100%",
         }}
       >
-        <div>
-          <p style={{ margin: 0 }}>
-            <Link
-              href={listHref}
-              onClick={(e) => {
-                if (!confirmLeave()) e.preventDefault();
-              }}
-              style={{
-                color: "#0f766e",
-                fontWeight: 700,
-                textDecoration: "none",
-                fontSize: "0.9rem",
-              }}
-            >
-              ← Retour à la personnalisation
-            </Link>
-          </p>
+        <p style={{ margin: "0 0 0.65rem" }}>
+          <Link
+            href={listHref}
+            onClick={(e) => {
+              if (!confirmLeave()) e.preventDefault();
+            }}
+            style={{
+              color: "#0f766e",
+              fontWeight: 700,
+              textDecoration: "none",
+              fontSize: "0.9rem",
+            }}
+            data-testid="article-back-to-articles"
+          >
+            ← Retour aux articles
+          </Link>
+        </p>
+
+        <header
+          style={{
+            marginBottom: "0.85rem",
+          }}
+        >
           <h1
             style={{
-              margin: "0.45rem 0 0",
-              fontSize: "1.55rem",
+              margin: 0,
+              fontSize: "clamp(1.4rem, 2.4vw, 1.7rem)",
               fontWeight: 780,
               letterSpacing: "-0.03em",
               color: "#0f172a",
@@ -467,249 +473,332 @@ export function ArticleEditor({ eventId, articleId = null }) {
           </p>
           <p
             style={{
-              margin: "0.45rem 0 0",
+              margin: "0.55rem 0 0",
               fontSize: "0.82rem",
-              color: "#b45309",
-              background: "#fffbeb",
-              border: "1px solid #fde68a",
+              color: "#334155",
+              background: "#f0fdfa",
+              border: "1px solid #99f6e4",
               borderRadius: 10,
-              padding: "0.45rem 0.65rem",
-              maxWidth: 720,
+              padding: "0.5rem 0.7rem",
             }}
           >
-            Diffusion publique dans le Journal : disponible au Lot 3. Même
-            publié, cet article n’apparaît pas encore sur le mini-site.
+            {PUBLIC_DIFFUSION_HINT}
           </p>
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setMode(mode === "edit" ? "preview" : "edit")}
-            style={btnSecondary}
-          >
-            {mode === "edit" ? "Prévisualiser" : "Revenir à l’édition"}
-          </button>
-          <button
-            type="button"
-            disabled={busy || !dirty}
-            onClick={() => void saveDraft()}
+        </header>
+
+        <div
+          data-testid="article-actions-bar"
+          style={{
+            position: "sticky",
+            top: 0,
+            zIndex: 8,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.55rem",
+            marginBottom: "0.9rem",
+            padding: "0.55rem 0.65rem",
+            borderRadius: 12,
+            border: "1px solid #ccfbf1",
+            background: "rgba(240,253,250,0.96)",
+            backdropFilter: "blur(8px)",
+          }}
+        >
+          <p
             style={{
-              ...btnPrimary,
-              opacity: busy || !dirty ? 0.65 : 1,
+              margin: 0,
+              fontSize: "0.8rem",
+              fontWeight: 700,
+              color: dirty ? "#b45309" : "#0f766e",
+            }}
+            data-testid="article-save-state"
+          >
+            {dirty ? "Modifications non enregistrées" : "Article enregistré"}
+          </p>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.4rem",
+              alignItems: "center",
             }}
           >
-            Enregistrer
-          </button>
-          {status !== ARTICLE_STATUS.PUBLISHED ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => void publish()}
-              style={btnPrimary}
-            >
-              {status === ARTICLE_STATUS.HIDDEN ? "Republier" : "Publier"}
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void hide()}
+              onClick={() => setMode(mode === "edit" ? "preview" : "edit")}
               style={btnSecondary}
             >
-              Masquer
+              {mode === "edit" ? "Prévisualiser" : "Revenir à l’édition"}
             </button>
-          )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void removeArticle()}
-            style={{ ...btnSecondary, color: "#b91c1c", borderColor: "#fecaca" }}
-          >
-            Supprimer
-          </button>
+            <button
+              type="button"
+              disabled={busy || !dirty}
+              onClick={() => void saveDraft()}
+              style={{
+                ...btnPrimary,
+                opacity: busy || !dirty ? 0.65 : 1,
+              }}
+            >
+              Enregistrer
+            </button>
+            {status !== ARTICLE_STATUS.PUBLISHED ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void publish()}
+                style={btnPrimary}
+              >
+                {status === ARTICLE_STATUS.HIDDEN ? "Republier" : "Publier"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void hide()}
+                style={btnSecondary}
+              >
+                Masquer
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void removeArticle()}
+              style={btnDanger}
+            >
+              Supprimer
+            </button>
+          </div>
         </div>
+
+        {toast ? (
+          <p
+            style={{
+              margin: "0 0 0.85rem",
+              padding: "0.55rem 0.75rem",
+              background: "#ecfdf5",
+              border: "1px solid #a7f3d0",
+              borderRadius: 10,
+              color: "#065f46",
+              fontWeight: 650,
+              fontSize: "0.88rem",
+            }}
+          >
+            {toast}
+          </p>
+        ) : null}
+        {error ? (
+          <p
+            role="alert"
+            style={{
+              margin: "0 0 0.85rem",
+              color: "#b91c1c",
+              fontWeight: 650,
+            }}
+          >
+            {error}
+          </p>
+        ) : null}
+
+        {mode === "preview" ? (
+          <ArticlePreviewPanel
+            title={title}
+            dek={dek}
+            bodyDoc={bodyDoc}
+            coverPreview={coverPreview}
+          />
+        ) : (
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "1rem",
+              width: "100%",
+            }}
+          >
+            <section style={{ ...fieldCard, padding: 0, overflow: "hidden" }}>
+              <div
+                style={{
+                  position: "relative",
+                  width: "100%",
+                  aspectRatio: "16 / 9",
+                  background: coverPreview
+                    ? "#0f172a"
+                    : "linear-gradient(145deg, #f0fdfa 0%, #e2e8f0 100%)",
+                  borderBottom: "1px solid #e2e8f0",
+                }}
+                data-testid="article-cover-zone"
+              >
+                {coverPreview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={coverPreview}
+                    alt=""
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "0.35rem",
+                      padding: "1rem",
+                      textAlign: "center",
+                      color: "#64748b",
+                    }}
+                  >
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "0.95rem",
+                        fontWeight: 700,
+                        color: "#0f766e",
+                      }}
+                    >
+                      Image de couverture
+                    </p>
+                    <p style={{ margin: 0, fontSize: "0.82rem", maxWidth: 360 }}>
+                      Format panoramique 16:9 recommandé. Facultatif.
+                    </p>
+                  </div>
+                )}
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "0.45rem",
+                  padding: "0.75rem 1rem",
+                }}
+              >
+                <label
+                  style={{
+                    ...btnSecondary,
+                    display: "inline-block",
+                    cursor: busy ? "not-allowed" : "pointer",
+                  }}
+                >
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    style={{ display: "none" }}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) void uploadCover(f);
+                    }}
+                  />
+                  {coverPreview ? "Remplacer" : "Ajouter une couverture"}
+                </label>
+                {coverPreview ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void removeCover()}
+                    style={btnDanger}
+                  >
+                    Supprimer
+                  </button>
+                ) : null}
+              </div>
+            </section>
+
+            <section style={fieldCard}>
+              <label style={labelStyle} htmlFor="article-title">
+                Titre
+              </label>
+              <input
+                id="article-title"
+                type="text"
+                value={title}
+                maxLength={ARTICLE_TITLE_MAX}
+                disabled={busy}
+                onChange={(e) =>
+                  setTitle(e.target.value.slice(0, ARTICLE_TITLE_MAX))
+                }
+                placeholder="Titre de l’article"
+                style={inputStyle}
+              />
+              <p style={counterStyle}>
+                {title.trim().length}/{ARTICLE_TITLE_MAX}
+              </p>
+            </section>
+
+            <section style={fieldCard}>
+              <label style={labelStyle} htmlFor="article-dek">
+                Chapô (facultatif)
+              </label>
+              <textarea
+                id="article-dek"
+                value={dek}
+                maxLength={ARTICLE_DEK_MAX}
+                disabled={busy}
+                rows={3}
+                onChange={(e) => setDek(e.target.value.slice(0, ARTICLE_DEK_MAX))}
+                placeholder="Court chapeau d’introduction…"
+                style={{ ...inputStyle, resize: "vertical", minHeight: "4.5rem" }}
+              />
+              <p style={counterStyle}>
+                {dek.trim().length}/{ARTICLE_DEK_MAX}
+              </p>
+            </section>
+
+            <section style={fieldCard}>
+              <label style={labelStyle}>Corps</label>
+              <div
+                style={{
+                  marginTop: "0.45rem",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 12,
+                  padding: "0.55rem 0.75rem 0.85rem",
+                  background: "#fff",
+                }}
+              >
+                <ArticleTiptapEditor
+                  value={bodyDoc}
+                  disabled={busy}
+                  onChange={(doc) => setBodyDoc(doc)}
+                />
+              </div>
+              <p
+                style={{
+                  ...counterStyle,
+                  color: bodyChars > ARTICLE_BODY_TEXT_MAX ? "#b91c1c" : "#94a3b8",
+                }}
+              >
+                {bodyChars}/{ARTICLE_BODY_TEXT_MAX} caractères de texte
+              </p>
+            </section>
+          </div>
+        )}
       </div>
 
-      {toast ? (
-        <p
-          style={{
-            margin: "0 0 0.85rem",
-            padding: "0.55rem 0.75rem",
-            background: "#ecfdf5",
-            border: "1px solid #a7f3d0",
-            borderRadius: 10,
-            color: "#065f46",
-            fontWeight: 650,
-            fontSize: "0.88rem",
-          }}
-        >
-          {toast}
-        </p>
-      ) : null}
-      {error ? (
-        <p
-          role="alert"
-          style={{
-            margin: "0 0 0.85rem",
-            color: "#b91c1c",
-            fontWeight: 650,
-          }}
-        >
-          {error}
-        </p>
-      ) : null}
-
-      {mode === "preview" ? (
-        <ArticlePreviewPanel
-          title={title}
-          dek={dek}
-          bodyDoc={bodyDoc}
-          coverPreview={coverPreview}
-        />
-      ) : (
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: "1rem",
-            maxWidth: 920,
-          }}
-        >
-          <section style={fieldCard}>
-            <label style={labelStyle}>Couverture (facultative)</label>
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.65rem",
-                alignItems: "center",
-                marginTop: "0.45rem",
-              }}
-            >
-              {coverPreview ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={coverPreview}
-                  alt=""
-                  style={{
-                    width: "100%",
-                    maxWidth: 420,
-                    maxHeight: 220,
-                    objectFit: "cover",
-                    borderRadius: 14,
-                    background: "#e2e8f0",
-                  }}
-                />
-              ) : (
-                <p style={{ margin: 0, color: "#94a3b8", fontSize: "0.88rem" }}>
-                  Aucune image de couverture.
-                </p>
-              )}
-            </div>
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.45rem",
-                marginTop: "0.65rem",
-              }}
-            >
-              <label style={{ ...btnSecondary, display: "inline-block", cursor: busy ? "not-allowed" : "pointer" }}>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
-                  style={{ display: "none" }}
-                  disabled={busy}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = "";
-                    if (f) void uploadCover(f);
-                  }}
-                />
-                {coverPreview ? "Remplacer" : "Ajouter une couverture"}
-              </label>
-              {coverPreview ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void removeCover()}
-                  style={btnSecondary}
-                >
-                  Supprimer la couverture
-                </button>
-              ) : null}
-            </div>
-          </section>
-
-          <section style={fieldCard}>
-            <label style={labelStyle} htmlFor="article-title">
-              Titre
-            </label>
-            <input
-              id="article-title"
-              type="text"
-              value={title}
-              maxLength={ARTICLE_TITLE_MAX}
-              disabled={busy}
-              onChange={(e) =>
-                setTitle(e.target.value.slice(0, ARTICLE_TITLE_MAX))
-              }
-              placeholder="Titre de l’article"
-              style={inputStyle}
-            />
-            <p style={counterStyle}>
-              {title.trim().length}/{ARTICLE_TITLE_MAX}
-            </p>
-          </section>
-
-          <section style={fieldCard}>
-            <label style={labelStyle} htmlFor="article-dek">
-              Chapô (facultatif)
-            </label>
-            <textarea
-              id="article-dek"
-              value={dek}
-              maxLength={ARTICLE_DEK_MAX}
-              disabled={busy}
-              rows={3}
-              onChange={(e) => setDek(e.target.value.slice(0, ARTICLE_DEK_MAX))}
-              placeholder="Court chapeau d’introduction…"
-              style={{ ...inputStyle, resize: "vertical", minHeight: "4.5rem" }}
-            />
-            <p style={counterStyle}>
-              {dek.trim().length}/{ARTICLE_DEK_MAX}
-            </p>
-          </section>
-
-          <section style={fieldCard}>
-            <label style={labelStyle}>Corps</label>
-            <div
-              style={{
-                marginTop: "0.45rem",
-                border: "1px solid #cbd5e1",
-                borderRadius: 12,
-                padding: "0.75rem 0.85rem",
-                background: "#fff",
-              }}
-            >
-              <ArticleTiptapEditor
-                value={bodyDoc}
-                disabled={busy}
-                onChange={(doc) => setBodyDoc(doc)}
-              />
-            </div>
-            <p
-              style={{
-                ...counterStyle,
-                color: bodyChars > ARTICLE_BODY_TEXT_MAX ? "#b91c1c" : "#94a3b8",
-              }}
-            >
-              {bodyChars}/{ARTICLE_BODY_TEXT_MAX} caractères de texte
-            </p>
-          </section>
-        </div>
-      )}
+      <style>{`
+        @media (max-width: 640px) {
+          [data-testid="article-actions-bar"] {
+            position: sticky;
+            top: 0;
+            padding: 0.45rem 0.5rem !important;
+          }
+          [data-testid="article-actions-bar"] button,
+          [data-testid="article-actions-bar"] label {
+            padding: 0.42rem 0.65rem !important;
+            font-size: 0.78rem !important;
+          }
+        }
+      `}</style>
     </main>
   );
 }
@@ -719,7 +808,7 @@ function ArticlePreviewPanel({ title, dek, bodyDoc, coverPreview }) {
     <article
       data-testid="article-private-preview"
       style={{
-        maxWidth: 760,
+        maxWidth: 720,
         margin: "0 auto",
         padding: "0.5rem 0 2rem",
       }}
@@ -744,7 +833,7 @@ function ArticlePreviewPanel({ title, dek, bodyDoc, coverPreview }) {
           style={{
             display: "block",
             width: "100%",
-            maxHeight: "min(56vw, 360px)",
+            aspectRatio: "16 / 9",
             objectFit: "cover",
             borderRadius: 16,
             background: "#e2e8f0",
@@ -837,6 +926,18 @@ const btnSecondary = {
   background: "#fff",
   color: "#334155",
   fontWeight: 650,
+  fontSize: "0.84rem",
+  cursor: "pointer",
+  fontFamily: "inherit",
+};
+
+const btnDanger = {
+  padding: "0.48rem 0.85rem",
+  borderRadius: 10,
+  border: "1px solid #fecaca",
+  background: "#fff",
+  color: "#b91c1c",
+  fontWeight: 700,
   fontSize: "0.84rem",
   cursor: "pointer",
   fontFamily: "inherit",

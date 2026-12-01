@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import { resolveApiAssetUrlNullable } from "@/lib/assetUrl";
 import { ARTICLE_STATUS, articleStatusLabel } from "@/lib/articleEditor";
@@ -64,6 +64,7 @@ export function ArticlesAdminPanel({
   const [articles, setArticles] = useState(/** @type {any[]} */ ([]));
   const [articleLimit, setArticleLimit] = useState(10);
   const [articleUsed, setArticleUsed] = useState(0);
+  const panelRef = useRef(/** @type {HTMLElement | null} */ (null));
 
   const load = useCallback(async () => {
     if (!eventId) return;
@@ -93,6 +94,17 @@ export function ArticlesAdminPanel({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.location.hash !== "#articles") return;
+    const el = panelRef.current;
+    if (!el) return;
+    const t = window.setTimeout(() => {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [loading]);
 
   const atLimit = articleUsed >= articleLimit;
   const remaining = Math.max(0, articleLimit - articleUsed);
@@ -140,12 +152,24 @@ export function ArticlesAdminPanel({
   }
 
   return (
-    <section style={{ ...card, marginTop: "0.85rem" }} data-testid="articles-admin-panel">
+    <section
+      ref={panelRef}
+      id="articles"
+      style={{
+        ...card,
+        marginTop: "0.85rem",
+        background: "#f8fafc",
+        border: "1px solid #e2e8f0",
+        borderRadius: 12,
+        padding: "0.85rem 0.95rem",
+      }}
+      data-testid="articles-admin-panel"
+    >
       <div
         style={{
           display: "flex",
           flexWrap: "wrap",
-          alignItems: "baseline",
+          alignItems: "center",
           justifyContent: "space-between",
           gap: "0.55rem",
           marginBottom: "0.45rem",
@@ -154,33 +178,35 @@ export function ArticlesAdminPanel({
         <h3
           style={{
             margin: 0,
-            fontSize: "0.95rem",
-            fontWeight: 750,
-            color: "#0f172a",
-            letterSpacing: "-0.02em",
+            fontSize: "0.78rem",
+            fontWeight: 800,
+            letterSpacing: "0.06em",
+            textTransform: "uppercase",
+            color: "#64748b",
           }}
         >
           Articles
         </h3>
         <span
           style={{
-            fontSize: "0.78rem",
+            fontSize: "0.72rem",
             fontWeight: 700,
             color: atLimit ? "#b45309" : "#0f766e",
             background: atLimit ? "#fffbeb" : "#ecfdf5",
             border: atLimit ? "1px solid #fde68a" : "1px solid #a7f3d0",
             borderRadius: 999,
-            padding: "0.22rem 0.6rem",
+            padding: "0.22rem 0.55rem",
           }}
           data-testid="articles-quota"
         >
           {articleUsed}/{articleLimit} articles
         </span>
       </div>
-      <p style={hint}>
+      <p style={{ ...hint, margin: "0 0 0.75rem" }}>
         Contenu éditorial enrichi (brouillon, publication, masquage). La
-        diffusion dans le Journal public arrive au Lot 3 — même publiés, les
-        articles restent invisibles côté mini-site pour l’instant.
+        diffusion publique des articles dans le Journal sera prochainement
+        disponible — même publiés, ils n’apparaissent pas encore sur le
+        mini-site.
       </p>
 
       <div

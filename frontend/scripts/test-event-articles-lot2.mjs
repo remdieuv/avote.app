@@ -78,12 +78,16 @@ test("pages admin rédaction / preview existent", () => {
 });
 
 test("LandingFeed : actualité vs article distincts", () => {
-  assert.match(feed, /Publier une actualité/);
+  assert.match(feed, /Publier l’actualité|Publier une actualité/);
   assert.match(feed, /ArticlesAdminPanel/);
   assert.match(feed, /journal-news-compose/);
+  assert.match(feed, /En ligne dès l’ajout/);
+  assert.match(feed, /Actualités/);
   assert.match(panel, /Rédiger un article/);
   assert.match(panel, /articles-quota/);
-  assert.match(panel, /Lot 3/);
+  assert.match(panel, /id=\"articles\"/);
+  assert.match(panel, /prochainement[\s\n]+disponible/);
+  assert.doesNotMatch(panel, /Lot 3/);
 });
 
 test("TipTap dynamique + schéma restreint", () => {
@@ -93,15 +97,23 @@ test("TipTap dynamique + schéma restreint", () => {
   assert.match(tiptap, /code: false/);
   assert.match(tiptap, /codeBlock: false/);
   assert.match(tiptap, /https\?:/);
+  assert.match(tiptap, /aria-label/);
+  assert.match(tiptap, /position:\s*[\"']?sticky/);
   assert.doesNotMatch(tiptap, /Image|Table|Youtube|Video/);
 });
 
-test("éditeur : unsaved guard, couverture, preview", () => {
+test("éditeur : unsaved guard, couverture, preview, navigation articles", () => {
   assert.match(editor, /beforeunload/);
   assert.match(editor, /\/cover/);
   assert.match(editor, /Prévisualiser/);
   assert.match(editor, /article-private-preview|ArticlePreviewPanel/);
   assert.match(editor, /ARTICLE_TITLE_MAX|ARTICLE_DEK_MAX|ARTICLE_BODY_TEXT_MAX/);
+  assert.match(editor, /Retour aux articles/);
+  assert.match(editor, /landing#articles/);
+  assert.match(editor, /Modifications non enregistrées/);
+  assert.match(editor, /article-cover-zone/);
+  assert.match(editor, /aspectRatio:\s*[\"']?16\s*\/\s*9/);
+  assert.doesNotMatch(editor, /Lot 3/);
 });
 
 test("upload couverture : FormData utilise le File renvoyé (pas .file)", () => {
@@ -126,6 +138,20 @@ test("rendu corps sécurisé (pas HTML libre)", () => {
 test("non-régression Journal public : pas d’articles", () => {
   assert.doesNotMatch(journal, /type === \"article\"|EventArticle|bodyDoc/);
   assert.match(journal, /type === \"news\"/);
+});
+
+test("aperçu privé : retour articles + pas de Lot 3 technique", () => {
+  const preview = readFileSync(
+    join(
+      root,
+      "app/admin/events/[eventId]/articles/[articleId]/preview/page.jsx",
+    ),
+    "utf8",
+  );
+  assert.match(preview, /Retour aux articles/);
+  assert.match(preview, /landing#articles/);
+  assert.match(preview, /prochainement[\s\n]+disponible/);
+  assert.doesNotMatch(preview, /Lot 3/);
 });
 
 test("pas d’exposition publique articles (routes e/)", () => {

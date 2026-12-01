@@ -523,19 +523,6 @@ export function LandingFeedAdminPanel({
         >
           Fil de l&apos;événement
         </h2>
-        <span
-          style={{
-            fontSize: "0.72rem",
-            fontWeight: 700,
-            color: "#0f766e",
-            background: "#ecfdf5",
-            border: "1px solid #a7f3d0",
-            borderRadius: "999px",
-            padding: "0.22rem 0.55rem",
-          }}
-        >
-          En ligne dès l’ajout
-        </span>
       </div>
       <p style={hint}>
         Actualités courtes, articles éditoriaux, Moments live et résultats
@@ -590,23 +577,48 @@ export function LandingFeedAdminPanel({
           style={{
             border: "1px solid #e2e8f0",
             borderRadius: 12,
-            padding: "0.75rem 0.85rem",
+            padding: "0.85rem 0.95rem",
             background: "#f8fafc",
           }}
           data-testid="journal-news-compose"
         >
-          <p
+          <div
             style={{
-              margin: "0 0 0.55rem",
-              fontSize: "0.78rem",
-              fontWeight: 800,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              color: "#64748b",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "0.5rem",
+              marginBottom: "0.45rem",
             }}
           >
-            Publier une actualité
-          </p>
+            <p
+              style={{
+                margin: 0,
+                fontSize: "0.78rem",
+                fontWeight: 800,
+                letterSpacing: "0.06em",
+                textTransform: "uppercase",
+                color: "#64748b",
+              }}
+            >
+              Actualités
+            </p>
+            <span
+              style={{
+                fontSize: "0.72rem",
+                fontWeight: 700,
+                color: "#0f766e",
+                background: "#ecfdf5",
+                border: "1px solid #a7f3d0",
+                borderRadius: "999px",
+                padding: "0.22rem 0.55rem",
+              }}
+              title="Les actualités et photos Moments sont visibles dès publication. Les articles brouillon restent privés."
+            >
+              En ligne dès l’ajout
+            </span>
+          </div>
           <p
             style={{
               margin: "0 0 0.55rem",
@@ -615,8 +627,9 @@ export function LandingFeedAdminPanel({
               lineHeight: 1.4,
             }}
           >
-            Message court (texte simple). Pour un contenu enrichi, utilisez
-            « Rédiger un article » ci-dessous.
+            Message court (texte simple), visible dès publication. Pour un
+            contenu enrichi avec brouillon, utilisez « Rédiger un article »
+            ci-dessous.
           </p>
           <input
             type="text"
@@ -772,12 +785,6 @@ export function LandingFeedAdminPanel({
       <ArticlesAdminPanel
         eventId={eventId}
         onToast={onToast}
-        cardStyle={{
-          background: "#fff",
-          border: "1px solid #e2e8f0",
-          borderRadius: 12,
-          padding: "0.85rem 0.95rem",
-        }}
         btnPrimaryStyle={primary}
         btnSecondaryStyle={secondary}
         hintStyle={hint}
