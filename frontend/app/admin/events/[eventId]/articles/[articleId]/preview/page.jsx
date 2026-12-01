@@ -26,16 +26,25 @@ export default function ArticlePrivatePreviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [article, setArticle] = useState(/** @type {any | null} */ (null));
+  const [pollById, setPollById] = useState(
+    /** @type {Map<string, object>} */ (() => new Map()),
+  );
 
   const load = useCallback(async () => {
     if (!eventId || !articleId) return;
     try {
-      const res = await adminFetch(
-        `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/articles/${encodeURIComponent(articleId)}`,
-        { cache: "no-store" },
-      );
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      const [articleRes, eventRes] = await Promise.all([
+        adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/articles/${encodeURIComponent(articleId)}`,
+          { cache: "no-store" },
+        ),
+        adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}?scope=live`,
+          { cache: "no-store" },
+        ),
+      ]);
+      const body = await articleRes.json().catch(() => ({}));
+      if (!articleRes.ok) {
         setError(
           typeof body?.error === "string" ? body.error : "Article introuvable.",
         );
@@ -44,6 +53,16 @@ export default function ArticlePrivatePreviewPage() {
       }
       setArticle(body.article || null);
       setError(null);
+
+      const eventBody = await eventRes.json().catch(() => ({}));
+      /** @type {Map<string, object>} */
+      const map = new Map();
+      if (eventRes.ok && Array.isArray(eventBody.polls)) {
+        for (const p of eventBody.polls) {
+          if (p && typeof p.id === "string") map.set(p.id, p);
+        }
+      }
+      setPollById(map);
     } catch {
       setError("Impossible de charger l’aperçu.");
       setArticle(null);
@@ -201,7 +220,12 @@ export default function ArticlePrivatePreviewPage() {
             </p>
           ) : null}
           <div style={{ marginTop: "1.25rem" }}>
-            <ArticleBodyView doc={article.bodyDoc} />
+            <ArticleBodyView
+              doc={article.bodyDoc}
+              showQuestionBlocks
+              questionPreviewMode
+              pollById={pollById}
+            />
           </div>
         </article>
       )}

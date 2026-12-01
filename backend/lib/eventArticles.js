@@ -21,6 +21,27 @@ const ARTICLE_BODY_DOC_JSON_MAX = 200_000;
 const ARTICLE_MAX_NODES = 2_000;
 const ARTICLE_MAX_DEPTH = 24;
 
+/**
+ * V1.1 Lot 1 — plafond technique de blocs questions par article.
+ * Constante unique, facilement modifiable (pas de réglage admin / tarif).
+ */
+const ARTICLE_QUESTION_MAX = 10;
+const ARTICLE_QUESTION_NODE = "articleQuestion";
+
+/**
+ * Types opérationnels pouvant être référencés dans un article.
+ * LEAD = SINGLE_CHOICE + leadEnabled (pas un PollType distinct en base).
+ * Évolutif : ajouter ici les types supportés ultérieurement.
+ */
+const ARTICLE_QUESTION_COMPATIBLE_TYPES = Object.freeze([
+  "SINGLE_CHOICE",
+  "MULTIPLE_CHOICE",
+  "QUIZ",
+  "CONTEST_ENTRY",
+  "YES_NO",
+  "RATING",
+]);
+
 const EMPTY_TIP_TAP_DOC = Object.freeze({
   type: "doc",
   content: [{ type: "paragraph" }],
@@ -35,9 +56,124 @@ const ALLOWED_NODE_TYPES = new Set([
   "orderedList",
   "listItem",
   "hardBreak",
+  ARTICLE_QUESTION_NODE,
 ]);
 
 const ALLOWED_MARK_TYPES = new Set(["bold", "italic", "link"]);
+
+/**
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
+function normalizeArticleQuestionPollId(raw) {
+  if (typeof raw !== "string") return null;
+  const id = raw.trim();
+  if (!id || id.length > 64) return null;
+  // cuid / uuid-like — pas d’espace ni de ponctuation libre.
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) return null;
+  return id;
+}
+
+/**
+ * @param {{ type?: unknown; leadEnabled?: unknown; status?: unknown } | null | undefined} poll
+ * @returns {boolean}
+ */
+function isArticleQuestionCompatiblePoll(poll) {
+  if (!poll) return false;
+  const type = String(poll.type || "").toUpperCase();
+  if (!ARTICLE_QUESTION_COMPATIBLE_TYPES.includes(type)) return false;
+  // ARCHIVED : non proposable ; traité comme orphelin à la validation d’appartenance.
+  if (String(poll.status || "").toUpperCase() === "ARCHIVED") return false;
+  return true;
+}
+
+/**
+ * Collecte ordonnée des pollId (doublons inclus si présents).
+ * @param {unknown} doc
+ * @returns {string[]}
+ */
+function collectArticleQuestionPollIds(doc) {
+  /** @type {string[]} */
+  const ids = [];
+  /** @param {unknown} node */
+  function walk(node) {
+    if (!node || typeof node !== "object") return;
+    const raw = /** @type {Record<string, unknown>} */ (node);
+    if (raw.type === ARTICLE_QUESTION_NODE) {
+      const attrs =
+        raw.attrs && typeof raw.attrs === "object"
+          ? /** @type {Record<string, unknown>} */ (raw.attrs)
+          : {};
+      const id = normalizeArticleQuestionPollId(attrs.pollId);
+      if (id) ids.push(id);
+      return;
+    }
+    if (Array.isArray(raw.content)) {
+      for (const child of raw.content) walk(child);
+    }
+  }
+  walk(doc);
+  return ids;
+}
+
+/**
+ * Retire tous les nœuds articleQuestion (Lot 1 : pas de fuite publique).
+ * @param {unknown} doc
+ * @returns {object}
+ */
+function stripArticleQuestionNodes(doc) {
+  const empty = structuredClone
+    ? structuredClone(EMPTY_TIP_TAP_DOC)
+    : JSON.parse(JSON.stringify(EMPTY_TIP_TAP_DOC));
+  if (!doc || typeof doc !== "object") return empty;
+
+  /**
+   * @param {unknown} node
+   * @returns {object | null}
+   */
+  function walk(node) {
+    if (!node || typeof node !== "object") return null;
+    const raw = /** @type {Record<string, unknown>} */ (node);
+    const type = typeof raw.type === "string" ? raw.type : "";
+    if (type === ARTICLE_QUESTION_NODE) return null;
+
+    /** @type {Record<string, unknown>} */
+    const out = { type };
+    if (type === "text") {
+      out.text = typeof raw.text === "string" ? raw.text : "";
+      if (Array.isArray(raw.marks)) out.marks = raw.marks;
+      return out;
+    }
+    if (type === "heading" && raw.attrs && typeof raw.attrs === "object") {
+      out.attrs = { .../** @type {object} */ (raw.attrs) };
+    }
+    if (Array.isArray(raw.content)) {
+      const children = [];
+      for (const child of raw.content) {
+        const next = walk(child);
+        if (next) children.push(next);
+      }
+      out.content = children;
+    } else if (raw.content != null) {
+      return null;
+    }
+    if (type === "doc" && !Array.isArray(out.content)) {
+      out.content = [{ type: "paragraph" }];
+    }
+    // Doc vide après strip → paragraphe vide.
+    if (
+      type === "doc" &&
+      Array.isArray(out.content) &&
+      out.content.length === 0
+    ) {
+      out.content = [{ type: "paragraph" }];
+    }
+    return out;
+  }
+
+  const stripped = walk(doc);
+  return stripped && stripped.type === "doc" ? stripped : empty;
+}
 
 /**
  * @param {{ articleLimit?: unknown } | null | undefined} event
@@ -254,7 +390,12 @@ function sanitizeMarks(marks) {
 
 /**
  * @param {unknown} node
- * @param {{ depth: number; nodeCount: { n: number }; textParts: string[] }} ctx
+ * @param {{
+ *   depth: number;
+ *   nodeCount: { n: number };
+ *   textParts: string[];
+ *   questionPollIds: string[];
+ * }} ctx
  * @returns {{ ok: true; node: object } | { ok: false; error: string; code?: string }}
  */
 function sanitizeNode(node, ctx) {
@@ -303,6 +444,56 @@ function sanitizeNode(node, ctx) {
     return { ok: true, node: out };
   }
 
+  if (type === ARTICLE_QUESTION_NODE) {
+    const attrs =
+      raw.attrs && typeof raw.attrs === "object"
+        ? /** @type {Record<string, unknown>} */ (raw.attrs)
+        : {};
+    const pollId = normalizeArticleQuestionPollId(attrs.pollId);
+    if (!pollId) {
+      return {
+        ok: false,
+        error: "Bloc question : pollId invalide.",
+        code: "ARTICLE_QUESTION_INVALID",
+      };
+    }
+    // Aucun autre attribut (titre / options / config interdits).
+    for (const key of Object.keys(attrs)) {
+      if (key !== "pollId") {
+        return {
+          ok: false,
+          error: `Attributs non autorisés sur ${ARTICLE_QUESTION_NODE}.`,
+          code: "ARTICLE_QUESTION_INVALID",
+        };
+      }
+    }
+    if (raw.content != null) {
+      return {
+        ok: false,
+        error: "Un bloc question ne peut pas contenir de contenu enfant.",
+        code: "ARTICLE_QUESTION_INVALID",
+      };
+    }
+    if (ctx.questionPollIds.includes(pollId)) {
+      return {
+        ok: false,
+        error: "Cette question est déjà insérée dans l’article.",
+        code: "ARTICLE_QUESTION_DUPLICATE",
+      };
+    }
+    if (ctx.questionPollIds.length >= ARTICLE_QUESTION_MAX) {
+      return {
+        ok: false,
+        error: `Maximum ${ARTICLE_QUESTION_MAX} questions par article.`,
+        code: "ARTICLE_QUESTION_LIMIT",
+      };
+    }
+    ctx.questionPollIds.push(pollId);
+    out.attrs = { pollId };
+    // Pas de contribution à bodyText / excerpts.
+    return { ok: true, node: out };
+  }
+
   if (type === "heading") {
     const attrs =
       raw.attrs && typeof raw.attrs === "object"
@@ -315,8 +506,12 @@ function sanitizeNode(node, ctx) {
     out.attrs = { level };
   }
 
-  if (Object.prototype.hasOwnProperty.call(raw, "attrs") && type !== "heading") {
-    // Aucun autre attribut autorisé en V1.
+  if (
+    Object.prototype.hasOwnProperty.call(raw, "attrs") &&
+    type !== "heading" &&
+    type !== ARTICLE_QUESTION_NODE
+  ) {
+    // Aucun autre attribut autorisé hors heading / articleQuestion.
     const attrs = raw.attrs;
     if (attrs != null && typeof attrs === "object" && Object.keys(attrs).length > 0) {
       return { ok: false, error: `Attributs non autorisés sur ${type}.` };
@@ -331,6 +526,7 @@ function sanitizeNode(node, ctx) {
         depth: ctx.depth + 1,
         nodeCount: ctx.nodeCount,
         textParts: ctx.textParts,
+        questionPollIds: ctx.questionPollIds,
       });
       if (!sanitized.ok) return sanitized;
       if (
@@ -383,6 +579,7 @@ function sanitizeNode(node, ctx) {
  *   ok: true;
  *   bodyDoc: object;
  *   bodyText: string;
+ *   questionPollIds: string[];
  * } | {
  *   ok: false;
  *   error: string;
@@ -397,6 +594,7 @@ function sanitizeArticleBodyDoc(raw) {
         ? structuredClone(EMPTY_TIP_TAP_DOC)
         : JSON.parse(JSON.stringify(EMPTY_TIP_TAP_DOC)),
       bodyText: "",
+      questionPollIds: [],
     };
   }
   let serialized;
@@ -424,10 +622,13 @@ function sanitizeArticleBodyDoc(raw) {
   }
 
   const textParts = /** @type {string[]} */ ([]);
+  /** @type {string[]} */
+  const questionPollIds = [];
   const sanitized = sanitizeNode(raw, {
     depth: 0,
     nodeCount: { n: 0 },
     textParts,
+    questionPollIds,
   });
   if (!sanitized.ok) {
     return {
@@ -451,7 +652,84 @@ function sanitizeArticleBodyDoc(raw) {
     };
   }
 
-  return { ok: true, bodyDoc: sanitized.node, bodyText };
+  return {
+    ok: true,
+    bodyDoc: sanitized.node,
+    bodyText,
+    questionPollIds: [...questionPollIds],
+  };
+}
+
+/**
+ * Vérifie l’appartenance / type des polls référencés.
+ * Orphelins (supprimés) : OK — l’éditeur affiche un état « retirer ».
+ * Mauvais événement ou type incompatible : refus.
+ *
+ * @param {import("@prisma/client").PrismaClient | { poll: { findMany: Function } }} db
+ * @param {string} eventId
+ * @param {string[]} pollIds
+ * @returns {Promise<{
+ *   ok: true;
+ *   orphanPollIds: string[];
+ * } | {
+ *   ok: false;
+ *   error: string;
+ *   code: string;
+ * }>}
+ */
+async function assertArticleQuestionPollsForEvent(db, eventId, pollIds) {
+  const eid = typeof eventId === "string" ? eventId.trim() : "";
+  const ids = Array.isArray(pollIds)
+    ? [...new Set(pollIds.map((x) => normalizeArticleQuestionPollId(x)).filter(Boolean))]
+    : [];
+  if (!eid) {
+    return {
+      ok: false,
+      error: "Événement invalide pour les blocs questions.",
+      code: "ARTICLE_QUESTION_INVALID",
+    };
+  }
+  if (ids.length === 0) {
+    return { ok: true, orphanPollIds: [] };
+  }
+
+  const rows = await db.poll.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      eventId: true,
+      type: true,
+      leadEnabled: true,
+      status: true,
+    },
+  });
+  /** @type {Map<string, { id: string; eventId: string; type: string; leadEnabled: boolean; status: string }>} */
+  const byId = new Map(rows.map((r) => [String(r.id), r]));
+
+  /** @type {string[]} */
+  const orphanPollIds = [];
+  for (const id of ids) {
+    const poll = byId.get(id);
+    if (!poll) {
+      orphanPollIds.push(id);
+      continue;
+    }
+    if (String(poll.eventId) !== eid) {
+      return {
+        ok: false,
+        error: "Une question n’appartient pas à cet événement.",
+        code: "ARTICLE_QUESTION_WRONG_EVENT",
+      };
+    }
+    if (!isArticleQuestionCompatiblePoll(poll)) {
+      return {
+        ok: false,
+        error: "Type de question incompatible avec les articles interactifs.",
+        code: "ARTICLE_QUESTION_TYPE",
+      };
+    }
+  }
+  return { ok: true, orphanPollIds };
 }
 
 /**
@@ -551,9 +829,10 @@ function mapPublicArticleListItem(article, opts = {}) {
 function mapPublicArticleDetail(article, opts = {}) {
   const base = mapPublicArticleListItem(article, opts);
   if (!base) return null;
+  // Lot 1 V1.1 : aucun pollId / bloc question vers les surfaces publiques.
   return {
     ...base,
-    bodyDoc: article.bodyDoc ?? EMPTY_TIP_TAP_DOC,
+    bodyDoc: stripArticleQuestionNodes(article.bodyDoc ?? EMPTY_TIP_TAP_DOC),
   };
 }
 
@@ -668,6 +947,9 @@ module.exports = {
   ARTICLE_BODY_TEXT_MAX,
   ARTICLE_BODY_DOC_JSON_MAX,
   ARTICLE_MAX_NODES,
+  ARTICLE_QUESTION_MAX,
+  ARTICLE_QUESTION_NODE,
+  ARTICLE_QUESTION_COMPATIBLE_TYPES,
   EMPTY_TIP_TAP_DOC,
   ALLOWED_NODE_TYPES,
   ALLOWED_MARK_TYPES,
@@ -683,7 +965,12 @@ module.exports = {
   normalizeCoverPublicIdInput,
   normalizeArticleCoverUrlInput,
   articleCoverPublicIdBelongsToEvent,
+  normalizeArticleQuestionPollId,
+  isArticleQuestionCompatiblePoll,
+  collectArticleQuestionPollIds,
+  stripArticleQuestionNodes,
   sanitizeArticleBodyDoc,
+  assertArticleQuestionPollsForEvent,
   sanitizeHttpHref,
   excerptArticleText,
   articleSharePath,

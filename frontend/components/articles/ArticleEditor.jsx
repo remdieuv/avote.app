@@ -69,6 +69,16 @@ export function ArticleEditor({ eventId, articleId = null }) {
   const [currentId, setCurrentId] = useState(
     /** @type {string | null} */ (articleId),
   );
+  const [eventPolls, setEventPolls] = useState(
+    /** @type {Array<{
+     *   id: string;
+     *   question?: string | null;
+     *   title?: string | null;
+     *   type?: string | null;
+     *   leadEnabled?: boolean;
+     *   status?: string | null;
+     * }> } */ ([]),
+  );
 
   const [baseline, setBaseline] = useState(() => ({
     title: "",
@@ -76,6 +86,15 @@ export function ArticleEditor({ eventId, articleId = null }) {
     bodyDoc: cloneJson(EMPTY_ARTICLE_DOC),
     coverUrl: /** @type {string | null} */ (null),
   }));
+
+  const pollById = useMemo(() => {
+    /** @type {Map<string, (typeof eventPolls)[number]>} */
+    const map = new Map();
+    for (const p of eventPolls) {
+      if (p?.id) map.set(String(p.id), p);
+    }
+    return map;
+  }, [eventPolls]);
 
   const dirty = useMemo(
     () =>
@@ -159,6 +178,39 @@ export function ArticleEditor({ eventId, articleId = null }) {
       cancelled = true;
     };
   }, [applyArticle, articleId, eventId, isNew]);
+
+  // Catalogue questions de l’événement (réutilisation GET régie, scope=live).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}?scope=live`,
+          { cache: "no-store" },
+        );
+        const body = await res.json().catch(() => ({}));
+        if (cancelled || !res.ok) return;
+        const polls = Array.isArray(body.polls) ? body.polls : [];
+        setEventPolls(
+          polls
+            .filter((p) => p && typeof p.id === "string")
+            .map((p) => ({
+              id: String(p.id),
+              question: typeof p.question === "string" ? p.question : null,
+              title: typeof p.title === "string" ? p.title : null,
+              type: typeof p.type === "string" ? p.type : null,
+              leadEnabled: Boolean(p.leadEnabled),
+              status: typeof p.status === "string" ? p.status : null,
+            })),
+        );
+      } catch {
+        /* catalogue optionnel pour l’éditeur */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId]);
 
   useEffect(() => {
     const onBeforeUnload = (e) => {
@@ -609,6 +661,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
             dek={dek}
             bodyDoc={bodyDoc}
             coverPreview={coverPreview}
+            pollById={pollById}
           />
         ) : (
           <div
@@ -803,6 +856,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
                 <ArticleTiptapEditor
                   value={bodyDoc}
                   disabled={busy}
+                  polls={eventPolls}
                   onChange={(doc) => setBodyDoc(doc)}
                 />
               </div>
@@ -841,7 +895,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
   );
 }
 
-function ArticlePreviewPanel({ title, dek, bodyDoc, coverPreview }) {
+function ArticlePreviewPanel({ title, dek, bodyDoc, coverPreview, pollById }) {
   return (
     <article
       data-testid="article-private-preview"
@@ -905,7 +959,12 @@ function ArticlePreviewPanel({ title, dek, bodyDoc, coverPreview }) {
         </p>
       ) : null}
       <div style={{ marginTop: "1.25rem" }}>
-        <ArticleBodyView doc={bodyDoc} />
+        <ArticleBodyView
+          doc={bodyDoc}
+          showQuestionBlocks
+          questionPreviewMode
+          pollById={pollById}
+        />
       </div>
     </article>
   );
