@@ -133,12 +133,14 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
   const primaryCtaLabel = finished
     ? "Retour à l’accueil"
     : capacityFull
-      ? "Voir la salle"
+      ? ssMode
+        ? "Voir la consultation"
+        : "Rejoindre le live"
       : ssMode
         ? Boolean(hub?.selfServiceOpen ?? landingPayload.selfServiceOpen)
           ? "Ouvrir la consultation"
           : "Voir les questions"
-        : "Rejoindre la salle";
+        : "Rejoindre le live";
 
   const primaryHref = finished ? `/e/${encodeURIComponent(slug)}` : joinHref;
 
@@ -196,7 +198,7 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
           >
             {ssMode
               ? "Répondez à votre rythme aux questions proposées."
-              : "Rejoignez la salle interactive pour voter en direct."}
+              : "Rejoignez le live pour voter en direct depuis la salle de participation."}
           </p>
         )}
       </header>
@@ -327,7 +329,8 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
             lineHeight: 1.5,
           }}
         >
-          Les questions sont présentées en direct depuis la salle.
+          En Live animé, les questions se déroulent exclusivement dans la salle
+          de participation — pas dans le mini-site.
         </p>
       ) : null}
     </div>

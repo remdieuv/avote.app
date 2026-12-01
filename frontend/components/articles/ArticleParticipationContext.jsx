@@ -14,6 +14,7 @@ import { adminFetch, apiBaseBrowser, SOCKET_URL } from "@/lib/config";
 import { collectArticleQuestionPollIds } from "@/lib/articleEditor";
 import { normalizeLiveAxes, normalizePollJson } from "@/lib/normalizeLivePayload";
 import {
+  ARTICLE_LIVE_MODE_POLL_MS,
   ARTICLE_LIVE_RESYNC_DEBOUNCE_MS,
   resolveArticleSocketPollIds,
   resolveJoinSocketOnlineTransition,
@@ -21,6 +22,7 @@ import {
   shouldArticleOpenLiveSocket,
   shouldArticleResyncPublicBodyOnLiveEvent,
   shouldJoinApplySocketLiveAxesImmediately,
+  shouldShowArticleJoinLiveCta,
 } from "@/lib/participantLiveFlow";
 
 /**
@@ -42,10 +44,13 @@ const ArticleParticipationContext = createContext(
    *   primaryColor: string | null;
    *   parentSocketOnline: boolean | null;
    *   parentLiveRevision: number;
-   *   parentPollSnapshot: object | null;
-   *   parentPollRevision: number;
-   *   interactiveSync: boolean;
-   * } | null} */ (null),
+ *   parentPollSnapshot: object | null;
+ *   parentPollRevision: number;
+ *   interactiveSync: boolean;
+ *   hasStoredQuestions: boolean;
+ *   articleInlineEnabled: boolean;
+ *   showJoinLiveCta: boolean;
+ * } | null} */ (null),
 );
 
 /**
@@ -83,6 +88,8 @@ function readParticipationAxes(participation) {
         ? p.activePollId.trim()
         : null,
     interactiveSync: p.interactiveSync === true,
+    hasStoredQuestions: p.hasStoredQuestions === true,
+    articleInlineEnabled: p.articleInlineEnabled === true,
   };
 }
 
@@ -127,6 +134,12 @@ export function ArticleParticipationProvider({
   const [activePollId, setActivePollId] = useState(initial.activePollId);
   const [interactiveSync, setInteractiveSync] = useState(
     initial.interactiveSync,
+  );
+  const [hasStoredQuestions, setHasStoredQuestions] = useState(
+    initial.hasStoredQuestions,
+  );
+  const [articleInlineEnabled, setArticleInlineEnabled] = useState(
+    initial.articleInlineEnabled,
   );
 
   const [socketOnline, setSocketOnline] = useState(
@@ -177,6 +190,8 @@ export function ArticleParticipationProvider({
     setSelfServiceOpen(next.selfServiceOpen);
     setActivePollId(next.activePollId);
     setInteractiveSync(next.interactiveSync);
+    setHasStoredQuestions(next.hasStoredQuestions);
+    setArticleInlineEnabled(next.articleInlineEnabled);
   }, [participation]);
 
   const exposablePollIds = useMemo(
@@ -191,6 +206,8 @@ export function ArticleParticipationProvider({
   const enableSocket = shouldArticleOpenLiveSocket({
     eventId,
     interactiveSync,
+    articleInlineEnabled,
+    consultationMode,
     exposablePollIds,
     previewMode: false,
   });
@@ -225,6 +242,12 @@ export function ArticleParticipationProvider({
     }
     if (typeof p.interactiveSync === "boolean") {
       setInteractiveSync(p.interactiveSync);
+    }
+    if (typeof p.hasStoredQuestions === "boolean") {
+      setHasStoredQuestions(p.hasStoredQuestions);
+    }
+    if (typeof p.articleInlineEnabled === "boolean") {
+      setArticleInlineEnabled(p.articleInlineEnabled);
     }
     if (typeof p.eventId === "string" && p.eventId.trim()) {
       setEventId(p.eventId.trim());
@@ -470,6 +493,42 @@ export function ArticleParticipationProvider({
     syncPollRooms(socket, exposablePollIds);
   }, [exposablePollIds, syncPollRooms]);
 
+  /**
+   * Lot 4 — Live animé : pas de Socket article.
+   * Poll HTTP léger pour détecter un basculement vers Libre-service.
+   */
+  useEffect(() => {
+    if (enableSocket) return undefined;
+    if (!hasStoredQuestions) return undefined;
+    if (!messageIdRef.current || !slugRef.current) return undefined;
+    const tick = () => {
+      void resyncPublicArticle();
+    };
+    const onVis = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        tick();
+      }
+    };
+    const intervalId = setInterval(tick, ARTICLE_LIVE_MODE_POLL_MS);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVis);
+    }
+    return () => {
+      clearInterval(intervalId);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVis);
+      }
+    };
+  }, [enableSocket, hasStoredQuestions, resyncPublicArticle]);
+
+  const showJoinLiveCta = shouldShowArticleJoinLiveCta({
+    articleInlineEnabled,
+    consultationMode,
+    hasStoredQuestions,
+    liveState,
+    isLocked,
+  });
+
   const value = useMemo(
     () => ({
       slug: String(slug || ""),
@@ -490,6 +549,9 @@ export function ArticleParticipationProvider({
       parentPollSnapshot,
       parentPollRevision,
       interactiveSync,
+      hasStoredQuestions,
+      articleInlineEnabled,
+      showJoinLiveCta,
     }),
     [
       slug,
@@ -508,6 +570,9 @@ export function ArticleParticipationProvider({
       parentPollSnapshot,
       parentPollRevision,
       interactiveSync,
+      hasStoredQuestions,
+      articleInlineEnabled,
+      showJoinLiveCta,
     ],
   );
 

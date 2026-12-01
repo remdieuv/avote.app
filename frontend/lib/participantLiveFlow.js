@@ -927,6 +927,15 @@ export function shouldShowActiveVotingInstruction(input = {}) {
 }
 
 /**
+ * Lot 4 — le bandeau accent porte déjà « Choisis ta réponse » :
+ * le petit strip au-dessus ne doit pas le dupliquer.
+ * @param {{ voteOuvert?: boolean; hasVoted?: boolean }} input
+ */
+export function shouldSuppressVotingTopStripDuplicate(input = {}) {
+  return shouldShowActiveVotingInstruction(input);
+}
+
+/**
  * Feedback Quiz après /reveal (CLOSED, pas RESULTS) — nomme la bonne réponse.
  * @param {{
  *   correctLabel?: string | null;
@@ -962,6 +971,15 @@ export function formatQuizRevealParticipantFeedback(input = {}) {
 export function resolveParticipantTopStripLabel(input = {}) {
   // Confirmation déjà dans le bandeau / carte principale — ne pas la répéter.
   if (input.hasVoted === true && input.voteOuvert === true) {
+    return null;
+  }
+  // Lot 4 — doublon « Choisis ta réponse » : garder le bandeau, masquer le strip.
+  if (
+    shouldSuppressVotingTopStripDuplicate({
+      voteOuvert: input.voteOuvert,
+      hasVoted: input.hasVoted,
+    })
+  ) {
     return null;
   }
   return input.stateTitle ?? "";
@@ -1062,11 +1080,13 @@ export const ARTICLE_LIVE_RESYNC_DEBOUNCE_MS = 400;
 
 /**
  * Ouvrir l’unique `io()` page article : jamais en preview, jamais sans eventId,
- * uniquement si l’article a (ou peut avoir) des blocs interactifs.
+ * jamais en Live animé (Lot 4) — uniquement Libre-service + sync/interactif.
  *
  * @param {{
  *   eventId?: string | null;
  *   interactiveSync?: boolean | null;
+ *   articleInlineEnabled?: boolean | null;
+ *   consultationMode?: string | null;
  *   exposablePollIds?: string[] | null;
  *   previewMode?: boolean;
  * }} input
@@ -1078,13 +1098,54 @@ export function shouldArticleOpenLiveSocket(input = {}) {
       ? input.eventId.trim()
       : "";
   if (!eventId) return false;
+  // Lot 4 — jamais de Socket article en Live animé.
+  if (input.articleInlineEnabled === false) return false;
+  const mode = String(input.consultationMode || "")
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, "_");
+  if (mode === "live") return false;
   if (input.interactiveSync === true) return true;
+  const inlineOk =
+    input.articleInlineEnabled === true ||
+    mode === "self_service" ||
+    mode === "selfservice";
+  if (!inlineOk) return false;
   const ids = Array.isArray(input.exposablePollIds)
     ? input.exposablePollIds.filter(
         (x) => typeof x === "string" && Boolean(x.trim()),
       )
     : [];
   return ids.length > 0;
+}
+
+/** Intervalle HTTP pour détecter Live → Libre-service sans Socket article. */
+export const ARTICLE_LIVE_MODE_POLL_MS = 20_000;
+
+/**
+ * Afficher le CTA unique « Rejoindre le live » (article Live, questions stockées).
+ * @param {{
+ *   articleInlineEnabled?: boolean | null;
+ *   consultationMode?: string | null;
+ *   hasStoredQuestions?: boolean | null;
+ *   liveState?: string | null;
+ *   isLocked?: boolean | null;
+ * }} input
+ */
+export function shouldShowArticleJoinLiveCta(input = {}) {
+  const mode = String(input.consultationMode || "")
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, "_");
+  const isSs =
+    input.articleInlineEnabled === true ||
+    mode === "self_service" ||
+    mode === "selfservice";
+  if (isSs) return false;
+  if (input.hasStoredQuestions !== true) return false;
+  if (input.isLocked === true) return false;
+  if (String(input.liveState || "").toLowerCase() === "finished") return false;
+  return true;
 }
 
 /**
