@@ -312,6 +312,13 @@ async function resolvePublicArticleInteractive(db, event, bodyDoc) {
       typeof event?.activePollId === "string" && event.activePollId.trim()
         ? event.activePollId.trim()
         : null,
+    /**
+     * V1.1 Lot 3 — signal booléen uniquement (pas de pollId).
+     * true si le bodyDoc admin contient au moins une référence question,
+     * même si toutes sont filtrées côté public → autorise Socket + resync
+     * pour réapparition sécurisée.
+     */
+    interactiveSync: ids.length > 0,
   };
 
   if (!eventId || ids.length === 0) {

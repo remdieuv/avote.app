@@ -268,6 +268,50 @@ function ArticleDetailView({
   participation,
   primaryColor,
 }) {
+  const [bodyDoc, setBodyDoc] = useState(
+    /** @type {unknown} */ (article?.bodyDoc ?? null),
+  );
+  const [liveParticipation, setLiveParticipation] = useState(
+    /** @type {null | Record<string, unknown>} */ (
+      participation && typeof participation === "object" ? participation : null
+    ),
+  );
+  const [accessError, setAccessError] = useState(
+    /** @type {string | null} */ (null),
+  );
+
+  useEffect(() => {
+    setBodyDoc(article?.bodyDoc ?? null);
+    setLiveParticipation(
+      participation && typeof participation === "object" ? participation : null,
+    );
+    setAccessError(null);
+  }, [article, participation]);
+
+  const onPublicArticleResync = useCallback((payload) => {
+    if (!payload || typeof payload !== "object") return;
+    if (payload.inaccessible) {
+      setAccessError(
+        typeof payload.error === "string" && payload.error.trim()
+          ? payload.error.trim()
+          : "Article inaccessible.",
+      );
+      setBodyDoc(null);
+      setLiveParticipation(null);
+      return;
+    }
+    if (payload.article && typeof payload.article === "object") {
+      setBodyDoc(
+        /** @type {Record<string, unknown>} */ (payload.article).bodyDoc ??
+          null,
+      );
+    }
+    if (payload.participation && typeof payload.participation === "object") {
+      setLiveParticipation(payload.participation);
+    }
+    setAccessError(null);
+  }, []);
+
   const title =
     typeof article.title === "string" && article.title.trim()
       ? article.title.trim()
@@ -289,11 +333,22 @@ function ArticleDetailView({
     typeof article.publishedAt === "string" ? article.publishedAt : null;
   const dateLabel = publishedAt ? formatNewsDate(publishedAt) : "";
 
+  if (accessError) {
+    return (
+      <p role="alert" style={{ color: "#b91c1c", fontWeight: 600 }}>
+        {accessError}
+      </p>
+    );
+  }
+
   return (
     <ArticleParticipationProvider
       slug={slug}
-      participation={participation}
+      messageId={messageId}
+      participation={liveParticipation}
       primaryColor={primaryColor}
+      bodyDoc={bodyDoc}
+      onPublicArticleResync={onPublicArticleResync}
     >
     <article
       data-testid="journal-article-detail"
@@ -369,7 +424,7 @@ function ArticleDetailView({
         />
       </div>
       <div style={{ marginTop: "1.25rem", maxWidth: 760 }}>
-        <ArticleBodyView doc={article.bodyDoc} interactiveQuestions />
+        <ArticleBodyView doc={bodyDoc} interactiveQuestions />
       </div>
     </article>
     </ArticleParticipationProvider>
