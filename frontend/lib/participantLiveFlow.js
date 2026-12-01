@@ -1052,3 +1052,88 @@ export function getParticipantResultsOptionBadgeLabel(input = {}) {
   // Sondage classique (SINGLE / MULTIPLE / LEAD…) : leader = « En tête ».
   return "En tête";
 }
+
+/* -------------------------------------------------------------------------- */
+/* V1.1 Lot 3 — articles interactifs (Socket mutualisé + resync public)       */
+/* -------------------------------------------------------------------------- */
+
+/** Debounce resync HTTP bodyDoc public après `event_live_updated` / reconnect. */
+export const ARTICLE_LIVE_RESYNC_DEBOUNCE_MS = 400;
+
+/**
+ * Ouvrir l’unique `io()` page article : jamais en preview, jamais sans eventId,
+ * uniquement si l’article a (ou peut avoir) des blocs interactifs.
+ *
+ * @param {{
+ *   eventId?: string | null;
+ *   interactiveSync?: boolean | null;
+ *   exposablePollIds?: string[] | null;
+ *   previewMode?: boolean;
+ * }} input
+ */
+export function shouldArticleOpenLiveSocket(input = {}) {
+  if (input.previewMode === true) return false;
+  const eventId =
+    typeof input.eventId === "string" && input.eventId.trim()
+      ? input.eventId.trim()
+      : "";
+  if (!eventId) return false;
+  if (input.interactiveSync === true) return true;
+  const ids = Array.isArray(input.exposablePollIds)
+    ? input.exposablePollIds.filter(
+        (x) => typeof x === "string" && Boolean(x.trim()),
+      )
+    : [];
+  return ids.length > 0;
+}
+
+/**
+ * Rooms `join_poll` : uniquement les pollId déjà exposables (bodyDoc public filtré).
+ * Jamais de pollId non exposable « en avance ».
+ *
+ * @param {{ exposablePollIds?: string[] | Set<string> | null }} input
+ * @returns {string[]}
+ */
+export function resolveArticleSocketPollIds(input = {}) {
+  /** @type {string[]} */
+  const raw = [];
+  if (input.exposablePollIds instanceof Set) {
+    for (const id of input.exposablePollIds) {
+      if (typeof id === "string" && id.trim()) raw.push(id.trim());
+    }
+  } else if (Array.isArray(input.exposablePollIds)) {
+    for (const id of input.exposablePollIds) {
+      if (typeof id === "string" && id.trim()) raw.push(id.trim());
+    }
+  }
+  return [...new Set(raw)].sort().slice(0, 10);
+}
+
+/**
+ * Appliquer un snapshot `poll_updated` / `event_live.poll` seulement s’il
+ * correspond à un pollId déjà présent dans le bodyDoc public (exposable).
+ *
+ * @param {{
+ *   pollId?: string | null;
+ *   exposablePollIds?: string[] | Set<string> | null;
+ * }} input
+ */
+export function shouldArticleApplyPollSnapshot(input = {}) {
+  const pollId =
+    typeof input.pollId === "string" && input.pollId.trim()
+      ? input.pollId.trim()
+      : "";
+  if (!pollId) return false;
+  const allowed = resolveArticleSocketPollIds({
+    exposablePollIds: input.exposablePollIds,
+  });
+  return allowed.includes(pollId);
+}
+
+/**
+ * Resync HTTP du détail Journal après changement live (réapparition sécurisée).
+ * @returns {true}
+ */
+export function shouldArticleResyncPublicBodyOnLiveEvent() {
+  return true;
+}

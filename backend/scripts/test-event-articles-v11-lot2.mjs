@@ -198,6 +198,7 @@ await test("resolvePublicArticleInteractive : orphelin + mauvais event ignorés"
   const resolved = await resolvePublicArticleInteractive(fakeDb, liveEvent, doc);
   assert.deepEqual([...resolved.exposablePollIds], ["keep"]);
   assert.equal(resolved.participation.eventId, "evt1");
+  assert.equal(resolved.participation.interactiveSync, true);
 });
 
 await test("journal détail + axes participation branchés", () => {

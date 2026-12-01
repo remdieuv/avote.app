@@ -50,11 +50,12 @@ test("ArticleQuestionBlock : embedded + pinnedPollId + submitVote existant", () 
   assert.doesNotMatch(block, /io\(|socket\.io-client/);
 });
 
-test("Provider mutualisé sans Socket.IO Lot 2 (prêt Lot 3)", () => {
+test("Provider mutualisé (Lot 2 socle ; Socket.IO Lot 3 sur même provider)", () => {
   assert.match(provider, /ArticleParticipationProvider/);
-  assert.match(provider, /parentSocketOnline:\s*null/);
-  assert.match(provider, /parentLiveRevision:\s*0/);
-  assert.doesNotMatch(provider, /socket\.io-client|from \"socket\.io/);
+  assert.match(provider, /parentSocketOnline/);
+  assert.match(provider, /parentLiveRevision/);
+  // Un seul io() page — pas un socket par bloc (voir v11-lot3).
+  assert.match(provider, /ArticleParticipationContext/);
 });
 
 test("Détail Journal : provider + interactiveQuestions", () => {
