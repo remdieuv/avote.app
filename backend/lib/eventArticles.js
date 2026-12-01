@@ -149,6 +149,27 @@ function normalizeCoverPublicIdInput(raw) {
 }
 
 /**
+ * Vérifie qu’un publicId Cloudinary appartient au dossier de l’événement
+ * (`avote/events/{eventId}/…`).
+ * @param {unknown} publicId
+ * @param {unknown} eventId
+ * @returns {boolean}
+ */
+function articleCoverPublicIdBelongsToEvent(publicId, eventId) {
+  const id = typeof publicId === "string" ? publicId.trim() : "";
+  const eid = typeof eventId === "string" ? eventId.trim() : "";
+  if (!id || !eid) return false;
+  const scope = eid
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  if (!scope) return false;
+  const prefix = `avote/events/${scope}/`;
+  return id.startsWith(prefix) || id.startsWith(`avote/events/${eid}/`);
+}
+
+/**
  * Couverture : URL https|/uploads|protected:// ou null.
  * @param {unknown} raw
  * @param {(raw: unknown) => string | null | undefined} [normalizeAssetUrl]
@@ -643,6 +664,7 @@ module.exports = {
   normalizeArticleDekInput,
   normalizeCoverPublicIdInput,
   normalizeArticleCoverUrlInput,
+  articleCoverPublicIdBelongsToEvent,
   sanitizeArticleBodyDoc,
   sanitizeHttpHref,
   excerptArticleText,

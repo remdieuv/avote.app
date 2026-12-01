@@ -44,6 +44,7 @@
     "test:mini-site-lot4-finition": "node scripts/test-mini-site-lot4-galerie-finition.mjs",
     "test:mini-site-lot4-visibilite-nav": "node scripts/test-mini-site-lot4-visibilite-nav.mjs",
     "test:mini-site-lot5": "node scripts/test-mini-site-lot5-about.mjs",
+    "test:event-articles-lot2": "node scripts/test-event-articles-lot2.mjs",
     "test:mini-site-lot5-finition": "node scripts/test-mini-site-lot5-about-finition.mjs",
     "test:mini-site-bandeau-compact": "node scripts/test-mini-site-bandeau-compact.mjs",
     "test:landing-admin-ux-lot1": "node scripts/test-landing-admin-ux-lot1.mjs",
@@ -72,7 +73,6 @@
     "test:ux-collapsible-admin-blocks": "node scripts/test-ux-collapsible-admin-blocks.mjs",
     "test:forgot-password-ui": "node scripts/test-forgot-password-ui.mjs",
     "test:regie-projection-screens-count": "node scripts/test-regie-projection-screens-count.mjs",
-
     "test:forms-l0": "node scripts/test-forms-l0.mjs",
     "test:forms-l2": "node scripts/test-forms-l2.mjs",
     "test:forms-l3": "node scripts/test-forms-l3.mjs",
@@ -100,6 +100,10 @@
     "test:lot0-lot1-lot2": "npm run test:lot0-lot1 && npm run test:diffusion && npm run test:lead-contest && npm run test:contest-replace && npm run test:regie-desktop"
   },
   "dependencies": {
+    "@tiptap/extension-link": "^2.27.3",
+    "@tiptap/pm": "^2.27.3",
+    "@tiptap/react": "^2.27.3",
+    "@tiptap/starter-kit": "^2.27.3",
     "jspdf": "^4.2.1",
     "next": "16.2.1",
     "qrcode.react": "^4.2.0",

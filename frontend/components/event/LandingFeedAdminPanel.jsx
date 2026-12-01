@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import { LANDING_CAPTION_MAX } from "@/lib/landingEventPresentation";
+import { ArticlesAdminPanel } from "@/components/articles/ArticlesAdminPanel";
 
 const MESSAGE_MAX = 500;
 const TITLE_MAX = 120;
@@ -537,8 +538,8 @@ export function LandingFeedAdminPanel({
         </span>
       </div>
       <p style={hint}>
-        Actualités (Journal), Moments live et résultats terminés. Photos Moments{" "}
-        {photos.length}/{photosMax}.
+        Actualités courtes, articles éditoriaux, Moments live et résultats
+        terminés. Photos Moments {photos.length}/{photosMax}.
       </p>
 
       <div
@@ -585,7 +586,38 @@ export function LandingFeedAdminPanel({
           </label>
         </div>
 
-        <div>
+        <div
+          style={{
+            border: "1px solid #e2e8f0",
+            borderRadius: 12,
+            padding: "0.75rem 0.85rem",
+            background: "#f8fafc",
+          }}
+          data-testid="journal-news-compose"
+        >
+          <p
+            style={{
+              margin: "0 0 0.55rem",
+              fontSize: "0.78rem",
+              fontWeight: 800,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              color: "#64748b",
+            }}
+          >
+            Publier une actualité
+          </p>
+          <p
+            style={{
+              margin: "0 0 0.55rem",
+              fontSize: "0.8rem",
+              color: "#64748b",
+              lineHeight: 1.4,
+            }}
+          >
+            Message court (texte simple). Pour un contenu enrichi, utilisez
+            « Rédiger un article » ci-dessous.
+          </p>
           <input
             type="text"
             value={draftTitle}
@@ -729,13 +761,27 @@ export function LandingFeedAdminPanel({
                 {busy
                   ? "…"
                   : editingId
-                    ? "Enregistrer"
+                    ? "Enregistrer l’actualité"
                     : "Publier l’actualité"}
               </button>
             </div>
           </div>
         </div>
       </div>
+
+      <ArticlesAdminPanel
+        eventId={eventId}
+        onToast={onToast}
+        cardStyle={{
+          background: "#fff",
+          border: "1px solid #e2e8f0",
+          borderRadius: 12,
+          padding: "0.85rem 0.95rem",
+        }}
+        btnPrimaryStyle={primary}
+        btnSecondaryStyle={secondary}
+        hintStyle={hint}
+      />
 
       {error ? (
         <p

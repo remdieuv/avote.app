@@ -49,6 +49,7 @@ function sanitizeSegment(input) {
  *     | "landing_photo"
  *     | "landing_showcase_photo"
  *     | "landing_message_photo"
+ *     | "article_cover"
  *     | "about_partner_logo"
  *     | "profile_image";
  *   authenticated?: boolean;
@@ -72,23 +73,26 @@ function uploadImageBufferToCloudinary(args) {
             ? "ls"
             : args.kind === "landing_message_photo"
               ? "lm"
-              : args.kind === "about_partner_logo"
-                ? "ap"
-                : args.kind === "profile_image"
-                  ? "pf"
-                  : "logo";
+              : args.kind === "article_cover"
+                ? "ac"
+                : args.kind === "about_partner_logo"
+                  ? "ap"
+                  : args.kind === "profile_image"
+                    ? "pf"
+                    : "logo";
   const publicId = `${kindSafe}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
   const landingTransform =
     args.kind === "landing_cover" ||
     args.kind === "landing_photo" ||
     args.kind === "landing_showcase_photo" ||
     args.kind === "landing_message_photo" ||
+    args.kind === "article_cover" ||
     args.kind === "about_partner_logo" ||
     args.kind === "profile_image"
       ? [
           {
             width:
-              args.kind === "landing_cover"
+              args.kind === "landing_cover" || args.kind === "article_cover"
                 ? 1920
                 : args.kind === "profile_image"
                   ? 800
