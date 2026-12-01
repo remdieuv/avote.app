@@ -482,7 +482,7 @@ function articleSharePath(slug, articleId) {
 }
 
 /**
- * Projection liste publique future — jamais bodyDoc.
+ * Projection liste publique — jamais bodyDoc.
  * @param {object} article
  * @param {{
  *   slug?: string;
@@ -521,6 +521,7 @@ function mapPublicArticleListItem(article, opts = {}) {
       : article.publishedAt
         ? new Date(article.publishedAt).toISOString()
         : null;
+  if (!publishedAt) return null;
   return {
     id,
     type: "article",
@@ -536,6 +537,23 @@ function mapPublicArticleListItem(article, opts = {}) {
         : article.createdAt
           ? new Date(article.createdAt).toISOString()
           : null,
+  };
+}
+
+/**
+ * Détail public — bodyDoc inclus ; jamais pour DRAFT / HIDDEN.
+ * @param {object} article
+ * @param {{
+ *   slug?: string;
+ *   resolveMediaUrl?: (url: string | null | undefined, publicId?: string | null) => string | null;
+ * }} [opts]
+ */
+function mapPublicArticleDetail(article, opts = {}) {
+  const base = mapPublicArticleListItem(article, opts);
+  if (!base) return null;
+  return {
+    ...base,
+    bodyDoc: article.bodyDoc ?? EMPTY_TIP_TAP_DOC,
   };
 }
 
@@ -670,5 +688,6 @@ module.exports = {
   excerptArticleText,
   articleSharePath,
   mapPublicArticleListItem,
+  mapPublicArticleDetail,
   mapArticleAdminJson,
 };

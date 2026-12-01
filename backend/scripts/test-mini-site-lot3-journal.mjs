@@ -114,6 +114,9 @@ await test("détail actualité : masquée introuvable", async () => {
         return null;
       },
     },
+    eventArticle: {
+      findFirst: async () => null,
+    },
   };
   const built = await buildMinisiteJournalNewsDetail(
     db,
@@ -123,7 +126,7 @@ await test("détail actualité : masquée introuvable", async () => {
   );
   assert.equal(built.ok, false);
   assert.equal(built.status, 404);
-  assert.equal(built.code, "JOURNAL_NEWS_NOT_FOUND");
+  assert.equal(built.code, "JOURNAL_ENTRY_NOT_FOUND");
 });
 
 await test("auto : question publique + résultat ; pas de doublon", async () => {
@@ -222,6 +225,7 @@ await test("buildMinisiteJournal : chrono récente → ancienne + limit", async 
         },
       ],
     },
+    eventArticle: { findMany: async () => [] },
     poll: { findMany: async () => [] },
   };
   const built = await buildMinisiteJournal(
@@ -267,12 +271,12 @@ await test("server : route journal + détail + messages title/imageUrl + gate", 
   assert.match(server, /MINISITE_JOURNAL_DISABLED/);
   assert.match(server, /resolveMinisiteJournalAccess/);
   assert.match(server, /buildMinisiteJournal/);
-  assert.match(server, /buildMinisiteJournalNewsDetail/);
+  assert.match(server, /buildMinisiteJournalEntryDetail/);
   assert.match(server, /journalPreview/);
   assert.match(server, /landing\/messages\/upload-image/);
   assert.match(server, /normalizeJournalTitleInput|JOURNAL_TITLE_MAX/);
   assert.match(server, /miniSiteTabJournal/);
-  assert.match(server, /JOURNAL_NEWS_NOT_FOUND/);
+  assert.match(server, /JOURNAL_ENTRY_NOT_FOUND/);
 });
 
 if (failed > 0) {

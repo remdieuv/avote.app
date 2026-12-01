@@ -86,7 +86,8 @@ test("LandingFeed : actualité vs article distincts", () => {
   assert.match(panel, /Rédiger un article/);
   assert.match(panel, /articles-quota/);
   assert.match(panel, /id=\"articles\"/);
-  assert.match(panel, /prochainement[\s\n]+disponible/);
+  assert.match(panel, /onglet[\s\n]+Journal est activé/);
+  assert.doesNotMatch(panel, /prochainement/);
   assert.doesNotMatch(panel, /Lot 3/);
   // Retour articles : ancrage instantané (pas de smooth)
   assert.match(panel, /behavior:\s*[\"']auto[\"']/);
@@ -119,8 +120,11 @@ test("éditeur : unsaved guard, couverture, preview, navigation articles", () =>
   assert.match(editor, /data-cover-state/);
   assert.match(editor, /scroll=\{false\}/);
   assert.match(editor, /height:\s*coverPreview\s*\?\s*undefined\s*:\s*136/);
+  assert.match(editor, /onglet Journal est activé/);
+  assert.doesNotMatch(editor, /prochainement/);
   assert.doesNotMatch(editor, /Lot 3/);
 });
+
 
 test("upload couverture : FormData utilise le File renvoyé (pas .file)", () => {
   // Régression : prepared.file.throw → « Upload couverture impossible. »
@@ -141,9 +145,9 @@ test("rendu corps sécurisé (pas HTML libre)", () => {
   assert.match(bodyView, /https\?:/);
 });
 
-test("non-régression Journal public : pas d’articles", () => {
-  assert.doesNotMatch(journal, /type === \"article\"|EventArticle|bodyDoc/);
+test("non-régression Journal : actualités conservées", () => {
   assert.match(journal, /type === \"news\"/);
+  assert.match(journal, /Actualité/);
 });
 
 test("aperçu privé : retour articles + pas de Lot 3 technique", () => {
@@ -156,16 +160,26 @@ test("aperçu privé : retour articles + pas de Lot 3 technique", () => {
   );
   assert.match(preview, /Retour aux articles/);
   assert.match(preview, /landing#articles/);
-  assert.match(preview, /prochainement[\s\n]+disponible/);
+  assert.match(preview, /Aperçu privé/);
+  assert.doesNotMatch(preview, /prochainement/);
   assert.doesNotMatch(preview, /Lot 3/);
 });
 
-test("pas d’exposition publique articles (routes e/)", () => {
-  const eJournal = readFileSync(
-    join(root, "app/e/[slug]/journal/page.jsx"),
+test("Journal public : cartes article + détail ArticleBodyView", () => {
+  const journal = readFileSync(
+    join(root, "components/minisite/MiniSiteJournal.jsx"),
     "utf8",
   );
-  assert.doesNotMatch(eJournal, /ArticleEditor|bodyDoc|EventArticle/);
+  const detail = readFileSync(
+    join(root, "components/minisite/MiniSiteNewsDetail.jsx"),
+    "utf8",
+  );
+  assert.match(journal, /type === \"article\"/);
+  assert.match(journal, /Lire l’article|Lire l'article/);
+  assert.match(journal, /journal-article-card/);
+  assert.match(detail, /ArticleBodyView/);
+  assert.match(detail, /kind === \"article\"/);
+  assert.match(detail, /journal-article-detail/);
 });
 
 if (failed > 0) {

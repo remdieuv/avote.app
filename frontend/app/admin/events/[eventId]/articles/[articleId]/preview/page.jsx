@@ -145,8 +145,8 @@ export default function ArticlePrivatePreviewPage() {
           maxWidth: 720,
         }}
       >
-        La diffusion publique des articles dans le Journal sera prochainement
-        disponible.
+        Aperçu privé organisateur. La diffusion publique suit le statut
+        Publié et l’activation de l’onglet Journal.
       </p>
 
       {loading ? (

@@ -11,9 +11,10 @@ import {
   resolveMiniSiteAccent,
 } from "@/lib/miniSiteUi";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
+import { ArticleBodyView } from "@/components/articles/ArticleBodyView";
 
 /**
- * Page individuelle d’une actualité Journal (Lot 3 finition).
+ * Page individuelle Journal — actualité courte ou article publié.
  * @param {{
  *   slug: string;
  *   messageId: string;
@@ -28,7 +29,11 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(/** @type {string | null} */ (null));
+  const [kind, setKind] = useState(/** @type {"news" | "article" | null} */ (null));
   const [news, setNews] = useState(/** @type {null | Record<string, unknown>} */ (null));
+  const [article, setArticle] = useState(
+    /** @type {null | Record<string, unknown>} */ (null),
+  );
 
   const load = useCallback(async () => {
     try {
@@ -46,22 +51,41 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
       if (res.status === 404 && body?.code === "MINISITE_JOURNAL_DISABLED") {
         setError("L’onglet Journal n’est pas disponible pour cet événement.");
         setNews(null);
+        setArticle(null);
+        setKind(null);
         return;
       }
       if (!res.ok) {
         setError(
           typeof body?.error === "string"
             ? body.error
-            : "Actualité introuvable.",
+            : "Publication introuvable.",
         );
         setNews(null);
+        setArticle(null);
+        setKind(null);
         return;
       }
-      setNews(body?.news && typeof body.news === "object" ? body.news : null);
+      if (body?.kind === "article" && body.article && typeof body.article === "object") {
+        setKind("article");
+        setArticle(body.article);
+        setNews(null);
+      } else if (body?.news && typeof body.news === "object") {
+        setKind("news");
+        setNews(body.news);
+        setArticle(null);
+      } else {
+        setError("Publication introuvable.");
+        setKind(null);
+        setNews(null);
+        setArticle(null);
+      }
       setError(null);
     } catch {
-      setError("Impossible de charger l’actualité.");
+      setError("Impossible de charger la publication.");
       setNews(null);
+      setArticle(null);
+      setKind(null);
     } finally {
       setLoading(false);
     }
@@ -70,25 +94,6 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  const title =
-    news && typeof news.title === "string" && news.title.trim()
-      ? news.title.trim()
-      : "Actualité";
-  const bodyText =
-    news && typeof news.body === "string" ? news.body : "";
-  const image =
-    news && typeof news.imageUrl === "string"
-      ? resolveApiAssetUrlNullable(news.imageUrl.trim())
-      : null;
-  const sharePath =
-    news && typeof news.sharePath === "string" && news.sharePath.startsWith("/")
-      ? news.sharePath
-      : `/e/${encodeURIComponent(slug)}/journal/${encodeURIComponent(messageId)}`;
-  const shareUrl = absoluteMiniSiteUrl(sharePath);
-  const createdAt =
-    news && typeof news.createdAt === "string" ? news.createdAt : null;
-  const dateLabel = createdAt ? formatNewsDate(createdAt) : "";
 
   return (
     <div
@@ -119,84 +124,222 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
         <p role="alert" style={{ color: "#b91c1c", fontWeight: 600 }}>
           {error}
         </p>
-      ) : !news ? (
-        <p style={{ color: "#64748b" }}>Actualité introuvable.</p>
+      ) : kind === "article" && article ? (
+        <ArticleDetailView
+          slug={slug}
+          messageId={messageId}
+          article={article}
+          accent={accent}
+        />
+      ) : kind === "news" && news ? (
+        <NewsDetailView
+          slug={slug}
+          messageId={messageId}
+          news={news}
+          accent={accent}
+        />
       ) : (
-        <article>
-          {dateLabel ? (
-            <p
-              style={{
-                margin: 0,
-                fontSize: "0.72rem",
-                fontWeight: 800,
-                letterSpacing: "0.1em",
-                textTransform: "uppercase",
-                color: "#94a3b8",
-              }}
-            >
-              {dateLabel}
-            </p>
-          ) : null}
-          <h1
-            style={{
-              margin: "0.45rem 0 0",
-              fontSize: "1.65rem",
-              fontWeight: 780,
-              letterSpacing: "-0.03em",
-              color: "#0f172a",
-              lineHeight: 1.25,
-            }}
-          >
-            {formatFrenchDisplayText(title)}
-          </h1>
-          <div
-            style={{
-              marginTop: "0.85rem",
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "0.55rem",
-              alignItems: "center",
-            }}
-          >
-            <MiniSiteShare
-              url={shareUrl}
-              title={title}
-              accent={accent}
-              label="Partager"
-            />
-          </div>
-          {image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={image}
-              alt=""
-              style={{
-                display: "block",
-                width: "100%",
-                marginTop: "1.15rem",
-                maxHeight: "min(62vw, 420px)",
-                objectFit: "cover",
-                borderRadius: 16,
-                background: "#e2e8f0",
-              }}
-            />
-          ) : null}
-          {bodyText ? (
-            <p
-              style={{
-                margin: "1.15rem 0 0",
-                fontSize: "1.05rem",
-                lineHeight: 1.65,
-                color: "#334155",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {formatFrenchDisplayText(bodyText)}
-            </p>
-          ) : null}
-        </article>
+        <p style={{ color: "#64748b" }}>Publication introuvable.</p>
       )}
     </div>
+  );
+}
+
+function NewsDetailView({ slug, messageId, news, accent }) {
+  const title =
+    typeof news.title === "string" && news.title.trim()
+      ? news.title.trim()
+      : "Actualité";
+  const bodyText = typeof news.body === "string" ? news.body : "";
+  const image =
+    typeof news.imageUrl === "string"
+      ? resolveApiAssetUrlNullable(news.imageUrl.trim())
+      : null;
+  const sharePath =
+    typeof news.sharePath === "string" && news.sharePath.startsWith("/")
+      ? news.sharePath
+      : `/e/${encodeURIComponent(slug)}/journal/${encodeURIComponent(messageId)}`;
+  const shareUrl = absoluteMiniSiteUrl(sharePath);
+  const createdAt = typeof news.createdAt === "string" ? news.createdAt : null;
+  const dateLabel = createdAt ? formatNewsDate(createdAt) : "";
+
+  return (
+    <article data-testid="journal-news-detail">
+      {dateLabel ? (
+        <p
+          style={{
+            margin: 0,
+            fontSize: "0.72rem",
+            fontWeight: 800,
+            letterSpacing: "0.1em",
+            textTransform: "uppercase",
+            color: "#94a3b8",
+          }}
+        >
+          {dateLabel}
+        </p>
+      ) : null}
+      <h1
+        style={{
+          margin: "0.45rem 0 0",
+          fontSize: "1.65rem",
+          fontWeight: 780,
+          letterSpacing: "-0.03em",
+          color: "#0f172a",
+          lineHeight: 1.25,
+        }}
+      >
+        {formatFrenchDisplayText(title)}
+      </h1>
+      <div
+        style={{
+          marginTop: "0.85rem",
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "0.55rem",
+          alignItems: "center",
+        }}
+      >
+        <MiniSiteShare
+          url={shareUrl}
+          title={title}
+          accent={accent}
+          label="Partager"
+        />
+      </div>
+      {image ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={image}
+          alt=""
+          style={{
+            display: "block",
+            width: "100%",
+            marginTop: "1.15rem",
+            maxHeight: "min(62vw, 420px)",
+            objectFit: "cover",
+            borderRadius: 16,
+            background: "#e2e8f0",
+          }}
+        />
+      ) : null}
+      {bodyText ? (
+        <p
+          style={{
+            margin: "1.15rem 0 0",
+            fontSize: "1.05rem",
+            lineHeight: 1.65,
+            color: "#334155",
+            whiteSpace: "pre-wrap",
+          }}
+        >
+          {formatFrenchDisplayText(bodyText)}
+        </p>
+      ) : null}
+    </article>
+  );
+}
+
+function ArticleDetailView({ slug, messageId, article, accent }) {
+  const title =
+    typeof article.title === "string" && article.title.trim()
+      ? article.title.trim()
+      : "Article";
+  const dek =
+    typeof article.dek === "string" && article.dek.trim()
+      ? article.dek.trim()
+      : "";
+  const cover =
+    typeof article.coverUrl === "string"
+      ? resolveApiAssetUrlNullable(article.coverUrl.trim())
+      : null;
+  const sharePath =
+    typeof article.sharePath === "string" && article.sharePath.startsWith("/")
+      ? article.sharePath
+      : `/e/${encodeURIComponent(slug)}/journal/${encodeURIComponent(messageId)}`;
+  const shareUrl = absoluteMiniSiteUrl(sharePath);
+  const publishedAt =
+    typeof article.publishedAt === "string" ? article.publishedAt : null;
+  const dateLabel = publishedAt ? formatNewsDate(publishedAt) : "";
+
+  return (
+    <article
+      data-testid="journal-article-detail"
+      style={{ maxWidth: 720, margin: "0 auto" }}
+    >
+      <p
+        style={{
+          margin: 0,
+          fontSize: "0.72rem",
+          fontWeight: 800,
+          letterSpacing: "0.1em",
+          textTransform: "uppercase",
+          color: accent,
+        }}
+      >
+        Article{dateLabel ? ` · ${dateLabel}` : ""}
+      </p>
+      {cover ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={cover}
+          alt=""
+          style={{
+            display: "block",
+            width: "100%",
+            marginTop: "0.85rem",
+            aspectRatio: "16 / 9",
+            objectFit: "cover",
+            borderRadius: 16,
+            background: "#e2e8f0",
+          }}
+        />
+      ) : null}
+      <h1
+        style={{
+          margin: cover ? "1.05rem 0 0" : "0.45rem 0 0",
+          fontSize: "clamp(1.45rem, 3vw, 1.85rem)",
+          fontWeight: 780,
+          letterSpacing: "-0.03em",
+          color: "#0f172a",
+          lineHeight: 1.2,
+        }}
+      >
+        {formatFrenchDisplayText(title)}
+      </h1>
+      {dek ? (
+        <p
+          style={{
+            margin: "0.85rem 0 0",
+            fontSize: "1.08rem",
+            lineHeight: 1.55,
+            color: "#475569",
+            fontWeight: 500,
+          }}
+        >
+          {formatFrenchDisplayText(dek)}
+        </p>
+      ) : null}
+      <div
+        style={{
+          marginTop: "0.85rem",
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "0.55rem",
+          alignItems: "center",
+        }}
+      >
+        <MiniSiteShare
+          url={shareUrl}
+          title={title}
+          accent={accent}
+          label="Partager"
+        />
+      </div>
+      <div style={{ marginTop: "1.25rem" }}>
+        <ArticleBodyView doc={article.bodyDoc} />
+      </div>
+    </article>
   );
 }
 

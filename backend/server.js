@@ -130,6 +130,7 @@ const {
   JOURNAL_TITLE_MAX,
   JOURNAL_BODY_MAX,
   buildMinisiteJournal,
+  buildMinisiteJournalEntryDetail,
   buildMinisiteJournalNewsDetail,
 } = require("./lib/miniSiteJournal");
 const {
@@ -4579,12 +4580,13 @@ app.get("/events/slug/:slug/landing", async (req, res) => {
             await buildMinisiteJournal(prisma, event, {
               slug: event.slug,
               limit: 3,
-              resolveMediaUrl: (u) =>
+              resolveMediaUrl: (u, publicId) =>
                 resolveDeliverableMediaUrl(
                   u,
-                  isProtectedUrlMarker(u)
-                    ? String(u).replace(/^protected:\/\//, "")
-                    : null,
+                  publicId ||
+                    (isProtectedUrlMarker(u)
+                      ? String(u).replace(/^protected:\/\//, "")
+                      : null),
                   mediaEvent,
                   absolutizeStoredAssetUrl,
                 ),
@@ -4956,12 +4958,13 @@ app.get(
       };
       const payload = await buildMinisiteJournal(prisma, gate.event, {
         slug: gate.event.slug,
-        resolveMediaUrl: (u) =>
+        resolveMediaUrl: (u, publicId) =>
           resolveDeliverableMediaUrl(
             u,
-            isProtectedUrlMarker(u)
-              ? String(u).replace(/^protected:\/\//, "")
-              : null,
+            publicId ||
+              (isProtectedUrlMarker(u)
+                ? String(u).replace(/^protected:\/\//, "")
+                : null),
             mediaEvent,
             absolutizeStoredAssetUrl,
           ),
@@ -4974,7 +4977,7 @@ app.get(
   },
 );
 
-/** Lot 3 finition — détail public d’une actualité (URL individuelle). */
+/** Lot 3 — détail public Journal : actualité ou article publié (URL individuelle). */
 app.get(
   "/events/slug/:slug/landing/journal/:messageId",
   minisiteResultsLimiter,
@@ -4997,18 +5000,19 @@ app.get(
       const mediaEvent = {
         mediaProtectionEnabled: isMediaProtectionEnabled(gate.event),
       };
-      const built = await buildMinisiteJournalNewsDetail(
+      const built = await buildMinisiteJournalEntryDetail(
         prisma,
         gate.event,
         messageId,
         {
           slug: gate.event.slug,
-          resolveMediaUrl: (u) =>
+          resolveMediaUrl: (u, publicId) =>
             resolveDeliverableMediaUrl(
               u,
-              isProtectedUrlMarker(u)
-                ? String(u).replace(/^protected:\/\//, "")
-                : null,
+              publicId ||
+                (isProtectedUrlMarker(u)
+                  ? String(u).replace(/^protected:\/\//, "")
+                  : null),
               mediaEvent,
               absolutizeStoredAssetUrl,
             ),
@@ -5016,8 +5020,8 @@ app.get(
       );
       if (!built.ok) {
         return res.status(built.status || 404).json({
-          error: built.error || "Actualité introuvable.",
-          code: built.code || "JOURNAL_NEWS_NOT_FOUND",
+          error: built.error || "Publication introuvable.",
+          code: built.code || "JOURNAL_ENTRY_NOT_FOUND",
         });
       }
       return res.json(built.payload);
