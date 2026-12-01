@@ -265,7 +265,7 @@ function ArticleDetailView({ slug, messageId, article, accent }) {
   return (
     <article
       data-testid="journal-article-detail"
-      style={{ maxWidth: 720, margin: "0 auto" }}
+      style={{ maxWidth: 1080, margin: "0 auto", width: "100%" }}
     >
       <p
         style={{
@@ -336,7 +336,7 @@ function ArticleDetailView({ slug, messageId, article, accent }) {
           label="Partager"
         />
       </div>
-      <div style={{ marginTop: "1.25rem" }}>
+      <div style={{ marginTop: "1.25rem", maxWidth: 760 }}>
         <ArticleBodyView doc={article.bodyDoc} />
       </div>
     </article>

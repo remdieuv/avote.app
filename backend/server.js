@@ -4956,8 +4956,21 @@ app.get(
       const mediaEvent = {
         mediaProtectionEnabled: isMediaProtectionEnabled(gate.event),
       };
+      const landingSeo = eventLandingRobots({
+        visibility: gate.event.visibility,
+        landingEnabled: true,
+      });
+      const seo = {
+        robots: isInviteProtectionEnabled(gate.event)
+          ? "noindex,nofollow"
+          : landingSeo.robots,
+        indexable: isInviteProtectionEnabled(gate.event)
+          ? false
+          : landingSeo.index,
+      };
       const payload = await buildMinisiteJournal(prisma, gate.event, {
         slug: gate.event.slug,
+        seo,
         resolveMediaUrl: (u, publicId) =>
           resolveDeliverableMediaUrl(
             u,
@@ -5000,12 +5013,25 @@ app.get(
       const mediaEvent = {
         mediaProtectionEnabled: isMediaProtectionEnabled(gate.event),
       };
+      const landingSeo = eventLandingRobots({
+        visibility: gate.event.visibility,
+        landingEnabled: true,
+      });
+      const seo = {
+        robots: isInviteProtectionEnabled(gate.event)
+          ? "noindex,nofollow"
+          : landingSeo.robots,
+        indexable: isInviteProtectionEnabled(gate.event)
+          ? false
+          : landingSeo.index,
+      };
       const built = await buildMinisiteJournalEntryDetail(
         prisma,
         gate.event,
         messageId,
         {
           slug: gate.event.slug,
+          seo,
           resolveMediaUrl: (u, publicId) =>
             resolveDeliverableMediaUrl(
               u,

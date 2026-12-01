@@ -46,6 +46,7 @@
     "test:mini-site-lot5": "node scripts/test-mini-site-lot5-about.mjs",
     "test:event-articles-lot2": "node scripts/test-event-articles-lot2.mjs",
     "test:event-articles-lot3": "node scripts/test-event-articles-lot3.mjs",
+    "test:event-articles-lot4": "node scripts/test-event-articles-lot4.mjs",
     "test:mini-site-lot5-finition": "node scripts/test-mini-site-lot5-about-finition.mjs",
     "test:mini-site-bandeau-compact": "node scripts/test-mini-site-bandeau-compact.mjs",
     "test:landing-admin-ux-lot1": "node scripts/test-landing-admin-ux-lot1.mjs",

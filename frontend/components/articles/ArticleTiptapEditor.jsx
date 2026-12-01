@@ -3,7 +3,8 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { canonicalizeTipTapDocForCompare } from "@/lib/articleEditor";
 
 /**
  * Éditeur TipTap (chargé uniquement via dynamic import côté page rédaction).
@@ -16,6 +17,10 @@ import { useEffect } from "react";
  * }} props
  */
 export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
+  const suppressUpdatesRef = useRef(false);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -51,7 +56,8 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
       },
     },
     onUpdate: ({ editor: ed }) => {
-      onChange(ed.getJSON());
+      if (suppressUpdatesRef.current) return;
+      onChangeRef.current(ed.getJSON());
     },
   });
 
@@ -60,13 +66,22 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
     editor.setEditable(!disabled);
   }, [editor, disabled]);
 
-  // Sync externe (chargement article) sans boucle.
+  // Sync externe (chargement / sauvegarde) sans marquer dirty.
   useEffect(() => {
     if (!editor || !value) return;
-    const current = JSON.stringify(editor.getJSON());
-    const next = JSON.stringify(value);
-    if (current !== next) {
+    const currentCanon = JSON.stringify(
+      canonicalizeTipTapDocForCompare(editor.getJSON()),
+    );
+    const nextCanon = JSON.stringify(canonicalizeTipTapDocForCompare(value));
+    if (currentCanon === nextCanon) return;
+    suppressUpdatesRef.current = true;
+    try {
       editor.commands.setContent(value, false);
+    } finally {
+      // Laisse passer d’éventuels updates sync différés TipTap.
+      window.setTimeout(() => {
+        suppressUpdatesRef.current = false;
+      }, 0);
     }
   }, [editor, value]);
 

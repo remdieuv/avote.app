@@ -279,6 +279,7 @@ async function buildMinisiteJournal(db, event, ctx) {
     isTestMode: event.isLiveConsumed === false,
     items: sliced,
     totalCount: items.length,
+    seo: ctx.seo || null,
   };
 }
 
@@ -329,6 +330,7 @@ async function buildMinisiteJournalEntryDetail(db, event, entryId, ctx) {
         isTestMode: event.isLiveConsumed === false,
         kind: "news",
         news,
+        seo: ctx.seo || null,
       },
     };
   }
@@ -359,6 +361,7 @@ async function buildMinisiteJournalEntryDetail(db, event, entryId, ctx) {
           isTestMode: event.isLiveConsumed === false,
           kind: "article",
           article,
+          seo: ctx.seo || null,
         },
       };
     }

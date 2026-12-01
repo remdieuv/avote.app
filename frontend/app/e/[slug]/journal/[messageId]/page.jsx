@@ -63,6 +63,10 @@ export async function generateMetadata({ params }) {
       return fallback;
     }
     const data = await res.json().catch(() => ({}));
+    const indexable = data?.seo?.indexable === true;
+    const robots = indexable
+      ? { index: true, follow: true }
+      : { index: false, follow: false };
 
     if (data?.kind === "article" && data.article && typeof data.article === "object") {
       const article = data.article;
@@ -78,8 +82,10 @@ export async function generateMetadata({ params }) {
         0,
         160,
       );
+      // Couvertures : uniquement URL https publique (pas de marqueur protected://).
       const image =
-        typeof article.coverUrl === "string" && article.coverUrl.trim()
+        typeof article.coverUrl === "string" &&
+        /^https?:\/\//i.test(article.coverUrl.trim())
           ? article.coverUrl.trim()
           : undefined;
       /** @type {Record<string, unknown>} */
@@ -89,20 +95,18 @@ export async function generateMetadata({ params }) {
         type: "article",
         url: canonical,
       };
-      if (image && /^https?:\/\//i.test(image)) {
-        openGraph.images = [{ url: image }];
-      }
+      if (image) openGraph.images = [{ url: image }];
       return {
         title: `${title} | AVOTE`,
         description,
-        robots: { index: true, follow: true },
+        robots,
         alternates: { canonical },
         openGraph,
         twitter: {
           card: image ? "summary_large_image" : "summary",
           title,
           description,
-          ...(image && /^https?:\/\//i.test(image) ? { images: [image] } : {}),
+          ...(image ? { images: [image] } : {}),
         },
       };
     }
@@ -122,7 +126,8 @@ export async function generateMetadata({ params }) {
         : body
       : "Actualité d’événement AVOTE";
     const image =
-      typeof news.imageUrl === "string" && news.imageUrl.trim()
+      typeof news.imageUrl === "string" &&
+      /^https?:\/\//i.test(news.imageUrl.trim())
         ? news.imageUrl.trim()
         : undefined;
 
@@ -133,21 +138,19 @@ export async function generateMetadata({ params }) {
       type: "article",
       url: canonical,
     };
-    if (image && /^https?:\/\//i.test(image)) {
-      openGraph.images = [{ url: image }];
-    }
+    if (image) openGraph.images = [{ url: image }];
 
     return {
       title: `${title} | AVOTE`,
       description,
-      robots: { index: true, follow: true },
+      robots,
       alternates: { canonical },
       openGraph,
       twitter: {
         card: image ? "summary_large_image" : "summary",
         title,
         description,
-        ...(image && /^https?:\/\//i.test(image) ? { images: [image] } : {}),
+        ...(image ? { images: [image] } : {}),
       },
     };
   } catch {
