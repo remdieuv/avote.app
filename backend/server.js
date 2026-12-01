@@ -137,6 +137,23 @@ const {
   buildMinisiteGallery,
 } = require("./lib/miniSiteGallery");
 const {
+  ARTICLE_STATUS,
+  DEFAULT_ARTICLE_LIMIT,
+  ARTICLE_TITLE_MAX,
+  ADMIN_ARTICLE_LIST_SELECT,
+  resolveArticleLimit,
+  parseArticleLimitInput,
+  canCreateArticle,
+  nextPublishFields,
+  nextHideFields,
+  normalizeArticleTitleInput,
+  normalizeArticleDekInput,
+  normalizeCoverPublicIdInput,
+  normalizeArticleCoverUrlInput,
+  sanitizeArticleBodyDoc,
+  mapArticleAdminJson,
+} = require("./lib/eventArticles");
+const {
   MAX_ABOUT_PARTNERS,
   ABOUT_NAME_MAX,
   ABOUT_BIO_MAX,
@@ -3933,6 +3950,51 @@ app.get("/internal/events", requireAuth, requireAdmin, async (_req, res) => {
   }
 });
 
+/**
+ * Lot 1 Articles — ajustement du quota articles par admin plateforme.
+ * Pas d’UI dédiée à ce stade.
+ */
+app.patch(
+  "/internal/events/:eventId/article-limit",
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    const { eventId } = req.params;
+    const parsed = parseArticleLimitInput(req.body?.articleLimit);
+    if (!parsed.ok) {
+      return res.status(400).json({ error: parsed.error, code: "ARTICLE_LIMIT_INVALID" });
+    }
+    try {
+      const updated = await prisma.event.update({
+        where: { id: eventId },
+        data: { articleLimit: parsed.articleLimit },
+        select: {
+          id: true,
+          title: true,
+          articleLimit: true,
+          _count: { select: { articles: true } },
+        },
+      });
+      const used = updated._count?.articles ?? 0;
+      const limit = resolveArticleLimit(updated);
+      return res.json({
+        ok: true,
+        eventId: updated.id,
+        title: updated.title,
+        articleLimit: limit,
+        articleUsed: used,
+        articleRemaining: Math.max(0, limit - used),
+      });
+    } catch (e) {
+      if (e && typeof e === "object" && "code" in e && e.code === "P2025") {
+        return res.status(404).json({ error: "Événement introuvable." });
+      }
+      console.error("internal/events/:eventId/article-limit", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
 app.get(
   "/internal/events/:eventId",
   requireAuth,
@@ -6599,6 +6661,539 @@ app.delete(
       }
       await prisma.eventLandingMessage.delete({ where: { id: mid } });
       return res.json({ ok: true });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+/**
+ * Lot 1 Articles — projection admin (cover signée si protection médias).
+ * @param {object} row
+ * @param {{ mediaProtectionEnabled?: boolean }} evMedia
+ * @param {{ includeBodyDoc?: boolean }} [opts]
+ */
+function mapEventArticleAdminResponse(row, evMedia, opts = {}) {
+  return mapArticleAdminJson(row, {
+    includeBodyDoc: opts.includeBodyDoc !== false,
+    resolveMediaUrl: (u, publicId) =>
+      resolveDeliverableMediaUrl(
+        u,
+        publicId ||
+          (isProtectedUrlMarker(u)
+            ? String(u).replace(/^protected:\/\//, "")
+            : null),
+        evMedia || {},
+        absolutizeStoredAssetUrl,
+      ),
+  });
+}
+
+/** Liste admin des articles (sans bodyDoc — chargé au détail). */
+app.get("/events/:eventId/articles", requireAuth, async (req, res) => {
+  try {
+    const { eventId } = req.params;
+    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+    const ev = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: { mediaProtectionEnabled: true, articleLimit: true },
+    });
+    if (!ev) {
+      return res.status(404).json({ error: "Événement introuvable." });
+    }
+    const [rows, used] = await Promise.all([
+      prisma.eventArticle.findMany({
+        where: { eventId },
+        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        take: 200,
+        select: ADMIN_ARTICLE_LIST_SELECT,
+      }),
+      prisma.eventArticle.count({ where: { eventId } }),
+    ]);
+    const limit = resolveArticleLimit(ev);
+    return res.json({
+      articles: rows.map((r) =>
+        mapEventArticleAdminResponse(r, ev, { includeBodyDoc: false }),
+      ),
+      articleLimit: limit,
+      articleUsed: used,
+      articleRemaining: Math.max(0, limit - used),
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/** Détail admin (y compris brouillons / masqués — aperçu privé orga). */
+app.get("/events/:eventId/articles/:articleId", requireAuth, async (req, res) => {
+  try {
+    const { eventId, articleId } = req.params;
+    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+    const aid = typeof articleId === "string" ? articleId.trim() : "";
+    if (!aid) {
+      return res.status(400).json({ error: "articleId invalide." });
+    }
+    const ev = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: { mediaProtectionEnabled: true, articleLimit: true },
+    });
+    if (!ev) {
+      return res.status(404).json({ error: "Événement introuvable." });
+    }
+    const row = await prisma.eventArticle.findFirst({
+      where: { id: aid, eventId },
+    });
+    if (!row) {
+      return res.status(404).json({
+        error: "Article introuvable.",
+        code: "ARTICLE_NOT_FOUND",
+      });
+    }
+    return res.json({
+      article: mapEventArticleAdminResponse(row, ev, { includeBodyDoc: true }),
+      articleLimit: resolveArticleLimit(ev),
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/** Création brouillon — quota FOR UPDATE (anti-course). */
+app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
+  try {
+    const { eventId } = req.params;
+    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+    const title = normalizeArticleTitleInput(req.body?.title);
+    if (title === undefined) {
+      return res.status(400).json({
+        error: `Titre obligatoire (max ${ARTICLE_TITLE_MAX} caractères).`,
+        code: "ARTICLE_TITLE_INVALID",
+      });
+    }
+    let dek = null;
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "dek")) {
+      const d = normalizeArticleDekInput(req.body.dek);
+      if (d === undefined) {
+        return res.status(400).json({ error: "Chapô invalide.", code: "ARTICLE_DEK_INVALID" });
+      }
+      dek = d;
+    }
+    const bodyIn = Object.prototype.hasOwnProperty.call(req.body || {}, "bodyDoc")
+      ? req.body.bodyDoc
+      : null;
+    const body = sanitizeArticleBodyDoc(bodyIn);
+    if (!body.ok) {
+      return res.status(400).json({
+        error: body.error,
+        code: body.code || "ARTICLE_BODY_INVALID",
+      });
+    }
+    let coverUrl = null;
+    let coverCloudinaryPublicId = null;
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl")) {
+      const c = normalizeArticleCoverUrlInput(
+        req.body.coverUrl,
+        normalizeAssetUrlInput,
+      );
+      if (c === undefined) {
+        return res.status(400).json({ error: "Couverture invalide.", code: "ARTICLE_COVER_INVALID" });
+      }
+      coverUrl = c;
+    }
+    if (
+      Object.prototype.hasOwnProperty.call(req.body || {}, "coverCloudinaryPublicId")
+    ) {
+      const pid = normalizeCoverPublicIdInput(req.body.coverCloudinaryPublicId);
+      if (pid === undefined) {
+        return res.status(400).json({
+          error: "coverCloudinaryPublicId invalide.",
+          code: "ARTICLE_COVER_INVALID",
+        });
+      }
+      coverCloudinaryPublicId = pid;
+    }
+
+    try {
+      const row = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`;
+        const ev = await tx.event.findUnique({
+          where: { id: eventId },
+          select: { articleLimit: true, mediaProtectionEnabled: true },
+        });
+        if (!ev) {
+          const err = new Error("Événement introuvable.");
+          err.status = 404;
+          throw err;
+        }
+        const limit = resolveArticleLimit(ev);
+        const used = await tx.eventArticle.count({ where: { eventId } });
+        if (!canCreateArticle(used, limit)) {
+          const err = new Error(
+            `Quota articles atteint (${used}/${limit}). Supprimez un article pour libérer une place.`,
+          );
+          err.status = 400;
+          err.code = "ARTICLE_LIMIT";
+          err.articleLimit = limit;
+          err.articleUsed = used;
+          throw err;
+        }
+        return tx.eventArticle.create({
+          data: {
+            eventId,
+            title,
+            dek,
+            bodyDoc: body.bodyDoc,
+            bodyText: body.bodyText,
+            status: ARTICLE_STATUS.DRAFT,
+            coverUrl,
+            coverCloudinaryPublicId,
+            createdByUserId: req.userId || null,
+          },
+        });
+      });
+      const evMedia = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { mediaProtectionEnabled: true, articleLimit: true },
+      });
+      return res.status(201).json({
+        article: mapEventArticleAdminResponse(row, evMedia || {}, {
+          includeBodyDoc: true,
+        }),
+        articleLimit: resolveArticleLimit(evMedia || {}),
+      });
+    } catch (inner) {
+      if (inner && typeof inner === "object" && inner.code === "ARTICLE_LIMIT") {
+        return res.status(400).json({
+          error: inner.message,
+          code: "ARTICLE_LIMIT",
+          articleLimit: inner.articleLimit ?? DEFAULT_ARTICLE_LIMIT,
+          articleUsed: inner.articleUsed ?? null,
+        });
+      }
+      if (inner && typeof inner === "object" && inner.status === 404) {
+        return res.status(404).json({ error: "Événement introuvable." });
+      }
+      throw inner;
+    }
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/** Modification contenu / couverture (tous statuts). */
+app.patch(
+  "/events/:eventId/articles/:articleId",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId, articleId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const aid = typeof articleId === "string" ? articleId.trim() : "";
+      if (!aid) {
+        return res.status(400).json({ error: "articleId invalide." });
+      }
+      const existing = await prisma.eventArticle.findFirst({
+        where: { id: aid, eventId },
+      });
+      if (!existing) {
+        return res.status(404).json({
+          error: "Article introuvable.",
+          code: "ARTICLE_NOT_FOUND",
+        });
+      }
+      /** @type {Record<string, unknown>} */
+      const data = {};
+      if (Object.prototype.hasOwnProperty.call(req.body || {}, "title")) {
+        const t = normalizeArticleTitleInput(req.body.title);
+        if (t === undefined) {
+          return res.status(400).json({
+            error: `Titre obligatoire (max ${ARTICLE_TITLE_MAX} caractères).`,
+            code: "ARTICLE_TITLE_INVALID",
+          });
+        }
+        data.title = t;
+      }
+      if (Object.prototype.hasOwnProperty.call(req.body || {}, "dek")) {
+        const d = normalizeArticleDekInput(req.body.dek);
+        if (d === undefined) {
+          return res.status(400).json({ error: "Chapô invalide.", code: "ARTICLE_DEK_INVALID" });
+        }
+        data.dek = d;
+      }
+      if (Object.prototype.hasOwnProperty.call(req.body || {}, "bodyDoc")) {
+        const body = sanitizeArticleBodyDoc(req.body.bodyDoc);
+        if (!body.ok) {
+          return res.status(400).json({
+            error: body.error,
+            code: body.code || "ARTICLE_BODY_INVALID",
+          });
+        }
+        data.bodyDoc = body.bodyDoc;
+        data.bodyText = body.bodyText;
+      }
+      let previousCoverPublicId = null;
+      if (Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl")) {
+        const c = normalizeArticleCoverUrlInput(
+          req.body.coverUrl,
+          normalizeAssetUrlInput,
+        );
+        if (c === undefined) {
+          return res.status(400).json({
+            error: "Couverture invalide.",
+            code: "ARTICLE_COVER_INVALID",
+          });
+        }
+        data.coverUrl = c;
+      }
+      if (
+        Object.prototype.hasOwnProperty.call(
+          req.body || {},
+          "coverCloudinaryPublicId",
+        )
+      ) {
+        const pid = normalizeCoverPublicIdInput(
+          req.body.coverCloudinaryPublicId,
+        );
+        if (pid === undefined) {
+          return res.status(400).json({
+            error: "coverCloudinaryPublicId invalide.",
+            code: "ARTICLE_COVER_INVALID",
+          });
+        }
+        data.coverCloudinaryPublicId = pid;
+      }
+      if (
+        Object.prototype.hasOwnProperty.call(data, "coverUrl") ||
+        Object.prototype.hasOwnProperty.call(data, "coverCloudinaryPublicId")
+      ) {
+        const nextPid = Object.prototype.hasOwnProperty.call(
+          data,
+          "coverCloudinaryPublicId",
+        )
+          ? data.coverCloudinaryPublicId
+          : existing.coverCloudinaryPublicId;
+        const nextUrl = Object.prototype.hasOwnProperty.call(data, "coverUrl")
+          ? data.coverUrl
+          : existing.coverUrl;
+        if (
+          existing.coverCloudinaryPublicId &&
+          existing.coverCloudinaryPublicId !== nextPid
+        ) {
+          previousCoverPublicId = existing.coverCloudinaryPublicId;
+        }
+        // Remplacement / clear couverture : pas de consommation de quota article.
+        if (nextUrl == null && nextPid == null) {
+          data.coverUrl = null;
+          data.coverCloudinaryPublicId = null;
+        }
+      }
+      if (Object.keys(data).length === 0) {
+        return res.status(400).json({ error: "Rien à mettre à jour." });
+      }
+      const row = await prisma.eventArticle.update({
+        where: { id: aid },
+        data,
+      });
+      if (previousCoverPublicId) {
+        destroyLandingCloudinaryAsset(previousCoverPublicId);
+      }
+      const evMedia = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { mediaProtectionEnabled: true, articleLimit: true },
+      });
+      return res.json({
+        article: mapEventArticleAdminResponse(row, evMedia || {}, {
+          includeBodyDoc: true,
+        }),
+        articleLimit: resolveArticleLimit(evMedia || {}),
+      });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+/**
+ * Publication / republication.
+ * Pose publishedAt uniquement à la première publication.
+ */
+app.post(
+  "/events/:eventId/articles/:articleId/publish",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId, articleId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const aid = typeof articleId === "string" ? articleId.trim() : "";
+      if (!aid) {
+        return res.status(400).json({ error: "articleId invalide." });
+      }
+      const existing = await prisma.eventArticle.findFirst({
+        where: { id: aid, eventId },
+      });
+      if (!existing) {
+        return res.status(404).json({
+          error: "Article introuvable.",
+          code: "ARTICLE_NOT_FOUND",
+        });
+      }
+      if (existing.status === ARTICLE_STATUS.PUBLISHED) {
+        const evMedia = await prisma.event.findUnique({
+          where: { id: eventId },
+          select: { mediaProtectionEnabled: true, articleLimit: true },
+        });
+        return res.json({
+          article: mapEventArticleAdminResponse(existing, evMedia || {}, {
+            includeBodyDoc: true,
+          }),
+          articleLimit: resolveArticleLimit(evMedia || {}),
+        });
+      }
+      const titleOk =
+        typeof existing.title === "string" && existing.title.trim().length > 0;
+      if (!titleOk) {
+        return res.status(400).json({
+          error: "Titre obligatoire avant publication.",
+          code: "ARTICLE_TITLE_INVALID",
+        });
+      }
+      const pub = nextPublishFields(existing);
+      const row = await prisma.eventArticle.update({
+        where: { id: aid },
+        data: pub,
+      });
+      const evMedia = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { mediaProtectionEnabled: true, articleLimit: true },
+      });
+      return res.json({
+        article: mapEventArticleAdminResponse(row, evMedia || {}, {
+          includeBodyDoc: true,
+        }),
+        articleLimit: resolveArticleLimit(evMedia || {}),
+      });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+/** Masquage — conserve publishedAt. */
+app.post(
+  "/events/:eventId/articles/:articleId/hide",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId, articleId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const aid = typeof articleId === "string" ? articleId.trim() : "";
+      if (!aid) {
+        return res.status(400).json({ error: "articleId invalide." });
+      }
+      const existing = await prisma.eventArticle.findFirst({
+        where: { id: aid, eventId },
+      });
+      if (!existing) {
+        return res.status(404).json({
+          error: "Article introuvable.",
+          code: "ARTICLE_NOT_FOUND",
+        });
+      }
+      if (existing.status === ARTICLE_STATUS.HIDDEN) {
+        const evMedia = await prisma.event.findUnique({
+          where: { id: eventId },
+          select: { mediaProtectionEnabled: true, articleLimit: true },
+        });
+        return res.json({
+          article: mapEventArticleAdminResponse(existing, evMedia || {}, {
+            includeBodyDoc: true,
+          }),
+          articleLimit: resolveArticleLimit(evMedia || {}),
+        });
+      }
+      const row = await prisma.eventArticle.update({
+        where: { id: aid },
+        data: nextHideFields(),
+      });
+      const evMedia = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { mediaProtectionEnabled: true, articleLimit: true },
+      });
+      return res.json({
+        article: mapEventArticleAdminResponse(row, evMedia || {}, {
+          includeBodyDoc: true,
+        }),
+        articleLimit: resolveArticleLimit(evMedia || {}),
+      });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+/** Suppression définitive — libère une place de quota ; destroy couverture. */
+app.delete(
+  "/events/:eventId/articles/:articleId",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId, articleId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const aid = typeof articleId === "string" ? articleId.trim() : "";
+      if (!aid) {
+        return res.status(400).json({ error: "articleId invalide." });
+      }
+      const existing = await prisma.eventArticle.findFirst({
+        where: { id: aid, eventId },
+      });
+      if (!existing) {
+        return res.status(404).json({
+          error: "Article introuvable.",
+          code: "ARTICLE_NOT_FOUND",
+        });
+      }
+      await prisma.eventArticle.delete({ where: { id: aid } });
+      destroyLandingCloudinaryAsset(existing.coverCloudinaryPublicId);
+      const ev = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { articleLimit: true },
+      });
+      const used = await prisma.eventArticle.count({ where: { eventId } });
+      const limit = resolveArticleLimit(ev || {});
+      return res.json({
+        ok: true,
+        articleLimit: limit,
+        articleUsed: used,
+        articleRemaining: Math.max(0, limit - used),
+      });
     } catch (e) {
       console.error(e);
       return res.status(500).json({ error: "Erreur serveur." });

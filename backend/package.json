@@ -43,6 +43,7 @@
     "test:mini-site-lot4": "node scripts/test-mini-site-lot4-gallery.mjs",
     "test:mini-site-lot4-admin-fix": "node scripts/test-mini-site-lot4-galerie-admin-fix.mjs",
     "test:mini-site-lot5": "node scripts/test-mini-site-lot5-about.mjs",
+    "test:event-articles-lot1": "node scripts/test-event-articles-lot1.mjs",
     "test:public-poll-visibility": "node scripts/test-public-poll-visibility.mjs",
     "test:load-harness": "node scripts/test-load-harness.mjs",
     "load:plan": "node scripts/load-harness.mjs plan",

@@ -114,6 +114,7 @@ model User {
   payments          Payment[]
   eventActivations  EventActivation[]
   landingMessages   EventLandingMessage[]
+  eventArticles     EventArticle[]
   organizerProfiles OrganizerProfile[]
   eventFavorites    EventFavorite[]
   organizerFollows  OrganizerFollow[]
@@ -254,6 +255,11 @@ model Event {
    */
   galleryPhotoLimit Int @default(10)
   /**
+   * Lot Articles V1 — nombre max d’articles (DRAFT+PUBLISHED+HIDDEN) par événement.
+   * Défaut 10 ; ajustable par admin plateforme (pas de pack payant V1).
+   */
+  articleLimit Int @default(10)
+  /**
    * Lot 5 — À propos : présentation organisateur (saisie explicite uniquement).
    * Ne jamais préremplir depuis User / OrganizerProfile.
    */
@@ -304,6 +310,7 @@ model Event {
   landingPhotos         EventLandingPhoto[]
   landingShowcasePhotos EventLandingShowcasePhoto[]
   landingMessages       EventLandingMessage[]
+  articles              EventArticle[]
   landingProgramItems   EventLandingProgramItem[]
   aboutPartners         EventAboutPartner[]
   guestAccesses         EventGuestAccess[]
@@ -510,6 +517,50 @@ model EventLandingMessage {
 
   @@index([eventId, createdAt])
   @@index([eventId, hidden, createdAt])
+}
+
+/** Statut éditorial d’un article Journal (Lot Articles V1). */
+enum EventArticleStatus {
+  DRAFT
+  PUBLISHED
+  HIDDEN
+}
+
+/**
+ * Article éditorial Journal (Lot 1 socle).
+ * Séparé des actualités courtes (EventLandingMessage).
+ * Couverture facultative unique — pas d’images inline en V1.
+ */
+model EventArticle {
+  id                      String             @id @default(cuid())
+  eventId                 String
+  /** Titre obligatoire (max 200 côté API). */
+  title                   String
+  /** Chapô facultatif (max 500 côté API). */
+  dek                     String?
+  /** Document TipTap JSON (schéma allowlist serveur). */
+  bodyDoc                 Json
+  /** Texte plat dérivé du bodyDoc (excerpt, SEO, plafond 30 000). */
+  bodyText                String             @default("")
+  status                  EventArticleStatus @default(DRAFT)
+  /** URL livrable couverture (y compris marqueur protected://). */
+  coverUrl                String?
+  coverCloudinaryPublicId String?
+  /**
+   * Date de première publication — posée une seule fois, conservée
+   * après masquage / republication / édition.
+   */
+  publishedAt             DateTime?
+  createdByUserId         String?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  event     Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  createdBy User? @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, createdAt])
+  @@index([eventId, status, publishedAt])
+  @@index([eventId, status, createdAt])
 }
 
 /** Like anonyme sur un Moment live (visitorKey = voterSessionId client). */
