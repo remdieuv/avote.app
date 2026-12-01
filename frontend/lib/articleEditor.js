@@ -4,6 +4,20 @@ export const ARTICLE_TITLE_MAX = 200;
 export const ARTICLE_DEK_MAX = 500;
 export const ARTICLE_BODY_TEXT_MAX = 30_000;
 
+/** V1.1 Lot 1 — plafond technique (modifiable ici uniquement). */
+export const ARTICLE_QUESTION_MAX = 10;
+export const ARTICLE_QUESTION_NODE = "articleQuestion";
+
+/** Types opérationnels (LEAD = SINGLE_CHOICE + leadEnabled). */
+export const ARTICLE_QUESTION_COMPATIBLE_TYPES = Object.freeze([
+  "SINGLE_CHOICE",
+  "MULTIPLE_CHOICE",
+  "QUIZ",
+  "CONTEST_ENTRY",
+  "YES_NO",
+  "RATING",
+]);
+
 export const ARTICLE_STATUS = Object.freeze({
   DRAFT: "DRAFT",
   PUBLISHED: "PUBLISHED",
@@ -14,6 +28,77 @@ export const EMPTY_ARTICLE_DOC = Object.freeze({
   type: "doc",
   content: [{ type: "paragraph" }],
 });
+
+/**
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
+export function normalizeArticleQuestionPollId(raw) {
+  if (typeof raw !== "string") return null;
+  const id = raw.trim();
+  if (!id || id.length > 64) return null;
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) return null;
+  return id;
+}
+
+/**
+ * @param {{ type?: unknown; status?: unknown; leadEnabled?: unknown } | null | undefined} poll
+ */
+export function isArticleQuestionCompatiblePoll(poll) {
+  if (!poll) return false;
+  const type = String(poll.type || "").toUpperCase();
+  if (!ARTICLE_QUESTION_COMPATIBLE_TYPES.includes(type)) return false;
+  if (String(poll.status || "").toUpperCase() === "ARCHIVED") return false;
+  return true;
+}
+
+/**
+ * @param {unknown} doc
+ * @returns {string[]}
+ */
+export function collectArticleQuestionPollIds(doc) {
+  /** @type {string[]} */
+  const ids = [];
+  /** @param {unknown} node */
+  function walk(node) {
+    if (!node || typeof node !== "object") return;
+    const raw = /** @type {Record<string, unknown>} */ (node);
+    if (raw.type === ARTICLE_QUESTION_NODE) {
+      const attrs =
+        raw.attrs && typeof raw.attrs === "object"
+          ? /** @type {Record<string, unknown>} */ (raw.attrs)
+          : {};
+      const id = normalizeArticleQuestionPollId(attrs.pollId);
+      if (id) ids.push(id);
+      return;
+    }
+    if (Array.isArray(raw.content)) {
+      for (const child of raw.content) walk(child);
+    }
+  }
+  walk(doc);
+  return ids;
+}
+
+/**
+ * Libellé affichable d’une question (Lead inclus).
+ * @param {{ question?: unknown; title?: unknown; type?: unknown; leadEnabled?: unknown } | null | undefined} poll
+ */
+export function articleQuestionDisplayTitle(poll) {
+  if (!poll) return "Question introuvable";
+  const q =
+    typeof poll.question === "string" && poll.question.trim()
+      ? poll.question.trim()
+      : typeof poll.title === "string" && poll.title.trim()
+        ? poll.title.trim()
+        : "";
+  if (q) return q;
+  if (Boolean(poll.leadEnabled)) return "Question Lead";
+  const type = String(poll.type || "").toUpperCase();
+  if (type === "CONTEST_ENTRY") return "Concours";
+  if (type === "QUIZ") return "Quiz";
+  return "Question";
+}
 
 /**
  * @param {unknown} status
@@ -107,6 +192,17 @@ function canonicalizeNode(node) {
         : {};
     const level = Number(attrs.level);
     out.attrs = { level: level === 3 ? 3 : 2 };
+  }
+
+  if (type === ARTICLE_QUESTION_NODE) {
+    const attrs =
+      raw.attrs && typeof raw.attrs === "object"
+        ? /** @type {Record<string, unknown>} */ (raw.attrs)
+        : {};
+    const pollId = normalizeArticleQuestionPollId(attrs.pollId);
+    if (!pollId) return null;
+    out.attrs = { pollId };
+    return out;
   }
 
   if (Array.isArray(raw.content)) {

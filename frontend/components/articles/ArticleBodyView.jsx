@@ -1,15 +1,31 @@
 "use client";
 
+import {
+  ARTICLE_QUESTION_NODE,
+  articleQuestionDisplayTitle,
+  normalizeArticleQuestionPollId,
+} from "@/lib/articleEditor";
+
 /**
- * Rendu sécurisé d’un document TipTap JSON (allowlist Lot 1).
- * Aucun HTML libre — compatible futur affichage public Lot 3.
+ * Rendu sécurisé d’un document TipTap JSON (allowlist V1 + articleQuestion).
+ * Aucun HTML libre. Surfaces publiques : passer showQuestionBlocks=false
+ * (le serveur Lot 1 retire déjà les nœuds du bodyDoc public).
  *
  * @param {{
  *   doc?: unknown;
  *   className?: string;
+ *   showQuestionBlocks?: boolean;
+ *   pollById?: Map<string, object> | Record<string, object> | null;
+ *   questionPreviewMode?: boolean;
  * }} props
  */
-export function ArticleBodyView({ doc, className }) {
+export function ArticleBodyView({
+  doc,
+  className,
+  showQuestionBlocks = false,
+  pollById = null,
+  questionPreviewMode = false,
+}) {
   if (!doc || typeof doc !== "object") {
     return (
       <p style={{ color: "#94a3b8", fontStyle: "italic", margin: 0 }}>
@@ -30,26 +46,118 @@ export function ArticleBodyView({ doc, className }) {
       }}
     >
       {children.map((node, i) => (
-        <ArticleNode key={i} node={node} />
+        <ArticleNode
+          key={i}
+          node={node}
+          showQuestionBlocks={showQuestionBlocks}
+          pollById={pollById}
+          questionPreviewMode={questionPreviewMode}
+        />
       ))}
     </div>
   );
 }
 
 /**
- * @param {{ node: unknown }} props
+ * @param {{
+ *   node: unknown;
+ *   showQuestionBlocks?: boolean;
+ *   pollById?: Map<string, object> | Record<string, object> | null;
+ *   questionPreviewMode?: boolean;
+ * }} props
  */
-function ArticleNode({ node }) {
+function ArticleNode({
+  node,
+  showQuestionBlocks = false,
+  pollById = null,
+  questionPreviewMode = false,
+}) {
   if (!node || typeof node !== "object") return null;
   const raw = /** @type {Record<string, unknown>} */ (node);
   const type = typeof raw.type === "string" ? raw.type : "";
   const content = Array.isArray(raw.content) ? raw.content : [];
 
+  if (type === ARTICLE_QUESTION_NODE) {
+    if (!showQuestionBlocks) return null;
+    const attrs =
+      raw.attrs && typeof raw.attrs === "object"
+        ? /** @type {Record<string, unknown>} */ (raw.attrs)
+        : {};
+    const pollId = normalizeArticleQuestionPollId(attrs.pollId);
+    /** @type {object | null} */
+    let poll = null;
+    if (pollId && pollById) {
+      if (pollById instanceof Map) poll = pollById.get(pollId) || null;
+      else if (typeof pollById === "object") {
+        poll = /** @type {Record<string, object>} */ (pollById)[pollId] || null;
+      }
+    }
+    const orphan = Boolean(pollId) && !poll;
+    return (
+      <div
+        data-testid="article-question-preview-block"
+        data-preview-only={questionPreviewMode ? "true" : "false"}
+        data-orphan={orphan ? "true" : "false"}
+        style={{
+          margin: "1.1rem 0",
+          padding: "0.85rem 1rem",
+          borderRadius: 12,
+          border: orphan ? "1.5px dashed #f59e0b" : "1px solid #99f6e4",
+          background: orphan ? "#fffbeb" : "#f0fdfa",
+        }}
+      >
+        <p
+          style={{
+            margin: 0,
+            fontSize: "0.68rem",
+            fontWeight: 800,
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            color: orphan ? "#b45309" : "#0f766e",
+          }}
+        >
+          Question interactive
+        </p>
+        <p
+          style={{
+            margin: "0.4rem 0 0",
+            fontSize: "1.02rem",
+            fontWeight: 700,
+            color: orphan ? "#92400e" : "#0f172a",
+            lineHeight: 1.4,
+          }}
+        >
+          {orphan
+            ? "Question introuvable ou supprimée"
+            : articleQuestionDisplayTitle(poll)}
+        </p>
+        {questionPreviewMode ? (
+          <p
+            style={{
+              margin: "0.45rem 0 0",
+              fontSize: "0.8rem",
+              color: "#64748b",
+              fontWeight: 600,
+            }}
+          >
+            Aperçu privé — participation désactivée (aucun vote).
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
   if (type === "paragraph") {
     return (
       <p style={{ margin: "0 0 1rem" }}>
         {content.length === 0 ? <br /> : content.map((c, i) => (
-          <ArticleNode key={i} node={c} />
+          <ArticleNode
+            key={i}
+            node={c}
+            showQuestionBlocks={showQuestionBlocks}
+            pollById={pollById}
+            questionPreviewMode={questionPreviewMode}
+          />
         ))}
       </p>
     );
@@ -83,7 +191,13 @@ function ArticleNode({ node }) {
     return (
       <Tag style={style}>
         {content.map((c, i) => (
-          <ArticleNode key={i} node={c} />
+          <ArticleNode
+            key={i}
+            node={c}
+            showQuestionBlocks={showQuestionBlocks}
+            pollById={pollById}
+            questionPreviewMode={questionPreviewMode}
+          />
         ))}
       </Tag>
     );
@@ -93,7 +207,13 @@ function ArticleNode({ node }) {
     return (
       <ul style={{ margin: "0 0 1rem", paddingLeft: "1.35rem" }}>
         {content.map((c, i) => (
-          <ArticleNode key={i} node={c} />
+          <ArticleNode
+            key={i}
+            node={c}
+            showQuestionBlocks={showQuestionBlocks}
+            pollById={pollById}
+            questionPreviewMode={questionPreviewMode}
+          />
         ))}
       </ul>
     );
@@ -103,7 +223,13 @@ function ArticleNode({ node }) {
     return (
       <ol style={{ margin: "0 0 1rem", paddingLeft: "1.35rem" }}>
         {content.map((c, i) => (
-          <ArticleNode key={i} node={c} />
+          <ArticleNode
+            key={i}
+            node={c}
+            showQuestionBlocks={showQuestionBlocks}
+            pollById={pollById}
+            questionPreviewMode={questionPreviewMode}
+          />
         ))}
       </ol>
     );
@@ -113,7 +239,13 @@ function ArticleNode({ node }) {
     return (
       <li style={{ marginBottom: "0.35rem" }}>
         {content.map((c, i) => (
-          <ArticleNode key={i} node={c} />
+          <ArticleNode
+            key={i}
+            node={c}
+            showQuestionBlocks={showQuestionBlocks}
+            pollById={pollById}
+            questionPreviewMode={questionPreviewMode}
+          />
         ))}
       </li>
     );

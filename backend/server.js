@@ -151,6 +151,7 @@ const {
   normalizeArticleDekInput,
   articleCoverPublicIdBelongsToEvent,
   sanitizeArticleBodyDoc,
+  assertArticleQuestionPollsForEvent,
   mapArticleAdminJson,
 } = require("./lib/eventArticles");
 const {
@@ -6829,6 +6830,17 @@ app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
         code: body.code || "ARTICLE_BODY_INVALID",
       });
     }
+    const questionGate = await assertArticleQuestionPollsForEvent(
+      prisma,
+      eventId,
+      body.questionPollIds || [],
+    );
+    if (!questionGate.ok) {
+      return res.status(400).json({
+        error: questionGate.error,
+        code: questionGate.code || "ARTICLE_QUESTION_INVALID",
+      });
+    }
     if (
       Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl") ||
       Object.prototype.hasOwnProperty.call(
@@ -6958,6 +6970,17 @@ app.patch(
           return res.status(400).json({
             error: body.error,
             code: body.code || "ARTICLE_BODY_INVALID",
+          });
+        }
+        const questionGate = await assertArticleQuestionPollsForEvent(
+          prisma,
+          eventId,
+          body.questionPollIds || [],
+        );
+        if (!questionGate.ok) {
+          return res.status(400).json({
+            error: questionGate.error,
+            code: questionGate.code || "ARTICLE_QUESTION_INVALID",
           });
         }
         data.bodyDoc = body.bodyDoc;

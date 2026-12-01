@@ -3,23 +3,46 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
-import { useEffect, useRef } from "react";
-import { canonicalizeTipTapDocForCompare } from "@/lib/articleEditor";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ARTICLE_QUESTION_MAX,
+  ARTICLE_QUESTION_NODE,
+  articleQuestionDisplayTitle,
+  canonicalizeTipTapDocForCompare,
+  collectArticleQuestionPollIds,
+  isArticleQuestionCompatiblePoll,
+} from "@/lib/articleEditor";
+import { ArticleQuestionExtension } from "@/components/articles/articleQuestionExtension";
+import { ArticleQuestionCatalogProvider } from "@/components/articles/ArticleQuestionCatalogContext";
 
 /**
  * Éditeur TipTap (chargé uniquement via dynamic import côté page rédaction).
- * Schéma aligné allowlist serveur Lot 1 (pas d’image / tableau / HTML libre).
+ * Schéma aligné allowlist serveur (V1 + articleQuestion Lot 1).
  *
  * @param {{
  *   value: object;
  *   onChange: (doc: object) => void;
  *   disabled?: boolean;
+ *   polls?: Array<{
+ *     id: string;
+ *     question?: string | null;
+ *     title?: string | null;
+ *     type?: string | null;
+ *     leadEnabled?: boolean;
+ *     status?: string | null;
+ *   }> | null;
  * }} props
  */
-export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
+export function ArticleTiptapEditor({
+  value,
+  onChange,
+  disabled = false,
+  polls = null,
+}) {
   const suppressUpdatesRef = useRef(false);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const editor = useEditor({
     extensions: [
@@ -41,6 +64,7 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
         },
         validate: (href) => /^https?:\/\//i.test(String(href || "").trim()),
       }),
+      ArticleQuestionExtension,
     ],
     content: value || { type: "doc", content: [{ type: "paragraph" }] },
     editable: !disabled,
@@ -50,7 +74,6 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
         class: "avote-article-tiptap",
         "data-testid": "article-tiptap",
       },
-      // Le schéma TipTap retire déjà les nœuds hors allowlist au collage.
       transformPastedHTML(html) {
         return String(html || "");
       },
@@ -78,12 +101,49 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
     try {
       editor.commands.setContent(value, false);
     } finally {
-      // Laisse passer d’éventuels updates sync différés TipTap.
       window.setTimeout(() => {
         suppressUpdatesRef.current = false;
       }, 0);
     }
   }, [editor, value]);
+
+  const insertedIds = useMemo(
+    () => collectArticleQuestionPollIds(value),
+    [value],
+  );
+  const questionCount = insertedIds.length;
+  const atLimit = questionCount >= ARTICLE_QUESTION_MAX;
+
+  const compatiblePolls = useMemo(() => {
+    const list = Array.isArray(polls) ? polls : [];
+    return list.filter(
+      (p) =>
+        p &&
+        typeof p.id === "string" &&
+        p.id.trim() &&
+        isArticleQuestionCompatiblePoll(p),
+    );
+  }, [polls]);
+
+  const availablePolls = useMemo(() => {
+    const used = new Set(insertedIds);
+    return compatiblePolls.filter((p) => !used.has(String(p.id).trim()));
+  }, [compatiblePolls, insertedIds]);
+
+  function insertPoll(pollId) {
+    if (!editor || disabled || atLimit) return;
+    const id = String(pollId || "").trim();
+    if (!id || insertedIds.includes(id)) return;
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: ARTICLE_QUESTION_NODE,
+        attrs: { pollId: id },
+      })
+      .run();
+    setPickerOpen(false);
+  }
 
   if (!editor) {
     return (
@@ -92,113 +152,134 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
   }
 
   return (
-    <div data-testid="article-tiptap-shell">
-      <div
-        role="toolbar"
-        aria-label="Mise en forme"
-        style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 4,
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "0.28rem",
-          margin: "0 0 0.65rem",
-          padding: "0.45rem 0.35rem",
-          borderBottom: "1px solid #e2e8f0",
-          background: "rgba(255,255,255,0.96)",
-          backdropFilter: "blur(6px)",
-        }}
-      >
-        <ToolbarBtn
-          label="Gras"
-          icon={<IconBold />}
-          active={editor.isActive("bold")}
-          disabled={disabled}
-          onClick={() => editor.chain().focus().toggleBold().run()}
-        />
-        <ToolbarBtn
-          label="Italique"
-          icon={<IconItalic />}
-          active={editor.isActive("italic")}
-          disabled={disabled}
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-        />
-        <ToolbarBtn
-          label="Titre"
-          icon={<IconHeading level={2} />}
-          active={editor.isActive("heading", { level: 2 })}
-          disabled={disabled}
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 2 }).run()
-          }
-        />
-        <ToolbarBtn
-          label="Sous-titre"
-          icon={<IconHeading level={3} />}
-          active={editor.isActive("heading", { level: 3 })}
-          disabled={disabled}
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 3 }).run()
-          }
-        />
-        <ToolbarBtn
-          label="Liste à puces"
-          icon={<IconBulletList />}
-          active={editor.isActive("bulletList")}
-          disabled={disabled}
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-        />
-        <ToolbarBtn
-          label="Liste numérotée"
-          icon={<IconOrderedList />}
-          active={editor.isActive("orderedList")}
-          disabled={disabled}
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        />
-        <ToolbarBtn
-          label="Lien"
-          icon={<IconLink />}
-          active={editor.isActive("link")}
-          disabled={disabled}
-          onClick={() => {
-            if (editor.isActive("link")) {
-              editor.chain().focus().unsetLink().run();
-              return;
-            }
-            const prev = editor.getAttributes("link").href;
-            const raw = window.prompt(
-              "URL du lien (http:// ou https://)",
-              typeof prev === "string" ? prev : "https://",
-            );
-            if (raw == null) return;
-            const href = raw.trim();
-            if (!/^https?:\/\//i.test(href)) {
-              window.alert("Lien invalide : HTTP ou HTTPS uniquement.");
-              return;
-            }
-            editor
-              .chain()
-              .focus()
-              .extendMarkRange("link")
-              .setLink({ href })
-              .run();
+    <ArticleQuestionCatalogProvider polls={polls}>
+      <div data-testid="article-tiptap-shell">
+        <div
+          role="toolbar"
+          aria-label="Mise en forme"
+          style={{
+            position: "sticky",
+            top: 0,
+            zIndex: 2,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "0.28rem",
+            margin: "0 0 0.65rem",
+            padding: "0.45rem 0.35rem",
+            borderBottom: "1px solid #e2e8f0",
+            background: "rgba(255,255,255,0.96)",
+            backdropFilter: "blur(6px)",
           }}
-        />
-        <ToolbarBtn
-          label="Annuler"
-          icon={<IconUndo />}
-          disabled={disabled || !editor.can().undo()}
-          onClick={() => editor.chain().focus().undo().run()}
-        />
-        <ToolbarBtn
-          label="Rétablir"
-          icon={<IconRedo />}
-          disabled={disabled || !editor.can().redo()}
-          onClick={() => editor.chain().focus().redo().run()}
-        />
-      </div>
-      <style>{`
+        >
+          <ToolbarBtn
+            label="Gras"
+            icon={<IconBold />}
+            active={editor.isActive("bold")}
+            disabled={disabled}
+            onClick={() => editor.chain().focus().toggleBold().run()}
+          />
+          <ToolbarBtn
+            label="Italique"
+            icon={<IconItalic />}
+            active={editor.isActive("italic")}
+            disabled={disabled}
+            onClick={() => editor.chain().focus().toggleItalic().run()}
+          />
+          <ToolbarBtn
+            label="Titre"
+            icon={<IconHeading level={2} />}
+            active={editor.isActive("heading", { level: 2 })}
+            disabled={disabled}
+            onClick={() =>
+              editor.chain().focus().toggleHeading({ level: 2 }).run()
+            }
+          />
+          <ToolbarBtn
+            label="Sous-titre"
+            icon={<IconHeading level={3} />}
+            active={editor.isActive("heading", { level: 3 })}
+            disabled={disabled}
+            onClick={() =>
+              editor.chain().focus().toggleHeading({ level: 3 }).run()
+            }
+          />
+          <ToolbarBtn
+            label="Liste à puces"
+            icon={<IconBulletList />}
+            active={editor.isActive("bulletList")}
+            disabled={disabled}
+            onClick={() => editor.chain().focus().toggleBulletList().run()}
+          />
+          <ToolbarBtn
+            label="Liste numérotée"
+            icon={<IconOrderedList />}
+            active={editor.isActive("orderedList")}
+            disabled={disabled}
+            onClick={() => editor.chain().focus().toggleOrderedList().run()}
+          />
+          <ToolbarBtn
+            label="Lien"
+            icon={<IconLink />}
+            active={editor.isActive("link")}
+            disabled={disabled}
+            onClick={() => {
+              if (editor.isActive("link")) {
+                editor.chain().focus().unsetLink().run();
+                return;
+              }
+              const prev = editor.getAttributes("link").href;
+              const raw = window.prompt(
+                "URL du lien (http:// ou https://)",
+                typeof prev === "string" ? prev : "https://",
+              );
+              if (raw == null) return;
+              const href = raw.trim();
+              if (!/^https?:\/\//i.test(href)) {
+                window.alert("Lien invalide : HTTP ou HTTPS uniquement.");
+                return;
+              }
+              editor
+                .chain()
+                .focus()
+                .extendMarkRange("link")
+                .setLink({ href })
+                .run();
+            }}
+          />
+          <ToolbarBtn
+            label="Insérer une question"
+            icon={<IconQuestion />}
+            disabled={disabled || atLimit}
+            onClick={() => setPickerOpen(true)}
+            wide
+          />
+          <ToolbarBtn
+            label="Annuler"
+            icon={<IconUndo />}
+            disabled={disabled || !editor.can().undo()}
+            onClick={() => editor.chain().focus().undo().run()}
+          />
+          <ToolbarBtn
+            label="Rétablir"
+            icon={<IconRedo />}
+            disabled={disabled || !editor.can().redo()}
+            onClick={() => editor.chain().focus().redo().run()}
+          />
+          <span
+            data-testid="article-question-counter"
+            style={{
+              marginLeft: "auto",
+              fontSize: "0.75rem",
+              fontWeight: 650,
+              color: atLimit ? "#b45309" : "#64748b",
+              padding: "0.2rem 0.35rem",
+            }}
+          >
+            {questionCount}/{ARTICLE_QUESTION_MAX} questions
+          </span>
+        </div>
+        <style>{`
         .avote-article-tiptap {
           min-height: min(52vh, 520px);
           outline: none;
@@ -234,12 +315,177 @@ export function ArticleTiptapEditor({ value, onChange, disabled = false }) {
           }
         }
       `}</style>
-      <EditorContent editor={editor} />
+        <EditorContent editor={editor} />
+
+        {pickerOpen ? (
+          <QuestionPickerModal
+            polls={availablePolls}
+            atLimit={atLimit}
+            onClose={() => setPickerOpen(false)}
+            onPick={insertPoll}
+          />
+        ) : null}
+      </div>
+    </ArticleQuestionCatalogProvider>
+  );
+}
+
+function QuestionPickerModal({ polls, atLimit, onClose, onPick }) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Insérer une question"
+      data-testid="article-question-picker"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 80,
+        background: "rgba(15, 23, 42, 0.45)",
+        display: "grid",
+        placeItems: "center",
+        padding: "1rem",
+      }}
+      onClick={onClose}
+    >
+      <div
+        style={{
+          width: "min(440px, 100%)",
+          maxHeight: "min(70vh, 520px)",
+          overflow: "auto",
+          background: "#fff",
+          borderRadius: 14,
+          border: "1px solid #e2e8f0",
+          boxShadow: "0 18px 50px rgba(15,23,42,0.18)",
+          padding: "1rem 1rem 0.85rem",
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            marginBottom: "0.75rem",
+          }}
+        >
+          <h2
+            style={{
+              margin: 0,
+              fontSize: "1.05rem",
+              fontWeight: 780,
+              color: "#0f172a",
+            }}
+          >
+            Insérer une question
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              border: "1px solid #cbd5e1",
+              background: "#fff",
+              borderRadius: 8,
+              padding: "0.3rem 0.55rem",
+              cursor: "pointer",
+              fontWeight: 650,
+              color: "#64748b",
+              fontFamily: "inherit",
+            }}
+          >
+            Fermer
+          </button>
+        </div>
+        {atLimit ? (
+          <p style={{ margin: 0, color: "#b45309", fontSize: "0.9rem" }}>
+            Limite de {ARTICLE_QUESTION_MAX} questions atteinte.
+          </p>
+        ) : polls.length === 0 ? (
+          <p style={{ margin: 0, color: "#64748b", fontSize: "0.9rem" }}>
+            Aucune question compatible disponible (déjà insérées, absentes ou
+            type non supporté).
+          </p>
+        ) : (
+          <ul
+            style={{
+              listStyle: "none",
+              margin: 0,
+              padding: 0,
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.4rem",
+            }}
+          >
+            {polls.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  data-testid="article-question-pick"
+                  onClick={() => onPick(p.id)}
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    border: "1px solid #e2e8f0",
+                    background: "#f8fafc",
+                    borderRadius: 10,
+                    padding: "0.65rem 0.75rem",
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                  }}
+                >
+                  <span
+                    style={{
+                      display: "block",
+                      fontWeight: 700,
+                      color: "#0f172a",
+                      fontSize: "0.92rem",
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    {articleQuestionDisplayTitle(p)}
+                  </span>
+                  <span
+                    style={{
+                      display: "block",
+                      marginTop: 4,
+                      fontSize: "0.72rem",
+                      color: "#64748b",
+                      fontWeight: 650,
+                    }}
+                  >
+                    {questionTypeLabel(p)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
 
-function ToolbarBtn({ label, icon, onClick, active = false, disabled = false }) {
+/** @param {{ type?: unknown; leadEnabled?: unknown }} poll */
+function questionTypeLabel(poll) {
+  if (Boolean(poll.leadEnabled)) return "Lead";
+  const t = String(poll.type || "").toUpperCase();
+  if (t === "MULTIPLE_CHOICE") return "Choix multiple";
+  if (t === "QUIZ") return "Quiz";
+  if (t === "CONTEST_ENTRY") return "Concours";
+  if (t === "YES_NO") return "Oui / Non";
+  if (t === "RATING") return "Notation";
+  return "Choix unique";
+}
+
+function ToolbarBtn({
+  label,
+  icon,
+  onClick,
+  active = false,
+  disabled = false,
+  wide = false,
+}) {
   return (
     <button
       type="button"
@@ -249,11 +495,13 @@ function ToolbarBtn({ label, icon, onClick, active = false, disabled = false }) 
       title={label}
       aria-pressed={active}
       style={{
-        width: 36,
+        width: wide ? "auto" : 36,
+        minWidth: wide ? undefined : 36,
         height: 36,
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
+        gap: wide ? 6 : 0,
         borderRadius: 9,
         border: active ? "1.5px solid #0f766e" : "1px solid #cbd5e1",
         background: active ? "#ecfdf5" : "#fff",
@@ -262,10 +510,13 @@ function ToolbarBtn({ label, icon, onClick, active = false, disabled = false }) 
         cursor: disabled ? "not-allowed" : "pointer",
         opacity: disabled ? 0.5 : 1,
         fontFamily: "inherit",
-        padding: 0,
+        padding: wide ? "0 0.55rem" : 0,
+        fontSize: wide ? "0.72rem" : undefined,
+        fontWeight: wide ? 700 : undefined,
       }}
     >
       {icon}
+      {wide ? <span>{label}</span> : null}
     </button>
   );
 }
@@ -339,6 +590,16 @@ function IconLink() {
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
       <path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L11 4.93" />
       <path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07L13 19.07" />
+    </svg>
+  );
+}
+
+function IconQuestion() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.25c-.7.35-1.1.85-1.1 1.75" />
+      <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
     </svg>
   );
 }

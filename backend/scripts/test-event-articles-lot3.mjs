@@ -45,7 +45,11 @@ function test(name, fn) {
 await test("select publique sans bodyDoc ; détail avec bodyDoc", () => {
   assert.equal(PUBLIC_ARTICLE_LIST_SELECT.bodyDoc, undefined);
   assert.match(articlesLib, /mapPublicArticleDetail/);
-  assert.match(articlesLib, /bodyDoc: article\.bodyDoc/);
+  // V1.1 Lot 1 : bodyDoc public via stripArticleQuestionNodes (pas de pollId).
+  assert.match(
+    articlesLib,
+    /bodyDoc:\s*stripArticleQuestionNodes\(\s*article\.bodyDoc/,
+  );
 });
 
 await test("mapPublic : DRAFT / HIDDEN / sans publishedAt exclus", () => {
