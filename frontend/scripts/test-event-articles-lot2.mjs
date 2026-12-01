@@ -88,6 +88,9 @@ test("LandingFeed : actualité vs article distincts", () => {
   assert.match(panel, /id=\"articles\"/);
   assert.match(panel, /prochainement[\s\n]+disponible/);
   assert.doesNotMatch(panel, /Lot 3/);
+  // Retour articles : ancrage instantané (pas de smooth)
+  assert.match(panel, /behavior:\s*[\"']auto[\"']/);
+  assert.doesNotMatch(panel, /behavior:\s*[\"']smooth[\"']/);
 });
 
 test("TipTap dynamique + schéma restreint", () => {
@@ -113,6 +116,9 @@ test("éditeur : unsaved guard, couverture, preview, navigation articles", () =>
   assert.match(editor, /Modifications non enregistrées/);
   assert.match(editor, /article-cover-zone/);
   assert.match(editor, /aspectRatio:\s*[\"']?16\s*\/\s*9/);
+  assert.match(editor, /data-cover-state/);
+  assert.match(editor, /scroll=\{false\}/);
+  assert.match(editor, /height:\s*coverPreview\s*\?\s*undefined\s*:\s*136/);
   assert.doesNotMatch(editor, /Lot 3/);
 });
 
