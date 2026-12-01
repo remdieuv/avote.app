@@ -4891,6 +4891,12 @@ async function resolveMinisiteJournalAccess(req, slug) {
       selfServiceSelectedPollIds: true,
       selfServiceOpen: true,
       visibility: true,
+      // V1.1 Lot 2 — axes pour participation embed article (sans régie).
+      voteState: true,
+      displayState: true,
+      liveState: true,
+      isLocked: true,
+      activePollId: true,
     },
   });
   if (!event) {

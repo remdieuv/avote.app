@@ -45,11 +45,9 @@ function test(name, fn) {
 await test("select publique sans bodyDoc ; détail avec bodyDoc", () => {
   assert.equal(PUBLIC_ARTICLE_LIST_SELECT.bodyDoc, undefined);
   assert.match(articlesLib, /mapPublicArticleDetail/);
-  // V1.1 Lot 1 : bodyDoc public via stripArticleQuestionNodes (pas de pollId).
-  assert.match(
-    articlesLib,
-    /bodyDoc:\s*stripArticleQuestionNodes\(\s*article\.bodyDoc/,
-  );
+  // V1.1 : bodyDoc public filtré (exposable) ou strip total par défaut.
+  assert.match(articlesLib, /filterArticleQuestionNodesByPollIds|stripArticleQuestionNodes/);
+  assert.match(articlesLib, /exposablePollIds/);
 });
 
 await test("mapPublic : DRAFT / HIDDEN / sans publishedAt exclus", () => {
@@ -220,6 +218,7 @@ await test("détail : article publié OK ; brouillon / masqué 404", async () =>
         return where.id === "a-pub" ? published : null;
       },
     },
+    poll: { findMany: async () => [] },
   };
   const ok = await buildMinisiteJournalEntryDetail(
     dbOk,
@@ -231,6 +230,7 @@ await test("détail : article publié OK ; brouillon / masqué 404", async () =>
   assert.equal(ok.payload.kind, "article");
   assert.equal(ok.payload.article.title, "Publié");
   assert.ok(ok.payload.article.bodyDoc);
+  assert.ok(ok.payload.participation);
 
   const dbMissing = {
     eventLandingMessage: { findFirst: async () => null },

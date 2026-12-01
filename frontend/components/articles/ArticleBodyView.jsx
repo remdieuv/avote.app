@@ -5,11 +5,13 @@ import {
   articleQuestionDisplayTitle,
   normalizeArticleQuestionPollId,
 } from "@/lib/articleEditor";
+import { ArticleQuestionBlock } from "@/components/articles/ArticleQuestionBlock";
 
 /**
  * Rendu sécurisé d’un document TipTap JSON (allowlist V1 + articleQuestion).
- * Aucun HTML libre. Surfaces publiques : passer showQuestionBlocks=false
- * (le serveur Lot 1 retire déjà les nœuds du bodyDoc public).
+ * Aucun HTML libre.
+ * - preview privée : showQuestionBlocks + questionPreviewMode
+ * - public Lot 2 : interactiveQuestions (PollExperience embed)
  *
  * @param {{
  *   doc?: unknown;
@@ -17,6 +19,7 @@ import {
  *   showQuestionBlocks?: boolean;
  *   pollById?: Map<string, object> | Record<string, object> | null;
  *   questionPreviewMode?: boolean;
+ *   interactiveQuestions?: boolean;
  * }} props
  */
 export function ArticleBodyView({
@@ -25,6 +28,7 @@ export function ArticleBodyView({
   showQuestionBlocks = false,
   pollById = null,
   questionPreviewMode = false,
+  interactiveQuestions = false,
 }) {
   if (!doc || typeof doc !== "object") {
     return (
@@ -39,6 +43,7 @@ export function ArticleBodyView({
     <div
       className={className}
       data-testid="article-body-view"
+      data-interactive={interactiveQuestions ? "true" : "false"}
       style={{
         fontSize: "1.05rem",
         lineHeight: 1.65,
@@ -49,9 +54,10 @@ export function ArticleBodyView({
         <ArticleNode
           key={i}
           node={node}
-          showQuestionBlocks={showQuestionBlocks}
+          showQuestionBlocks={showQuestionBlocks || interactiveQuestions}
           pollById={pollById}
           questionPreviewMode={questionPreviewMode}
+          interactiveQuestions={interactiveQuestions}
         />
       ))}
     </div>
@@ -71,6 +77,7 @@ function ArticleNode({
   showQuestionBlocks = false,
   pollById = null,
   questionPreviewMode = false,
+  interactiveQuestions = false,
 }) {
   if (!node || typeof node !== "object") return null;
   const raw = /** @type {Record<string, unknown>} */ (node);
@@ -84,15 +91,21 @@ function ArticleNode({
         ? /** @type {Record<string, unknown>} */ (raw.attrs)
         : {};
     const pollId = normalizeArticleQuestionPollId(attrs.pollId);
+    if (!pollId) return null;
+
+    if (interactiveQuestions && !questionPreviewMode) {
+      return <ArticleQuestionBlock pollId={pollId} />;
+    }
+
     /** @type {object | null} */
     let poll = null;
-    if (pollId && pollById) {
+    if (pollById) {
       if (pollById instanceof Map) poll = pollById.get(pollId) || null;
       else if (typeof pollById === "object") {
         poll = /** @type {Record<string, object>} */ (pollById)[pollId] || null;
       }
     }
-    const orphan = Boolean(pollId) && !poll;
+    const orphan = !poll;
     return (
       <div
         data-testid="article-question-preview-block"
@@ -147,17 +160,18 @@ function ArticleNode({
     );
   }
 
+  const childProps = {
+    showQuestionBlocks,
+    pollById,
+    questionPreviewMode,
+    interactiveQuestions,
+  };
+
   if (type === "paragraph") {
     return (
       <p style={{ margin: "0 0 1rem" }}>
         {content.length === 0 ? <br /> : content.map((c, i) => (
-          <ArticleNode
-            key={i}
-            node={c}
-            showQuestionBlocks={showQuestionBlocks}
-            pollById={pollById}
-            questionPreviewMode={questionPreviewMode}
-          />
+          <ArticleNode key={i} node={c} {...childProps} />
         ))}
       </p>
     );
@@ -191,13 +205,7 @@ function ArticleNode({
     return (
       <Tag style={style}>
         {content.map((c, i) => (
-          <ArticleNode
-            key={i}
-            node={c}
-            showQuestionBlocks={showQuestionBlocks}
-            pollById={pollById}
-            questionPreviewMode={questionPreviewMode}
-          />
+          <ArticleNode key={i} node={c} {...childProps} />
         ))}
       </Tag>
     );
@@ -207,13 +215,7 @@ function ArticleNode({
     return (
       <ul style={{ margin: "0 0 1rem", paddingLeft: "1.35rem" }}>
         {content.map((c, i) => (
-          <ArticleNode
-            key={i}
-            node={c}
-            showQuestionBlocks={showQuestionBlocks}
-            pollById={pollById}
-            questionPreviewMode={questionPreviewMode}
-          />
+          <ArticleNode key={i} node={c} {...childProps} />
         ))}
       </ul>
     );
@@ -223,13 +225,7 @@ function ArticleNode({
     return (
       <ol style={{ margin: "0 0 1rem", paddingLeft: "1.35rem" }}>
         {content.map((c, i) => (
-          <ArticleNode
-            key={i}
-            node={c}
-            showQuestionBlocks={showQuestionBlocks}
-            pollById={pollById}
-            questionPreviewMode={questionPreviewMode}
-          />
+          <ArticleNode key={i} node={c} {...childProps} />
         ))}
       </ol>
     );
@@ -239,13 +235,7 @@ function ArticleNode({
     return (
       <li style={{ marginBottom: "0.35rem" }}>
         {content.map((c, i) => (
-          <ArticleNode
-            key={i}
-            node={c}
-            showQuestionBlocks={showQuestionBlocks}
-            pollById={pollById}
-            questionPreviewMode={questionPreviewMode}
-          />
+          <ArticleNode key={i} node={c} {...childProps} />
         ))}
       </li>
     );

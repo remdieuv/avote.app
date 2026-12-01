@@ -1,7 +1,13 @@
 /**
  * Lot 1 — Articles Journal (socle technique).
  * Validation TipTap JSON, quotas, projections admin / futures listes publiques.
+ * V1.1 Lot 2 — filtrage public des blocs questions exposables.
  */
+
+const {
+  PUBLIC_POLL_SURFACE,
+  isPollPubliclyExposable,
+} = require("./publicPollVisibility");
 
 const ARTICLE_STATUS = Object.freeze({
   DRAFT: "DRAFT",
@@ -173,6 +179,163 @@ function stripArticleQuestionNodes(doc) {
 
   const stripped = walk(doc);
   return stripped && stripped.type === "doc" ? stripped : empty;
+}
+
+/**
+ * Conserve uniquement les blocs dont le pollId est dans `allowedPollIds`.
+ * Les autres références (non exposables / orphelines) sont retirées — pas de fuite.
+ * @param {unknown} doc
+ * @param {Set<string> | string[] | null | undefined} allowedPollIds
+ * @returns {object}
+ */
+function filterArticleQuestionNodesByPollIds(doc, allowedPollIds) {
+  const allowed =
+    allowedPollIds instanceof Set
+      ? allowedPollIds
+      : new Set(
+          Array.isArray(allowedPollIds)
+            ? allowedPollIds
+                .map((x) => normalizeArticleQuestionPollId(x))
+                .filter(Boolean)
+            : [],
+        );
+  if (allowed.size === 0) {
+    return stripArticleQuestionNodes(doc);
+  }
+
+  const empty = structuredClone
+    ? structuredClone(EMPTY_TIP_TAP_DOC)
+    : JSON.parse(JSON.stringify(EMPTY_TIP_TAP_DOC));
+  if (!doc || typeof doc !== "object") return empty;
+
+  /**
+   * @param {unknown} node
+   * @returns {object | null}
+   */
+  function walk(node) {
+    if (!node || typeof node !== "object") return null;
+    const raw = /** @type {Record<string, unknown>} */ (node);
+    const type = typeof raw.type === "string" ? raw.type : "";
+    if (type === ARTICLE_QUESTION_NODE) {
+      const attrs =
+        raw.attrs && typeof raw.attrs === "object"
+          ? /** @type {Record<string, unknown>} */ (raw.attrs)
+          : {};
+      const pollId = normalizeArticleQuestionPollId(attrs.pollId);
+      if (!pollId || !allowed.has(pollId)) return null;
+      return { type: ARTICLE_QUESTION_NODE, attrs: { pollId } };
+    }
+
+    /** @type {Record<string, unknown>} */
+    const out = { type };
+    if (type === "text") {
+      out.text = typeof raw.text === "string" ? raw.text : "";
+      if (Array.isArray(raw.marks)) out.marks = raw.marks;
+      return out;
+    }
+    if (type === "heading" && raw.attrs && typeof raw.attrs === "object") {
+      out.attrs = { .../** @type {object} */ (raw.attrs) };
+    }
+    if (Array.isArray(raw.content)) {
+      const children = [];
+      for (const child of raw.content) {
+        const next = walk(child);
+        if (next) children.push(next);
+      }
+      out.content = children;
+    } else if (raw.content != null) {
+      return null;
+    }
+    if (type === "doc" && !Array.isArray(out.content)) {
+      out.content = [{ type: "paragraph" }];
+    }
+    if (
+      type === "doc" &&
+      Array.isArray(out.content) &&
+      out.content.length === 0
+    ) {
+      out.content = [{ type: "paragraph" }];
+    }
+    return out;
+  }
+
+  const filtered = walk(doc);
+  return filtered && filtered.type === "doc" ? filtered : empty;
+}
+
+/**
+ * Visibilité participation article (≠ résultats).
+ * Réutilise POLL_PAGE (#95) : landingResultHidden n’applique PAS.
+ * @param {{
+ *   event?: object | null;
+ *   poll?: object | null;
+ * }} input
+ * @returns {boolean}
+ */
+function isArticleQuestionPubliclyExposable(input = {}) {
+  const poll = input.poll && typeof input.poll === "object" ? input.poll : null;
+  if (!isArticleQuestionCompatiblePoll(poll)) return false;
+  return isPollPubliclyExposable({
+    event: input.event,
+    poll,
+    surface: PUBLIC_POLL_SURFACE.POLL_PAGE,
+  });
+}
+
+/**
+ * Résout les questions exposables d’un bodyDoc pour un événement.
+ * @param {{ poll: { findMany: Function } }} db
+ * @param {object} event
+ * @param {unknown} bodyDoc
+ * @returns {Promise<{
+ *   exposablePollIds: Set<string>;
+ *   participation: object | null;
+ * }>}
+ */
+async function resolvePublicArticleInteractive(db, event, bodyDoc) {
+  const eventId =
+    typeof event?.id === "string" ? event.id.trim() : String(event?.id || "").trim();
+  const ids = collectArticleQuestionPollIds(bodyDoc);
+  /** @type {Set<string>} */
+  const exposablePollIds = new Set();
+
+  const participation = {
+    eventId: eventId || null,
+    voteState: String(event?.voteState || "").toLowerCase() || null,
+    displayState: String(event?.displayState || "").toLowerCase() || null,
+    liveState: String(event?.liveState || "").toLowerCase() || null,
+    isLocked: Boolean(event?.isLocked),
+    consultationMode: String(event?.consultationMode || "").toLowerCase() || null,
+    selfServiceOpen:
+      event?.selfServiceOpen == null ? null : Boolean(event.selfServiceOpen),
+    activePollId:
+      typeof event?.activePollId === "string" && event.activePollId.trim()
+        ? event.activePollId.trim()
+        : null,
+  };
+
+  if (!eventId || ids.length === 0) {
+    return { exposablePollIds, participation };
+  }
+
+  const rows = await db.poll.findMany({
+    where: { id: { in: ids }, eventId },
+    select: {
+      id: true,
+      type: true,
+      status: true,
+      leadEnabled: true,
+      landingResultHidden: true,
+    },
+  });
+
+  for (const poll of rows) {
+    if (isArticleQuestionPubliclyExposable({ event, poll })) {
+      exposablePollIds.add(String(poll.id));
+    }
+  }
+
+  return { exposablePollIds, participation };
 }
 
 /**
@@ -829,10 +992,15 @@ function mapPublicArticleListItem(article, opts = {}) {
 function mapPublicArticleDetail(article, opts = {}) {
   const base = mapPublicArticleListItem(article, opts);
   if (!base) return null;
-  // Lot 1 V1.1 : aucun pollId / bloc question vers les surfaces publiques.
+  const rawDoc = article.bodyDoc ?? EMPTY_TIP_TAP_DOC;
+  // V1.1 Lot 2 : ne conserver que les pollId exposables ; sinon strip total (défaut sûr).
+  const bodyDoc =
+    opts.exposablePollIds instanceof Set || Array.isArray(opts.exposablePollIds)
+      ? filterArticleQuestionNodesByPollIds(rawDoc, opts.exposablePollIds)
+      : stripArticleQuestionNodes(rawDoc);
   return {
     ...base,
-    bodyDoc: stripArticleQuestionNodes(article.bodyDoc ?? EMPTY_TIP_TAP_DOC),
+    bodyDoc,
   };
 }
 
@@ -969,6 +1137,9 @@ module.exports = {
   isArticleQuestionCompatiblePoll,
   collectArticleQuestionPollIds,
   stripArticleQuestionNodes,
+  filterArticleQuestionNodesByPollIds,
+  isArticleQuestionPubliclyExposable,
+  resolvePublicArticleInteractive,
   sanitizeArticleBodyDoc,
   assertArticleQuestionPollsForEvent,
   sanitizeHttpHref,
