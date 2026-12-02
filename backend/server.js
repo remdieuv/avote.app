@@ -152,6 +152,8 @@ const {
   articleCoverPublicIdBelongsToEvent,
   sanitizeArticleBodyDoc,
   assertArticleQuestionPollsForEvent,
+  assertArticleResultPollsForEvent,
+  canInsertArticleResults,
   mapArticleAdminJson,
 } = require("./lib/eventArticles");
 const {
@@ -5345,6 +5347,10 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
         ? String(event.screenDisplayState).toLowerCase()
         : null,
       ...consultationModeApiFields(event),
+      // Sélection Libre-service (#95) — utile catalogue articles (blocs résultats), sans changer la régie.
+      selfServiceSelectedPollIds: normalizeSelfServiceSelectedPollIds(
+        event.selfServiceSelectedPollIds,
+      ),
       activePollId: event.activePollId,
       participantsLimit: Number(event.participantsLimit || 500),
       participantsUsed,
@@ -6847,6 +6853,33 @@ app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
         code: questionGate.code || "ARTICLE_QUESTION_INVALID",
       });
     }
+    const resultPollIds = Array.isArray(body.resultPollIds)
+      ? body.resultPollIds
+      : [];
+    if (resultPollIds.length > 0) {
+      const evGate = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { liveState: true, isLocked: true },
+      });
+      if (!canInsertArticleResults(evGate)) {
+        return res.status(403).json({
+          error:
+            "Les blocs résultats sont réservés aux événements réels définitivement terminés.",
+          code: "ARTICLE_RESULT_LOCKED",
+        });
+      }
+      const resultGate = await assertArticleResultPollsForEvent(
+        prisma,
+        eventId,
+        resultPollIds,
+      );
+      if (!resultGate.ok) {
+        return res.status(400).json({
+          error: resultGate.error,
+          code: resultGate.code || "ARTICLE_RESULT_INVALID",
+        });
+      }
+    }
     if (
       Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl") ||
       Object.prototype.hasOwnProperty.call(
@@ -6988,6 +7021,33 @@ app.patch(
             error: questionGate.error,
             code: questionGate.code || "ARTICLE_QUESTION_INVALID",
           });
+        }
+        const resultPollIds = Array.isArray(body.resultPollIds)
+          ? body.resultPollIds
+          : [];
+        if (resultPollIds.length > 0) {
+          const evGate = await prisma.event.findUnique({
+            where: { id: eventId },
+            select: { liveState: true, isLocked: true },
+          });
+          if (!canInsertArticleResults(evGate)) {
+            return res.status(403).json({
+              error:
+                "Les blocs résultats sont réservés aux événements réels définitivement terminés.",
+              code: "ARTICLE_RESULT_LOCKED",
+            });
+          }
+          const resultGate = await assertArticleResultPollsForEvent(
+            prisma,
+            eventId,
+            resultPollIds,
+          );
+          if (!resultGate.ok) {
+            return res.status(400).json({
+              error: resultGate.error,
+              code: resultGate.code || "ARTICLE_RESULT_INVALID",
+            });
+          }
         }
         data.bodyDoc = body.bodyDoc;
         data.bodyText = body.bodyText;

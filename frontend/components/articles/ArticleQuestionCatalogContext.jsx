@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo } from "react";
+import { isArticleResultSelectablePoll } from "@/lib/articleEditor";
 
 /** @typedef {{
  *   id: string;
@@ -9,22 +10,41 @@ import { createContext, useContext, useMemo } from "react";
  *   type?: string | null;
  *   leadEnabled?: boolean;
  *   status?: string | null;
+ *   landingResultHidden?: boolean;
  * }} ArticleQuestionPoll
  */
 
+/** @typedef {{
+ *   liveState?: string | null;
+ *   isLocked?: boolean;
+ *   isLiveConsumed?: boolean | null;
+ *   consultationMode?: string | null;
+ *   landingKeepResultsAfter?: boolean | null;
+ *   selfServiceSelectedPollIds?: string[] | null;
+ * } | null} ArticleEventMeta
+ */
+
 const ArticleQuestionCatalogContext = createContext(
-  /** @type {{ byId: Map<string, ArticleQuestionPoll>; polls: ArticleQuestionPoll[] } | null} */ (
-    null
-  ),
+  /** @type {{
+   *   byId: Map<string, ArticleQuestionPoll>;
+   *   polls: ArticleQuestionPoll[];
+   *   eventMeta: ArticleEventMeta;
+   *   isResultSelectable: (poll: ArticleQuestionPoll | null | undefined) => boolean;
+   * } | null} */ (null),
 );
 
 /**
  * @param {{
  *   polls?: ArticleQuestionPoll[] | null;
+ *   eventMeta?: ArticleEventMeta;
  *   children: import("react").ReactNode;
  * }} props
  */
-export function ArticleQuestionCatalogProvider({ polls, children }) {
+export function ArticleQuestionCatalogProvider({
+  polls,
+  eventMeta = null,
+  children,
+}) {
   const value = useMemo(() => {
     /** @type {Map<string, ArticleQuestionPoll>} */
     const byId = new Map();
@@ -33,8 +53,15 @@ export function ArticleQuestionCatalogProvider({ polls, children }) {
       if (!p || typeof p.id !== "string" || !p.id.trim()) continue;
       byId.set(p.id.trim(), p);
     }
-    return { byId, polls: list };
-  }, [polls]);
+    const meta = eventMeta && typeof eventMeta === "object" ? eventMeta : null;
+    return {
+      byId,
+      polls: list,
+      eventMeta: meta,
+      isResultSelectable: (poll) =>
+        isArticleResultSelectablePoll({ event: meta || {}, poll }),
+    };
+  }, [polls, eventMeta]);
 
   return (
     <ArticleQuestionCatalogContext.Provider value={value}>

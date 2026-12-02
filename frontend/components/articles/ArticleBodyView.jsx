@@ -2,21 +2,24 @@
 
 import {
   ARTICLE_QUESTION_NODE,
+  ARTICLE_RESULT_NODE,
   articleQuestionDisplayTitle,
   normalizeArticleQuestionPollId,
 } from "@/lib/articleEditor";
 import { ArticleQuestionBlock } from "@/components/articles/ArticleQuestionBlock";
 
 /**
- * Rendu sécurisé d’un document TipTap JSON (allowlist V1 + articleQuestion).
+ * Rendu sécurisé d’un document TipTap JSON (allowlist V1 + articleQuestion + articleResult).
  * Aucun HTML libre.
  * - preview privée : showQuestionBlocks + questionPreviewMode
  * - public Lot 2 : interactiveQuestions (PollExperience embed)
+ * - V1.2 Lot 1 : articleResult = placeholder privé uniquement (pas de public).
  *
  * @param {{
  *   doc?: unknown;
  *   className?: string;
  *   showQuestionBlocks?: boolean;
+ *   showResultBlocks?: boolean;
  *   pollById?: Map<string, object> | Record<string, object> | null;
  *   questionPreviewMode?: boolean;
  *   interactiveQuestions?: boolean;
@@ -26,6 +29,7 @@ export function ArticleBodyView({
   doc,
   className,
   showQuestionBlocks = false,
+  showResultBlocks = false,
   pollById = null,
   questionPreviewMode = false,
   interactiveQuestions = false,
@@ -55,6 +59,7 @@ export function ArticleBodyView({
           key={i}
           node={node}
           showQuestionBlocks={showQuestionBlocks || interactiveQuestions}
+          showResultBlocks={showResultBlocks}
           pollById={pollById}
           questionPreviewMode={questionPreviewMode}
           interactiveQuestions={interactiveQuestions}
@@ -68,6 +73,7 @@ export function ArticleBodyView({
  * @param {{
  *   node: unknown;
  *   showQuestionBlocks?: boolean;
+ *   showResultBlocks?: boolean;
  *   pollById?: Map<string, object> | Record<string, object> | null;
  *   questionPreviewMode?: boolean;
  * }} props
@@ -75,6 +81,7 @@ export function ArticleBodyView({
 function ArticleNode({
   node,
   showQuestionBlocks = false,
+  showResultBlocks = false,
   pollById = null,
   questionPreviewMode = false,
   interactiveQuestions = false,
@@ -160,8 +167,78 @@ function ArticleNode({
     );
   }
 
+  if (type === ARTICLE_RESULT_NODE) {
+    // Lot 1 : jamais en public (showResultBlocks=false côté pages publiques).
+    if (!showResultBlocks) return null;
+    const attrs =
+      raw.attrs && typeof raw.attrs === "object"
+        ? /** @type {Record<string, unknown>} */ (raw.attrs)
+        : {};
+    const pollId = normalizeArticleQuestionPollId(attrs.pollId);
+    if (!pollId) return null;
+    /** @type {object | null} */
+    let poll = null;
+    if (pollById) {
+      if (pollById instanceof Map) poll = pollById.get(pollId) || null;
+      else if (typeof pollById === "object") {
+        poll = /** @type {Record<string, object>} */ (pollById)[pollId] || null;
+      }
+    }
+    const orphan = !poll;
+    return (
+      <div
+        data-testid="article-result-preview-block"
+        data-orphan={orphan ? "true" : "false"}
+        style={{
+          margin: "1.1rem 0",
+          padding: "0.85rem 1rem",
+          borderRadius: 12,
+          border: orphan ? "1.5px dashed #f59e0b" : "1px solid #bfdbfe",
+          background: orphan ? "#fffbeb" : "#eff6ff",
+        }}
+      >
+        <p
+          style={{
+            margin: 0,
+            fontSize: "0.68rem",
+            fontWeight: 800,
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            color: orphan ? "#b45309" : "#1d4ed8",
+          }}
+        >
+          Résultats
+        </p>
+        <p
+          style={{
+            margin: "0.4rem 0 0",
+            fontSize: "1.02rem",
+            fontWeight: 700,
+            color: orphan ? "#92400e" : "#0f172a",
+            lineHeight: 1.4,
+          }}
+        >
+          {orphan
+            ? "Question introuvable ou supprimée"
+            : articleQuestionDisplayTitle(poll)}
+        </p>
+        <p
+          style={{
+            margin: "0.45rem 0 0",
+            fontSize: "0.8rem",
+            color: "#64748b",
+            fontWeight: 600,
+          }}
+        >
+          Aperçu privé — graphiques à venir (Lot 2).
+        </p>
+      </div>
+    );
+  }
+
   const childProps = {
     showQuestionBlocks,
+    showResultBlocks,
     pollById,
     questionPreviewMode,
     interactiveQuestions,

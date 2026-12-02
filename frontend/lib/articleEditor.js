@@ -8,6 +8,10 @@ export const ARTICLE_BODY_TEXT_MAX = 30_000;
 export const ARTICLE_QUESTION_MAX = 10;
 export const ARTICLE_QUESTION_NODE = "articleQuestion";
 
+/** V1.2 Lot 1 — blocs résultats (indépendants des questions). */
+export const ARTICLE_RESULT_MAX = 10;
+export const ARTICLE_RESULT_NODE = "articleResult";
+
 /** Types opérationnels (LEAD = SINGLE_CHOICE + leadEnabled). */
 export const ARTICLE_QUESTION_COMPATIBLE_TYPES = Object.freeze([
   "SINGLE_CHOICE",
@@ -16,6 +20,16 @@ export const ARTICLE_QUESTION_COMPATIBLE_TYPES = Object.freeze([
   "CONTEST_ENTRY",
   "YES_NO",
   "RATING",
+]);
+
+/** Aligné onglet Résultats / miniSiteResults. */
+export const ARTICLE_RESULT_COMPATIBLE_TYPES = Object.freeze([
+  "SINGLE_CHOICE",
+  "MULTIPLE_CHOICE",
+  "YES_NO",
+  "RATING",
+  "QUIZ",
+  "CONTEST_ENTRY",
 ]);
 
 export const ARTICLE_STATUS = Object.freeze({
@@ -78,6 +92,150 @@ export function collectArticleQuestionPollIds(doc) {
   }
   walk(doc);
   return ids;
+}
+
+/**
+ * @param {unknown} doc
+ * @returns {string[]}
+ */
+export function collectArticleResultPollIds(doc) {
+  /** @type {string[]} */
+  const ids = [];
+  /** @param {unknown} node */
+  function walk(node) {
+    if (!node || typeof node !== "object") return;
+    const raw = /** @type {Record<string, unknown>} */ (node);
+    if (raw.type === ARTICLE_RESULT_NODE) {
+      const attrs =
+        raw.attrs && typeof raw.attrs === "object"
+          ? /** @type {Record<string, unknown>} */ (raw.attrs)
+          : {};
+      const id = normalizeArticleQuestionPollId(attrs.pollId);
+      if (id) ids.push(id);
+      return;
+    }
+    if (Array.isArray(raw.content)) {
+      for (const child of raw.content) walk(child);
+    }
+  }
+  walk(doc);
+  return ids;
+}
+
+/**
+ * Insertion résultats : événement réel définitivement terminé.
+ * @param {{ liveState?: unknown; isLocked?: unknown } | null | undefined} event
+ */
+export function canInsertArticleResults(event) {
+  return (
+    String(event?.liveState || "").toUpperCase() === "FINISHED" &&
+    event?.isLocked === true
+  );
+}
+
+/**
+ * Message explicatif du bouton verrouillé (pas d’action de clôture).
+ * @param {{
+ *   liveState?: unknown;
+ *   isLocked?: unknown;
+ *   isLiveConsumed?: unknown;
+ * } | null | undefined} event
+ */
+export function articleResultInsertLockMessage(event) {
+  const live = String(event?.liveState || "").toUpperCase();
+  const locked = event?.isLocked === true;
+  const isTest = event?.isLiveConsumed === false;
+  if (isTest) {
+    return "Les blocs résultats sont réservés aux événements réels définitivement terminés.";
+  }
+  if (live === "FINISHED" && !locked) {
+    return "Verrouillez définitivement votre événement pour intégrer les résultats dans vos articles.";
+  }
+  if (live === "FINISHED" && locked) {
+    return null;
+  }
+  return "Terminez votre événement pour intégrer les résultats définitifs dans vos articles.";
+}
+
+/**
+ * Types / exclusions alignés onglet Résultats (Lead CRM exclu, concours OK).
+ * @param {{ type?: unknown; leadEnabled?: unknown; status?: unknown } | null | undefined} poll
+ */
+export function isArticleResultCompatiblePoll(poll) {
+  if (!poll) return false;
+  if (String(poll.status || "").toUpperCase() === "ARCHIVED") return false;
+  const type = String(poll.type || "").toUpperCase();
+  if (!ARTICLE_RESULT_COMPATIBLE_TYPES.includes(type)) return false;
+  // Lead CRM pur exclu ; CONTEST_ENTRY autorisé même avec leadEnabled.
+  if (type !== "CONTEST_ENTRY" && Boolean(poll.leadEnabled)) return false;
+  return true;
+}
+
+/**
+ * Sélecteur éditeur : compatible + exposable surface résultats (#95).
+ * Indépendant de miniSiteTabResults. Respecte landingKeepResultsAfter après clôture.
+ * @param {{
+ *   event?: {
+ *     liveState?: unknown;
+ *     landingKeepResultsAfter?: unknown;
+ *     consultationMode?: unknown;
+ *     selfServiceSelectedPollIds?: unknown;
+ *   } | null;
+ *   poll?: {
+ *     id?: unknown;
+ *     type?: unknown;
+ *     status?: unknown;
+ *     leadEnabled?: unknown;
+ *     landingResultHidden?: unknown;
+ *   } | null;
+ * }} input
+ */
+export function isArticleResultSelectablePoll(input = {}) {
+  const event = input.event && typeof input.event === "object" ? input.event : {};
+  const poll = input.poll && typeof input.poll === "object" ? input.poll : null;
+  if (!isArticleResultCompatiblePoll(poll)) return false;
+  if (
+    String(event.liveState || "").toUpperCase() === "FINISHED" &&
+    event.landingKeepResultsAfter === false
+  ) {
+    return false;
+  }
+  const pollId =
+    typeof poll?.id === "string" ? poll.id.trim() : String(poll?.id || "").trim();
+  if (!pollId) return false;
+  const type = String(poll?.type || "").toUpperCase();
+  const status = String(poll?.status || "").toUpperCase();
+  if (!status || status === "DRAFT" || status === "SCHEDULED" || status === "ARCHIVED") {
+    return false;
+  }
+  if (poll?.landingResultHidden === true) return false;
+
+  const mode = String(event.consultationMode || "")
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, "_");
+  const isSelfService = mode === "self_service" || mode === "selfservice";
+
+  if (isSelfService) {
+    if (status !== "CLOSED" && status !== "ACTIVE") return false;
+    // Aligné isSelfServiceCatalogType (#95) — Concours / types avancés hors catalogue SS.
+    const ssExcluded = new Set([
+      "CONTEST_ENTRY",
+      "OPEN_TEXT",
+      "WORD_CLOUD",
+      "RANKING",
+    ]);
+    if (ssExcluded.has(type)) return false;
+    const selected = Array.isArray(event.selfServiceSelectedPollIds)
+      ? event.selfServiceSelectedPollIds
+          .map((x) => String(x || "").trim())
+          .filter(Boolean)
+      : [];
+    return selected.includes(pollId);
+  }
+
+  // Live : résultats publiés = CLOSED uniquement.
+  return status === "CLOSED";
 }
 
 /**
@@ -194,7 +352,7 @@ function canonicalizeNode(node) {
     out.attrs = { level: level === 3 ? 3 : 2 };
   }
 
-  if (type === ARTICLE_QUESTION_NODE) {
+  if (type === ARTICLE_QUESTION_NODE || type === ARTICLE_RESULT_NODE) {
     const attrs =
       raw.attrs && typeof raw.attrs === "object"
         ? /** @type {Record<string, unknown>} */ (raw.attrs)

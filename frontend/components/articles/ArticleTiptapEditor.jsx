@@ -7,17 +7,24 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ARTICLE_QUESTION_MAX,
   ARTICLE_QUESTION_NODE,
+  ARTICLE_RESULT_MAX,
+  ARTICLE_RESULT_NODE,
   articleQuestionDisplayTitle,
+  articleResultInsertLockMessage,
+  canInsertArticleResults,
   canonicalizeTipTapDocForCompare,
   collectArticleQuestionPollIds,
+  collectArticleResultPollIds,
   isArticleQuestionCompatiblePoll,
+  isArticleResultSelectablePoll,
 } from "@/lib/articleEditor";
 import { ArticleQuestionExtension } from "@/components/articles/articleQuestionExtension";
+import { ArticleResultExtension } from "@/components/articles/articleResultExtension";
 import { ArticleQuestionCatalogProvider } from "@/components/articles/ArticleQuestionCatalogContext";
 
 /**
  * Éditeur TipTap (chargé uniquement via dynamic import côté page rédaction).
- * Schéma aligné allowlist serveur (V1 + articleQuestion Lot 1).
+ * Schéma aligné allowlist serveur (V1 + articleQuestion + articleResult).
  *
  * @param {{
  *   value: object;
@@ -30,7 +37,16 @@ import { ArticleQuestionCatalogProvider } from "@/components/articles/ArticleQue
  *     type?: string | null;
  *     leadEnabled?: boolean;
  *     status?: string | null;
+ *     landingResultHidden?: boolean;
  *   }> | null;
+ *   eventMeta?: {
+ *     liveState?: string | null;
+ *     isLocked?: boolean;
+ *     isLiveConsumed?: boolean | null;
+ *     consultationMode?: string | null;
+ *     landingKeepResultsAfter?: boolean | null;
+ *     selfServiceSelectedPollIds?: string[] | null;
+ *   } | null;
  * }} props
  */
 export function ArticleTiptapEditor({
@@ -38,11 +54,13 @@ export function ArticleTiptapEditor({
   onChange,
   disabled = false,
   polls = null,
+  eventMeta = null,
 }) {
   const suppressUpdatesRef = useRef(false);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [resultPickerOpen, setResultPickerOpen] = useState(false);
 
   const editor = useEditor({
     extensions: [
@@ -65,6 +83,7 @@ export function ArticleTiptapEditor({
         validate: (href) => /^https?:\/\//i.test(String(href || "").trim()),
       }),
       ArticleQuestionExtension,
+      ArticleResultExtension,
     ],
     content: value || { type: "doc", content: [{ type: "paragraph" }] },
     editable: !disabled,
@@ -111,8 +130,16 @@ export function ArticleTiptapEditor({
     () => collectArticleQuestionPollIds(value),
     [value],
   );
+  const insertedResultIds = useMemo(
+    () => collectArticleResultPollIds(value),
+    [value],
+  );
   const questionCount = insertedIds.length;
+  const resultCount = insertedResultIds.length;
   const atLimit = questionCount >= ARTICLE_QUESTION_MAX;
+  const atResultLimit = resultCount >= ARTICLE_RESULT_MAX;
+  const resultsUnlocked = canInsertArticleResults(eventMeta);
+  const resultLockMessage = articleResultInsertLockMessage(eventMeta);
 
   const compatiblePolls = useMemo(() => {
     const list = Array.isArray(polls) ? polls : [];
@@ -130,6 +157,19 @@ export function ArticleTiptapEditor({
     return compatiblePolls.filter((p) => !used.has(String(p.id).trim()));
   }, [compatiblePolls, insertedIds]);
 
+  const availableResultPolls = useMemo(() => {
+    const list = Array.isArray(polls) ? polls : [];
+    const used = new Set(insertedResultIds);
+    return list.filter(
+      (p) =>
+        p &&
+        typeof p.id === "string" &&
+        p.id.trim() &&
+        !used.has(String(p.id).trim()) &&
+        isArticleResultSelectablePoll({ event: eventMeta || {}, poll: p }),
+    );
+  }, [polls, insertedResultIds, eventMeta]);
+
   function insertPoll(pollId) {
     if (!editor || disabled || atLimit) return;
     const id = String(pollId || "").trim();
@@ -145,6 +185,21 @@ export function ArticleTiptapEditor({
     setPickerOpen(false);
   }
 
+  function insertResult(pollId) {
+    if (!editor || disabled || !resultsUnlocked || atResultLimit) return;
+    const id = String(pollId || "").trim();
+    if (!id || insertedResultIds.includes(id)) return;
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: ARTICLE_RESULT_NODE,
+        attrs: { pollId: id },
+      })
+      .run();
+    setResultPickerOpen(false);
+  }
+
   if (!editor) {
     return (
       <p style={{ color: "#64748b", margin: 0 }}>Chargement de l’éditeur…</p>
@@ -152,7 +207,7 @@ export function ArticleTiptapEditor({
   }
 
   return (
-    <ArticleQuestionCatalogProvider polls={polls}>
+    <ArticleQuestionCatalogProvider polls={polls} eventMeta={eventMeta}>
       <div data-testid="article-tiptap-shell">
         <div
           role="toolbar"
@@ -255,6 +310,24 @@ export function ArticleTiptapEditor({
             wide
           />
           <ToolbarBtn
+            label="Insérer un résultat"
+            icon={<IconResult />}
+            disabled={disabled || !resultsUnlocked || atResultLimit}
+            onClick={() => {
+              if (!resultsUnlocked) return;
+              setResultPickerOpen(true);
+            }}
+            wide
+            testId="article-insert-result"
+            titleExtra={
+              !resultsUnlocked && resultLockMessage
+                ? resultLockMessage
+                : atResultLimit
+                  ? `Limite de ${ARTICLE_RESULT_MAX} blocs résultats atteinte.`
+                  : undefined
+            }
+          />
+          <ToolbarBtn
             label="Annuler"
             icon={<IconUndo />}
             disabled={disabled || !editor.can().undo()}
@@ -272,13 +345,28 @@ export function ArticleTiptapEditor({
               marginLeft: "auto",
               fontSize: "0.75rem",
               fontWeight: 650,
-              color: atLimit ? "#b45309" : "#64748b",
+              color: atLimit || atResultLimit ? "#b45309" : "#64748b",
               padding: "0.2rem 0.35rem",
             }}
           >
-            {questionCount}/{ARTICLE_QUESTION_MAX} questions
+            {questionCount}/{ARTICLE_QUESTION_MAX} questions · {resultCount}/
+            {ARTICLE_RESULT_MAX} résultats
           </span>
         </div>
+        {!resultsUnlocked && resultLockMessage ? (
+          <p
+            data-testid="article-result-lock-hint"
+            style={{
+              margin: "0 0 0.65rem",
+              fontSize: "0.8rem",
+              color: "#64748b",
+              fontWeight: 600,
+              lineHeight: 1.4,
+            }}
+          >
+            {resultLockMessage}
+          </p>
+        ) : null}
         <style>{`
         .avote-article-tiptap {
           min-height: min(52vh, 520px);
@@ -325,8 +413,152 @@ export function ArticleTiptapEditor({
             onPick={insertPoll}
           />
         ) : null}
+        {resultPickerOpen ? (
+          <ResultPickerModal
+            polls={availableResultPolls}
+            atLimit={atResultLimit}
+            onClose={() => setResultPickerOpen(false)}
+            onPick={insertResult}
+          />
+        ) : null}
       </div>
     </ArticleQuestionCatalogProvider>
+  );
+}
+
+function ResultPickerModal({ polls, atLimit, onClose, onPick }) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Insérer un résultat"
+      data-testid="article-result-picker"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 80,
+        background: "rgba(15, 23, 42, 0.45)",
+        display: "grid",
+        placeItems: "center",
+        padding: "1rem",
+      }}
+      onClick={onClose}
+    >
+      <div
+        style={{
+          width: "min(440px, 100%)",
+          maxHeight: "min(70vh, 520px)",
+          overflow: "auto",
+          background: "#fff",
+          borderRadius: 14,
+          border: "1px solid #e2e8f0",
+          boxShadow: "0 18px 50px rgba(15,23,42,0.18)",
+          padding: "1rem 1rem 0.85rem",
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+            marginBottom: "0.75rem",
+          }}
+        >
+          <h2
+            style={{
+              margin: 0,
+              fontSize: "1.05rem",
+              fontWeight: 780,
+              color: "#0f172a",
+            }}
+          >
+            Insérer un résultat
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              border: "1px solid #cbd5e1",
+              background: "#fff",
+              borderRadius: 8,
+              padding: "0.3rem 0.55rem",
+              cursor: "pointer",
+              fontWeight: 650,
+              color: "#64748b",
+              fontFamily: "inherit",
+            }}
+          >
+            Fermer
+          </button>
+        </div>
+        {atLimit ? (
+          <p style={{ margin: 0, color: "#b45309", fontSize: "0.9rem" }}>
+            Limite de {ARTICLE_RESULT_MAX} blocs résultats atteinte.
+          </p>
+        ) : polls.length === 0 ? (
+          <p style={{ margin: 0, color: "#64748b", fontSize: "0.9rem" }}>
+            Aucune question exposable pour un bloc résultat (déjà insérées,
+            masquées, type non supporté ou restrictions de visibilité).
+          </p>
+        ) : (
+          <ul
+            style={{
+              listStyle: "none",
+              margin: 0,
+              padding: 0,
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.4rem",
+            }}
+          >
+            {polls.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  data-testid="article-result-pick"
+                  onClick={() => onPick(p.id)}
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    border: "1px solid #e2e8f0",
+                    background: "#f8fafc",
+                    borderRadius: 10,
+                    padding: "0.65rem 0.75rem",
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                  }}
+                >
+                  <span
+                    style={{
+                      display: "block",
+                      fontWeight: 700,
+                      color: "#0f172a",
+                      fontSize: "0.92rem",
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    {articleQuestionDisplayTitle(p)}
+                  </span>
+                  <span
+                    style={{
+                      display: "block",
+                      marginTop: 4,
+                      fontSize: "0.72rem",
+                      color: "#64748b",
+                      fontWeight: 650,
+                    }}
+                  >
+                    {questionTypeLabel(p)} · Résultats
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -485,6 +717,8 @@ function ToolbarBtn({
   active = false,
   disabled = false,
   wide = false,
+  testId,
+  titleExtra,
 }) {
   return (
     <button
@@ -492,7 +726,8 @@ function ToolbarBtn({
       disabled={disabled}
       onClick={onClick}
       aria-label={label}
-      title={label}
+      title={titleExtra || label}
+      data-testid={testId}
       aria-pressed={active}
       style={{
         width: wide ? "auto" : 36,
@@ -600,6 +835,16 @@ function IconQuestion() {
       <circle cx="12" cy="12" r="9" />
       <path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.25c-.7.35-1.1.85-1.1 1.75" />
       <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function IconResult() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <rect x="4" y="13" width="3.5" height="7" rx="1" />
+      <rect x="10.25" y="8" width="3.5" height="12" rx="1" />
+      <rect x="16.5" y="4" width="3.5" height="16" rx="1" />
     </svg>
   );
 }
