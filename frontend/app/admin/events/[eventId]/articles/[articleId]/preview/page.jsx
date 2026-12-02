@@ -29,17 +29,24 @@ export default function ArticlePrivatePreviewPage() {
   const [pollById, setPollById] = useState(
     /** @type {Map<string, object>} */ (() => new Map()),
   );
+  const [articleResults, setArticleResults] = useState(
+    /** @type {Record<string, object> | null} */ (null),
+  );
 
   const load = useCallback(async () => {
     if (!eventId || !articleId) return;
     try {
-      const [articleRes, eventRes] = await Promise.all([
+      const [articleRes, eventRes, resultsRes] = await Promise.all([
         adminFetch(
           `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/articles/${encodeURIComponent(articleId)}`,
           { cache: "no-store" },
         ),
         adminFetch(
           `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}?scope=live`,
+          { cache: "no-store" },
+        ),
+        adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/articles/${encodeURIComponent(articleId)}/results`,
           { cache: "no-store" },
         ),
       ]);
@@ -49,6 +56,7 @@ export default function ArticlePrivatePreviewPage() {
           typeof body?.error === "string" ? body.error : "Article introuvable.",
         );
         setArticle(null);
+        setArticleResults(null);
         return;
       }
       setArticle(body.article || null);
@@ -63,9 +71,19 @@ export default function ArticlePrivatePreviewPage() {
         }
       }
       setPollById(map);
+
+      const resultsBody = await resultsRes.json().catch(() => ({}));
+      setArticleResults(
+        resultsRes.ok &&
+          resultsBody.articleResults &&
+          typeof resultsBody.articleResults === "object"
+          ? resultsBody.articleResults
+          : null,
+      );
     } catch {
       setError("Impossible de charger l’aperçu.");
       setArticle(null);
+      setArticleResults(null);
     } finally {
       setLoading(false);
     }
@@ -233,6 +251,7 @@ export default function ArticlePrivatePreviewPage() {
               showResultBlocks
               questionPreviewMode
               pollById={pollById}
+              articleResults={articleResults}
             />
           </div>
         </article>

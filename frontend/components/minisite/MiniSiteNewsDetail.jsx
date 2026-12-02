@@ -384,7 +384,13 @@ function ArticleDetailView({
     >
     <article
       data-testid="journal-article-detail"
-      style={{ maxWidth: 1080, margin: "0 auto", width: "100%" }}
+      style={{
+        // Pleine largeur du conteneur mini-site (marketingContentMaxWidth parent).
+        width: "100%",
+        maxWidth: "100%",
+        margin: "0 auto",
+        boxSizing: "border-box",
+      }}
     >
       <p
         style={{

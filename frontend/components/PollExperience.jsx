@@ -2047,11 +2047,13 @@ export function PollExperience({
   const panelStyle = useMemo(
     () => ({
       ...glassPanelStyle({ palette, isDark, textAlign: "left" }),
+      // Articles : ne pas hériter du plafond 42rem de la salle.
+      ...(suppressResults ? { maxWidth: "100%" } : null),
       border: pollPanelSurfaces.border,
       background: pollPanelSurfaces.background,
       boxShadow: pollPanelSurfaces.boxShadow,
     }),
-    [palette, isDark, pollPanelSurfaces],
+    [palette, isDark, pollPanelSurfaces, suppressResults],
   );
 
   const pollCtaGradient = useMemo(
@@ -2124,7 +2126,9 @@ export function PollExperience({
           embedded
             ? {
                 width: "100%",
-                maxWidth: "min(36rem, 100%)",
+                // Articles (suppressResults) : pleine largeur du corps article.
+                // Salle /join : conserve le plafond historique 36rem.
+                maxWidth: suppressResults ? "100%" : "min(36rem, 100%)",
                 lineHeight: 1.5,
                 boxSizing: "border-box",
               }
@@ -3441,7 +3445,9 @@ export function PollExperience({
             </section>
           ) : null}
 
-          {!voteOuvert &&
+          {/* Fallback liste textuelle FINISHED — jamais en articles (suppressResults). */}
+          {!suppressResults &&
+          !voteOuvert &&
           !showBlocResultatsEnDirect &&
           !attenteProjectionResultats &&
           String(liveScene || "").toLowerCase() === "finished" ? (

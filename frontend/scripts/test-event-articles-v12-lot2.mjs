@@ -86,7 +86,8 @@ test("public journal : articleResults, largeur pleine (pas 760)", () => {
   assert.match(newsDetail, /articleResults/);
   assert.match(newsDetail, /resultAccent/);
   assert.doesNotMatch(newsDetail, /maxWidth:\s*760/);
-  assert.match(newsDetail, /maxWidth:\s*1080/);
+  // Correctif Lot 2 : article public = 100 % du conteneur mini-site (plus 1080).
+  assert.match(newsDetail, /maxWidth:\s*"100%"/);
 });
 
 test("preview privée alignée 1080 (éditeur)", () => {
