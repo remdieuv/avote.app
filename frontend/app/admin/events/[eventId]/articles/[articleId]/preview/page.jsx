@@ -107,7 +107,7 @@ export default function ArticlePrivatePreviewPage() {
   }
 
   const editHref = `/admin/events/${encodeURIComponent(eventId)}/articles/${encodeURIComponent(articleId)}`;
-  const listHref = `/admin/events/${encodeURIComponent(eventId)}/landing#articles`;
+  const listHref = `/admin/events/${encodeURIComponent(eventId)}/landing?section=journal#articles`;
   const cover =
     article && typeof article.coverUrl === "string"
       ? resolveApiAssetUrlNullable(article.coverUrl.trim())

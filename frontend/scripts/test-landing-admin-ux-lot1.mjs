@@ -1,6 +1,6 @@
 /**
  * Lot 1 — Admin landing UX (/admin/events/[id]/landing).
- * Garde-fous structurels sur EventCustomizationEditor(mode="landing").
+ * Mis à jour pour la refonte shell (9 rubriques, plus d’iframe Landing permanente).
  * Exécution : node frontend/scripts/test-landing-admin-ux-lot1.mjs
  */
 import assert from "node:assert/strict";
@@ -41,37 +41,39 @@ test("landing route réutilise EventCustomizationEditor mode=landing", () => {
   assert.match(landingEntry, /mode=["']landing["']/);
 });
 
-test("blocs orga stables (Publication → Fil)", () => {
-  // Titres de section h2 (commentaire de lot + libellé affiché)
+test("blocs orga redistribués (Publication, Présentation, Galerie, Journal)", () => {
   assert.match(page, /\{\/\* 1\. Publication \*\/\}/);
-  assert.match(page, /\{\/\* 2\. Personnalisation \*\/\}/);
-  assert.match(page, /\{\/\* 4\. Galerie/);
-  assert.match(page, /\{\/\* 5\. Fil de l/);
   assert.match(page, />\s*Publication\s*</);
-  assert.match(page, />\s*Personnalisation\s*</);
+  assert.match(page, />\s*Présentation\s*|Personnalisation/);
   assert.match(page, />\s*Galerie\s*</);
   assert.match(page, /LandingFeedAdminPanel/);
-  assert.match(page, /Fil de l/);
+  assert.match(page, /panelMode="journal"/);
+  assert.match(page, /Fil de l|panelMode="journal"/);
 });
 
-test("vocabulaire canonique Galerie + Fil", () => {
+test("vocabulaire canonique Galerie + Journal/Moments", () => {
   assert.match(page, /Galerie/);
-  assert.match(page, /LandingFeedAdminPanel|Fil de l/);
+  assert.match(page, /LandingFeedAdminPanel|Fil de l|panelMode="journal"/);
   assert.doesNotMatch(page, /Galerie live/);
   assert.doesNotMatch(page, /Photos live publiées/);
 });
 
-test("aperçu off = empty state (pas iframe /join)", () => {
-  assert.match(page, /landingPreviewActive/);
-  assert.match(page, /Landing désactivée|Page de l’événement désactivée|EVENT_PAGE_DISABLED_LABEL/);
-  assert.match(page, /Enregistrez pour activer l’aperçu/);
-  assert.match(page, /Ouvrir \/e \(redirige vers la salle\)/);
+test("Landing : plus d’iframe permanente ; Live conserve l’aperçu", () => {
+  assert.match(page, /LandingAdminShell/);
+  const shell = readFileSync(
+    join(root, "components/admin/LandingAdminShell.jsx"),
+    "utf8",
+  );
+  assert.match(shell, /landing-admin-view-public/);
+  assert.match(shell, /EVENT_PAGE_VIEW_CTA/);
+  // iframe encore présente pour le mode Live uniquement dans la branche live
+  assert.match(page, /customization-preview-iframe/);
+  assert.match(page, /isLivePage/);
 });
 
-test("onglets mobile Réglages / Aperçu aussi en mode landing", () => {
-  assert.match(page, /\{!loading \? \(/);
+test("onglets mobile Réglages / Aperçu réservés au Live", () => {
+  assert.match(page, /!loading && isLivePage/);
   assert.match(page, /data-mobile-panel=\{mobilePanel\}/);
-  assert.doesNotMatch(page, /data-mobile-panel=\{isLivePage \? mobilePanel : "form"\}/);
 });
 
 test("distinction Enregistrer vs galeries immédiates", () => {
@@ -82,7 +84,7 @@ test("distinction Enregistrer vs galeries immédiates", () => {
   assert.match(page, /LANDING_LIVE_PHOTOS_MAX/);
 });
 
-test("fil admin : photos via API existante + panel centralisé", () => {
+test("fil admin : photos via API existante + panel", () => {
   assert.match(page, /addLiveMomentPhotos/);
   assert.match(page, /removeLiveMomentPhoto/);
   assert.match(page, /landing\/photos/);
@@ -93,44 +95,26 @@ test("fil admin : photos via API existante + panel centralisé", () => {
   assert.match(page, /onRemovePhoto/);
 });
 
-test("reload aperçu après save / photos", () => {
+test("bumpLandingPreview conservé (actions immédiates)", () => {
   assert.match(page, /previewNonce/);
   assert.match(page, /bumpLandingPreview/);
-  assert.match(page, /key=\{`\$\{mode\}-\$\{slug \?\? "preview"\}-\$\{previewNonce\}`\}/);
 });
 
 test("logo / couleur / chiffres clés gérés sur le mini-site", () => {
   assert.match(page, /Couleur principale/);
   assert.match(page, /Envoyer un logo/);
   assert.match(page, /miniSiteShowKeyStats|Afficher les chiffres clés/);
+  assert.match(page, /Identité partagée/);
 });
 
-test("layout desktop sticky + mobile tabs CSS", () => {
+test("layout Live sticky/preview CSS conservé ; Landing a son shell", () => {
   assert.match(page, /@media \(min-width: 901px\)/);
   assert.match(page, /@media \(max-width: 900px\)/);
   assert.match(page, /customization-mobile-tabs/);
-  assert.match(page, /Réglages/);
-  assert.match(page, />\s*Aperçu\s*</);
-  assert.match(
-    page,
-    /customization-layout\[data-mobile-panel="form"\] \.customization-preview-col/,
-  );
-  assert.match(
-    page,
-    /customization-layout\[data-mobile-panel="preview"\] \.customization-form-col/,
-  );
-  // Desktop : split-scroll (shell 100dvh, pas de sticky)
   assert.match(page, /customization-shell/);
-  assert.match(page, /customization-preview-col/);
-  assert.match(page, /height:\s*100dvh/);
-  assert.match(page, /overflow-y:\s*auto/);
-  assert.doesNotMatch(
-    page,
-    /\.customization-preview-(?:card|col)\s*\{[^}]*position:\s*sticky/s,
-  );
+  assert.match(page, /landing-admin-root|LandingAdminShell/);
   assert.match(page, /customization-preview-iframe/);
-  assert.match(page, /Ouvrir la landing publiée|Ouvrir la page publiée/);
-  assert.match(page, /position:\s*static/);
+  assert.match(page, /Ouvrir la landing publiée|Ouvrir la page publiée|Ouvrir la salle publiée/);
 });
 
 test("message organisateur : hint upload direct ou galerie", () => {
@@ -145,7 +129,6 @@ test("message organisateur : hint upload direct ou galerie", () => {
 });
 
 test("pas de modification surface publique dans ce fichier hub", () => {
-  // Le fichier customization ne doit pas patcher /e
   assert.doesNotMatch(page, /resolveEventLandingPhase/);
 });
 

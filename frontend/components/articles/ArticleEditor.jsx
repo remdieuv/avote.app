@@ -125,7 +125,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
   );
 
   const bodyChars = countTipTapTextChars(bodyDoc);
-  const listHref = `/admin/events/${encodeURIComponent(eventId)}/landing#articles`;
+  const listHref = `/admin/events/${encodeURIComponent(eventId)}/landing?section=journal#articles`;
 
   const showToast = useCallback((msg) => {
     setToast(msg);

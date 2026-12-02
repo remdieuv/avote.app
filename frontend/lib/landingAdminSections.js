@@ -1,0 +1,101 @@
+/**
+ * Admin mini-site — rubriques (Lot 1 refonte).
+ * Navigation interne via ?section= — pas de routes indépendantes.
+ */
+
+/** @typedef {"general"|"accueil"|"participer"|"resultats"|"journal"|"galerie"|"a-propos"|"confidentialite"|"partage"} LandingAdminSectionId */
+
+/** @type {{ id: LandingAdminSectionId; label: string; description: string; icon: string }[]} */
+export const LANDING_ADMIN_SECTIONS = [
+  {
+    id: "general",
+    label: "Configuration générale",
+    description:
+      "Activation du mini-site, identité partagée (logo, couleur) et onglets publics.",
+    icon: "⚙",
+  },
+  {
+    id: "accueil",
+    label: "Accueil",
+    description:
+      "Couverture, textes, chiffres clés, programme et messages de l’accueil.",
+    icon: "⌂",
+  },
+  {
+    id: "participer",
+    label: "Participer",
+    description:
+      "Fonctionnement de la participation (lecture seule) et raccourcis utiles.",
+    icon: "▷",
+  },
+  {
+    id: "resultats",
+    label: "Résultats",
+    description:
+      "Visibilité des résultats dans le fil et conservation après l’événement.",
+    icon: "▣",
+  },
+  {
+    id: "journal",
+    label: "Journal",
+    description: "Actualités, articles éditoriaux et Moments live.",
+    icon: "☰",
+  },
+  {
+    id: "galerie",
+    label: "Galerie",
+    description: "Photos showcase de l’onglet Galerie (distinctes des Moments).",
+    icon: "▦",
+  },
+  {
+    id: "a-propos",
+    label: "À propos",
+    description: "Organisateur, coordonnées, réseaux et partenaires.",
+    icon: "ℹ",
+  },
+  {
+    id: "confidentialite",
+    label: "Confidentialité",
+    description: "Protection sur invitation, codes et accès invités.",
+    icon: "🔒",
+  },
+  {
+    id: "partage",
+    label: "Partage et QR codes",
+    description: "Liens et QR du mini-site et de la participation directe.",
+    icon: "⤢",
+  },
+];
+
+export const LANDING_ADMIN_DEFAULT_SECTION = /** @type {LandingAdminSectionId} */ (
+  "general"
+);
+
+/** @param {unknown} raw */
+export function parseLandingAdminSection(raw) {
+  const id = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (LANDING_ADMIN_SECTIONS.some((s) => s.id === id)) {
+    return /** @type {LandingAdminSectionId} */ (id);
+  }
+  return LANDING_ADMIN_DEFAULT_SECTION;
+}
+
+/**
+ * Construit le chemin admin landing avec section (+ hash optionnel).
+ * @param {string} eventId
+ * @param {LandingAdminSectionId | string} [section]
+ * @param {string} [hash] sans #
+ */
+export function landingAdminHref(eventId, section = LANDING_ADMIN_DEFAULT_SECTION, hash) {
+  const sid = parseLandingAdminSection(section);
+  const base = `/admin/events/${encodeURIComponent(eventId)}/landing?section=${encodeURIComponent(sid)}`;
+  if (hash && String(hash).trim()) {
+    return `${base}#${String(hash).replace(/^#/, "")}`;
+  }
+  return base;
+}
+
+/** Lien historique articles → Journal. */
+export function landingAdminArticlesHref(eventId) {
+  return landingAdminHref(eventId, "journal", "articles");
+}
