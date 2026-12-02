@@ -179,7 +179,6 @@ export default function ArticlePrivatePreviewPage() {
           border: "1px solid #99f6e4",
           borderRadius: 10,
           padding: "0.5rem 0.7rem",
-          maxWidth: 1080,
         }}
       >
         Aperçu privé organisateur. La diffusion publique suit le statut
@@ -196,10 +195,12 @@ export default function ArticlePrivatePreviewPage() {
         <p style={{ color: "#64748b" }}>Article introuvable.</p>
       ) : (
         <article
+          data-testid="article-dedicated-preview"
           style={{
-            maxWidth: 1080,
-            margin: "0 auto",
+            // V1.2 Lot 3 : pleine largeur du shell admin (comme l’article public).
             width: "100%",
+            maxWidth: "100%",
+            margin: "0 auto",
             boxSizing: "border-box",
           }}
         >

@@ -3,6 +3,8 @@
  * Helpers purs : quand afficher le chrome minimal + états des 4 actions.
  */
 
+import { withFinishArticlesHint } from "./regieFinishConfirm.js";
+
 /**
  * Chrome Télécommande (T-E1) : mobile et pas « Régie complète ».
  * @param {{ desktop?: boolean; forceFullRegie?: boolean }} input
@@ -184,7 +186,9 @@ export function confirmTelecommandeFinish(io = {}) {
         : () => null;
 
   const ok = confirmFn(
-    "Terminer l’événement maintenant ? Cette action clôture l’événement.",
+    withFinishArticlesHint(
+      "Terminer l’événement maintenant ? Cette action clôture l’événement.",
+    ),
   );
   if (!ok) return false;
   const confirmWord = promptFn(

@@ -68,12 +68,12 @@ test("preview page charge /articles/:id/results", () => {
   assert.match(preview, /articleResults=\{articleResults\}/);
 });
 
-test("preview privée conserve 1080 (non régressée)", () => {
+test("éditeur Prévisualiser conserve 1080 (non régressée)", () => {
   assert.match(
     editor.slice(editor.indexOf("function ArticlePreviewPanel")),
     /maxWidth:\s*1080/,
   );
-  assert.match(preview, /maxWidth:\s*1080/);
+  // Page dédiée /preview : élargie au Lot 3 (pleine largeur shell).
 });
 
 if (failed > 0) {
