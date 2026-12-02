@@ -161,7 +161,7 @@ export default function ArticlePrivatePreviewPage() {
           border: "1px solid #99f6e4",
           borderRadius: 10,
           padding: "0.5rem 0.7rem",
-          maxWidth: 720,
+          maxWidth: 1080,
         }}
       >
         Aperçu privé organisateur. La diffusion publique suit le statut
@@ -177,7 +177,14 @@ export default function ArticlePrivatePreviewPage() {
       ) : !article ? (
         <p style={{ color: "#64748b" }}>Article introuvable.</p>
       ) : (
-        <article style={{ maxWidth: 720, margin: "0 auto" }}>
+        <article
+          style={{
+            maxWidth: 1080,
+            margin: "0 auto",
+            width: "100%",
+            boxSizing: "border-box",
+          }}
+        >
           {cover ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img

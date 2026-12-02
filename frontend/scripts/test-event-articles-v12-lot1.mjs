@@ -161,7 +161,7 @@ test("sélecteur FE : types + visibilité", () => {
 test("preview privée affiche résultats ; public mini-site ne force pas showResultBlocks", () => {
   assert.match(bodyView, /ARTICLE_RESULT_NODE/);
   assert.match(bodyView, /showResultBlocks/);
-  assert.match(bodyView, /article-result-preview-block/);
+  assert.match(bodyView, /ArticleResultBlock/);
   assert.match(preview, /showResultBlocks/);
   assert.doesNotMatch(newsDetail, /showResultBlocks\s*=?\s*\{?\s*true/);
 });

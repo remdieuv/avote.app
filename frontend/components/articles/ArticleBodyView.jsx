@@ -4,16 +4,19 @@ import {
   ARTICLE_QUESTION_NODE,
   ARTICLE_RESULT_NODE,
   articleQuestionDisplayTitle,
+  buildArticleResultViewModelFromPoll,
   normalizeArticleQuestionPollId,
 } from "@/lib/articleEditor";
 import { ArticleQuestionBlock } from "@/components/articles/ArticleQuestionBlock";
+import { ArticleResultBlock } from "@/components/articles/ArticleResultBlock";
+import { useArticleParticipation } from "@/components/articles/ArticleParticipationContext";
 
 /**
  * Rendu sécurisé d’un document TipTap JSON (allowlist V1 + articleQuestion + articleResult).
  * Aucun HTML libre.
- * - preview privée : showQuestionBlocks + questionPreviewMode
- * - public Lot 2 : interactiveQuestions (PollExperience embed)
- * - V1.2 Lot 1 : articleResult = placeholder privé uniquement (pas de public).
+ * - preview privée : showQuestionBlocks + questionPreviewMode + showResultBlocks
+ * - public Lot 2 : interactiveQuestions (PollExperience embed) + articleResults
+ * - V1.2 Lot 2 : articleResult = graphiques réels (public + preview)
  *
  * @param {{
  *   doc?: unknown;
@@ -23,6 +26,8 @@ import { ArticleQuestionBlock } from "@/components/articles/ArticleQuestionBlock
  *   pollById?: Map<string, object> | Record<string, object> | null;
  *   questionPreviewMode?: boolean;
  *   interactiveQuestions?: boolean;
+ *   articleResults?: Record<string, object> | Map<string, object> | null;
+ *   resultAccent?: string | null;
  * }} props
  */
 export function ArticleBodyView({
@@ -33,6 +38,8 @@ export function ArticleBodyView({
   pollById = null,
   questionPreviewMode = false,
   interactiveQuestions = false,
+  articleResults = null,
+  resultAccent = null,
 }) {
   if (!doc || typeof doc !== "object") {
     return (
@@ -52,6 +59,7 @@ export function ArticleBodyView({
         fontSize: "1.05rem",
         lineHeight: 1.65,
         color: "#334155",
+        width: "100%",
       }}
     >
       {children.map((node, i) => (
@@ -63,10 +71,26 @@ export function ArticleBodyView({
           pollById={pollById}
           questionPreviewMode={questionPreviewMode}
           interactiveQuestions={interactiveQuestions}
+          articleResults={articleResults}
+          resultAccent={resultAccent}
         />
       ))}
     </div>
   );
+}
+
+/**
+ * @param {Map<string, object> | Record<string, object> | null | undefined} store
+ * @param {string} pollId
+ * @returns {object | null}
+ */
+function lookupByPollId(store, pollId) {
+  if (!store || !pollId) return null;
+  if (store instanceof Map) return store.get(pollId) || null;
+  if (typeof store === "object") {
+    return /** @type {Record<string, object>} */ (store)[pollId] || null;
+  }
+  return null;
 }
 
 /**
@@ -76,6 +100,9 @@ export function ArticleBodyView({
  *   showResultBlocks?: boolean;
  *   pollById?: Map<string, object> | Record<string, object> | null;
  *   questionPreviewMode?: boolean;
+ *   interactiveQuestions?: boolean;
+ *   articleResults?: Record<string, object> | Map<string, object> | null;
+ *   resultAccent?: string | null;
  * }} props
  */
 function ArticleNode({
@@ -85,6 +112,8 @@ function ArticleNode({
   pollById = null,
   questionPreviewMode = false,
   interactiveQuestions = false,
+  articleResults = null,
+  resultAccent = null,
 }) {
   if (!node || typeof node !== "object") return null;
   const raw = /** @type {Record<string, unknown>} */ (node);
@@ -105,13 +134,7 @@ function ArticleNode({
     }
 
     /** @type {object | null} */
-    let poll = null;
-    if (pollById) {
-      if (pollById instanceof Map) poll = pollById.get(pollId) || null;
-      else if (typeof pollById === "object") {
-        poll = /** @type {Record<string, object>} */ (pollById)[pollId] || null;
-      }
-    }
+    const poll = lookupByPollId(pollById, pollId);
     const orphan = !poll;
     return (
       <div
@@ -124,6 +147,8 @@ function ArticleNode({
           borderRadius: 12,
           border: orphan ? "1.5px dashed #f59e0b" : "1px solid #99f6e4",
           background: orphan ? "#fffbeb" : "#f0fdfa",
+          width: "100%",
+          boxSizing: "border-box",
         }}
       >
         <p
@@ -168,71 +193,34 @@ function ArticleNode({
   }
 
   if (type === ARTICLE_RESULT_NODE) {
-    // Lot 1 : jamais en public (showResultBlocks=false côté pages publiques).
-    if (!showResultBlocks) return null;
     const attrs =
       raw.attrs && typeof raw.attrs === "object"
         ? /** @type {Record<string, unknown>} */ (raw.attrs)
         : {};
     const pollId = normalizeArticleQuestionPollId(attrs.pollId);
     if (!pollId) return null;
-    /** @type {object | null} */
-    let poll = null;
-    if (pollById) {
-      if (pollById instanceof Map) poll = pollById.get(pollId) || null;
-      else if (typeof pollById === "object") {
-        poll = /** @type {Record<string, object>} */ (pollById)[pollId] || null;
-      }
-    }
-    const orphan = !poll;
+
+    const fromPayload = lookupByPollId(articleResults, pollId);
+    const poll = lookupByPollId(pollById, pollId);
+    const fromPoll =
+      !fromPayload && showResultBlocks && poll
+        ? buildArticleResultViewModelFromPoll(poll, {
+            isTestMode: poll.isLiveConsumed === false,
+          })
+        : null;
+    const result = fromPayload || fromPoll;
+
+    // Public : nœud déjà filtré serveur — si payload manquant, masquer.
+    // Preview privée : afficher même orphelin / non exposable.
+    if (!result && !showResultBlocks) return null;
+
     return (
-      <div
-        data-testid="article-result-preview-block"
-        data-orphan={orphan ? "true" : "false"}
-        style={{
-          margin: "1.1rem 0",
-          padding: "0.85rem 1rem",
-          borderRadius: 12,
-          border: orphan ? "1.5px dashed #f59e0b" : "1px solid #bfdbfe",
-          background: orphan ? "#fffbeb" : "#eff6ff",
-        }}
-      >
-        <p
-          style={{
-            margin: 0,
-            fontSize: "0.68rem",
-            fontWeight: 800,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            color: orphan ? "#b45309" : "#1d4ed8",
-          }}
-        >
-          Résultats
-        </p>
-        <p
-          style={{
-            margin: "0.4rem 0 0",
-            fontSize: "1.02rem",
-            fontWeight: 700,
-            color: orphan ? "#92400e" : "#0f172a",
-            lineHeight: 1.4,
-          }}
-        >
-          {orphan
-            ? "Question introuvable ou supprimée"
-            : articleQuestionDisplayTitle(poll)}
-        </p>
-        <p
-          style={{
-            margin: "0.45rem 0 0",
-            fontSize: "0.8rem",
-            color: "#64748b",
-            fontWeight: 600,
-          }}
-        >
-          Aperçu privé — graphiques à venir (Lot 2).
-        </p>
-      </div>
+      <ArticleResultBlockWithAccent
+        result={result}
+        poll={poll}
+        orphan={!result}
+        resultAccent={resultAccent}
+      />
     );
   }
 
@@ -242,6 +230,8 @@ function ArticleNode({
     pollById,
     questionPreviewMode,
     interactiveQuestions,
+    articleResults,
+    resultAccent,
   };
 
   if (type === "paragraph") {
@@ -362,4 +352,34 @@ function ArticleNode({
 
   // Types non autorisés : ignorés (défense en profondeur).
   return null;
+}
+
+/**
+ * Accent : prop explicite, sinon primaryColor du contexte article public.
+ * @param {{
+ *   result: object | null;
+ *   poll: object | null;
+ *   orphan: boolean;
+ *   resultAccent?: string | null;
+ * }} props
+ */
+function ArticleResultBlockWithAccent({
+  result,
+  poll,
+  orphan,
+  resultAccent = null,
+}) {
+  const ctx = useArticleParticipation();
+  const accent =
+    (typeof resultAccent === "string" && resultAccent.trim()) ||
+    (typeof ctx?.primaryColor === "string" && ctx.primaryColor.trim()) ||
+    "#0f766e";
+  return (
+    <ArticleResultBlock
+      result={result}
+      poll={poll}
+      orphan={orphan}
+      accent={accent}
+    />
+  );
 }

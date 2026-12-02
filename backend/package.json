@@ -52,6 +52,7 @@
     "test:event-articles-v11-lot3": "node scripts/test-event-articles-v11-lot3.mjs",
     "test:event-articles-v11-lot4": "node scripts/test-event-articles-v11-lot4.mjs",
     "test:event-articles-v12-lot1": "node scripts/test-event-articles-v12-lot1.mjs",
+    "test:event-articles-v12-lot2": "node scripts/test-event-articles-v12-lot2.mjs",
     "seed:demo-ville": "node scripts/seed-demo-ma-ville-de-demain.mjs",
     "test:seed-demo-ville": "node scripts/test-seed-demo-ma-ville-de-demain.mjs",
     "test:public-poll-visibility": "node scripts/test-public-poll-visibility.mjs",

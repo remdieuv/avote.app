@@ -172,6 +172,75 @@ export function isArticleResultCompatiblePoll(poll) {
 }
 
 /**
+ * V1.2 Lot 2 — vue résultats pour aperçu privé à partir des agrégats régie.
+ * Aligné `buildPublicResultPayload` (backend) sans I/O.
+ * @param {object | null | undefined} poll
+ * @param {{ isTestMode?: boolean }} [meta]
+ * @returns {object | null}
+ */
+export function buildArticleResultViewModelFromPoll(poll, meta = {}) {
+  if (!poll || typeof poll !== "object") return null;
+  if (!isArticleResultCompatiblePoll(poll)) return null;
+  const type = String(poll.type || "").toUpperCase();
+  const optionsRaw = Array.isArray(poll.options) ? poll.options : [];
+  const answers = optionsRaw.reduce((sum, opt) => {
+    const n = Number(opt?.votes ?? opt?.voteCount ?? opt?.answers) || 0;
+    return sum + Math.max(0, n);
+  }, 0);
+  const votersRaw = Number(poll.votersCount);
+  const respondents =
+    Number.isFinite(votersRaw) && votersRaw > 0
+      ? votersRaw
+      : Math.max(0, Number(poll.voteCount) || answers);
+  const pctBase =
+    type === "MULTIPLE_CHOICE" ? respondents || answers : answers || respondents;
+  const quizRevealed = Boolean(poll.quizRevealed);
+  const options = optionsRaw
+    .map((opt, index) => {
+      const id =
+        typeof opt?.id === "string" && opt.id.trim()
+          ? opt.id.trim()
+          : `opt_${index}`;
+      const votes = Math.max(
+        0,
+        Number(opt?.votes ?? opt?.voteCount ?? opt?.answers) || 0,
+      );
+      const percent =
+        !pctBase || pctBase <= 0 ? 0 : Math.round((votes / pctBase) * 1000) / 10;
+      /** @type {Record<string, unknown>} */
+      const row = {
+        id,
+        label: String(opt?.label || ""),
+        order: typeof opt?.order === "number" ? opt.order : index,
+        answers: votes,
+        percent,
+      };
+      if (quizRevealed) row.isCorrect = Boolean(opt?.isCorrect);
+      return row;
+    })
+    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+
+  const question =
+    (typeof poll.question === "string" && poll.question.trim()) ||
+    (typeof poll.title === "string" && poll.title.trim()) ||
+    "Question";
+
+  return {
+    pollId: String(poll.id || ""),
+    question,
+    type,
+    status: String(poll.status || "").toUpperCase(),
+    respondents: respondents || answers,
+    answers,
+    percentBase: type === "MULTIPLE_CHOICE" ? "respondents" : "answers",
+    percentMayExceed100: type === "MULTIPLE_CHOICE",
+    quizRevealed,
+    options,
+    isTestMode: meta.isTestMode === true,
+  };
+}
+
+/**
  * Sélecteur éditeur : compatible + exposable surface résultats (#95).
  * Indépendant de miniSiteTabResults. Respecte landingKeepResultsAfter après clôture.
  * @param {{

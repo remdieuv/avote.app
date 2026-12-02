@@ -4899,6 +4899,8 @@ async function resolveMinisiteJournalAccess(req, slug) {
       liveState: true,
       isLocked: true,
       activePollId: true,
+      // V1.2 Lot 2 — visibilité blocs articleResult (Lot 0).
+      landingKeepResultsAfter: true,
     },
   });
   if (!event) {
