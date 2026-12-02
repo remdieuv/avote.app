@@ -155,6 +155,10 @@ const {
   assertArticleResultPollsForEvent,
   canInsertArticleResults,
   mapArticleAdminJson,
+  resolvePublicArticleResults,
+  collectArticleResultPollIds,
+  ARTICLE_RESULT_NODE,
+  normalizeArticleQuestionPollId,
 } = require("./lib/eventArticles");
 const {
   MAX_ABOUT_PARTNERS,
@@ -6810,6 +6814,101 @@ app.get("/events/:eventId/articles/:articleId", requireAuth, async (req, res) =>
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
+
+/**
+ * V1.2 Lot 2 correctif — agrégats réels pour aperçu privé organisateur.
+ * Même pipeline que le public (`resolvePublicArticleResults`), auth propriétaire.
+ * Indépendant de miniSiteTabResults. Aucune donnée Lead/CRM.
+ *
+ * Query :
+ * - `pollIds=a,b,c` (prioritaire, éditeur live / bodyDoc non sauvé)
+ * - sinon bodyDoc de `articleId` si fourni dans le path articles/:id/results
+ */
+async function handleAdminArticleResults(req, res, opts = {}) {
+  try {
+    const { eventId } = req.params;
+    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: {
+        id: true,
+        liveState: true,
+        isLocked: true,
+        isLiveConsumed: true,
+        landingKeepResultsAfter: true,
+        consultationMode: true,
+        selfServiceSelectedPollIds: true,
+      },
+    });
+    if (!event) {
+      return res.status(404).json({ error: "Événement introuvable." });
+    }
+
+    /** @type {unknown} */
+    let bodyDoc = null;
+    const pollIdsRaw =
+      typeof req.query.pollIds === "string" ? req.query.pollIds : "";
+    const fromQuery = pollIdsRaw
+      .split(",")
+      .map((x) => normalizeArticleQuestionPollId(x))
+      .filter(Boolean);
+    if (fromQuery.length > 0) {
+      bodyDoc = {
+        type: "doc",
+        content: fromQuery.map((pollId) => ({
+          type: ARTICLE_RESULT_NODE,
+          attrs: { pollId },
+        })),
+      };
+    } else if (opts.fromArticleId) {
+      const aid =
+        typeof req.params.articleId === "string"
+          ? req.params.articleId.trim()
+          : "";
+      if (!aid) {
+        return res.status(400).json({ error: "articleId invalide." });
+      }
+      const row = await prisma.eventArticle.findFirst({
+        where: { id: aid, eventId },
+        select: { bodyDoc: true },
+      });
+      if (!row) {
+        return res.status(404).json({
+          error: "Article introuvable.",
+          code: "ARTICLE_NOT_FOUND",
+        });
+      }
+      bodyDoc = row.bodyDoc;
+    } else {
+      return res.status(400).json({
+        error: "pollIds ou articleId requis.",
+        code: "ARTICLE_RESULTS_INPUT",
+      });
+    }
+
+    const resolved = await resolvePublicArticleResults(prisma, event, bodyDoc);
+    return res.json({
+      articleResults: resolved.resultsByPollId,
+      pollIds: collectArticleResultPollIds(bodyDoc),
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+}
+
+app.get(
+  "/events/:eventId/articles/:articleId/results",
+  requireAuth,
+  (req, res) => handleAdminArticleResults(req, res, { fromArticleId: true }),
+);
+
+app.get("/events/:eventId/article-results", requireAuth, (req, res) =>
+  handleAdminArticleResults(req, res, { fromArticleId: false }),
+);
 
 /** Création brouillon — quota FOR UPDATE (anti-course). */
 app.post("/events/:eventId/articles", requireAuth, async (req, res) => {

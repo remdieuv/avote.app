@@ -20,6 +20,7 @@ import {
   articleEditorIsDirty,
   articleStatusLabel,
   cloneJson,
+  collectArticleResultPollIds,
   countTipTapTextChars,
 } from "@/lib/articleEditor";
 import { ArticleBodyView } from "@/components/articles/ArticleBodyView";
@@ -78,7 +79,14 @@ export function ArticleEditor({ eventId, articleId = null }) {
      *   leadEnabled?: boolean;
      *   status?: string | null;
      *   landingResultHidden?: boolean;
+     *   voteCount?: number;
+     *   votersCount?: number;
+     *   quizRevealed?: boolean;
+     *   options?: object[];
      * }> } */ ([]),
+  );
+  const [articleResults, setArticleResults] = useState(
+    /** @type {Record<string, object> | null} */ (null),
   );
   const [eventMeta, setEventMeta] = useState(
     /** @type {{
@@ -235,6 +243,21 @@ export function ArticleEditor({ eventId, articleId = null }) {
               leadEnabled: Boolean(p.leadEnabled),
               status: typeof p.status === "string" ? p.status : null,
               landingResultHidden: Boolean(p.landingResultHidden),
+              // Agrégats régie — nécessaires si le fetch article-results échoue.
+              voteCount: Number(p.voteCount) || 0,
+              votersCount:
+                Number(p.votersCount) > 0 ? Number(p.votersCount) : undefined,
+              quizRevealed: Boolean(p.quizRevealed),
+              options: Array.isArray(p.options)
+                ? p.options.map((o) => ({
+                    id: o?.id != null ? String(o.id) : "",
+                    label: typeof o?.label === "string" ? o.label : "",
+                    order: typeof o?.order === "number" ? o.order : 0,
+                    votes: Number(o?.votes ?? o?.voteCount) || 0,
+                    voteCount: Number(o?.voteCount ?? o?.votes) || 0,
+                    isCorrect: Boolean(o?.isCorrect),
+                  }))
+                : [],
             })),
         );
       } catch {
@@ -245,6 +268,37 @@ export function ArticleEditor({ eventId, articleId = null }) {
       cancelled = true;
     };
   }, [eventId]);
+
+  // Agrégats réels pour l’aperçu privé (même pipeline que le public).
+  useEffect(() => {
+    const ids = collectArticleResultPollIds(bodyDoc);
+    if (!eventId || ids.length === 0) {
+      setArticleResults(null);
+      return;
+    }
+    let cancelled = false;
+    const qs = encodeURIComponent(ids.join(","));
+    (async () => {
+      try {
+        const res = await adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/article-results?pollIds=${qs}`,
+          { cache: "no-store" },
+        );
+        const body = await res.json().catch(() => ({}));
+        if (cancelled || !res.ok) return;
+        setArticleResults(
+          body.articleResults && typeof body.articleResults === "object"
+            ? body.articleResults
+            : null,
+        );
+      } catch {
+        /* fallback : buildArticleResultViewModelFromPoll via pollById */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, bodyDoc]);
 
   useEffect(() => {
     const onBeforeUnload = (e) => {
@@ -696,6 +750,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
             bodyDoc={bodyDoc}
             coverPreview={coverPreview}
             pollById={pollById}
+            articleResults={articleResults}
           />
         ) : (
           <div
@@ -930,7 +985,14 @@ export function ArticleEditor({ eventId, articleId = null }) {
   );
 }
 
-function ArticlePreviewPanel({ title, dek, bodyDoc, coverPreview, pollById }) {
+function ArticlePreviewPanel({
+  title,
+  dek,
+  bodyDoc,
+  coverPreview,
+  pollById,
+  articleResults = null,
+}) {
   return (
     <article
       data-testid="article-private-preview"
@@ -1002,6 +1064,7 @@ function ArticlePreviewPanel({ title, dek, bodyDoc, coverPreview, pollById }) {
           showResultBlocks
           questionPreviewMode
           pollById={pollById}
+          articleResults={articleResults}
         />
       </div>
     </article>
