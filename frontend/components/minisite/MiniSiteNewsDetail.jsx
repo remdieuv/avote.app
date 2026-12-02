@@ -41,6 +41,9 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
   const [participation, setParticipation] = useState(
     /** @type {null | Record<string, unknown>} */ (null),
   );
+  const [articleResults, setArticleResults] = useState(
+    /** @type {null | Record<string, object>} */ (null),
+  );
 
   const load = useCallback(async () => {
     try {
@@ -60,6 +63,7 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
         setNews(null);
         setArticle(null);
         setParticipation(null);
+        setArticleResults(null);
         setKind(null);
         return;
       }
@@ -72,6 +76,7 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
         setNews(null);
         setArticle(null);
         setParticipation(null);
+        setArticleResults(null);
         setKind(null);
         return;
       }
@@ -83,18 +88,25 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
             ? body.participation
             : null,
         );
+        setArticleResults(
+          body.articleResults && typeof body.articleResults === "object"
+            ? body.articleResults
+            : null,
+        );
         setNews(null);
       } else if (body?.news && typeof body.news === "object") {
         setKind("news");
         setNews(body.news);
         setArticle(null);
         setParticipation(null);
+        setArticleResults(null);
       } else {
         setError("Publication introuvable.");
         setKind(null);
         setNews(null);
         setArticle(null);
         setParticipation(null);
+        setArticleResults(null);
       }
       setError(null);
     } catch {
@@ -102,6 +114,7 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
       setNews(null);
       setArticle(null);
       setParticipation(null);
+      setArticleResults(null);
       setKind(null);
     } finally {
       setLoading(false);
@@ -148,6 +161,7 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
           article={article}
           accent={accent}
           participation={participation}
+          articleResults={articleResults}
           primaryColor={
             typeof landingPayload?.primaryColor === "string"
               ? landingPayload.primaryColor
@@ -269,6 +283,7 @@ function ArticleDetailView({
   article,
   accent,
   participation,
+  articleResults,
   primaryColor,
 }) {
   const [bodyDoc, setBodyDoc] = useState(
@@ -277,6 +292,11 @@ function ArticleDetailView({
   const [liveParticipation, setLiveParticipation] = useState(
     /** @type {null | Record<string, unknown>} */ (
       participation && typeof participation === "object" ? participation : null
+    ),
+  );
+  const [liveArticleResults, setLiveArticleResults] = useState(
+    /** @type {null | Record<string, object>} */ (
+      articleResults && typeof articleResults === "object" ? articleResults : null
     ),
   );
   const [accessError, setAccessError] = useState(
@@ -288,8 +308,11 @@ function ArticleDetailView({
     setLiveParticipation(
       participation && typeof participation === "object" ? participation : null,
     );
+    setLiveArticleResults(
+      articleResults && typeof articleResults === "object" ? articleResults : null,
+    );
     setAccessError(null);
-  }, [article, participation]);
+  }, [article, participation, articleResults]);
 
   const onPublicArticleResync = useCallback((payload) => {
     if (!payload || typeof payload !== "object") return;
@@ -301,6 +324,7 @@ function ArticleDetailView({
       );
       setBodyDoc(null);
       setLiveParticipation(null);
+      setLiveArticleResults(null);
       return;
     }
     if (payload.article && typeof payload.article === "object") {
@@ -311,6 +335,11 @@ function ArticleDetailView({
     }
     if (payload.participation && typeof payload.participation === "object") {
       setLiveParticipation(payload.participation);
+    }
+    if (payload.articleResults && typeof payload.articleResults === "object") {
+      setLiveArticleResults(
+        /** @type {Record<string, object>} */ (payload.articleResults),
+      );
     }
     setAccessError(null);
   }, []);
@@ -426,11 +455,12 @@ function ArticleDetailView({
           label="Partager"
         />
       </div>
-      <div style={{ marginTop: "1.25rem", maxWidth: 760 }}>
+      <div style={{ marginTop: "1.25rem", width: "100%" }}>
         <ArticleBodyInteractiveOrLiveCta
           slug={slug}
           bodyDoc={bodyDoc}
           accent={accent}
+          articleResults={liveArticleResults}
         />
       </div>
     </article>
@@ -440,8 +470,14 @@ function ArticleDetailView({
 
 /**
  * Libre-service : blocs interactifs. Live animé : CTA unique « Rejoindre le live ».
+ * V1.2 Lot 2 : articleResults pour les graphiques éditoriaux.
  */
-function ArticleBodyInteractiveOrLiveCta({ slug, bodyDoc, accent }) {
+function ArticleBodyInteractiveOrLiveCta({
+  slug,
+  bodyDoc,
+  accent,
+  articleResults,
+}) {
   const ctx = useArticleParticipation();
   const inline = ctx?.articleInlineEnabled === true;
   const showCta = ctx?.showJoinLiveCta === true;
@@ -449,7 +485,12 @@ function ArticleBodyInteractiveOrLiveCta({ slug, bodyDoc, accent }) {
 
   return (
     <>
-      <ArticleBodyView doc={bodyDoc} interactiveQuestions={inline} />
+      <ArticleBodyView
+        doc={bodyDoc}
+        interactiveQuestions={inline}
+        articleResults={articleResults}
+        resultAccent={accent}
+      />
       {showCta ? (
         <div
           data-testid="article-join-live-cta"

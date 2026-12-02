@@ -14,6 +14,7 @@ const {
   mapPublicArticleListItem,
   mapPublicArticleDetail,
   resolvePublicArticleInteractive,
+  resolvePublicArticleResults,
 } = require("./eventArticles");
 
 const JOURNAL_TITLE_MAX = 120;
@@ -354,10 +355,16 @@ async function buildMinisiteJournalEntryDetail(db, event, entryId, ctx) {
       event,
       articleRow.bodyDoc,
     );
+    const articleResultsResolved = await resolvePublicArticleResults(
+      db,
+      event,
+      articleRow.bodyDoc,
+    );
     const article = mapPublicArticleDetail(articleRow, {
       resolveMediaUrl: ctx.resolveMediaUrl,
       slug: ctx.slug,
       exposablePollIds: interactive.exposablePollIds,
+      exposableResultPollIds: articleResultsResolved.exposableResultPollIds,
     });
     if (article) {
       return {
@@ -368,8 +375,13 @@ async function buildMinisiteJournalEntryDetail(db, event, entryId, ctx) {
           isTestMode: event.isLiveConsumed === false,
           kind: "article",
           article,
-          /** Axes participation pour embed article (Lot 2) — pas de résultats. */
+          /** Axes participation pour embed questions (V1.1) — suppressResults côté FE. */
           participation: interactive.participation,
+          /**
+           * V1.2 Lot 2 — agrégats publics pour blocs articleResult.
+           * Indépendant de miniSiteTabResults ; aucune donnée Lead/CRM.
+           */
+          articleResults: articleResultsResolved.resultsByPollId,
           seo: ctx.seo || null,
         },
       };

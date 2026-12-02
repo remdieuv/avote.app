@@ -935,9 +935,11 @@ function ArticlePreviewPanel({ title, dek, bodyDoc, coverPreview, pollById }) {
     <article
       data-testid="article-private-preview"
       style={{
-        maxWidth: 720,
+        maxWidth: 1080,
         margin: "0 auto",
+        width: "100%",
         padding: "0.5rem 0 2rem",
+        boxSizing: "border-box",
       }}
     >
       <p

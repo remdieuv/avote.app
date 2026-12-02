@@ -15,7 +15,9 @@ const {
 } = require("./consultationMode");
 const {
   isMinisiteResultsSupportedType,
+  buildPublicResultPayload,
 } = require("./miniSiteResults");
+const { fetchPollVoteAggregates } = require("./voteAggregates");
 
 const ARTICLE_STATUS = Object.freeze({
   DRAFT: "DRAFT",
@@ -274,24 +276,38 @@ function stripArticleQuestionNodes(doc) {
 }
 
 /**
- * Conserve uniquement les blocs question dont le pollId est dans `allowedPollIds`.
- * Les blocs articleResult sont toujours retirés (V1.2 Lot 1 — pas de public).
+ * @param {Set<string> | string[] | null | undefined} raw
+ * @returns {Set<string>}
+ */
+function toPollIdSet(raw) {
+  if (raw instanceof Set) return raw;
+  return new Set(
+    Array.isArray(raw)
+      ? raw.map((x) => normalizeArticleQuestionPollId(x)).filter(Boolean)
+      : [],
+  );
+}
+
+/**
+ * Conserve les blocs question / résultat dont le pollId est autorisé.
+ * V1.2 Lot 2 : `allowedResultPollIds` (Set) conserve les articleResult exposables ;
+ * omis / vide → articleResult retirés (compat Lot 1 / V1.1).
  * @param {unknown} doc
  * @param {Set<string> | string[] | null | undefined} allowedPollIds
+ * @param {Set<string> | string[] | null | undefined} [allowedResultPollIds]
  * @returns {object}
  */
-function filterArticleQuestionNodesByPollIds(doc, allowedPollIds) {
-  const allowed =
-    allowedPollIds instanceof Set
-      ? allowedPollIds
-      : new Set(
-          Array.isArray(allowedPollIds)
-            ? allowedPollIds
-                .map((x) => normalizeArticleQuestionPollId(x))
-                .filter(Boolean)
-            : [],
-        );
-  if (allowed.size === 0) {
+function filterArticleQuestionNodesByPollIds(
+  doc,
+  allowedPollIds,
+  allowedResultPollIds,
+) {
+  const allowed = toPollIdSet(allowedPollIds);
+  const allowedResults =
+    allowedResultPollIds === undefined
+      ? null
+      : toPollIdSet(allowedResultPollIds);
+  if (allowed.size === 0 && (!allowedResults || allowedResults.size === 0)) {
     return stripArticleQuestionNodes(doc);
   }
 
@@ -309,8 +325,15 @@ function filterArticleQuestionNodesByPollIds(doc, allowedPollIds) {
     const raw = /** @type {Record<string, unknown>} */ (node);
     const type = typeof raw.type === "string" ? raw.type : "";
     if (type === ARTICLE_RESULT_NODE) {
-      // V1.2 Lot 1 : jamais exposé publiquement (graphiques = Lot 2).
-      return null;
+      // Lot 2 : conserver uniquement les résultats exposables ; sinon strip.
+      if (!allowedResults || allowedResults.size === 0) return null;
+      const attrs =
+        raw.attrs && typeof raw.attrs === "object"
+          ? /** @type {Record<string, unknown>} */ (raw.attrs)
+          : {};
+      const pollId = normalizeArticleQuestionPollId(attrs.pollId);
+      if (!pollId || !allowedResults.has(pollId)) return null;
+      return { type: ARTICLE_RESULT_NODE, attrs: { pollId } };
     }
     if (type === ARTICLE_QUESTION_NODE) {
       const attrs =
@@ -449,6 +472,74 @@ async function resolvePublicArticleInteractive(db, event, bodyDoc) {
   }
 
   return { exposablePollIds, participation };
+}
+
+/**
+ * V1.2 Lot 2 — résout les blocs articleResult exposables + agrégats publics.
+ * Indépendant de miniSiteTabResults. Même surface / règles que le sélecteur éditeur.
+ * @param {{
+ *   poll: { findMany: Function };
+ *   $queryRaw?: Function;
+ * }} db
+ * @param {object} event
+ * @param {unknown} bodyDoc
+ * @returns {Promise<{
+ *   exposableResultPollIds: Set<string>;
+ *   resultsByPollId: Record<string, object>;
+ * }>}
+ */
+async function resolvePublicArticleResults(db, event, bodyDoc) {
+  /** @type {Set<string>} */
+  const exposableResultPollIds = new Set();
+  /** @type {Record<string, object>} */
+  const resultsByPollId = {};
+  const eventId =
+    typeof event?.id === "string" ? event.id.trim() : String(event?.id || "").trim();
+  const ids = [...new Set(collectArticleResultPollIds(bodyDoc))];
+  if (!eventId || ids.length === 0) {
+    return { exposableResultPollIds, resultsByPollId };
+  }
+
+  const rows = await db.poll.findMany({
+    where: { id: { in: ids }, eventId },
+    select: {
+      id: true,
+      title: true,
+      question: true,
+      type: true,
+      status: true,
+      order: true,
+      leadEnabled: true,
+      landingResultHidden: true,
+      quizRevealed: true,
+      updatedAt: true,
+      createdAt: true,
+      options: {
+        orderBy: { order: "asc" },
+        select: {
+          id: true,
+          label: true,
+          order: true,
+          isCorrect: true,
+          imageUrl: true,
+        },
+      },
+    },
+  });
+
+  const isTestMode = event.isLiveConsumed === false;
+  for (const poll of rows) {
+    if (!isArticleResultSelectablePoll({ event, poll })) continue;
+    const pollId = String(poll.id);
+    exposableResultPollIds.add(pollId);
+    const agg = await fetchPollVoteAggregates(db, poll.id);
+    const payload = buildPublicResultPayload(poll, agg, { isTestMode });
+    // Pas de lien forcé vers l’onglet Résultats (indépendance Lot 0 / Lot 1).
+    payload.sharePath = null;
+    resultsByPollId[pollId] = payload;
+  }
+
+  return { exposableResultPollIds, resultsByPollId };
 }
 
 /**
@@ -1238,16 +1329,27 @@ function mapPublicArticleListItem(article, opts = {}) {
  * @param {{
  *   slug?: string;
  *   resolveMediaUrl?: (url: string | null | undefined, publicId?: string | null) => string | null;
+ *   exposablePollIds?: Set<string> | string[] | null;
+ *   exposableResultPollIds?: Set<string> | string[] | null;
  * }} [opts]
  */
 function mapPublicArticleDetail(article, opts = {}) {
   const base = mapPublicArticleListItem(article, opts);
   if (!base) return null;
   const rawDoc = article.bodyDoc ?? EMPTY_TIP_TAP_DOC;
-  // V1.1 Lot 2 : ne conserver que les pollId exposables ; sinon strip total (défaut sûr).
+  const hasQuestionFilter =
+    opts.exposablePollIds instanceof Set || Array.isArray(opts.exposablePollIds);
+  const hasResultFilter =
+    opts.exposableResultPollIds instanceof Set ||
+    Array.isArray(opts.exposableResultPollIds);
+  // V1.1 / V1.2 : ne conserver que les pollId exposables ; sinon strip total (défaut sûr).
   const bodyDoc =
-    opts.exposablePollIds instanceof Set || Array.isArray(opts.exposablePollIds)
-      ? filterArticleQuestionNodesByPollIds(rawDoc, opts.exposablePollIds)
+    hasQuestionFilter || hasResultFilter
+      ? filterArticleQuestionNodesByPollIds(
+          rawDoc,
+          hasQuestionFilter ? opts.exposablePollIds : new Set(),
+          hasResultFilter ? opts.exposableResultPollIds : new Set(),
+        )
       : stripArticleQuestionNodes(rawDoc);
   return {
     ...base,
@@ -1397,6 +1499,7 @@ module.exports = {
   filterArticleQuestionNodesByPollIds,
   isArticleQuestionPubliclyExposable,
   resolvePublicArticleInteractive,
+  resolvePublicArticleResults,
   sanitizeArticleBodyDoc,
   assertArticleQuestionPollsForEvent,
   assertArticleResultPollsForEvent,

@@ -1230,7 +1230,13 @@ export function PollExperience({
     liveScene,
     selfServiceVotable,
   });
+  /**
+   * Articles (suppressResults) : jamais de bandeau « Consultation en pause »
+   * ni invitation à consulter les résultats — les résultats éditoriaux sont
+   * dans les blocs articleResult (V1.2 Lot 2). Sans régression salle.
+   */
   const consultationPausedSsEarly =
+    !suppressResults &&
     selfServiceModePoll &&
     poll?.selfServiceOpen === false &&
     !voteSessionOpen;

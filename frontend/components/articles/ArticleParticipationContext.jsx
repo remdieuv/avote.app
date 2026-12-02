@@ -103,6 +103,7 @@ function readParticipationAxes(participation) {
  *   onPublicArticleResync?: ((payload: {
  *     article?: Record<string, unknown> | null;
  *     participation?: Record<string, unknown> | null;
+ *     articleResults?: Record<string, object> | null;
  *     inaccessible?: boolean;
  *     error?: string | null;
  *     code?: string | null;
@@ -321,6 +322,10 @@ export function ArticleParticipationProvider({
         inaccessible: false,
         article: body.article,
         participation: nextParticipation,
+        articleResults:
+          body.articleResults && typeof body.articleResults === "object"
+            ? body.articleResults
+            : null,
         error: null,
         code: null,
       });
