@@ -7,11 +7,15 @@
 const {
   PUBLIC_POLL_SURFACE,
   isPollPubliclyExposable,
+  isPublicLeadCrmExcluded,
 } = require("./publicPollVisibility");
 const {
   CONSULTATION_MODE,
   normalizeConsultationMode,
 } = require("./consultationMode");
+const {
+  isMinisiteResultsSupportedType,
+} = require("./miniSiteResults");
 
 const ARTICLE_STATUS = Object.freeze({
   DRAFT: "DRAFT",
@@ -37,6 +41,10 @@ const ARTICLE_MAX_DEPTH = 24;
  */
 const ARTICLE_QUESTION_MAX = 10;
 const ARTICLE_QUESTION_NODE = "articleQuestion";
+
+/** V1.2 Lot 1 — blocs résultats (indépendants des questions interactives). */
+const ARTICLE_RESULT_MAX = 10;
+const ARTICLE_RESULT_NODE = "articleResult";
 
 /**
  * Types opérationnels pouvant être référencés dans un article.
@@ -67,6 +75,7 @@ const ALLOWED_NODE_TYPES = new Set([
   "listItem",
   "hardBreak",
   ARTICLE_QUESTION_NODE,
+  ARTICLE_RESULT_NODE,
 ]);
 
 const ALLOWED_MARK_TYPES = new Set(["bold", "italic", "link"]);
@@ -98,6 +107,54 @@ function isArticleQuestionCompatiblePoll(poll) {
 }
 
 /**
+ * V1.2 — insertion résultats réservée aux événements réels définitivement terminés.
+ * @param {{ liveState?: unknown; isLocked?: unknown } | null | undefined} event
+ */
+function canInsertArticleResults(event) {
+  return (
+    String(event?.liveState || "").toUpperCase() === "FINISHED" &&
+    event?.isLocked === true
+  );
+}
+
+/**
+ * Types / exclusions alignés onglet Résultats (Lead CRM exclu, concours OK).
+ * @param {{ type?: unknown; leadEnabled?: unknown; status?: unknown } | null | undefined} poll
+ */
+function isArticleResultCompatiblePoll(poll) {
+  if (!poll) return false;
+  if (String(poll.status || "").toUpperCase() === "ARCHIVED") return false;
+  if (!isMinisiteResultsSupportedType(poll.type)) return false;
+  if (isPublicLeadCrmExcluded(poll)) return false;
+  return true;
+}
+
+/**
+ * Sélecteur éditeur : compatible + exposable surface résultats (#95).
+ * Indépendant de miniSiteTabResults. Respecte landingKeepResultsAfter après clôture.
+ * @param {{
+ *   event?: object | null;
+ *   poll?: object | null;
+ * }} input
+ */
+function isArticleResultSelectablePoll(input = {}) {
+  const event = input.event && typeof input.event === "object" ? input.event : {};
+  const poll = input.poll && typeof input.poll === "object" ? input.poll : null;
+  if (!isArticleResultCompatiblePoll(poll)) return false;
+  if (
+    String(event.liveState || "").toUpperCase() === "FINISHED" &&
+    event.landingKeepResultsAfter === false
+  ) {
+    return false;
+  }
+  return isPollPubliclyExposable({
+    event,
+    poll,
+    surface: PUBLIC_POLL_SURFACE.MINISITE_RESULTS,
+  });
+}
+
+/**
  * Collecte ordonnée des pollId (doublons inclus si présents).
  * @param {unknown} doc
  * @returns {string[]}
@@ -110,6 +167,34 @@ function collectArticleQuestionPollIds(doc) {
     if (!node || typeof node !== "object") return;
     const raw = /** @type {Record<string, unknown>} */ (node);
     if (raw.type === ARTICLE_QUESTION_NODE) {
+      const attrs =
+        raw.attrs && typeof raw.attrs === "object"
+          ? /** @type {Record<string, unknown>} */ (raw.attrs)
+          : {};
+      const id = normalizeArticleQuestionPollId(attrs.pollId);
+      if (id) ids.push(id);
+      return;
+    }
+    if (Array.isArray(raw.content)) {
+      for (const child of raw.content) walk(child);
+    }
+  }
+  walk(doc);
+  return ids;
+}
+
+/**
+ * @param {unknown} doc
+ * @returns {string[]}
+ */
+function collectArticleResultPollIds(doc) {
+  /** @type {string[]} */
+  const ids = [];
+  /** @param {unknown} node */
+  function walk(node) {
+    if (!node || typeof node !== "object") return;
+    const raw = /** @type {Record<string, unknown>} */ (node);
+    if (raw.type === ARTICLE_RESULT_NODE) {
       const attrs =
         raw.attrs && typeof raw.attrs === "object"
           ? /** @type {Record<string, unknown>} */ (raw.attrs)
@@ -145,7 +230,10 @@ function stripArticleQuestionNodes(doc) {
     if (!node || typeof node !== "object") return null;
     const raw = /** @type {Record<string, unknown>} */ (node);
     const type = typeof raw.type === "string" ? raw.type : "";
-    if (type === ARTICLE_QUESTION_NODE) return null;
+    // V1.2 Lot 1 : strip aussi articleResult (aucune fuite publique).
+    if (type === ARTICLE_QUESTION_NODE || type === ARTICLE_RESULT_NODE) {
+      return null;
+    }
 
     /** @type {Record<string, unknown>} */
     const out = { type };
@@ -186,8 +274,8 @@ function stripArticleQuestionNodes(doc) {
 }
 
 /**
- * Conserve uniquement les blocs dont le pollId est dans `allowedPollIds`.
- * Les autres références (non exposables / orphelines) sont retirées — pas de fuite.
+ * Conserve uniquement les blocs question dont le pollId est dans `allowedPollIds`.
+ * Les blocs articleResult sont toujours retirés (V1.2 Lot 1 — pas de public).
  * @param {unknown} doc
  * @param {Set<string> | string[] | null | undefined} allowedPollIds
  * @returns {object}
@@ -220,6 +308,10 @@ function filterArticleQuestionNodesByPollIds(doc, allowedPollIds) {
     if (!node || typeof node !== "object") return null;
     const raw = /** @type {Record<string, unknown>} */ (node);
     const type = typeof raw.type === "string" ? raw.type : "";
+    if (type === ARTICLE_RESULT_NODE) {
+      // V1.2 Lot 1 : jamais exposé publiquement (graphiques = Lot 2).
+      return null;
+    }
     if (type === ARTICLE_QUESTION_NODE) {
       const attrs =
         raw.attrs && typeof raw.attrs === "object"
@@ -579,6 +671,7 @@ function sanitizeMarks(marks) {
  *   nodeCount: { n: number };
  *   textParts: string[];
  *   questionPollIds: string[];
+ *   resultPollIds: string[];
  * }} ctx
  * @returns {{ ok: true; node: object } | { ok: false; error: string; code?: string }}
  */
@@ -678,6 +771,62 @@ function sanitizeNode(node, ctx) {
     return { ok: true, node: out };
   }
 
+  if (type === ARTICLE_RESULT_NODE) {
+    const attrs =
+      raw.attrs && typeof raw.attrs === "object"
+        ? /** @type {Record<string, unknown>} */ (raw.attrs)
+        : {};
+    const pollId = normalizeArticleQuestionPollId(attrs.pollId);
+    if (!pollId) {
+      return {
+        ok: false,
+        error: "Bloc résultat : pollId invalide.",
+        code: "ARTICLE_RESULT_INVALID",
+      };
+    }
+    for (const key of Object.keys(attrs)) {
+      if (key !== "pollId") {
+        return {
+          ok: false,
+          error: `Attributs non autorisés sur ${ARTICLE_RESULT_NODE}.`,
+          code: "ARTICLE_RESULT_INVALID",
+        };
+      }
+    }
+    if (raw.content != null) {
+      return {
+        ok: false,
+        error: "Un bloc résultat ne peut pas contenir de contenu enfant.",
+        code: "ARTICLE_RESULT_INVALID",
+      };
+    }
+    if (!Array.isArray(ctx.resultPollIds)) {
+      return {
+        ok: false,
+        error: "Contexte de sanitization invalide (resultPollIds).",
+        code: "ARTICLE_RESULT_INVALID",
+      };
+    }
+    if (ctx.resultPollIds.includes(pollId)) {
+      return {
+        ok: false,
+        error: "Cette question a déjà un bloc résultat dans l’article.",
+        code: "ARTICLE_RESULT_DUPLICATE",
+      };
+    }
+    if (ctx.resultPollIds.length >= ARTICLE_RESULT_MAX) {
+      return {
+        ok: false,
+        error: `Maximum ${ARTICLE_RESULT_MAX} blocs résultats par article.`,
+        code: "ARTICLE_RESULT_LIMIT",
+      };
+    }
+    ctx.resultPollIds.push(pollId);
+    out.attrs = { pollId };
+    // Pas de contribution à bodyText / excerpts — ni duplication des résultats.
+    return { ok: true, node: out };
+  }
+
   if (type === "heading") {
     const attrs =
       raw.attrs && typeof raw.attrs === "object"
@@ -693,9 +842,10 @@ function sanitizeNode(node, ctx) {
   if (
     Object.prototype.hasOwnProperty.call(raw, "attrs") &&
     type !== "heading" &&
-    type !== ARTICLE_QUESTION_NODE
+    type !== ARTICLE_QUESTION_NODE &&
+    type !== ARTICLE_RESULT_NODE
   ) {
-    // Aucun autre attribut autorisé hors heading / articleQuestion.
+    // Aucun autre attribut autorisé hors heading / articleQuestion / articleResult.
     const attrs = raw.attrs;
     if (attrs != null && typeof attrs === "object" && Object.keys(attrs).length > 0) {
       return { ok: false, error: `Attributs non autorisés sur ${type}.` };
@@ -711,6 +861,7 @@ function sanitizeNode(node, ctx) {
         nodeCount: ctx.nodeCount,
         textParts: ctx.textParts,
         questionPollIds: ctx.questionPollIds,
+        resultPollIds: ctx.resultPollIds,
       });
       if (!sanitized.ok) return sanitized;
       if (
@@ -764,6 +915,7 @@ function sanitizeNode(node, ctx) {
  *   bodyDoc: object;
  *   bodyText: string;
  *   questionPollIds: string[];
+ *   resultPollIds: string[];
  * } | {
  *   ok: false;
  *   error: string;
@@ -779,6 +931,7 @@ function sanitizeArticleBodyDoc(raw) {
         : JSON.parse(JSON.stringify(EMPTY_TIP_TAP_DOC)),
       bodyText: "",
       questionPollIds: [],
+      resultPollIds: [],
     };
   }
   let serialized;
@@ -808,11 +961,14 @@ function sanitizeArticleBodyDoc(raw) {
   const textParts = /** @type {string[]} */ ([]);
   /** @type {string[]} */
   const questionPollIds = [];
+  /** @type {string[]} */
+  const resultPollIds = [];
   const sanitized = sanitizeNode(raw, {
     depth: 0,
     nodeCount: { n: 0 },
     textParts,
     questionPollIds,
+    resultPollIds,
   });
   if (!sanitized.ok) {
     return {
@@ -841,6 +997,7 @@ function sanitizeArticleBodyDoc(raw) {
     bodyDoc: sanitized.node,
     bodyText,
     questionPollIds: [...questionPollIds],
+    resultPollIds: [...resultPollIds],
   };
 }
 
@@ -910,6 +1067,79 @@ async function assertArticleQuestionPollsForEvent(db, eventId, pollIds) {
         ok: false,
         error: "Type de question incompatible avec les articles interactifs.",
         code: "ARTICLE_QUESTION_TYPE",
+      };
+    }
+  }
+  return { ok: true, orphanPollIds };
+}
+
+/**
+ * Vérifie l’appartenance / type des polls référencés par des blocs résultats.
+ * Orphelins (supprimés) : OK — l’éditeur affiche un état « indisponible ».
+ * Mauvais événement ou type incompatible : refus.
+ * La sélection exposable n’est PAS exigée à l’enregistrement (références privées conservées).
+ *
+ * @param {import("@prisma/client").PrismaClient | { poll: { findMany: Function } }} db
+ * @param {string} eventId
+ * @param {string[]} pollIds
+ * @returns {Promise<{
+ *   ok: true;
+ *   orphanPollIds: string[];
+ * } | {
+ *   ok: false;
+ *   error: string;
+ *   code: string;
+ * }>}
+ */
+async function assertArticleResultPollsForEvent(db, eventId, pollIds) {
+  const eid = typeof eventId === "string" ? eventId.trim() : "";
+  const ids = Array.isArray(pollIds)
+    ? [...new Set(pollIds.map((x) => normalizeArticleQuestionPollId(x)).filter(Boolean))]
+    : [];
+  if (!eid) {
+    return {
+      ok: false,
+      error: "Événement invalide pour les blocs résultats.",
+      code: "ARTICLE_RESULT_INVALID",
+    };
+  }
+  if (ids.length === 0) {
+    return { ok: true, orphanPollIds: [] };
+  }
+
+  const rows = await db.poll.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      eventId: true,
+      type: true,
+      leadEnabled: true,
+      status: true,
+    },
+  });
+  /** @type {Map<string, { id: string; eventId: string; type: string; leadEnabled: boolean; status: string }>} */
+  const byId = new Map(rows.map((r) => [String(r.id), r]));
+
+  /** @type {string[]} */
+  const orphanPollIds = [];
+  for (const id of ids) {
+    const poll = byId.get(id);
+    if (!poll) {
+      orphanPollIds.push(id);
+      continue;
+    }
+    if (String(poll.eventId) !== eid) {
+      return {
+        ok: false,
+        error: "Une question résultat n’appartient pas à cet événement.",
+        code: "ARTICLE_RESULT_WRONG_EVENT",
+      };
+    }
+    if (!isArticleResultCompatiblePoll(poll)) {
+      return {
+        ok: false,
+        error: "Type de question incompatible avec les blocs résultats.",
+        code: "ARTICLE_RESULT_TYPE",
       };
     }
   }
@@ -1139,6 +1369,8 @@ module.exports = {
   ARTICLE_QUESTION_MAX,
   ARTICLE_QUESTION_NODE,
   ARTICLE_QUESTION_COMPATIBLE_TYPES,
+  ARTICLE_RESULT_MAX,
+  ARTICLE_RESULT_NODE,
   EMPTY_TIP_TAP_DOC,
   ALLOWED_NODE_TYPES,
   ALLOWED_MARK_TYPES,
@@ -1156,13 +1388,18 @@ module.exports = {
   articleCoverPublicIdBelongsToEvent,
   normalizeArticleQuestionPollId,
   isArticleQuestionCompatiblePoll,
+  canInsertArticleResults,
+  isArticleResultCompatiblePoll,
+  isArticleResultSelectablePoll,
   collectArticleQuestionPollIds,
+  collectArticleResultPollIds,
   stripArticleQuestionNodes,
   filterArticleQuestionNodesByPollIds,
   isArticleQuestionPubliclyExposable,
   resolvePublicArticleInteractive,
   sanitizeArticleBodyDoc,
   assertArticleQuestionPollsForEvent,
+  assertArticleResultPollsForEvent,
   sanitizeHttpHref,
   excerptArticleText,
   articleSharePath,

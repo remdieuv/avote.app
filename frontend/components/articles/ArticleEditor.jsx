@@ -77,7 +77,18 @@ export function ArticleEditor({ eventId, articleId = null }) {
      *   type?: string | null;
      *   leadEnabled?: boolean;
      *   status?: string | null;
+     *   landingResultHidden?: boolean;
      * }> } */ ([]),
+  );
+  const [eventMeta, setEventMeta] = useState(
+    /** @type {{
+     *   liveState?: string | null;
+     *   isLocked?: boolean;
+     *   isLiveConsumed?: boolean | null;
+     *   consultationMode?: string | null;
+     *   landingKeepResultsAfter?: boolean | null;
+     *   selfServiceSelectedPollIds?: string[] | null;
+     * } | null} */ (null),
   );
 
   const [baseline, setBaseline] = useState(() => ({
@@ -191,6 +202,28 @@ export function ArticleEditor({ eventId, articleId = null }) {
         const body = await res.json().catch(() => ({}));
         if (cancelled || !res.ok) return;
         const polls = Array.isArray(body.polls) ? body.polls : [];
+        setEventMeta({
+          liveState:
+            typeof body.liveState === "string" ? body.liveState : null,
+          isLocked: Boolean(body.isLocked),
+          isLiveConsumed:
+            body.isLiveConsumed == null ? null : Boolean(body.isLiveConsumed),
+          consultationMode:
+            typeof body.consultationMode === "string"
+              ? body.consultationMode
+              : null,
+          landingKeepResultsAfter:
+            body.landingKeepResultsAfter == null
+              ? null
+              : Boolean(body.landingKeepResultsAfter),
+          selfServiceSelectedPollIds: Array.isArray(
+            body.selfServiceSelectedPollIds,
+          )
+            ? body.selfServiceSelectedPollIds
+                .map((x) => String(x || "").trim())
+                .filter(Boolean)
+            : [],
+        });
         setEventPolls(
           polls
             .filter((p) => p && typeof p.id === "string")
@@ -201,6 +234,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
               type: typeof p.type === "string" ? p.type : null,
               leadEnabled: Boolean(p.leadEnabled),
               status: typeof p.status === "string" ? p.status : null,
+              landingResultHidden: Boolean(p.landingResultHidden),
             })),
         );
       } catch {
@@ -857,6 +891,7 @@ export function ArticleEditor({ eventId, articleId = null }) {
                   value={bodyDoc}
                   disabled={busy}
                   polls={eventPolls}
+                  eventMeta={eventMeta}
                   onChange={(doc) => setBodyDoc(doc)}
                 />
               </div>
@@ -962,6 +997,7 @@ function ArticlePreviewPanel({ title, dek, bodyDoc, coverPreview, pollById }) {
         <ArticleBodyView
           doc={bodyDoc}
           showQuestionBlocks
+          showResultBlocks
           questionPreviewMode
           pollById={pollById}
         />

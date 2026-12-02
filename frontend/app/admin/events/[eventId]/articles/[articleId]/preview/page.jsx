@@ -223,6 +223,7 @@ export default function ArticlePrivatePreviewPage() {
             <ArticleBodyView
               doc={article.bodyDoc}
               showQuestionBlocks
+              showResultBlocks
               questionPreviewMode
               pollById={pollById}
             />
