@@ -36,15 +36,16 @@ function test(name, fn) {
   }
 }
 
-test("section Fil dans admin landing", () => {
+test("section Fil/Journal dans admin landing", () => {
   assert.match(customization, /LandingFeedAdminPanel/);
-  assert.match(customization, /Fil de l/);
+  assert.match(customization, /Fil de l|panelMode="journal"/);
   assert.match(customization, /closedLandingPolls/);
   assert.match(feedAdmin, /data-testid="landing-feed-admin"/);
   assert.match(feedAdmin, /Publier une photo/);
   assert.match(feedAdmin, /Publier l’actualité|Publier le message/);
   assert.match(feedAdmin, /Publications \(récent/);
   assert.match(feedAdmin, /Résultats dans le fil/);
+  assert.match(customization, /panelMode="results"/);
 });
 
 test("pas de doublon Moments live séparé", () => {

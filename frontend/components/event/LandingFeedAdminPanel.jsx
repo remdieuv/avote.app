@@ -35,6 +35,7 @@ const TITLE_MAX = 120;
  *   btnPrimaryStyle?: Record<string, string | number>;
  *   btnSecondaryStyle?: Record<string, string | number>;
  *   hintStyle?: Record<string, string | number>;
+ *   panelMode?: "full" | "journal" | "results";
  * }} props
  */
 export function LandingFeedAdminPanel({
@@ -52,7 +53,11 @@ export function LandingFeedAdminPanel({
   btnPrimaryStyle,
   btnSecondaryStyle,
   hintStyle,
+  panelMode = "full",
 }) {
+  const mode = panelMode === "journal" || panelMode === "results" ? panelMode : "full";
+  const showJournalBlocks = mode === "full" || mode === "journal";
+  const showResultsBlock = mode === "full" || mode === "results";
   const [messages, setMessages] = useState(
     /** @type {{ id: string; title: string | null; body: string; imageUrl: string | null; imageUrlStored: string | null; hidden: boolean; createdAt: string }[]} */ (
       []
@@ -499,8 +504,21 @@ export function LandingFeedAdminPanel({
   const atMaxPhotos = photos.length >= photosMax;
   const actionsLocked = busy || photoBusy;
 
+  const heading =
+    mode === "journal"
+      ? "Journal"
+      : mode === "results"
+        ? "Résultats dans le fil"
+        : "Fil de l'événement";
+  const headingHint =
+    mode === "journal"
+      ? `Actualités courtes, articles éditoriaux et Moments live. Photos Moments ${photos.length}/${photosMax}.`
+      : mode === "results"
+        ? "Questions terminées publiées automatiquement (hors Lead CRM). Masquez individuellement si besoin."
+        : `Actualités courtes, articles éditoriaux, Moments live et résultats terminés. Photos Moments ${photos.length}/${photosMax}.`;
+
   return (
-    <section style={shell} data-testid="landing-feed-admin">
+    <section style={shell} data-testid="landing-feed-admin" data-panel-mode={mode}>
       <div
         style={{
           display: "flex",
@@ -521,14 +539,12 @@ export function LandingFeedAdminPanel({
             color: "#64748b",
           }}
         >
-          Fil de l&apos;événement
+          {heading}
         </h2>
       </div>
-      <p style={hint}>
-        Actualités courtes, articles éditoriaux, Moments live et résultats
-        terminés. Photos Moments {photos.length}/{photosMax}.
-      </p>
+      <p style={hint}>{headingHint}</p>
 
+      {showJournalBlocks ? (
       <div
         style={{
           display: "flex",
@@ -781,7 +797,10 @@ export function LandingFeedAdminPanel({
           </div>
         </div>
       </div>
+      ) : null}
 
+      {showJournalBlocks ? (
+        <>
       <ArticlesAdminPanel
         eventId={eventId}
         onToast={onToast}
@@ -1106,23 +1125,31 @@ export function LandingFeedAdminPanel({
           })}
         </ul>
       )}
+        </>
+      ) : null}
 
-      <p
-        style={{
-          margin: "0 0 0.45rem",
-          fontSize: "0.68rem",
-          fontWeight: 800,
-          letterSpacing: "0.06em",
-          textTransform: "uppercase",
-          color: "#94a3b8",
-        }}
-      >
-        Résultats dans le fil
-      </p>
-      <p style={{ ...hint, marginBottom: "0.55rem" }}>
-        Questions terminées publiées automatiquement (hors Lead CRM). Masquez
-        individuellement si besoin.
-      </p>
+      {showResultsBlock ? (
+        <>
+      {mode === "full" ? (
+        <>
+          <p
+            style={{
+              margin: "0 0 0.45rem",
+              fontSize: "0.68rem",
+              fontWeight: 800,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              color: "#94a3b8",
+            }}
+          >
+            Résultats dans le fil
+          </p>
+          <p style={{ ...hint, marginBottom: "0.55rem" }}>
+            Questions terminées publiées automatiquement (hors Lead CRM). Masquez
+            individuellement si besoin.
+          </p>
+        </>
+      ) : null}
       {resultRows.length === 0 ? (
         <p style={{ ...hint, margin: 0 }}>
           Aucune question terminée pour l’instant.
@@ -1206,6 +1233,8 @@ export function LandingFeedAdminPanel({
           })}
         </ul>
       )}
+        </>
+      ) : null}
     </section>
   );
 }

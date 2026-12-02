@@ -113,7 +113,7 @@ test("éditeur : unsaved guard, couverture, preview, navigation articles", () =>
   assert.match(editor, /article-private-preview|ArticlePreviewPanel/);
   assert.match(editor, /ARTICLE_TITLE_MAX|ARTICLE_DEK_MAX|ARTICLE_BODY_TEXT_MAX/);
   assert.match(editor, /Retour aux articles/);
-  assert.match(editor, /landing#articles/);
+  assert.match(editor, /landing\?section=journal#articles|landing#articles/);
   assert.match(editor, /Modifications non enregistrées/);
   assert.match(editor, /article-cover-zone/);
   assert.match(editor, /aspectRatio:\s*[\"']?16\s*\/\s*9/);
@@ -159,10 +159,11 @@ test("aperçu privé : retour articles + pas de Lot 3 technique", () => {
     "utf8",
   );
   assert.match(preview, /Retour aux articles/);
-  assert.match(preview, /landing#articles/);
+  assert.match(preview, /landing\?section=journal#articles|landing#articles/);
   assert.match(preview, /Aperçu privé/);
   assert.doesNotMatch(preview, /prochainement/);
-  assert.doesNotMatch(preview, /Lot 3/);
+  // Commentaire technique V1.2 Lot 3 toléré ; pas de copy produit « Lot 3 ».
+  assert.doesNotMatch(preview, />[^<]*Lot 3/);
 });
 
 test("Journal public : cartes article + détail ArticleBodyView", () => {

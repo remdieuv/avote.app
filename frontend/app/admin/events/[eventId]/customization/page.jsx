@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -9,6 +9,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { LandingAdminShell } from "@/components/admin/LandingAdminShell";
+import {
+  LANDING_ADMIN_DEFAULT_SECTION,
+  parseLandingAdminSection,
+} from "@/lib/landingAdminSections";
 import { QRCodeSVG } from "qrcode.react";
 import { LiveMicroLabel } from "@/components/admin/LiveMicroIcon";
 import { EventInvitesPanel } from "@/components/admin/EventInvitesPanel";
@@ -284,6 +289,55 @@ export function EventCustomizationEditor({ mode = "live" }) {
   const eventId = getEventIdFromParams(params);
   const isLivePage = mode === "live";
   const isLandingPage = mode === "landing";
+
+  const router = useRouter();
+  const pathname = usePathname();
+  // useSearchParams uniquement utile en Landing (nav ?section=).
+  // Toujours appelé ici : la page /landing enveloppe l’éditeur dans <Suspense>.
+  const searchParams = useSearchParams();
+  const [landingSection, setLandingSectionState] = useState(
+    /** @type {string} */ (LANDING_ADMIN_DEFAULT_SECTION),
+  );
+
+  const setLandingSection = useCallback(
+    (nextId) => {
+      const id = parseLandingAdminSection(nextId);
+      setLandingSectionState(id);
+      if (!isLandingPage) return;
+      const params = new URLSearchParams(
+        searchParams ? searchParams.toString() : "",
+      );
+      params.set("section", id);
+      const hash =
+        typeof window !== "undefined" && window.location.hash
+          ? window.location.hash
+          : "";
+      const keepHash = id === "journal" && hash === "#articles" ? hash : "";
+      router.replace(`${pathname}?${params.toString()}${keepHash}`, {
+        scroll: false,
+      });
+    },
+    [isLandingPage, pathname, router, searchParams],
+  );
+
+  useEffect(() => {
+    if (!isLandingPage) return;
+    const fromQuery = parseLandingAdminSection(searchParams?.get("section"));
+    let next = fromQuery;
+    if (typeof window !== "undefined" && window.location.hash === "#articles") {
+      next = "journal";
+      const params = new URLSearchParams(
+        searchParams ? searchParams.toString() : "",
+      );
+      if (params.get("section") !== "journal") {
+        params.set("section", "journal");
+        router.replace(`${pathname}?${params.toString()}#articles`, {
+          scroll: false,
+        });
+      }
+    }
+    setLandingSectionState(next);
+  }, [isLandingPage, pathname, router, searchParams]);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -1951,7 +2005,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
 
   return (
     <main
-      className="customization-shell"
+      className={isLandingPage ? "landing-admin-root" : "customization-shell"}
       style={{
         minHeight: "100vh",
         background: "#f1f5f9",
@@ -1960,7 +2014,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
         color: "#0f172a",
         lineHeight: 1.5,
         boxSizing: "border-box",
-        paddingBottom: "5.5rem",
+        paddingBottom: isLandingPage ? 0 : "5.5rem",
       }}
     >
       {toast ? (
@@ -1987,15 +2041,26 @@ export function EventCustomizationEditor({ mode = "live" }) {
 
       <div
         className="customization-shell-inner"
-        style={{
-          maxWidth: adminContentMaxWidth("workspace"),
-          margin: "0 auto",
-          padding: "1.25rem clamp(1rem, 3vw, 1.75rem) 2.5rem",
-          boxSizing: "border-box",
-          width: "100%",
-        }}
+        style={
+          isLandingPage
+            ? {
+                maxWidth: adminContentMaxWidth("workspace"),
+                margin: "0 auto",
+                padding: "0.75rem clamp(1rem, 3vw, 1.75rem) 0",
+                boxSizing: "border-box",
+                width: "100%",
+              }
+            : {
+                maxWidth: adminContentMaxWidth("workspace"),
+                margin: "0 auto",
+                padding: "1.25rem clamp(1rem, 3vw, 1.75rem) 2.5rem",
+                boxSizing: "border-box",
+                width: "100%",
+              }
+        }
       >
-        <div className="customization-page-header" style={{ marginBottom: "1.35rem" }}>
+        {!isLandingPage ? (
+          <div className="customization-page-header" style={{ marginBottom: "1.35rem" }}>
           <Link
             href="/admin/events"
             style={{
@@ -2015,15 +2080,14 @@ export function EventCustomizationEditor({ mode = "live" }) {
               letterSpacing: "-0.02em",
             }}
           >
-            {isLandingPage ? EVENT_PAGE_NAV_EMOJI : <LiveMicroLabel iconSize={18} gap="0.45rem" />}
+            <LiveMicroLabel iconSize={18} gap="0.45rem" />
           </h1>
           <p style={{ margin: 0, color: "#64748b", fontSize: "0.95rem" }}>
-            {isLandingPage
-              ? EVENT_PAGE_ROLE_HINT
-              : "Configurez l’expérience interactive et visuelle de votre salle de vote."}
+            Configurez l’expérience interactive et visuelle de votre salle de vote.
           </p>
-          <EditorModeSwitch eventId={eventId} current={isLandingPage ? "landing" : "live"} />
+          <EditorModeSwitch eventId={eventId} current="live" />
         </div>
+        ) : null}
 
         {loadError ? (
           <p style={{ color: "#b91c1c" }} role="alert">
@@ -2045,7 +2109,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
           </p>
         ) : null}
 
-        {!loading ? (
+        {!loading && isLivePage ? (
           <div
             className="customization-mobile-tabs"
             role="tablist"
@@ -2082,29 +2146,19 @@ export function EventCustomizationEditor({ mode = "live" }) {
 
         {loading ? (
           <p style={{ color: "#64748b" }}>Chargement…</p>
-        ) : (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "minmax(340px, 42%) minmax(320px, 1fr)",
-              gap: "1.35rem",
-              alignItems: "start",
-              boxSizing: "border-box",
-            }}
-            className="customization-layout"
-            data-mobile-panel={mobilePanel}
+        ) : isLandingPage ? (
+          <LandingAdminShell
+            eventId={eventId}
+            section={landingSection}
+            onSectionChange={setLandingSection}
+            publicPath={landingPath}
+            headerSwitch={
+              <EditorModeSwitch eventId={eventId} current="landing" />
+            }
           >
-            <div
-              className="customization-form-col"
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "1.1rem",
-                minWidth: 0,
-              }}
-            >
-              {isLandingPage ? (
-                <>
+
+                  {landingSection === "general" ? (
+                    <>
                   {/* 1. Publication */}
                   <section style={card}>
                     <h2
@@ -2204,158 +2258,6 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     ) : (
                       <p style={{ ...fieldHintStyle, margin: 0 }}>Slug manquant.</p>
                     )}
-                  </section>
-
-                  {/* 1b. QR codes et partage */}
-                  <section style={card}>
-                    <h2
-                      style={{
-                        margin: "0 0 0.55rem",
-                        fontSize: "0.72rem",
-                        fontWeight: 800,
-                        letterSpacing: "0.08em",
-                        textTransform: "uppercase",
-                        color: "#64748b",
-                      }}
-                    >
-                      QR codes et partage
-                    </h2>
-                    <p style={{ ...fieldHintStyle, margin: "0 0 1rem" }}>
-                      Deux destinations distinctes : participation directe
-                      (/join) et mini-site (/e). Les QR et liens participants
-                      existants sont conservés.
-                    </p>
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns:
-                          "repeat(auto-fit, minmax(11.5rem, 1fr))",
-                        gap: "1rem",
-                      }}
-                    >
-                      <div
-                        style={{
-                          padding: "0.85rem",
-                          borderRadius: "12px",
-                          border: "1px solid #e2e8f0",
-                          background: "#f8fafc",
-                        }}
-                      >
-                        <p
-                          style={{
-                            margin: "0 0 0.35rem",
-                            fontSize: "0.78rem",
-                            fontWeight: 800,
-                            color: "#0f172a",
-                          }}
-                        >
-                          QR participation directe
-                        </p>
-                        <p style={{ ...fieldHintStyle, margin: "0 0 0.65rem" }}>
-                          /join — salle et vote
-                        </p>
-                        {absoluteJoinUrl ? (
-                          <>
-                            <div
-                              style={{
-                                display: "inline-block",
-                                padding: "0.5rem",
-                                background: "#fff",
-                                borderRadius: "10px",
-                                border: "1px solid #e2e8f0",
-                              }}
-                            >
-                              <QRCodeSVG
-                                value={absoluteJoinUrl}
-                                size={128}
-                                level="M"
-                                includeMargin={false}
-                              />
-                            </div>
-                            <div
-                              style={{
-                                marginTop: "0.65rem",
-                                display: "flex",
-                                flexWrap: "wrap",
-                                gap: "0.4rem",
-                              }}
-                            >
-                              <button
-                                type="button"
-                                style={btnSecondary}
-                                onClick={() => void copyPublicPath(joinPath, "join")}
-                              >
-                                {joinLinkCopied ? "Lien copié" : "Copier /join"}
-                              </button>
-                            </div>
-                          </>
-                        ) : (
-                          <p style={fieldHintStyle}>Slug manquant.</p>
-                        )}
-                      </div>
-                      <div
-                        style={{
-                          padding: "0.85rem",
-                          borderRadius: "12px",
-                          border: "1px solid #e2e8f0",
-                          background: "#f8fafc",
-                        }}
-                      >
-                        <p
-                          style={{
-                            margin: "0 0 0.35rem",
-                            fontSize: "0.78rem",
-                            fontWeight: 800,
-                            color: "#0f172a",
-                          }}
-                        >
-                          QR mini-site événementiel
-                        </p>
-                        <p style={{ ...fieldHintStyle, margin: "0 0 0.65rem" }}>
-                          /e — Accueil du mini-site
-                        </p>
-                        {absoluteLandingUrl ? (
-                          <>
-                            <div
-                              style={{
-                                display: "inline-block",
-                                padding: "0.5rem",
-                                background: "#fff",
-                                borderRadius: "10px",
-                                border: "1px solid #e2e8f0",
-                              }}
-                            >
-                              <QRCodeSVG
-                                value={absoluteLandingUrl}
-                                size={128}
-                                level="M"
-                                includeMargin={false}
-                              />
-                            </div>
-                            <div
-                              style={{
-                                marginTop: "0.65rem",
-                                display: "flex",
-                                flexWrap: "wrap",
-                                gap: "0.4rem",
-                              }}
-                            >
-                              <button
-                                type="button"
-                                style={btnSecondary}
-                                onClick={() => void copyLandingPublicLink()}
-                              >
-                                {landingLinkCopied
-                                  ? "Lien copié"
-                                  : "Copier /e"}
-                              </button>
-                            </div>
-                          </>
-                        ) : (
-                          <p style={fieldHintStyle}>Slug manquant.</p>
-                        )}
-                      </div>
-                    </div>
                   </section>
 
                   {/* Navigation publique du mini-site */}
@@ -2462,11 +2364,6 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     </div>
                   </section>
 
-                  {eventId ? (
-                    <EventInvitesPanel eventId={eventId} eventSlug={slug} />
-                  ) : null}
-
-                  {/* 2. Personnalisation */}
                   <section style={card}>
                     <h2
                       style={{
@@ -2478,11 +2375,161 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         color: "#64748b",
                       }}
                     >
-                      Personnalisation
+                      Identité partagée
                     </h2>
                     <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
-                      Titre, accroche, couverture, logo, couleur et chiffres
-                      clés : à valider avec{" "}
+                      Logo et couleur principale sont partagés avec la
+                      personnalisation Live (salle). À valider avec{" "}
+                      <strong style={{ fontWeight: 700, color: "#475569" }}>
+                        Enregistrer la page
+                      </strong>
+                      .
+                    </p>
+                    <p
+                      style={{
+                        margin: "0 0 0.35rem",
+                        fontSize: "0.78rem",
+                        fontWeight: 600,
+                        color: "#475569",
+                      }}
+                    >
+                      Logo
+                    </p>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.5rem",
+                        alignItems: "center",
+                        marginBottom: "0.85rem",
+                      }}
+                    >
+                      {logoUrl ? (
+                        <img
+                          src={logoUrl}
+                          alt="Logo"
+                          style={{
+                            width: "56px",
+                            height: "56px",
+                            objectFit: "contain",
+                            borderRadius: "10px",
+                            border: "1px solid #e2e8f0",
+                            background: "#fff",
+                          }}
+                        />
+                      ) : null}
+                      <label
+                        style={{
+                          ...btnSecondary,
+                          display: "inline-block",
+                          cursor:
+                            uploadKind !== null || photosBusy
+                              ? "not-allowed"
+                              : "pointer",
+                          opacity:
+                            uploadKind !== null || photosBusy ? 0.65 : 1,
+                        }}
+                      >
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          style={{ display: "none" }}
+                          disabled={uploadKind !== null || photosBusy}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = "";
+                            if (f) void handleUpload("logo", f);
+                          }}
+                        />
+                        {uploadKind === "logo" ? "Envoi…" : "Envoyer un logo"}
+                      </label>
+                      {logoUrl ? (
+                        <button
+                          type="button"
+                          style={btnDanger}
+                          disabled={photosBusy}
+                          onClick={clearLogo}
+                        >
+                          Retirer
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "0.78rem",
+                        fontWeight: 600,
+                        color: "#475569",
+                        marginBottom: "0.35rem",
+                      }}
+                    >
+                      Couleur principale
+                    </label>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.5rem",
+                        alignItems: "center",
+                        marginBottom: "0.85rem",
+                      }}
+                    >
+                      <input
+                        type="text"
+                        value={primaryColor}
+                        onChange={(e) => setPrimaryColor(e.target.value)}
+                        placeholder="#2563eb"
+                        style={{
+                          width: "7rem",
+                          padding: "0.45rem 0.55rem",
+                          borderRadius: "8px",
+                          border: "1px solid #cbd5e1",
+                          fontFamily: "ui-monospace, monospace",
+                          fontSize: "0.85rem",
+                        }}
+                      />
+                      <input
+                        type="color"
+                        value={
+                          isHexColor(primaryColor)
+                            ? primaryColor.trim()
+                            : "#2563eb"
+                        }
+                        onChange={(e) => setPrimaryColor(e.target.value)}
+                        style={{
+                          width: "2.5rem",
+                          height: "2.5rem",
+                          padding: 0,
+                          border: "1px solid #cbd5e1",
+                          borderRadius: "8px",
+                          cursor: "pointer",
+                        }}
+                      />
+                    </div>
+
+                  </section>
+
+                    </>
+                  ) : null}
+
+                  {landingSection === "accueil" ? (
+                    <>
+                  <section style={card}>
+                    <h2
+                      style={{
+                        margin: "0 0 0.55rem",
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "#64748b",
+                      }}
+                    >
+                      Présentation
+                    </h2>
+                    <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
+                      Couverture, titre, accroche et infos structurées : à valider avec{" "}
                       <strong style={{ fontWeight: 700, color: "#475569" }}>
                         Enregistrer la page
                       </strong>
@@ -2622,128 +2669,6 @@ export function EventCustomizationEditor({ mode = "live" }) {
                       }}
                     />
 
-                    <p
-                      style={{
-                        margin: "0 0 0.35rem",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        color: "#475569",
-                      }}
-                    >
-                      Logo
-                    </p>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "0.5rem",
-                        alignItems: "center",
-                        marginBottom: "0.85rem",
-                      }}
-                    >
-                      {logoUrl ? (
-                        <img
-                          src={logoUrl}
-                          alt="Logo"
-                          style={{
-                            width: "56px",
-                            height: "56px",
-                            objectFit: "contain",
-                            borderRadius: "10px",
-                            border: "1px solid #e2e8f0",
-                            background: "#fff",
-                          }}
-                        />
-                      ) : null}
-                      <label
-                        style={{
-                          ...btnSecondary,
-                          display: "inline-block",
-                          cursor:
-                            uploadKind !== null || photosBusy
-                              ? "not-allowed"
-                              : "pointer",
-                          opacity:
-                            uploadKind !== null || photosBusy ? 0.65 : 1,
-                        }}
-                      >
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/gif"
-                          style={{ display: "none" }}
-                          disabled={uploadKind !== null || photosBusy}
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            e.target.value = "";
-                            if (f) void handleUpload("logo", f);
-                          }}
-                        />
-                        {uploadKind === "logo" ? "Envoi…" : "Envoyer un logo"}
-                      </label>
-                      {logoUrl ? (
-                        <button
-                          type="button"
-                          style={btnDanger}
-                          disabled={photosBusy}
-                          onClick={clearLogo}
-                        >
-                          Retirer
-                        </button>
-                      ) : null}
-                    </div>
-
-                    <label
-                      style={{
-                        display: "block",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        color: "#475569",
-                        marginBottom: "0.35rem",
-                      }}
-                    >
-                      Couleur principale
-                    </label>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "0.5rem",
-                        alignItems: "center",
-                        marginBottom: "0.85rem",
-                      }}
-                    >
-                      <input
-                        type="text"
-                        value={primaryColor}
-                        onChange={(e) => setPrimaryColor(e.target.value)}
-                        placeholder="#2563eb"
-                        style={{
-                          width: "7rem",
-                          padding: "0.45rem 0.55rem",
-                          borderRadius: "8px",
-                          border: "1px solid #cbd5e1",
-                          fontFamily: "ui-monospace, monospace",
-                          fontSize: "0.85rem",
-                        }}
-                      />
-                      <input
-                        type="color"
-                        value={
-                          isHexColor(primaryColor)
-                            ? primaryColor.trim()
-                            : "#2563eb"
-                        }
-                        onChange={(e) => setPrimaryColor(e.target.value)}
-                        style={{
-                          width: "2.5rem",
-                          height: "2.5rem",
-                          padding: 0,
-                          border: "1px solid #cbd5e1",
-                          borderRadius: "8px",
-                          cursor: "pointer",
-                        }}
-                      />
-                    </div>
 
                     <label
                       style={{
@@ -3844,6 +3769,265 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     )}
                   </section>
 
+                  <section style={card}>
+                    <h2
+                      style={{
+                        margin: "0 0 0.45rem",
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "#64748b",
+                      }}
+                    >
+                      Après l&apos;événement
+                    </h2>
+                    <p style={{ ...fieldHintStyle, margin: "0 0 0.75rem" }}>
+                      Conservation des messages organisateur dans le fil public
+                      une fois l&apos;événement terminé.
+                    </p>
+                    <label
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.5rem",
+                        fontSize: "0.84rem",
+                        color: "#334155",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={landingKeepMessagesAfter}
+                        onChange={(e) =>
+                          setLandingKeepMessagesAfter(e.target.checked)
+                        }
+                      />
+                      Conserver les messages organisateur
+                    </label>
+                  </section>
+
+                    </>
+                  ) : null}
+
+                  {landingSection === "participer" ? (
+                    <>
+                  <section style={card} data-testid="landing-admin-participer">
+                    <h2
+                      style={{
+                        margin: "0 0 0.55rem",
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "#64748b",
+                      }}
+                    >
+                      Fonctionnement
+                    </h2>
+                    <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
+                      L&apos;onglet Participer du mini-site public oriente les
+                      participants vers la salle de vote (/join) ou le catalogue
+                      libre-service selon le mode de consultation de
+                      l&apos;événement. Aucun paramètre supplémentaire n&apos;est
+                      géré ici — la régie reste la source de vérité.
+                    </p>
+                    <ul
+                      style={{
+                        margin: "0 0 1rem",
+                        paddingLeft: "1.15rem",
+                        color: "#334155",
+                        fontSize: "0.88rem",
+                        lineHeight: 1.55,
+                      }}
+                    >
+                      <li>États live, libre-service et capacité : régie.</li>
+                      <li>Liens et QR de participation : rubrique Partage.</li>
+                      <li>Aucune modification des règles de vote depuis cet écran.</li>
+                    </ul>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.5rem",
+                      }}
+                    >
+                      <Link
+                        href={
+                          eventId
+                            ? `/admin/event/${encodeURIComponent(eventId)}`
+                            : "/admin/events"
+                        }
+                        style={{
+                          ...btnPrimary,
+                          textDecoration: "none",
+                          display: "inline-flex",
+                          alignItems: "center",
+                        }}
+                        data-testid="landing-admin-participer-regie"
+                      >
+                        Ouvrir la régie
+                      </Link>
+                      <button
+                        type="button"
+                        style={btnSecondary}
+                        onClick={() => setLandingSection("partage")}
+                        data-testid="landing-admin-participer-partage"
+                      >
+                        Partage et QR codes
+                      </button>
+                    </div>
+                  </section>
+
+                    </>
+                  ) : null}
+
+                  {landingSection === "resultats" ? (
+                    <>
+                  {eventId ? (
+                    <LandingFeedAdminPanel
+                      eventId={eventId}
+                      photos={landingLivePhotos}
+                      photosMax={LANDING_LIVE_PHOTOS_MAX}
+                      photoBusy={livePhotoBusy}
+                      onAddPhotos={(files) => void addLiveMomentPhotos(files)}
+                      onRemovePhoto={(id) => void removeLiveMomentPhoto(id)}
+                      onPhotoCaptionSaved={(photoId, caption) => {
+                        setLandingLivePhotos((prev) =>
+                          prev.map((p) =>
+                            p.id === photoId ? { ...p, caption } : p,
+                          ),
+                        );
+                      }}
+                      closedPolls={closedLandingPolls}
+                      onToast={(msg) => {
+                        setToast(msg);
+                        window.setTimeout(() => setToast(null), 2400);
+                      }}
+                      onChanged={() => bumpLandingPreview()}
+                      cardStyle={card}
+                      btnPrimaryStyle={btnPrimary}
+                      btnSecondaryStyle={btnSecondary}
+                      hintStyle={fieldHintStyle}
+                      panelMode="results"
+                    />
+                  ) : null}
+
+                  <section style={card}>
+                    <h2
+                      style={{
+                        margin: "0 0 0.45rem",
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "#64748b",
+                      }}
+                    >
+                      Après l&apos;événement
+                    </h2>
+                    <p style={{ ...fieldHintStyle, margin: "0 0 0.75rem" }}>
+                      Conservation des résultats des questions dans le fil public
+                      une fois l&apos;événement terminé.
+                    </p>
+                    <label
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.5rem",
+                        fontSize: "0.84rem",
+                        color: "#334155",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={landingKeepResultsAfter}
+                        onChange={(e) =>
+                          setLandingKeepResultsAfter(e.target.checked)
+                        }
+                      />
+                      Conserver les résultats des questions
+                    </label>
+                  </section>
+
+                    </>
+                  ) : null}
+
+                  {landingSection === "journal" ? (
+                    <>
+                  {eventId ? (
+                    <LandingFeedAdminPanel
+                      eventId={eventId}
+                      photos={landingLivePhotos}
+                      photosMax={LANDING_LIVE_PHOTOS_MAX}
+                      photoBusy={livePhotoBusy}
+                      onAddPhotos={(files) => void addLiveMomentPhotos(files)}
+                      onRemovePhoto={(id) => void removeLiveMomentPhoto(id)}
+                      onPhotoCaptionSaved={(photoId, caption) => {
+                        setLandingLivePhotos((prev) =>
+                          prev.map((p) =>
+                            p.id === photoId ? { ...p, caption } : p,
+                          ),
+                        );
+                      }}
+                      closedPolls={closedLandingPolls}
+                      onToast={(msg) => {
+                        setToast(msg);
+                        window.setTimeout(() => setToast(null), 2400);
+                      }}
+                      onChanged={() => bumpLandingPreview()}
+                      cardStyle={card}
+                      btnPrimaryStyle={btnPrimary}
+                      btnSecondaryStyle={btnSecondary}
+                      hintStyle={fieldHintStyle}
+                      panelMode="journal"
+                    />
+                  ) : null}
+
+                  <section style={card}>
+                    <h2
+                      style={{
+                        margin: "0 0 0.45rem",
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "#64748b",
+                      }}
+                    >
+                      Après l&apos;événement
+                    </h2>
+                    <p style={{ ...fieldHintStyle, margin: "0 0 0.75rem" }}>
+                      Conservation des photos Moments dans le fil public une fois
+                      l&apos;événement terminé.
+                    </p>
+                    <label
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.5rem",
+                        fontSize: "0.84rem",
+                        color: "#334155",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={landingKeepPhotosAfter}
+                        onChange={(e) =>
+                          setLandingKeepPhotosAfter(e.target.checked)
+                        }
+                      />
+                      Conserver les photos (Moments)
+                    </label>
+                  </section>
+
+                    </>
+                  ) : null}
+
+                  {landingSection === "galerie" ? (
+                    <>
                   {/* 4. Galerie (mini-site) */}
                   <section style={card}>
                     <div
@@ -4179,6 +4363,11 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     ) : null}
                   </section>
 
+                    </>
+                  ) : null}
+
+                  {landingSection === "a-propos" ? (
+                    <>
                   {/* 4b. À propos (Lot 5) */}
                   <section style={card}>
                     <h2
@@ -4746,40 +4935,25 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     )}
                   </section>
 
-                  {/* 5. Fil de l’événement (messages · Moments · résultats) */}
-                  {eventId ? (
-                    <LandingFeedAdminPanel
-                      eventId={eventId}
-                      photos={landingLivePhotos}
-                      photosMax={LANDING_LIVE_PHOTOS_MAX}
-                      photoBusy={livePhotoBusy}
-                      onAddPhotos={(files) => void addLiveMomentPhotos(files)}
-                      onRemovePhoto={(id) => void removeLiveMomentPhoto(id)}
-                      onPhotoCaptionSaved={(photoId, caption) => {
-                        setLandingLivePhotos((prev) =>
-                          prev.map((p) =>
-                            p.id === photoId ? { ...p, caption } : p,
-                          ),
-                        );
-                      }}
-                      closedPolls={closedLandingPolls}
-                      onToast={(msg) => {
-                        setToast(msg);
-                        window.setTimeout(() => setToast(null), 2400);
-                      }}
-                      onChanged={() => bumpLandingPreview()}
-                      cardStyle={card}
-                      btnPrimaryStyle={btnPrimary}
-                      btnSecondaryStyle={btnSecondary}
-                      hintStyle={fieldHintStyle}
-                    />
+                    </>
                   ) : null}
 
-                  {/* 5. Visibilité après l’événement (H5) */}
+                  {landingSection === "confidentialite" ? (
+                    <>
+                  {eventId ? (
+                    <EventInvitesPanel eventId={eventId} eventSlug={slug} />
+                  ) : null}
+
+                    </>
+                  ) : null}
+
+                  {landingSection === "partage" ? (
+                    <>
+                  {/* 1b. QR codes et partage */}
                   <section style={card}>
                     <h2
                       style={{
-                        margin: "0 0 0.45rem",
+                        margin: "0 0 0.55rem",
                         fontSize: "0.72rem",
                         fontWeight: 800,
                         letterSpacing: "0.08em",
@@ -4787,83 +4961,173 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         color: "#64748b",
                       }}
                     >
-                      Après l’événement
+                      QR codes et partage
                     </h2>
-                    <p style={{ ...fieldHintStyle, margin: "0 0 0.75rem" }}>
-                      Choisissez ce qui reste visible dans le fil public une
-                      fois l’événement terminé. Par défaut, tout reste affiché
-                      (comportement actuel).
+                    <p style={{ ...fieldHintStyle, margin: "0 0 1rem" }}>
+                      Deux destinations distinctes : participation directe
+                      (/join) et mini-site (/e). Les QR et liens participants
+                      existants sont conservés.
                     </p>
                     <div
                       style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0.55rem",
+                        display: "grid",
+                        gridTemplateColumns:
+                          "repeat(auto-fit, minmax(11.5rem, 1fr))",
+                        gap: "1rem",
                       }}
                     >
-                      <label
+                      <div
                         style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.5rem",
-                          fontSize: "0.84rem",
-                          color: "#334155",
-                          cursor: "pointer",
+                          padding: "0.85rem",
+                          borderRadius: "12px",
+                          border: "1px solid #e2e8f0",
+                          background: "#f8fafc",
                         }}
                       >
-                        <input
-                          type="checkbox"
-                          checked={landingKeepPhotosAfter}
-                          onChange={(e) =>
-                            setLandingKeepPhotosAfter(e.target.checked)
-                          }
-                        />
-                        Conserver les photos (Moments)
-                      </label>
-                      <label
+                        <p
+                          style={{
+                            margin: "0 0 0.35rem",
+                            fontSize: "0.78rem",
+                            fontWeight: 800,
+                            color: "#0f172a",
+                          }}
+                        >
+                          QR participation directe
+                        </p>
+                        <p style={{ ...fieldHintStyle, margin: "0 0 0.65rem" }}>
+                          /join — salle et vote
+                        </p>
+                        {absoluteJoinUrl ? (
+                          <>
+                            <div
+                              style={{
+                                display: "inline-block",
+                                padding: "0.5rem",
+                                background: "#fff",
+                                borderRadius: "10px",
+                                border: "1px solid #e2e8f0",
+                              }}
+                            >
+                              <QRCodeSVG
+                                value={absoluteJoinUrl}
+                                size={128}
+                                level="M"
+                                includeMargin={false}
+                              />
+                            </div>
+                            <div
+                              style={{
+                                marginTop: "0.65rem",
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: "0.4rem",
+                              }}
+                            >
+                              <button
+                                type="button"
+                                style={btnSecondary}
+                                onClick={() => void copyPublicPath(joinPath, "join")}
+                              >
+                                {joinLinkCopied ? "Lien copié" : "Copier /join"}
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <p style={fieldHintStyle}>Slug manquant.</p>
+                        )}
+                      </div>
+                      <div
                         style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.5rem",
-                          fontSize: "0.84rem",
-                          color: "#334155",
-                          cursor: "pointer",
+                          padding: "0.85rem",
+                          borderRadius: "12px",
+                          border: "1px solid #e2e8f0",
+                          background: "#f8fafc",
                         }}
                       >
-                        <input
-                          type="checkbox"
-                          checked={landingKeepResultsAfter}
-                          onChange={(e) =>
-                            setLandingKeepResultsAfter(e.target.checked)
-                          }
-                        />
-                        Conserver les résultats des questions
-                      </label>
-                      <label
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "0.5rem",
-                          fontSize: "0.84rem",
-                          color: "#334155",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={landingKeepMessagesAfter}
-                          onChange={(e) =>
-                            setLandingKeepMessagesAfter(e.target.checked)
-                          }
-                        />
-                        Conserver les messages organisateur
-                      </label>
+                        <p
+                          style={{
+                            margin: "0 0 0.35rem",
+                            fontSize: "0.78rem",
+                            fontWeight: 800,
+                            color: "#0f172a",
+                          }}
+                        >
+                          QR mini-site événementiel
+                        </p>
+                        <p style={{ ...fieldHintStyle, margin: "0 0 0.65rem" }}>
+                          /e — Accueil du mini-site
+                        </p>
+                        {absoluteLandingUrl ? (
+                          <>
+                            <div
+                              style={{
+                                display: "inline-block",
+                                padding: "0.5rem",
+                                background: "#fff",
+                                borderRadius: "10px",
+                                border: "1px solid #e2e8f0",
+                              }}
+                            >
+                              <QRCodeSVG
+                                value={absoluteLandingUrl}
+                                size={128}
+                                level="M"
+                                includeMargin={false}
+                              />
+                            </div>
+                            <div
+                              style={{
+                                marginTop: "0.65rem",
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: "0.4rem",
+                              }}
+                            >
+                              <button
+                                type="button"
+                                style={btnSecondary}
+                                onClick={() => void copyLandingPublicLink()}
+                              >
+                                {landingLinkCopied
+                                  ? "Lien copié"
+                                  : "Copier /e"}
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <p style={fieldHintStyle}>Slug manquant.</p>
+                        )}
+                      </div>
                     </div>
                   </section>
-                </>
-              ) : (
+
+                    </>
+                  ) : null}
+
+          </LandingAdminShell>
+        ) : (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "minmax(340px, 42%) minmax(320px, 1fr)",
+              gap: "1.35rem",
+              alignItems: "start",
+              boxSizing: "border-box",
+            }}
+            className="customization-layout"
+            data-mobile-panel={mobilePanel}
+          >
+            <div
+              className="customization-form-col"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "1.1rem",
+                minWidth: 0,
+              }}
+            >
                 <>
-                  <CollapsibleSection title="Identité" defaultOpen>
+<CollapsibleSection title="Identité" defaultOpen>
                     <label
                       style={{
                         display: "block",
@@ -5551,11 +5815,11 @@ export function EventCustomizationEditor({ mode = "live" }) {
                       </div>
                     ) : null}
                   </CollapsibleSection>
+
                 </>
-              )}
             </div>
 
-            {/*
+{/*
               Desktop : colonne d’aperçu fixe dans la zone de travail (pas de sticky).
               Le formulaire et l’iframe défilent chacun dans leur panneau.
             */}
