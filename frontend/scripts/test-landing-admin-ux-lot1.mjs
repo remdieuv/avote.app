@@ -46,14 +46,14 @@ test("blocs orga redistribués (Publication, Présentation, Galerie, Journal)", 
   assert.match(page, />\s*Publication\s*</);
   assert.match(page, />\s*Présentation\s*|Personnalisation/);
   assert.match(page, />\s*Galerie\s*</);
-  assert.match(page, /LandingFeedAdminPanel/);
-  assert.match(page, /panelMode="journal"/);
-  assert.match(page, /Fil de l|panelMode="journal"/);
+  assert.match(page, /LandingFeedAdminPanel|LandingJournalWorkspace/);
+  assert.match(page, /LandingJournalWorkspace|panelMode="journal"/);
+  assert.match(page, /Fil de l|panelMode="journal"|LandingJournalWorkspace/);
 });
 
 test("vocabulaire canonique Galerie + Journal/Moments", () => {
   assert.match(page, /Galerie/);
-  assert.match(page, /LandingFeedAdminPanel|Fil de l|panelMode="journal"/);
+  assert.match(page, /LandingFeedAdminPanel|LandingJournalWorkspace|Fil de l|panelMode="journal"/);
   assert.doesNotMatch(page, /Galerie live/);
   assert.doesNotMatch(page, /Photos live publiées/);
 });
@@ -78,8 +78,14 @@ test("onglets mobile Réglages / Aperçu réservés au Live", () => {
 
 test("distinction Enregistrer vs galeries immédiates", () => {
   assert.match(feedAdmin, /En ligne dès l’ajout/);
-  assert.match(page, /Publication \/ personnalisation non enregistrées \(galeries déjà en ligne\)/);
-  assert.match(page, /Publication & personnalisation à jour · galeries immédiates/);
+  assert.match(
+    page,
+    /Modifications non enregistrées — les publications immédiates|Publication \/ personnalisation non enregistrées/,
+  );
+  assert.match(
+    page,
+    /Toutes les modifications sont enregistrées|Publication & personnalisation à jour/,
+  );
   assert.match(page, /LANDING_SHOWCASE_DEFAULT_MAX|galleryPhotoLimit/);
   assert.match(page, /LANDING_LIVE_PHOTOS_MAX/);
 });

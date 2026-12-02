@@ -37,8 +37,11 @@ function test(name, fn) {
 }
 
 test("section Fil/Journal dans admin landing", () => {
-  assert.match(customization, /LandingFeedAdminPanel/);
-  assert.match(customization, /Fil de l|panelMode="journal"/);
+  assert.match(customization, /LandingFeedAdminPanel|LandingJournalWorkspace/);
+  assert.match(
+    customization,
+    /Fil de l|panelMode="journal"|LandingJournalWorkspace/,
+  );
   assert.match(customization, /closedLandingPolls/);
   assert.match(feedAdmin, /data-testid="landing-feed-admin"/);
   assert.match(feedAdmin, /Publier une photo/);

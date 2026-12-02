@@ -117,7 +117,8 @@ test("aperçu iframe Landing permanent supprimé (Live conservé)", () => {
 });
 
 test("compat #articles → journal + retours éditeur", () => {
-  assert.match(page, /hash === ["']#articles["']/);
+  assert.match(page, /normalizeLandingAdminHash/);
+  assert.match(page, /#articles|#actualites|#moments/);
   assert.match(page, /section["'],\s*["']journal["']/);
   assert.match(editor, /landing\?section=journal#articles/);
   assert.match(preview, /landing\?section=journal#articles/);
@@ -128,7 +129,7 @@ test("redistribution fonctionnelle clé", () => {
   assert.match(page, /partagés avec la/);
   assert.match(page, /landing-admin-participer/);
   assert.match(page, /EventInvitesPanel/);
-  assert.match(page, /panelMode="journal"/);
+  assert.match(page, /LandingJournalWorkspace|panelMode="journal"/);
   assert.match(page, /panelMode="results"/);
   assert.match(page, /landingKeepMessagesAfter/);
   assert.match(page, /landingKeepResultsAfter/);

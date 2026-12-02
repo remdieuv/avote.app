@@ -5,36 +5,55 @@ import {
   LANDING_ADMIN_SECTIONS,
   parseLandingAdminSection,
 } from "@/lib/landingAdminSections";
-import { adminContentMaxWidth } from "@/lib/adminLayout";
 import {
-  EVENT_PAGE_NAV_EMOJI,
-  EVENT_PAGE_ROLE_HINT,
   EVENT_PAGE_VIEW_CTA,
 } from "@/lib/eventPageLabels";
+import {
+  LANDING_ADMIN_PAGE_BG,
+  LANDING_ADMIN_PURPLE,
+  LANDING_ADMIN_PURPLE_BORDER,
+  LANDING_ADMIN_PURPLE_SOFT,
+  LANDING_ADMIN_SIDEBAR_BG,
+  LANDING_ADMIN_SIDEBAR_WIDTH,
+  LANDING_ADMIN_SUCCESS,
+  landingAdminShellInnerStyle,
+} from "@/lib/landingAdminTheme";
 
 /**
- * Shell admin mini-site — menu latéral desktop, select mobile, zone contenu pleine largeur.
+ * Shell admin mini-site Lot 2 — pleine largeur, sidebar maquette, en-tête compact.
  * @param {{
  *   eventId: string;
+ *   eventTitle?: string;
+ *   coverUrl?: string | null;
+ *   miniSiteActive?: boolean;
  *   section: string;
  *   onSectionChange: (id: string) => void;
  *   headerSwitch?: import("react").ReactNode;
  *   publicPath?: string | null;
+ *   hideSectionIntro?: boolean;
  *   children: import("react").ReactNode;
  * }} props
  */
 export function LandingAdminShell({
   eventId,
+  eventTitle = "",
+  coverUrl = null,
+  miniSiteActive = false,
   section,
   onSectionChange,
   headerSwitch,
   publicPath,
+  hideSectionIntro = false,
   children,
 }) {
   const active = parseLandingAdminSection(section);
   const meta =
     LANDING_ADMIN_SECTIONS.find((s) => s.id === active) ||
     LANDING_ADMIN_SECTIONS[0];
+  const title =
+    typeof eventTitle === "string" && eventTitle.trim()
+      ? eventTitle.trim()
+      : "Événement";
 
   function openPublic() {
     if (!publicPath || typeof window === "undefined") return;
@@ -45,123 +64,46 @@ export function LandingAdminShell({
     );
   }
 
+  const viewBtn = (
+    <button
+      type="button"
+      data-testid="landing-admin-view-public"
+      onClick={() => openPublic()}
+      disabled={!publicPath}
+      className="landing-admin-view-btn"
+    >
+      {EVENT_PAGE_VIEW_CTA} ↗
+    </button>
+  );
+
   return (
     <div
       className="landing-admin-shell"
       data-testid="landing-admin-shell"
       data-section={active}
     >
-      <div
-        className="landing-admin-shell-inner"
-        style={{
-          maxWidth: adminContentMaxWidth("workspace"),
-          margin: "0 auto",
-          padding: "1.15rem clamp(1rem, 3vw, 1.75rem) 5.5rem",
-          boxSizing: "border-box",
-          width: "100%",
-        }}
-      >
-        <header className="landing-admin-header" style={{ marginBottom: "1.15rem" }}>
-          <Link
-            href="/admin/events"
-            style={{
-              fontSize: "0.9rem",
-              fontWeight: 600,
-              color: "#475569",
-              textDecoration: "none",
-            }}
-          >
-            ← Mes événements
-          </Link>
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              gap: "0.85rem",
-              marginTop: "0.55rem",
-            }}
-          >
-            <div style={{ minWidth: 0, flex: "1 1 16rem" }}>
-              <h1
-                style={{
-                  margin: 0,
-                  fontSize: "clamp(1.3rem, 2.8vw, 1.6rem)",
-                  fontWeight: 800,
-                  letterSpacing: "-0.02em",
-                  color: "#0f172a",
-                }}
-              >
-                {EVENT_PAGE_NAV_EMOJI}
-              </h1>
-              <p
-                style={{
-                  margin: "0.35rem 0 0",
-                  color: "#64748b",
-                  fontSize: "0.92rem",
-                  lineHeight: 1.45,
-                  maxWidth: "40rem",
-                }}
-              >
-                {EVENT_PAGE_ROLE_HINT}
-              </p>
+      <div className="landing-admin-shell-inner" style={landingAdminShellInnerStyle()}>
+        <header className="landing-admin-topbar" data-testid="landing-admin-topbar">
+          <div className="landing-admin-topbar-left">
+            <Link href="/admin/events" className="landing-admin-back">
+              ← Retour aux événements
+            </Link>
+            <div className="landing-admin-topbar-title-row">
+              <h1 className="landing-admin-event-title">{title}</h1>
               {headerSwitch}
             </div>
-            <button
-              type="button"
-              data-testid="landing-admin-view-public"
-              onClick={() => openPublic()}
-              disabled={!publicPath}
-              style={{
-                flex: "0 0 auto",
-                padding: "0.55rem 1rem",
-                fontSize: "0.88rem",
-                fontWeight: 700,
-                borderRadius: "10px",
-                border: "1px solid #bfdbfe",
-                background: "#eff6ff",
-                color: "#1d4ed8",
-                cursor: publicPath ? "pointer" : "not-allowed",
-                opacity: publicPath ? 1 : 0.55,
-              }}
-            >
-              👁 {EVENT_PAGE_VIEW_CTA}
-            </button>
           </div>
+          <div className="landing-admin-topbar-right">{viewBtn}</div>
         </header>
 
         <div className="landing-admin-mobile-nav" data-testid="landing-admin-mobile-nav">
-          <label
-            htmlFor={`landing-admin-section-${eventId || "x"}`}
-            style={{
-              display: "block",
-              fontSize: "0.72rem",
-              fontWeight: 800,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              color: "#64748b",
-              marginBottom: "0.35rem",
-            }}
-          >
+          <label htmlFor={`landing-admin-section-${eventId || "x"}`}>
             Rubrique
           </label>
           <select
             id={`landing-admin-section-${eventId || "x"}`}
             value={active}
             onChange={(e) => onSectionChange(e.target.value)}
-            style={{
-              width: "100%",
-              boxSizing: "border-box",
-              padding: "0.65rem 0.75rem",
-              borderRadius: "10px",
-              border: "1px solid #cbd5e1",
-              background: "#fff",
-              fontSize: "0.92rem",
-              fontWeight: 650,
-              color: "#0f172a",
-              fontFamily: "inherit",
-            }}
           >
             {LANDING_ADMIN_SECTIONS.map((s) => (
               <option key={s.id} value={s.id}>
@@ -172,72 +114,95 @@ export function LandingAdminShell({
         </div>
 
         <div className="landing-admin-layout">
-          <nav
+          <aside
             className="landing-admin-sidebar"
             aria-label="Rubriques du mini-site"
             data-testid="landing-admin-sidebar"
           >
-            <ul
-              style={{
-                listStyle: "none",
-                margin: 0,
-                padding: 0,
-                display: "flex",
-                flexDirection: "column",
-                gap: "0.2rem",
-              }}
-            >
-              {LANDING_ADMIN_SECTIONS.map((s) => {
-                const isActive = s.id === active;
-                return (
-                  <li key={s.id}>
+            <div className="landing-admin-event-card">
+              <div className="landing-admin-event-card-media">
+                {coverUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={coverUrl} alt="" />
+                ) : (
+                  <div className="landing-admin-event-card-fallback" aria-hidden />
+                )}
+              </div>
+              <div className="landing-admin-event-card-body">
+                <p className="landing-admin-event-card-name">{title}</p>
+                <p
+                  className={
+                    miniSiteActive
+                      ? "landing-admin-event-card-status landing-admin-event-card-status--on"
+                      : "landing-admin-event-card-status"
+                  }
+                >
+                  <span className="landing-admin-status-dot" aria-hidden />
+                  {miniSiteActive ? "Mini-site activé" : "Mini-site désactivé"}
+                  {publicPath ? (
                     <button
                       type="button"
-                      data-testid={`landing-admin-nav-${s.id}`}
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => onSectionChange(s.id)}
-                      className={
-                        isActive
-                          ? "landing-admin-nav-item landing-admin-nav-item--active"
-                          : "landing-admin-nav-item"
-                      }
+                      className="landing-admin-status-ext"
+                      onClick={() => openPublic()}
+                      title={EVENT_PAGE_VIEW_CTA}
+                      aria-label={EVENT_PAGE_VIEW_CTA}
                     >
-                      <span className="landing-admin-nav-icon" aria-hidden>
-                        {s.icon}
-                      </span>
-                      <span className="landing-admin-nav-label">{s.label}</span>
+                      ↗
                     </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
+                  ) : null}
+                </p>
+              </div>
+            </div>
+
+            <p className="landing-admin-nav-eyebrow">
+              Administration du mini-site
+            </p>
+            <nav>
+              <ul className="landing-admin-nav-list">
+                {LANDING_ADMIN_SECTIONS.map((s) => {
+                  const isActive = s.id === active;
+                  return (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        data-testid={`landing-admin-nav-${s.id}`}
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={() => onSectionChange(s.id)}
+                        className={
+                          isActive
+                            ? "landing-admin-nav-item landing-admin-nav-item--active"
+                            : "landing-admin-nav-item"
+                        }
+                      >
+                        <span className="landing-admin-nav-icon" aria-hidden>
+                          {s.icon}
+                        </span>
+                        <span className="landing-admin-nav-label">{s.label}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          </aside>
 
           <div className="landing-admin-main" data-testid="landing-admin-main">
-            <div className="landing-admin-section-intro">
-              <h2
-                style={{
-                  margin: 0,
-                  fontSize: "1.15rem",
-                  fontWeight: 800,
-                  color: "#0f172a",
-                  letterSpacing: "-0.01em",
-                }}
-              >
-                {meta.label}
-              </h2>
-              <p
-                style={{
-                  margin: "0.35rem 0 0",
-                  fontSize: "0.88rem",
-                  color: "#64748b",
-                  lineHeight: 1.45,
-                  maxWidth: "46rem",
-                }}
-              >
-                {meta.description}
-              </p>
-            </div>
+            {!hideSectionIntro ? (
+              <div className="landing-admin-section-intro">
+                <div className="landing-admin-section-intro-text">
+                  <div className="landing-admin-section-icon" aria-hidden>
+                    {meta.icon}
+                  </div>
+                  <div>
+                    <h2>{meta.label}</h2>
+                    <p>{meta.description}</p>
+                  </div>
+                </div>
+                <div className="landing-admin-section-intro-actions">
+                  {viewBtn}
+                </div>
+              </div>
+            ) : null}
             <div className="landing-admin-section-body">{children}</div>
           </div>
         </div>
@@ -246,72 +211,247 @@ export function LandingAdminShell({
       <style>{`
         .landing-admin-shell {
           min-height: 100vh;
-          background: #f1f5f9;
-          font-family: system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+          background: ${LANDING_ADMIN_PAGE_BG};
+          font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
           color: #0f172a;
           line-height: 1.5;
           box-sizing: border-box;
         }
+        .landing-admin-topbar {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 0.85rem 1.25rem;
+          padding: 1rem 0 1.1rem;
+          border-bottom: 1px solid #e8e4f2;
+          margin-bottom: 1.15rem;
+        }
+        .landing-admin-back {
+          display: inline-block;
+          font-size: 0.84rem;
+          font-weight: 600;
+          color: #64748b;
+          text-decoration: none;
+          margin-bottom: 0.35rem;
+        }
+        .landing-admin-back:hover { color: ${LANDING_ADMIN_PURPLE}; }
+        .landing-admin-topbar-title-row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 0.65rem 1rem;
+        }
+        .landing-admin-event-title {
+          margin: 0;
+          font-size: clamp(1.15rem, 2.2vw, 1.4rem);
+          font-weight: 800;
+          letter-spacing: -0.02em;
+          color: #0f172a;
+        }
+        .landing-admin-view-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.35rem;
+          padding: 0.55rem 0.95rem;
+          font-size: 0.88rem;
+          font-weight: 700;
+          font-family: inherit;
+          border-radius: 10px;
+          border: 1px solid ${LANDING_ADMIN_PURPLE_BORDER};
+          background: #fff;
+          color: ${LANDING_ADMIN_PURPLE};
+          cursor: pointer;
+        }
+        .landing-admin-view-btn:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+        .landing-admin-view-btn:not(:disabled):hover {
+          background: ${LANDING_ADMIN_PURPLE_SOFT};
+        }
+        .landing-admin-layout {
+          display: grid;
+          grid-template-columns: ${LANDING_ADMIN_SIDEBAR_WIDTH} minmax(0, 1fr);
+          gap: 1.35rem;
+          align-items: start;
+        }
+        .landing-admin-sidebar {
+          position: sticky;
+          top: 0.75rem;
+          max-height: calc(100vh - 1.5rem);
+          overflow: auto;
+          padding: 0.85rem 0.75rem 1rem;
+          border-radius: 16px;
+          border: 1px solid #e8e4f2;
+          background: ${LANDING_ADMIN_SIDEBAR_BG};
+          box-sizing: border-box;
+        }
+        .landing-admin-event-card {
+          display: grid;
+          grid-template-columns: 3.25rem minmax(0, 1fr);
+          gap: 0.65rem;
+          align-items: center;
+          padding: 0.55rem;
+          margin-bottom: 1rem;
+          border-radius: 12px;
+          background: #fff;
+          border: 1px solid #ebe6f5;
+        }
+        .landing-admin-event-card-media {
+          width: 3.25rem;
+          height: 3.25rem;
+          border-radius: 10px;
+          overflow: hidden;
+          background: #ede9fe;
+        }
+        .landing-admin-event-card-media img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .landing-admin-event-card-fallback {
+          width: 100%;
+          height: 100%;
+          background: linear-gradient(135deg, #ddd6fe, #c4b5fd);
+        }
+        .landing-admin-event-card-name {
+          margin: 0;
+          font-size: 0.82rem;
+          font-weight: 750;
+          color: #0f172a;
+          line-height: 1.3;
+        }
+        .landing-admin-event-card-status {
+          margin: 0.25rem 0 0;
+          display: inline-flex;
+          align-items: center;
+          gap: 0.35rem;
+          font-size: 0.72rem;
+          font-weight: 650;
+          color: #b45309;
+        }
+        .landing-admin-event-card-status--on { color: ${LANDING_ADMIN_SUCCESS}; }
+        .landing-admin-status-dot {
+          width: 0.45rem;
+          height: 0.45rem;
+          border-radius: 999px;
+          background: currentColor;
+          flex: 0 0 auto;
+        }
+        .landing-admin-status-ext {
+          border: none;
+          background: transparent;
+          color: #94a3b8;
+          cursor: pointer;
+          font-size: 0.78rem;
+          padding: 0 0.1rem;
+          font-family: inherit;
+        }
+        .landing-admin-nav-eyebrow {
+          margin: 0 0 0.45rem;
+          padding: 0 0.35rem;
+          font-size: 0.65rem;
+          font-weight: 800;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: #94a3b8;
+        }
+        .landing-admin-nav-list {
+          list-style: none;
+          margin: 0;
+          padding: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 0.15rem;
+        }
         .landing-admin-nav-item {
+          position: relative;
           display: flex;
           align-items: center;
-          gap: 0.55rem;
+          gap: 0.6rem;
           width: 100%;
           text-align: left;
-          border: 1px solid transparent;
+          border: none;
           background: transparent;
           border-radius: 10px;
-          padding: 0.55rem 0.65rem;
+          padding: 0.62rem 0.7rem;
           cursor: pointer;
           color: #475569;
-          font-size: 0.84rem;
+          font-size: 0.88rem;
           font-weight: 650;
           font-family: inherit;
           box-sizing: border-box;
         }
         .landing-admin-nav-item:hover {
           background: #fff;
-          border-color: #e2e8f0;
           color: #0f172a;
         }
         .landing-admin-nav-item--active {
-          background: #eff6ff !important;
-          border-color: #bfdbfe !important;
-          color: #1d4ed8 !important;
+          background: ${LANDING_ADMIN_PURPLE_SOFT} !important;
+          color: ${LANDING_ADMIN_PURPLE} !important;
           font-weight: 750;
+        }
+        .landing-admin-nav-item--active::before {
+          content: "";
+          position: absolute;
+          left: 0;
+          top: 0.45rem;
+          bottom: 0.45rem;
+          width: 3px;
+          border-radius: 999px;
+          background: ${LANDING_ADMIN_PURPLE};
         }
         .landing-admin-nav-icon {
           flex: 0 0 auto;
-          width: 1.35rem;
+          width: 1.25rem;
           text-align: center;
           font-size: 0.95rem;
           line-height: 1;
+          opacity: 0.9;
         }
-        .landing-admin-nav-label {
-          min-width: 0;
-          line-height: 1.25;
-        }
-        .landing-admin-layout {
-          display: grid;
-          grid-template-columns: 13.5rem minmax(0, 1fr);
-          gap: 1.25rem;
-          align-items: start;
-        }
-        .landing-admin-sidebar {
-          position: sticky;
-          top: 0.75rem;
-          padding: 0.45rem;
-          border-radius: 14px;
-          border: 1px solid #e2e8f0;
-          background: #fff;
-          box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-          box-sizing: border-box;
-        }
-        .landing-admin-main {
-          min-width: 0;
-        }
+        .landing-admin-main { min-width: 0; }
         .landing-admin-section-intro {
-          margin-bottom: 1rem;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 0.85rem 1rem;
+          margin-bottom: 1.15rem;
+        }
+        .landing-admin-section-intro-text {
+          display: flex;
+          gap: 0.85rem;
+          align-items: flex-start;
+          min-width: 0;
+          flex: 1 1 18rem;
+        }
+        .landing-admin-section-icon {
+          flex: 0 0 auto;
+          width: 2.75rem;
+          height: 2.75rem;
+          border-radius: 12px;
+          display: grid;
+          place-items: center;
+          background: ${LANDING_ADMIN_PURPLE_SOFT};
+          color: ${LANDING_ADMIN_PURPLE};
+          font-size: 1.15rem;
+          font-weight: 700;
+        }
+        .landing-admin-section-intro h2 {
+          margin: 0;
+          font-size: 1.45rem;
+          font-weight: 800;
+          letter-spacing: -0.02em;
+          color: #0f172a;
+        }
+        .landing-admin-section-intro p {
+          margin: 0.3rem 0 0;
+          font-size: 0.92rem;
+          color: #64748b;
+          line-height: 1.45;
+          max-width: 40rem;
         }
         .landing-admin-section-body {
           display: flex;
@@ -319,25 +459,63 @@ export function LandingAdminShell({
           gap: 1rem;
           min-width: 0;
         }
+        /* Hiérarchie lisible des rubriques (écrase les anciens titres minuscules). */
+        .landing-admin-section-body > section > h2 {
+          font-size: 1.05rem !important;
+          font-weight: 800 !important;
+          letter-spacing: -0.01em !important;
+          text-transform: none !important;
+          color: #0f172a !important;
+        }
+        .landing-admin-section-body > section {
+          border-color: #e8e4f2 !important;
+          box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+        }
+        .landing-admin-section-body .landing-admin-fields-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 1rem 1.35rem;
+        }
+        @media (max-width: 900px) {
+          .landing-admin-section-body .landing-admin-fields-grid {
+            grid-template-columns: 1fr;
+          }
+        }
         .landing-admin-mobile-nav {
           display: none;
           margin: 0 0 1rem;
         }
+        .landing-admin-mobile-nav label {
+          display: block;
+          font-size: 0.72rem;
+          font-weight: 800;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          color: #64748b;
+          margin-bottom: 0.35rem;
+        }
+        .landing-admin-mobile-nav select {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 0.7rem 0.8rem;
+          border-radius: 10px;
+          border: 1px solid #d8d0eb;
+          background: #fff;
+          font-size: 0.92rem;
+          font-weight: 650;
+          color: #0f172a;
+          font-family: inherit;
+        }
         @media (max-width: 900px) {
           .landing-admin-layout {
             grid-template-columns: minmax(0, 1fr);
-            gap: 0;
           }
-          .landing-admin-sidebar {
-            display: none;
-          }
-          .landing-admin-mobile-nav {
-            display: block;
-          }
-          .landing-admin-shell-inner {
-            padding-left: 1rem !important;
-            padding-right: 1rem !important;
-          }
+          .landing-admin-sidebar { display: none; }
+          .landing-admin-mobile-nav { display: block; }
+          .landing-admin-section-intro-actions { display: none; }
+        }
+        @media (min-width: 901px) {
+          .landing-admin-topbar-right { display: none; }
         }
       `}</style>
     </div>
