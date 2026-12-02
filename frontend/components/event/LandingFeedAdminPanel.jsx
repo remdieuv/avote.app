@@ -36,6 +36,11 @@ const TITLE_MAX = 120;
  *   btnSecondaryStyle?: Record<string, string | number>;
  *   hintStyle?: Record<string, string | number>;
  *   panelMode?: "full" | "journal" | "results";
+ *   journalTab?: "actualites" | "moments" | null;
+ *   composeDefaultCollapsed?: boolean;
+ *   hideArticles?: boolean;
+ *   hideResults?: boolean;
+ *   onNewsCount?: (count: number) => void;
  * }} props
  */
 export function LandingFeedAdminPanel({
@@ -54,10 +59,24 @@ export function LandingFeedAdminPanel({
   btnSecondaryStyle,
   hintStyle,
   panelMode = "full",
+  journalTab = null,
+  composeDefaultCollapsed = false,
+  hideArticles = false,
+  hideResults = false,
+  onNewsCount,
 }) {
   const mode = panelMode === "journal" || panelMode === "results" ? panelMode : "full";
-  const showJournalBlocks = mode === "full" || mode === "journal";
-  const showResultsBlock = mode === "full" || mode === "results";
+  const tab = journalTab === "actualites" || journalTab === "moments" ? journalTab : null;
+  const showMoments = mode === "full" || mode === "journal"
+    ? !tab || tab === "moments"
+    : false;
+  const showNews = mode === "full" || mode === "journal"
+    ? !tab || tab === "actualites"
+    : false;
+  const showJournalBlocks = showMoments || showNews;
+  const showResultsBlock =
+    (mode === "full" || mode === "results") && !hideResults;
+  const [composeOpen, setComposeOpen] = useState(!composeDefaultCollapsed);
   const [messages, setMessages] = useState(
     /** @type {{ id: string; title: string | null; body: string; imageUrl: string | null; imageUrlStored: string | null; hidden: boolean; createdAt: string }[]} */ (
       []
@@ -193,28 +212,36 @@ export function LandingFeedAdminPanel({
     void loadMessages();
   }, [loadMessages]);
 
+  useEffect(() => {
+    onNewsCount?.(messages.filter((m) => !m.hidden).length || messages.length);
+  }, [messages, onNewsCount]);
+
   const timeline = useMemo(() => {
     /** @type {{ key: string; type: "photo" | "message"; at: number; photo?: object; message?: object }[]} */
     const items = [];
-    for (const ph of photos) {
-      items.push({
-        key: `photo:${ph.id}`,
-        type: "photo",
-        at: Date.parse(ph.createdAt || "") || 0,
-        photo: ph,
-      });
+    if (showMoments) {
+      for (const ph of photos) {
+        items.push({
+          key: `photo:${ph.id}`,
+          type: "photo",
+          at: Date.parse(ph.createdAt || "") || 0,
+          photo: ph,
+        });
+      }
     }
-    for (const m of messages) {
-      items.push({
-        key: `message:${m.id}`,
-        type: "message",
-        at: Date.parse(m.createdAt || "") || 0,
-        message: m,
-      });
+    if (showNews) {
+      for (const m of messages) {
+        items.push({
+          key: `message:${m.id}`,
+          type: "message",
+          at: Date.parse(m.createdAt || "") || 0,
+          message: m,
+        });
+      }
     }
     items.sort((a, b) => b.at - a.at);
     return items;
-  }, [photos, messages]);
+  }, [photos, messages, showMoments, showNews]);
 
   const resultRows = useMemo(() => {
     return (closedPolls || []).filter((p) => {
@@ -355,6 +382,7 @@ export function LandingFeedAdminPanel({
     setDraft(m.body || "");
     setDraftImageUrl(m.imageUrlStored || null);
     setDraftImagePreview(m.imageUrl || null);
+    setComposeOpen(true);
   }
 
   async function setMessageHidden(messageId, hidden) {
@@ -518,31 +546,40 @@ export function LandingFeedAdminPanel({
         : `Actualités courtes, articles éditoriaux, Moments live et résultats terminés. Photos Moments ${photos.length}/${photosMax}.`;
 
   return (
-    <section style={shell} data-testid="landing-feed-admin" data-panel-mode={mode}>
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "0.5rem",
-          marginBottom: "0.45rem",
-        }}
-      >
-        <h2
-          style={{
-            margin: 0,
-            fontSize: "0.72rem",
-            fontWeight: 800,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            color: "#64748b",
-          }}
-        >
-          {heading}
-        </h2>
-      </div>
-      <p style={hint}>{headingHint}</p>
+    <section
+      style={shell}
+      data-testid="landing-feed-admin"
+      data-panel-mode={mode}
+      data-journal-tab={tab || undefined}
+    >
+      {!tab ? (
+        <>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "0.5rem",
+              marginBottom: "0.45rem",
+            }}
+          >
+            <h2
+              style={{
+                margin: 0,
+                fontSize: "0.72rem",
+                fontWeight: 800,
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                color: "#64748b",
+              }}
+            >
+              {heading}
+            </h2>
+          </div>
+          <p style={hint}>{headingHint}</p>
+        </>
+      ) : null}
 
       {showJournalBlocks ? (
       <div
@@ -553,14 +590,19 @@ export function LandingFeedAdminPanel({
           marginBottom: "0.85rem",
         }}
       >
+        {showMoments ? (
         <div
           style={{
             display: "flex",
             flexWrap: "wrap",
             gap: "0.5rem",
             alignItems: "center",
+            justifyContent: "space-between",
           }}
         >
+          <p style={{ ...hint, margin: 0 }}>
+            Photos Moments {photos.length}/{photosMax}.
+          </p>
           <label
             style={{
               ...primary,
@@ -588,7 +630,29 @@ export function LandingFeedAdminPanel({
             {photoBusy ? "Publication…" : "Publier une photo"}
           </label>
         </div>
+        ) : null}
 
+        {showNews ? (
+        <>
+        {!composeOpen ? (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
+              gap: "0.5rem",
+            }}
+          >
+            <button
+              type="button"
+              style={primary}
+              onClick={() => setComposeOpen(true)}
+              data-testid="journal-news-compose-open"
+            >
+              + Nouvelle actualité
+            </button>
+          </div>
+        ) : (
         <div
           style={{
             border: "1px solid #e2e8f0",
@@ -793,14 +857,34 @@ export function LandingFeedAdminPanel({
                     ? "Enregistrer l’actualité"
                     : "Publier l’actualité"}
               </button>
+              {composeDefaultCollapsed && !editingId ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    resetDraft();
+                    setComposeOpen(false);
+                  }}
+                  style={{
+                    ...secondary,
+                    cursor: busy ? "not-allowed" : "pointer",
+                  }}
+                >
+                  Fermer
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
+        )}
+        </>
+        ) : null}
       </div>
       ) : null}
 
       {showJournalBlocks ? (
         <>
+      {!hideArticles ? (
       <ArticlesAdminPanel
         eventId={eventId}
         onToast={onToast}
@@ -808,6 +892,7 @@ export function LandingFeedAdminPanel({
         btnSecondaryStyle={secondary}
         hintStyle={hint}
       />
+      ) : null}
 
       {error ? (
         <p
@@ -823,6 +908,7 @@ export function LandingFeedAdminPanel({
         </p>
       ) : null}
 
+      {!tab || timeline.length > 0 || showNews || showMoments ? (
       <p
         style={{
           margin: "0 0 0.45rem",
@@ -833,13 +919,34 @@ export function LandingFeedAdminPanel({
           color: "#94a3b8",
         }}
       >
-        Publications (récent → ancien)
+        {tab === "moments"
+          ? "Photos publiées"
+          : tab === "actualites"
+            ? "Actualités publiées"
+            : "Publications (récent → ancien)"}
       </p>
+      ) : null}
 
       {timeline.length === 0 ? (
-        <p style={{ ...hint, margin: "0 0 0.85rem" }}>
-          Aucune publication pour l’instant — ajoutez une photo ou un message.
-        </p>
+        <div
+          style={{
+            margin: "0 0 0.85rem",
+            padding: tab ? "1.75rem 1.25rem" : 0,
+            textAlign: tab ? "center" : "left",
+            border: tab ? "1px dashed #ddd6fe" : "none",
+            borderRadius: tab ? 14 : 0,
+            background: tab ? "#faf8ff" : "transparent",
+          }}
+          data-testid="landing-feed-empty"
+        >
+          <p style={{ ...hint, margin: 0 }}>
+            {tab === "moments"
+              ? "Aucun Moment publié pour l’instant — publiez une photo pour enrichir le fil."
+              : tab === "actualites"
+                ? "Aucune actualité pour l’instant — créez-en une pour informer vos participants."
+                : "Aucune publication pour l’instant — ajoutez une photo ou un message."}
+          </p>
+        </div>
       ) : (
         <ul
           style={{

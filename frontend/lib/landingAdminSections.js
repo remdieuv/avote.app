@@ -1,9 +1,11 @@
 /**
- * Admin mini-site — rubriques (Lot 1 refonte).
+ * Admin mini-site — rubriques (Lots 1–2).
  * Navigation interne via ?section= — pas de routes indépendantes.
  */
 
 /** @typedef {"general"|"accueil"|"participer"|"resultats"|"journal"|"galerie"|"a-propos"|"confidentialite"|"partage"} LandingAdminSectionId */
+
+/** @typedef {"articles"|"actualites"|"moments"} LandingJournalTabId */
 
 /** @type {{ id: LandingAdminSectionId; label: string; description: string; icon: string }[]} */
 export const LANDING_ADMIN_SECTIONS = [
@@ -26,19 +28,20 @@ export const LANDING_ADMIN_SECTIONS = [
     label: "Participer",
     description:
       "Fonctionnement de la participation (lecture seule) et raccourcis utiles.",
-    icon: "▷",
+    icon: "▣",
   },
   {
     id: "resultats",
     label: "Résultats",
     description:
       "Visibilité des résultats dans le fil et conservation après l’événement.",
-    icon: "▣",
+    icon: "▤",
   },
   {
     id: "journal",
     label: "Journal",
-    description: "Actualités, articles éditoriaux et Moments live.",
+    description:
+      "Gérez et publiez les contenus de votre événement : actualités, articles et Moments.",
     icon: "☰",
   },
   {
@@ -57,7 +60,7 @@ export const LANDING_ADMIN_SECTIONS = [
     id: "confidentialite",
     label: "Confidentialité",
     description: "Protection sur invitation, codes et accès invités.",
-    icon: "🔒",
+    icon: "⬡",
   },
   {
     id: "partage",
@@ -71,6 +74,16 @@ export const LANDING_ADMIN_DEFAULT_SECTION = /** @type {LandingAdminSectionId} *
   "general"
 );
 
+export const LANDING_JOURNAL_TABS = /** @type {{ id: LandingJournalTabId; label: string }[]} */ ([
+  { id: "articles", label: "Articles" },
+  { id: "actualites", label: "Actualités" },
+  { id: "moments", label: "Moments" },
+]);
+
+export const LANDING_JOURNAL_DEFAULT_TAB = /** @type {LandingJournalTabId} */ (
+  "articles"
+);
+
 /** @param {unknown} raw */
 export function parseLandingAdminSection(raw) {
   const id = typeof raw === "string" ? raw.trim().toLowerCase() : "";
@@ -81,21 +94,55 @@ export function parseLandingAdminSection(raw) {
 }
 
 /**
+ * Normalise le hash d’URL (évite #articles#articles).
+ * @param {unknown} raw
+ * @returns {string} ex. "" | "#articles" | "#actualites" | "#moments"
+ */
+export function normalizeLandingAdminHash(raw) {
+  const s = String(raw || "")
+    .trim()
+    .replace(/^#/, "");
+  if (!s) return "";
+  // Prend le premier segment utile (corrige les hash dupliqués).
+  const parts = s
+    .split("#")
+    .map((p) => p.trim().toLowerCase())
+    .filter(Boolean);
+  for (const p of parts) {
+    if (p === "articles" || p === "actualites" || p === "moments") {
+      return `#${p}`;
+    }
+  }
+  return "";
+}
+
+/** @param {unknown} raw */
+export function parseLandingJournalTab(raw) {
+  const h = normalizeLandingAdminHash(raw).replace(/^#/, "");
+  if (h === "actualites" || h === "moments" || h === "articles") {
+    return /** @type {LandingJournalTabId} */ (h);
+  }
+  return LANDING_JOURNAL_DEFAULT_TAB;
+}
+
+/**
  * Construit le chemin admin landing avec section (+ hash optionnel).
  * @param {string} eventId
  * @param {LandingAdminSectionId | string} [section]
  * @param {string} [hash] sans #
  */
-export function landingAdminHref(eventId, section = LANDING_ADMIN_DEFAULT_SECTION, hash) {
+export function landingAdminHref(
+  eventId,
+  section = LANDING_ADMIN_DEFAULT_SECTION,
+  hash,
+) {
   const sid = parseLandingAdminSection(section);
   const base = `/admin/events/${encodeURIComponent(eventId)}/landing?section=${encodeURIComponent(sid)}`;
-  if (hash && String(hash).trim()) {
-    return `${base}#${String(hash).replace(/^#/, "")}`;
-  }
-  return base;
+  const norm = normalizeLandingAdminHash(hash ? `#${String(hash).replace(/^#/, "")}` : "");
+  return norm ? `${base}${norm}` : base;
 }
 
-/** Lien historique articles → Journal. */
+/** Lien historique articles → Journal / onglet Articles. */
 export function landingAdminArticlesHref(eventId) {
   return landingAdminHref(eventId, "journal", "articles");
 }

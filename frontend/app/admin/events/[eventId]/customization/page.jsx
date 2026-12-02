@@ -10,10 +10,13 @@ import {
   useState,
 } from "react";
 import { LandingAdminShell } from "@/components/admin/LandingAdminShell";
+import { LandingJournalWorkspace } from "@/components/admin/LandingJournalWorkspace";
 import {
   LANDING_ADMIN_DEFAULT_SECTION,
+  normalizeLandingAdminHash,
   parseLandingAdminSection,
 } from "@/lib/landingAdminSections";
+import { LANDING_ADMIN_PAGE_BG, LANDING_ADMIN_PURPLE } from "@/lib/landingAdminTheme";
 import { QRCodeSVG } from "qrcode.react";
 import { LiveMicroLabel } from "@/components/admin/LiveMicroIcon";
 import { EventInvitesPanel } from "@/components/admin/EventInvitesPanel";
@@ -255,7 +258,7 @@ function EditorModeSwitch({ eventId, current }) {
         borderRadius: "999px",
         border: "1px solid #e2e8f0",
         background: "#f8fafc",
-        marginTop: "0.95rem",
+        marginTop: current === "landing" ? 0 : "0.95rem",
       }}
     >
       <Link
@@ -308,11 +311,13 @@ export function EventCustomizationEditor({ mode = "live" }) {
         searchParams ? searchParams.toString() : "",
       );
       params.set("section", id);
-      const hash =
+      const rawHash =
         typeof window !== "undefined" && window.location.hash
           ? window.location.hash
           : "";
-      const keepHash = id === "journal" && hash === "#articles" ? hash : "";
+      // Évite #articles#articles et ne conserve le hash que sur Journal.
+      const keepHash =
+        id === "journal" ? normalizeLandingAdminHash(rawHash) : "";
       router.replace(`${pathname}?${params.toString()}${keepHash}`, {
         scroll: false,
       });
@@ -324,16 +329,25 @@ export function EventCustomizationEditor({ mode = "live" }) {
     if (!isLandingPage) return;
     const fromQuery = parseLandingAdminSection(searchParams?.get("section"));
     let next = fromQuery;
-    if (typeof window !== "undefined" && window.location.hash === "#articles") {
-      next = "journal";
-      const params = new URLSearchParams(
-        searchParams ? searchParams.toString() : "",
-      );
-      if (params.get("section") !== "journal") {
-        params.set("section", "journal");
-        router.replace(`${pathname}?${params.toString()}#articles`, {
-          scroll: false,
-        });
+    if (typeof window !== "undefined") {
+      const normHash = normalizeLandingAdminHash(window.location.hash);
+      if (
+        normHash === "#articles" ||
+        normHash === "#actualites" ||
+        normHash === "#moments"
+      ) {
+        next = "journal";
+        const params = new URLSearchParams(
+          searchParams ? searchParams.toString() : "",
+        );
+        const needsSection = params.get("section") !== "journal";
+        const needsHashFix = window.location.hash !== normHash;
+        if (needsSection || needsHashFix) {
+          params.set("section", "journal");
+          router.replace(`${pathname}?${params.toString()}${normHash}`, {
+            scroll: false,
+          });
+        }
       }
     }
     setLandingSectionState(next);
@@ -2003,12 +2017,18 @@ export function EventCustomizationEditor({ mode = "live" }) {
     );
   }
 
+  const landingBtnPrimary = {
+    ...btnPrimary,
+    background: LANDING_ADMIN_PURPLE,
+    backgroundImage: "none",
+  };
+
   return (
     <main
       className={isLandingPage ? "landing-admin-root" : "customization-shell"}
       style={{
         minHeight: "100vh",
-        background: "#f1f5f9",
+        background: isLandingPage ? LANDING_ADMIN_PAGE_BG : "#f1f5f9",
         fontFamily:
           'system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
         color: "#0f172a",
@@ -2044,9 +2064,10 @@ export function EventCustomizationEditor({ mode = "live" }) {
         style={
           isLandingPage
             ? {
-                maxWidth: adminContentMaxWidth("workspace"),
-                margin: "0 auto",
-                padding: "0.75rem clamp(1rem, 3vw, 1.75rem) 0",
+                /* Lot 2 : pleine largeur — ne pas appliquer adminContentMaxWidth(1440). */
+                maxWidth: "none",
+                margin: 0,
+                padding: 0,
                 boxSizing: "border-box",
                 width: "100%",
               }
@@ -2149,9 +2170,13 @@ export function EventCustomizationEditor({ mode = "live" }) {
         ) : isLandingPage ? (
           <LandingAdminShell
             eventId={eventId}
+            eventTitle={eventTitle}
+            coverUrl={landingCoverUrl || null}
+            miniSiteActive={Boolean(landingEnabled)}
             section={landingSection}
             onSectionChange={setLandingSection}
             publicPath={landingPath}
+            hideSectionIntro={landingSection === "journal"}
             headerSwitch={
               <EditorModeSwitch eventId={eventId} current="landing" />
             }
@@ -2385,6 +2410,8 @@ export function EventCustomizationEditor({ mode = "live" }) {
                       </strong>
                       .
                     </p>
+                    <div className="landing-admin-fields-grid">
+                      <div>
                     <p
                       style={{
                         margin: "0 0 0.35rem",
@@ -2454,7 +2481,9 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         </button>
                       ) : null}
                     </div>
+                      </div>
 
+                      <div>
                     <label
                       style={{
                         display: "block",
@@ -2506,6 +2535,8 @@ export function EventCustomizationEditor({ mode = "live" }) {
                           cursor: "pointer",
                         }}
                       />
+                    </div>
+                      </div>
                     </div>
 
                   </section>
@@ -3906,7 +3937,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                       }}
                       onChanged={() => bumpLandingPreview()}
                       cardStyle={card}
-                      btnPrimaryStyle={btnPrimary}
+                      btnPrimaryStyle={landingBtnPrimary}
                       btnSecondaryStyle={btnSecondary}
                       hintStyle={fieldHintStyle}
                       panelMode="results"
@@ -3955,75 +3986,34 @@ export function EventCustomizationEditor({ mode = "live" }) {
                   ) : null}
 
                   {landingSection === "journal" ? (
-                    <>
-                  {eventId ? (
-                    <LandingFeedAdminPanel
-                      eventId={eventId}
-                      photos={landingLivePhotos}
-                      photosMax={LANDING_LIVE_PHOTOS_MAX}
-                      photoBusy={livePhotoBusy}
-                      onAddPhotos={(files) => void addLiveMomentPhotos(files)}
-                      onRemovePhoto={(id) => void removeLiveMomentPhoto(id)}
-                      onPhotoCaptionSaved={(photoId, caption) => {
-                        setLandingLivePhotos((prev) =>
-                          prev.map((p) =>
-                            p.id === photoId ? { ...p, caption } : p,
-                          ),
-                        );
-                      }}
-                      closedPolls={closedLandingPolls}
-                      onToast={(msg) => {
-                        setToast(msg);
-                        window.setTimeout(() => setToast(null), 2400);
-                      }}
-                      onChanged={() => bumpLandingPreview()}
-                      cardStyle={card}
-                      btnPrimaryStyle={btnPrimary}
-                      btnSecondaryStyle={btnSecondary}
-                      hintStyle={fieldHintStyle}
-                      panelMode="journal"
-                    />
-                  ) : null}
-
-                  <section style={card}>
-                    <h2
-                      style={{
-                        margin: "0 0 0.45rem",
-                        fontSize: "0.72rem",
-                        fontWeight: 800,
-                        letterSpacing: "0.08em",
-                        textTransform: "uppercase",
-                        color: "#64748b",
-                      }}
-                    >
-                      Après l&apos;événement
-                    </h2>
-                    <p style={{ ...fieldHintStyle, margin: "0 0 0.75rem" }}>
-                      Conservation des photos Moments dans le fil public une fois
-                      l&apos;événement terminé.
-                    </p>
-                    <label
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "0.5rem",
-                        fontSize: "0.84rem",
-                        color: "#334155",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={landingKeepPhotosAfter}
-                        onChange={(e) =>
-                          setLandingKeepPhotosAfter(e.target.checked)
-                        }
+                    eventId ? (
+                      <LandingJournalWorkspace
+                        eventId={eventId}
+                        photos={landingLivePhotos}
+                        photosMax={LANDING_LIVE_PHOTOS_MAX}
+                        photoBusy={livePhotoBusy}
+                        onAddPhotos={(files) => void addLiveMomentPhotos(files)}
+                        onRemovePhoto={(id) => void removeLiveMomentPhoto(id)}
+                        onPhotoCaptionSaved={(photoId, caption) => {
+                          setLandingLivePhotos((prev) =>
+                            prev.map((p) =>
+                              p.id === photoId ? { ...p, caption } : p,
+                            ),
+                          );
+                        }}
+                        closedPolls={closedLandingPolls}
+                        onToast={(msg) => {
+                          setToast(msg);
+                          window.setTimeout(() => setToast(null), 2400);
+                        }}
+                        onChanged={() => bumpLandingPreview()}
+                        keepPhotosAfter={landingKeepPhotosAfter}
+                        onKeepPhotosAfterChange={setLandingKeepPhotosAfter}
+                        btnPrimaryStyle={landingBtnPrimary}
+                        btnSecondaryStyle={btnSecondary}
+                        hintStyle={fieldHintStyle}
                       />
-                      Conserver les photos (Moments)
-                    </label>
-                  </section>
-
-                    </>
+                    ) : null
                   ) : null}
 
                   {landingSection === "galerie" ? (
@@ -5960,38 +5950,53 @@ export function EventCustomizationEditor({ mode = "live" }) {
       </div>
 
       {!loading ? (
-        <div className="customization-sticky-bar" role="region" aria-label="Enregistrement">
+        <div
+          className={
+            isLandingPage
+              ? "customization-sticky-bar customization-sticky-bar--landing"
+              : "customization-sticky-bar"
+          }
+          role="region"
+          aria-label="Enregistrement"
+          data-testid="landing-admin-save-bar"
+        >
           <div className="customization-sticky-bar-inner">
             <p
               style={{
                 margin: 0,
-                fontSize: "0.82rem",
+                fontSize: isLandingPage ? "0.9rem" : "0.82rem",
                 fontWeight: 600,
                 color: dirty
                   ? "#b45309"
                   : hasLiveFieldErrors && isLivePage
                     ? "#b91c1c"
-                    : "#64748b",
+                    : isLandingPage
+                      ? "#15803d"
+                      : "#64748b",
                 flex: "1 1 auto",
                 minWidth: 0,
+                display: "flex",
+                alignItems: "center",
+                gap: "0.45rem",
               }}
             >
               {isLivePage && hasLiveFieldErrors
                 ? "Corrigez les champs en erreur avant d’enregistrer"
                 : dirty
                   ? isLandingPage
-                    ? "Publication / personnalisation non enregistrées (galeries déjà en ligne)"
+                    ? "● Modifications non enregistrées — les publications immédiates (Journal, Galerie) restent déjà en ligne"
                     : "Modifications non enregistrées"
                   : isLandingPage
-                    ? "Publication & personnalisation à jour · galeries immédiates"
+                    ? "✓ Toutes les modifications sont enregistrées"
                     : "Tout est enregistré"}
             </p>
             <button
               type="button"
               style={{
-                ...btnPrimary,
+                ...(isLandingPage ? landingBtnPrimary : btnPrimary),
                 opacity: saving || (isLivePage && hasLiveFieldErrors) ? 0.7 : 1,
                 whiteSpace: "nowrap",
+                padding: isLandingPage ? "0.65rem 1.25rem" : undefined,
               }}
               disabled={saving || (isLivePage && hasLiveFieldErrors)}
               onClick={() => void handleSave()}
@@ -6091,7 +6096,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
           backdrop-filter: blur(8px);
         }
         .customization-sticky-bar-inner {
-          max-width: ${adminContentMaxWidth("workspace")};
+          max-width: ${isLandingPage ? "none" : adminContentMaxWidth("workspace")};
           margin: 0 auto;
           padding: 0.7rem clamp(1rem, 3vw, 1.75rem);
           display: flex;
@@ -6100,6 +6105,20 @@ export function EventCustomizationEditor({ mode = "live" }) {
           gap: 0.75rem;
           box-sizing: border-box;
           width: 100%;
+        }
+        .customization-sticky-bar--landing {
+          border-top-color: #e8e4f2;
+          background: rgba(255, 255, 255, 0.97);
+        }
+        .landing-admin-root .landing-admin-fields-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 1rem 1.25rem;
+        }
+        @media (max-width: 900px) {
+          .landing-admin-root .landing-admin-fields-grid {
+            grid-template-columns: 1fr;
+          }
         }
         .customization-preview-col {
           min-width: 0;
