@@ -168,6 +168,7 @@ import {
   buildSkipPollRequestBody,
   getRegieSkipQuestionState,
 } from "@/lib/regieSkipQuestion";
+import { withFinishArticlesHint } from "@/lib/regieFinishConfirm";
 import {
   buildRegieModeHref,
   confirmTelecommandeFinish,
@@ -7505,7 +7506,9 @@ export default function RegieEventPage() {
     if (primaryLiveAction === "finish") {
       if (typeof window === "undefined") return;
       const ok = window.confirm(
-        "Terminer l’événement maintenant ? Cette action clôture l’événement (différent de Fermer le vote).",
+        withFinishArticlesHint(
+          "Terminer l’événement maintenant ? Cette action clôture l’événement (différent de Fermer le vote).",
+        ),
       );
       if (!ok) return;
       const confirmWord = window.prompt(
@@ -11155,7 +11158,9 @@ export default function RegieEventPage() {
                           onClick={async () => {
                             if (typeof window === "undefined") return;
                             const ok = window.confirm(
-                              "Terminer l’événement maintenant ? Cette action clôture l’événement (différent de Fermer le vote).",
+                              withFinishArticlesHint(
+                                "Terminer l’événement maintenant ? Cette action clôture l’événement (différent de Fermer le vote).",
+                              ),
                             );
                             if (!ok) return;
                             const confirmWord = window.prompt(

@@ -6,6 +6,7 @@ import {
   isRegieContestPoll,
   isRegieLeadPoll,
 } from "./regieDesktopLayout.js";
+import { withFinishArticlesHint } from "./regieFinishConfirm.js";
 
 /**
  * @param {unknown} n
@@ -88,8 +89,9 @@ export function getRegieSkipQuestionState(input = {}) {
   let finishConfirmMessage = null;
 
   if (canSkip && isLastQuestion) {
-    const base =
-      "C’est la dernière question. Terminer l’événement maintenant ?";
+    const base = withFinishArticlesHint(
+      "C’est la dernière question. Terminer l’événement maintenant ?",
+    );
     finishConfirmMessage =
       parts.length > 0 ? `${parts.join(" ")}\n\n${base}` : base;
   } else if (canSkip && hasNextPoll) {
