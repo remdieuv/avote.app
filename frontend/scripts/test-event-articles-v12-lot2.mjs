@@ -90,13 +90,14 @@ test("public journal : articleResults, largeur pleine (pas 760)", () => {
   assert.match(newsDetail, /maxWidth:\s*"100%"/);
 });
 
-test("preview privée alignée 1080 (éditeur)", () => {
+test("preview : éditeur 1080, page dédiée pleine largeur (Lot 3)", () => {
   assert.match(editor, /article-private-preview/);
   assert.match(
     editor.slice(editor.indexOf("function ArticlePreviewPanel")),
     /maxWidth:\s*1080/,
   );
-  assert.match(preview, /maxWidth:\s*1080/);
+  // Page aperçu dédiée : alignée article public (100 %), plus 1080.
+  assert.match(preview, /maxWidth:\s*"100%"/);
   assert.doesNotMatch(
     preview.slice(preview.indexOf("<article")),
     /maxWidth:\s*720/,

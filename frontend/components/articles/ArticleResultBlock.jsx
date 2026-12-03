@@ -10,6 +10,7 @@ import { articleQuestionDisplayTitle } from "@/lib/articleEditor";
 /**
  * Bloc résultats éditorial (V1.2 Lot 2) — réutilise ResultBarsChart du mini-site.
  * Aucune donnée Lead/CRM ; agrégats publics uniquement.
+ * Typo article : densifiée (variant chart "article") ; mention discrète « Clôturé ».
  *
  * @param {{
  *   result?: {
@@ -46,9 +47,9 @@ export function ArticleResultBlock({
         data-testid="article-result-preview-block"
         data-orphan="true"
         style={{
-          margin: "1.1rem 0",
-          padding: "0.85rem 1rem",
-          borderRadius: 12,
+          margin: "0.85rem 0",
+          padding: "0.7rem 0.85rem",
+          borderRadius: 10,
           border: "1.5px dashed #f59e0b",
           background: "#fffbeb",
         }}
@@ -67,9 +68,9 @@ export function ArticleResultBlock({
         </p>
         <p
           style={{
-            margin: "0.4rem 0 0",
-            fontSize: "1.02rem",
-            fontWeight: 700,
+            margin: "0.35rem 0 0",
+            fontSize: "0.9375rem",
+            fontWeight: 600,
             color: "#92400e",
             lineHeight: 1.4,
           }}
@@ -80,7 +81,7 @@ export function ArticleResultBlock({
         </p>
         <p
           style={{
-            margin: "0.45rem 0 0",
+            margin: "0.35rem 0 0",
             fontSize: "0.8rem",
             color: "#64748b",
             fontWeight: 600,
@@ -105,33 +106,55 @@ export function ArticleResultBlock({
       data-testid="article-result-public-block"
       data-poll-id={result.pollId || undefined}
       style={{
-        margin: "1.25rem 0",
-        padding: "1rem 1.05rem 1.15rem",
-        borderRadius: 14,
+        margin: "0.85rem 0",
+        padding: "0.75rem 0.85rem 0.9rem",
+        borderRadius: 12,
         border: "1px solid #bfdbfe",
         background: "#f8fbff",
         width: "100%",
         boxSizing: "border-box",
       }}
     >
-      <p
+      <div
         style={{
-          margin: 0,
-          fontSize: "0.68rem",
-          fontWeight: 800,
-          letterSpacing: "0.08em",
-          textTransform: "uppercase",
-          color: "#1d4ed8",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: "0.45rem 0.75rem",
         }}
       >
-        Résultats
-        {result.type ? ` · ${minisiteResultTypeLabel(result.type)}` : ""}
-      </p>
+        <p
+          style={{
+            margin: 0,
+            fontSize: "0.68rem",
+            fontWeight: 800,
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            color: "#1d4ed8",
+          }}
+        >
+          Résultats
+          {result.type ? ` · ${minisiteResultTypeLabel(result.type)}` : ""}
+        </p>
+        <span
+          data-testid="article-result-closed-badge"
+          style={{
+            margin: 0,
+            fontSize: "0.68rem",
+            fontWeight: 700,
+            letterSpacing: "0.06em",
+            textTransform: "uppercase",
+            color: "#64748b",
+          }}
+        >
+          Clôturé
+        </span>
+      </div>
       <h3
         style={{
-          margin: "0.4rem 0 0",
-          fontSize: "1.05rem",
-          fontWeight: 750,
+          margin: "0.35rem 0 0",
+          fontSize: "0.9375rem",
+          fontWeight: 600,
           color: "#0f172a",
           lineHeight: 1.35,
         }}
@@ -142,7 +165,7 @@ export function ArticleResultBlock({
         <p
           role="status"
           style={{
-            margin: "0.55rem 0 0",
+            margin: "0.45rem 0 0",
             fontSize: "0.8rem",
             fontWeight: 650,
             color: "#b45309",
@@ -155,17 +178,18 @@ export function ArticleResultBlock({
         style={{
           display: "flex",
           flexWrap: "wrap",
-          gap: "0.85rem 1.35rem",
-          marginTop: "0.85rem",
+          gap: "0.65rem 1.15rem",
+          marginTop: "0.65rem",
         }}
       >
         <div>
           <strong
             style={{
               display: "block",
-              fontSize: "1.15rem",
+              fontSize: "1rem",
               fontVariantNumeric: "tabular-nums",
               color: "#0f172a",
+              fontWeight: 700,
             }}
           >
             {Number(result.respondents) || 0}
@@ -178,9 +202,10 @@ export function ArticleResultBlock({
           <strong
             style={{
               display: "block",
-              fontSize: "1.15rem",
+              fontSize: "1rem",
               fontVariantNumeric: "tabular-nums",
               color: "#0f172a",
+              fontWeight: 700,
             }}
           >
             {Number(result.answers) || 0}
@@ -191,18 +216,19 @@ export function ArticleResultBlock({
         </div>
       </div>
       {options.length > 0 ? (
-        <div style={{ marginTop: "0.95rem" }}>
+        <div style={{ marginTop: "0.75rem" }}>
           <ResultBarsChart
             options={options}
             accent={accent}
             percentMayExceed100={Boolean(result.percentMayExceed100)}
+            variant="article"
           />
         </div>
       ) : (
         <p
           style={{
-            margin: "0.85rem 0 0",
-            fontSize: "0.88rem",
+            margin: "0.65rem 0 0",
+            fontSize: "0.875rem",
             color: "#64748b",
           }}
         >

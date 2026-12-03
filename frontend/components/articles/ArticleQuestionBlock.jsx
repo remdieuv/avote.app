@@ -10,10 +10,17 @@ import { normalizeArticleQuestionPollId } from "@/lib/articleEditor";
  * Bloc interactif public — réutilise PollExperience embedded + submitVote existant.
  * Aucun résultat (suppressResults). Invisible si poll non chargeable / non exposable.
  * Lot 3 : suit parentLiveRevision (socket mutualisé) ; peut réapparaître après resync.
+ * Typo / clôture article : variant="article" (n’affecte pas Salle / Participer).
  *
- * @param {{ pollId?: string | null }} props
+ * @param {{
+ *   pollId?: string | null;
+ *   siblingResultsAvailable?: boolean;
+ * }} props
  */
-export function ArticleQuestionBlock({ pollId: pollIdRaw }) {
+export function ArticleQuestionBlock({
+  pollId: pollIdRaw,
+  siblingResultsAvailable = false,
+}) {
   const ctx = useArticleParticipation();
   const pollId = normalizeArticleQuestionPollId(pollIdRaw);
   const [hidden, setHidden] = useState(false);
@@ -39,6 +46,12 @@ export function ArticleQuestionBlock({ pollId: pollIdRaw }) {
     setHidden(true);
   }, [liveRevision]);
 
+  /** Clôturée + résultats publics à côté → masquer le wrapper (évite marge vide). */
+  const onDeferToSiblingResults = useCallback(() => {
+    setHiddenAtRevision(liveRevision);
+    setHidden(true);
+  }, [liveRevision]);
+
   if (!ctx?.slug || !pollId || hidden) {
     return null;
   }
@@ -47,8 +60,9 @@ export function ArticleQuestionBlock({ pollId: pollIdRaw }) {
     <div
       data-testid="article-question-public-block"
       data-poll-id={pollId}
+      data-sibling-results={siblingResultsAvailable ? "true" : "false"}
       style={{
-        margin: "1.25rem 0",
+        margin: "0.85rem 0",
         maxWidth: "100%",
       }}
     >
@@ -59,6 +73,8 @@ export function ArticleQuestionBlock({ pollId: pollIdRaw }) {
         slugPublic={ctx.slug}
         embedded
         suppressResults
+        variant="article"
+        siblingResultsAvailable={siblingResultsAvailable}
         pinnedPollId={pollId}
         parentSocketOnline={ctx.parentSocketOnline}
         parentLiveRevision={ctx.parentLiveRevision}
@@ -71,6 +87,7 @@ export function ArticleQuestionBlock({ pollId: pollIdRaw }) {
         parentIsLocked={ctx.isLocked}
         parentPrimaryColor={ctx.primaryColor}
         onUnavailable={onUnavailable}
+        onDeferToSiblingResults={onDeferToSiblingResults}
       />
     </div>
   );

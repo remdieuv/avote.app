@@ -53,7 +53,9 @@ test("Accueil : réutilise MiniSiteJournalPreview (pas de section Articles)", ()
 
 test("Détail : ArticleBodyView + largeur lecture + retour Journal", () => {
   assert.match(detail, /ArticleBodyView/);
-  assert.match(detail, /maxWidth:\s*1080/);
+  // Largeur = conteneur mini-site (plus de plafond 1080 imbriqué).
+  assert.match(detail, /maxWidth:\s*"100%"/);
+  assert.doesNotMatch(detail, /maxWidth:\s*1080/);
   assert.match(detail, /Retour au journal/);
   assert.match(detail, /journal-article-detail/);
   assert.match(bodyView, /ArticleBodyView/);
