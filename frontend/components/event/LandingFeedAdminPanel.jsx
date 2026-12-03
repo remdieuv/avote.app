@@ -213,7 +213,8 @@ export function LandingFeedAdminPanel({
   }, [loadMessages]);
 
   useEffect(() => {
-    onNewsCount?.(messages.filter((m) => !m.hidden).length || messages.length);
+    // Compteur Journal = nombre réel d’actualités (liste complète, hors filtre d’onglet).
+    onNewsCount?.(messages.length);
   }, [messages, onNewsCount]);
 
   const timeline = useMemo(() => {
