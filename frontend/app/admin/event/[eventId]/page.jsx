@@ -131,9 +131,6 @@ import {
 } from "@/lib/regieLiveFlowSteps";
 import { RegieLiveFlowStepper } from "@/components/admin/RegieLiveFlowStepper";
 import { RegieTopBar } from "@/components/admin/RegieTopBar";
-import { RegieAdminShell } from "@/components/admin/RegieAdminShell";
-import { eventSpacesAnalyticsHref } from "@/lib/eventSpacesNav";
-import { REGIE_ADMIN_PAGE_BG } from "@/lib/regieAdminTheme";
 import {
   getProjectionAdvancedScreensLabel,
   resolveConnectedScreensPresence,
@@ -8436,7 +8433,8 @@ export default function RegieEventPage() {
         maxWidth: "none",
         margin: 0,
         padding: 0,
-        background: REGIE_ADMIN_PAGE_BG,
+        background:
+          "radial-gradient(circle at top left, rgba(167, 139, 250, 0.18) 0%, rgba(241, 245, 249, 0) 28%), radial-gradient(circle at top right, rgba(59, 130, 246, 0.14) 0%, rgba(241, 245, 249, 0) 24%), linear-gradient(180deg, #f8fafc 0%, #f1f5f9 34%, #eef2ff 100%)",
         ...shellFont,
       }}
     >
@@ -9764,119 +9762,16 @@ export default function RegieEventPage() {
 
       {shouldRenderRegieEventBody({ eventData, loading }) &&
       !useTelecommandeChrome ? (
-        <RegieAdminShell
-          eventId={eventId}
-          eventTitle={eventData.title}
-          activeSpace="regie"
-          desktop={desktop}
-          sidebarExtras={
-            <>
-              <button
-                type="button"
-                className="regie-admin-quick-btn"
-                disabled={busy}
-                onClick={() => setAddQuestionModalOpen(true)}
-                data-testid="regie-shell-add-question"
-              >
-                + Ajouter une question
-              </button>
-              <Link
-                href={eventSpacesAnalyticsHref(eventId)}
-                className="regie-admin-quick-link"
-                data-testid="regie-shell-analytics-link"
-              >
-                Statistiques de l’événement
-              </Link>
-              {!isSelfServiceRegie ? (
-                <button
-                  type="button"
-                  className="regie-admin-quick-link"
-                  onClick={() => setTelecommandeAccessQrOpen(true)}
-                  data-testid="regie-shell-telecommande-link"
-                  style={{
-                    width: "100%",
-                    textAlign: "left",
-                    border: "none",
-                    background: "transparent",
-                    cursor: "pointer",
-                    fontFamily: "inherit",
-                  }}
-                >
-                  Télécommande
-                </button>
-              ) : null}
-              {eventData.slug ? (
-                <a
-                  href={`/join/${encodeURIComponent(eventData.slug)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="regie-admin-quick-link"
-                  data-testid="regie-shell-public-preview"
-                >
-                  Aperçu public
-                </a>
-              ) : null}
-              <button
-                type="button"
-                className="regie-admin-quick-link"
-                onClick={() => {
-                  if (typeof document === "undefined") return;
-                  const el = document.getElementById("regie-overlay-panel");
-                  if (el) {
-                    el.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }
-                }}
-                data-testid="regie-shell-diffusion-link"
-                style={{
-                  width: "100%",
-                  textAlign: "left",
-                  border: "none",
-                  background: "transparent",
-                  cursor: "pointer",
-                  fontFamily: "inherit",
-                }}
-              >
-                Diffusion avancée
-              </button>
-            </>
-          }
-          sharePanel={
-            desktop && eventData.slug ? (
-              <div id="regie-overlay-panel">
-                <SidebarPartageDroit
-                  slug={eventData.slug}
-                  liveState={liveState}
-                  stateLabel={stateLabel}
-                  sceneBadge={sceneBadge}
-                  noSticky
-                  isSelfService={isSelfServiceRegie}
-                  onQuickLandingPhoto={() =>
-                    quickLandingPhotoInputRef.current?.click()
-                  }
-                  landingPhotoUploading={landingPhotoUploading}
-                  landingPhotoUploadLabel={landingPhotoUploadLabel}
-                  landingPhotosCount={landingPhotosCount}
-                  landingEnabled={Boolean(eventData?.landingEnabled)}
-                  eventId={eventId}
-                  onOverlayCopied={() => {
-                    setToastNotif("Lien overlay copié");
-                    window.setTimeout(() => setToastNotif(null), 3200);
-                  }}
-                />
-              </div>
-            ) : null
-          }
-        >
         <div
           style={
             desktop
               ? {
                   display: "grid",
                   gridTemplateColumns: leftSidebarCollapsed
-                    ? "2.75rem minmax(360px, 1fr)"
-                    : "minmax(220px, 270px) minmax(360px, 1fr)",
+                    ? "2.75rem minmax(360px, 1fr) minmax(220px, 264px)"
+                    : "minmax(220px, 270px) minmax(360px, 1fr) minmax(220px, 264px)",
                   gap: "1.4rem",
-                  padding: "0 0 0.5rem",
+                  padding: "1.35rem 1.6rem 1.7rem",
                   width: "100%",
                   alignItems: "stretch",
                   boxSizing: "border-box",
@@ -9885,7 +9780,7 @@ export default function RegieEventPage() {
                   display: "flex",
                   flexDirection: "column",
                   gap: "1rem",
-                  padding: "0",
+                  padding: "1rem",
                   width: "100%",
                   boxSizing: "border-box",
                 }
@@ -10206,7 +10101,7 @@ export default function RegieEventPage() {
                         style={{
                           fontSize: "0.68rem",
                           fontWeight: 700,
-                          color: "#64748b",
+                          color: "rgba(224, 231, 255, 0.65)",
                         }}
                       >
                         Chargement des activations…
@@ -10227,7 +10122,7 @@ export default function RegieEventPage() {
                             style={{
                               fontSize: "0.72rem",
                               fontWeight: 700,
-                              color: "#0f766e",
+                              color: "rgba(204, 251, 241, 0.92)",
                             }}
                           >
                             {REGIE_NO_ACTIVATION_STATUS}
@@ -10236,7 +10131,7 @@ export default function RegieEventPage() {
                             style={{
                               fontSize: "0.64rem",
                               fontWeight: 600,
-                              color: "#64748b",
+                              color: "rgba(224, 231, 255, 0.68)",
                               lineHeight: 1.35,
                             }}
                           >
@@ -10281,9 +10176,9 @@ export default function RegieEventPage() {
                               justifyContent: "center",
                               padding: "0.48rem 0.88rem",
                               borderRadius: "999px",
-                              border: "1px solid #bbf7d0",
-                              background: "#fff",
-                              color: "#15803d",
+                              border: "1px solid rgba(196, 181, 253, 0.7)",
+                              background: "rgba(255, 255, 255, 0.12)",
+                              color: "#ede9fe",
                               fontSize: "0.76rem",
                               fontWeight: 800,
                               cursor: busy ? "not-allowed" : "pointer",
@@ -10301,9 +10196,9 @@ export default function RegieEventPage() {
                               justifyContent: "center",
                               padding: "0.48rem 0.88rem",
                               borderRadius: "999px",
-                              border: "1px solid #cbd5e1",
-                              background: "#fff",
-                              color: "#334155",
+                              border: "1px solid rgba(148, 163, 184, 0.45)",
+                              background: "rgba(255, 255, 255, 0.1)",
+                              color: "#e2e8f0",
                               fontSize: "0.76rem",
                               fontWeight: 800,
                               textDecoration: "none",
@@ -10324,7 +10219,7 @@ export default function RegieEventPage() {
                           gap: "0.12rem",
                           fontSize: "0.68rem",
                           fontWeight: 700,
-                          color: "#64748b",
+                          color: "rgba(224, 231, 255, 0.65)",
                         }}
                       >
                         {PARTICIPANT_PACK_SIZES.map((size) => {
@@ -10510,7 +10405,7 @@ export default function RegieEventPage() {
                     <p style={{ margin: 0, fontSize: "0.76rem", color: "#64748b" }}>
                       Pilotage = antenne · Clic playlist = consultation seule
                     </p>
-                    {desktop && !isSelfServiceRegie ? (
+                    {desktop ? (
                       <button
                         type="button"
                         onClick={() => setTelecommandeAccessQrOpen(true)}
@@ -12110,7 +12005,6 @@ export default function RegieEventPage() {
 
           {!desktop && eventData.slug ? (
             <details
-              id="regie-overlay-panel"
               style={{
                 ...CARD,
                 padding: "0.75rem 1rem",
@@ -12152,6 +12046,27 @@ export default function RegieEventPage() {
             </details>
           ) : null}
           </div>
+          {desktop && eventData.slug ? (
+            <div id="regie-overlay-panel">
+              <SidebarPartageDroit
+                slug={eventData.slug}
+                liveState={liveState}
+                stateLabel={stateLabel}
+                sceneBadge={sceneBadge}
+                isSelfService={isSelfServiceRegie}
+                onQuickLandingPhoto={() => quickLandingPhotoInputRef.current?.click()}
+                landingPhotoUploading={landingPhotoUploading}
+                landingPhotoUploadLabel={landingPhotoUploadLabel}
+                landingPhotosCount={landingPhotosCount}
+                landingEnabled={Boolean(eventData?.landingEnabled)}
+                eventId={eventId}
+                onOverlayCopied={() => {
+                  setToastNotif("Lien overlay copié");
+                  window.setTimeout(() => setToastNotif(null), 3200);
+                }}
+              />
+            </div>
+          ) : null}
           {!desktop && eventData.slug ? (
             <RegiePreviewJoinDrawerMobile
               open={mobileJoinPreviewOpen}
@@ -12161,7 +12076,6 @@ export default function RegieEventPage() {
             />
           ) : null}
         </div>
-        </RegieAdminShell>
       ) : null}
     </main>
   );

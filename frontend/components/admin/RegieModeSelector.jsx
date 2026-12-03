@@ -1,14 +1,9 @@
 "use client";
 
 import { normalizeConsultationModeUi } from "@/lib/consultationMode";
-import {
-  REGIE_ADMIN_GREEN,
-  REGIE_ADMIN_GREEN_SOFT,
-} from "@/lib/regieAdminTheme";
 
 /**
  * Sélecteur principal Live animé | Libre-service (bandeau régie).
- * Lot 1 : lisible sur fond clair (RegieAdminShell).
  * @param {{
  *   consultationMode?: string | null;
  *   disabled?: boolean;
@@ -45,7 +40,7 @@ export function RegieModeSelector({
           fontWeight: 700,
           letterSpacing: "0.09em",
           textTransform: "uppercase",
-          color: "#64748b",
+          color: "rgba(224, 231, 255, 0.72)",
         }}
       >
         Mode de l’événement
@@ -78,7 +73,7 @@ export function RegieModeSelector({
           margin: 0,
           fontSize: "0.74rem",
           fontWeight: 600,
-          color: "#64748b",
+          color: "rgba(226, 232, 240, 0.82)",
           lineHeight: 1.4,
         }}
       >
@@ -106,15 +101,17 @@ function ModeButton({ active, disabled, label, icon, onClick }) {
         padding: "0.45rem 0.55rem",
         borderRadius: "12px",
         border: active
-          ? `2px solid ${REGIE_ADMIN_GREEN}`
-          : "1px solid #cbd5e1",
-        background: active ? REGIE_ADMIN_GREEN_SOFT : "#fff",
-        color: active ? REGIE_ADMIN_GREEN : "#334155",
+          ? "2px solid #34d399"
+          : "1px solid rgba(148, 163, 184, 0.35)",
+        background: active
+          ? "linear-gradient(180deg, rgba(16, 185, 129, 0.28) 0%, rgba(5, 150, 105, 0.34) 100%)"
+          : "rgba(15, 23, 42, 0.35)",
+        color: active ? "#ecfdf5" : "rgba(226, 232, 240, 0.88)",
         fontWeight: 800,
         fontSize: "0.8rem",
         cursor: active ? "default" : disabled ? "not-allowed" : "pointer",
         opacity: disabled && !active ? 0.55 : 1,
-        boxShadow: active ? "0 6px 14px rgba(21, 128, 61, 0.12)" : "none",
+        boxShadow: active ? "0 10px 22px rgba(16, 185, 129, 0.18)" : "none",
       }}
     >
       <span aria-hidden style={{ fontSize: "0.95rem", lineHeight: 1 }}>
@@ -129,7 +126,7 @@ function ModeButton({ active, disabled, label, icon, onClick }) {
             width: "1rem",
             height: "1rem",
             borderRadius: "999px",
-            background: REGIE_ADMIN_GREEN,
+            background: "#10b981",
             color: "#fff",
             fontSize: "0.65rem",
             fontWeight: 900,

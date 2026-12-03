@@ -60,7 +60,6 @@
     "test:mini-site-bandeau-compact": "node scripts/test-mini-site-bandeau-compact.mjs",
     "test:customization-save-isolation": "node scripts/test-customization-save-isolation.mjs",
     "test:live-admin-shell-lot2": "node scripts/test-live-admin-shell-lot2.mjs",
-    "test:regie-admin-shell-lot1": "node scripts/test-regie-admin-shell-lot1.mjs",
     "test:live-dark-theme-contrast": "node scripts/test-live-dark-theme-contrast.mjs",
     "test:landing-admin-ux-lot1": "node scripts/test-landing-admin-ux-lot1.mjs",
     "test:landing-admin-shell-lot1": "node scripts/test-landing-admin-shell-lot1.mjs",
