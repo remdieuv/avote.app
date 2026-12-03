@@ -50,6 +50,7 @@ import {
   parseLandingMessagePhotoIds,
   sortLandingProgramItems,
 } from "@/lib/landingEventPresentation";
+import { buildCustomizationSavePayload } from "@/lib/customizationSavePayload";
 
 /** Limites alignées sur l’API (affichage orga, pas de nouvelle règle métier). */
 /** Capacité Galerie incluse (miroir Event.galleryPhotoLimit, défaut 10). */
@@ -74,18 +75,6 @@ function socialUrlFromLinks(links, network) {
       String(l.network || "").toLowerCase() === network,
   );
   return row && typeof row.url === "string" ? row.url : "";
-}
-
-/** @param {Record<string, string>} map */
-function socialLinksFromMap(map) {
-  /** @type {{ network: string; url: string }[]} */
-  const out = [];
-  for (const [network, url] of Object.entries(map)) {
-    const u = typeof url === "string" ? url.trim() : "";
-    if (!u) continue;
-    out.push({ network, url: u });
-  }
-  return out;
 }
 
 function mapApiError(body, status, fallbackPrefix = "Erreur") {
@@ -1089,134 +1078,68 @@ export function EventCustomizationEditor({ mode = "live" }) {
     setSaving(true);
     setSaveError(null);
     try {
-      const pcTrim = primaryColor.trim();
-      const rbcTrim = roomBackgroundColor.trim();
-      const ipUrlTrim = infoPrimaryCtaUrl.trim();
-      const isUrlTrim = infoSecondaryCtaUrl.trim();
-      const payload = {
-        description: description.trim() === "" ? null : description.trim(),
-        logoUrl: logoUrl.trim() === "" ? null : logoUrl.trim(),
-        backgroundUrl:
-          backgroundUrl.trim() === "" ? null : backgroundUrl.trim(),
-        primaryColor:
-          /^#[0-9A-Fa-f]{6}$/.test(pcTrim) ? pcTrim : null,
-        roomBackgroundColor:
-          rbcTrim === ""
-            ? null
-            : /^#[0-9A-Fa-f]{6}$/.test(rbcTrim)
-              ? rbcTrim
-              : null,
-        themeMode: themeMode || null,
-        backgroundOverlayStrength: backgroundOverlayStrength || null,
-        infoSectionTitle:
-          infoSectionTitle.trim() === "" ? null : infoSectionTitle.trim().slice(0, 120),
-        infoSectionText:
-          infoSectionText.trim() === "" ? null : infoSectionText.trim().slice(0, 1200),
-        infoPrimaryCtaLabel:
-          infoPrimaryCtaLabel.trim() === ""
-            ? null
-            : infoPrimaryCtaLabel.trim().slice(0, 80),
-        infoPrimaryCtaUrl:
-          ipUrlTrim === ""
-            ? null
-            : /^https?:\/\/\S+$/i.test(ipUrlTrim)
-              ? ipUrlTrim
-              : null,
-        infoSecondaryCtaLabel:
-          infoSecondaryCtaLabel.trim() === ""
-            ? null
-            : infoSecondaryCtaLabel.trim().slice(0, 80),
-        infoSecondaryCtaUrl:
-          isUrlTrim === ""
-            ? null
-            : /^https?:\/\/\S+$/i.test(isUrlTrim)
-              ? isUrlTrim
-              : null,
-        infoShowOnFinished: Boolean(infoShowOnFinished),
-        landingEnabled: Boolean(landingEnabled),
-        miniSiteShowKeyStats: Boolean(miniSiteShowKeyStats),
-        miniSiteTabResults: Boolean(miniSiteTabResults),
-        miniSiteTabJournal: Boolean(miniSiteTabJournal),
-        miniSiteTabGallery: Boolean(miniSiteTabGallery),
-        miniSiteTabAbout: Boolean(miniSiteTabAbout),
-        aboutOrganizerName:
-          aboutOrganizerName.trim() === ""
-            ? null
-            : aboutOrganizerName.trim().slice(0, ABOUT_NAME_MAX),
-        aboutBio:
-          aboutBio.trim() === ""
-            ? null
-            : aboutBio.trim().slice(0, ABOUT_BIO_MAX),
-        aboutWebsite:
-          aboutWebsite.trim() === ""
-            ? null
-            : /^https?:\/\/\S+$/i.test(aboutWebsite.trim())
-              ? aboutWebsite.trim()
-              : null,
-        aboutEmail:
-          aboutEmail.trim() === ""
-            ? null
-            : aboutEmail.trim().slice(0, ABOUT_EMAIL_MAX),
-        aboutPhone:
-          aboutPhone.trim() === ""
-            ? null
-            : aboutPhone.trim().slice(0, ABOUT_PHONE_MAX),
-        aboutSocialLinks: socialLinksFromMap({
-          facebook: aboutSocialFacebook,
-          instagram: aboutSocialInstagram,
-          linkedin: aboutSocialLinkedin,
-          x: aboutSocialX,
-        }),
-        landingCoverUrl:
-          landingCoverUrl.trim() === "" ? null : landingCoverUrl.trim(),
-        landingTitle:
-          landingTitle.trim() === ""
-            ? null
-            : landingTitle.trim().slice(0, 200),
-        landingDescription:
-          landingDescription.trim() === ""
-            ? null
-            : landingDescription.trim().slice(0, 1200),
-        landingEventDate:
-          landingEventDate.trim() === ""
-            ? null
-            : landingEventDate.trim().slice(0, LANDING_META_DATE_MAX),
-        landingVenue:
-          landingVenue.trim() === ""
-            ? null
-            : landingVenue.trim().slice(0, LANDING_META_VENUE_MAX),
-        landingHours:
-          landingHours.trim() === ""
-            ? null
-            : landingHours.trim().slice(0, LANDING_META_HOURS_MAX),
-        landingIntroTitle:
-          landingIntroTitle.trim() === ""
-            ? null
-            : landingIntroTitle.trim().slice(0, LANDING_MESSAGE_TITLE_MAX),
-        landingIntroBody:
-          landingIntroBody.trim() === ""
-            ? null
-            : landingIntroBody.trim().slice(0, LANDING_MESSAGE_BODY_MAX),
-        landingIntroPhotoIds:
-          landingIntroPhotoIds.length > 0
-            ? landingIntroPhotoIds.slice(0, LANDING_MESSAGE_PHOTOS_MAX)
-            : null,
-        landingThanksTitle:
-          landingThanksTitle.trim() === ""
-            ? null
-            : landingThanksTitle.trim().slice(0, LANDING_MESSAGE_TITLE_MAX),
-        landingThanksBody:
-          landingThanksBody.trim() === ""
-            ? null
-            : landingThanksBody.trim().slice(0, LANDING_MESSAGE_BODY_MAX),
-        landingThanksPhotoIds:
-          landingThanksPhotoIds.length > 0
-            ? landingThanksPhotoIds.slice(0, LANDING_MESSAGE_PHOTOS_MAX)
-            : null,
-        landingKeepPhotosAfter: Boolean(landingKeepPhotosAfter),
-        landingKeepResultsAfter: Boolean(landingKeepResultsAfter),
-        landingKeepMessagesAfter: Boolean(landingKeepMessagesAfter),
-      };
+      const payload = buildCustomizationSavePayload({
+        mode: isLandingPage ? "landing" : "live",
+        baseline,
+        state: {
+          description,
+          logoUrl,
+          backgroundUrl,
+          primaryColor,
+          roomBackgroundColor,
+          themeMode,
+          backgroundOverlayStrength,
+          infoSectionTitle,
+          infoSectionText,
+          infoPrimaryCtaLabel,
+          infoPrimaryCtaUrl,
+          infoSecondaryCtaLabel,
+          infoSecondaryCtaUrl,
+          infoShowOnFinished,
+          landingEnabled,
+          miniSiteShowKeyStats,
+          miniSiteTabResults,
+          miniSiteTabJournal,
+          miniSiteTabGallery,
+          miniSiteTabAbout,
+          aboutOrganizerName,
+          aboutBio,
+          aboutWebsite,
+          aboutEmail,
+          aboutPhone,
+          aboutSocialFacebook,
+          aboutSocialInstagram,
+          aboutSocialLinkedin,
+          aboutSocialX,
+          landingCoverUrl,
+          landingTitle,
+          landingDescription,
+          landingEventDate,
+          landingVenue,
+          landingHours,
+          landingIntroTitle,
+          landingIntroBody,
+          landingIntroPhotoIds,
+          landingThanksTitle,
+          landingThanksBody,
+          landingThanksPhotoIds,
+          landingKeepPhotosAfter,
+          landingKeepResultsAfter,
+          landingKeepMessagesAfter,
+        },
+        limits: {
+          aboutNameMax: ABOUT_NAME_MAX,
+          aboutBioMax: ABOUT_BIO_MAX,
+          aboutEmailMax: ABOUT_EMAIL_MAX,
+          aboutPhoneMax: ABOUT_PHONE_MAX,
+          landingMetaDateMax: LANDING_META_DATE_MAX,
+          landingMetaVenueMax: LANDING_META_VENUE_MAX,
+          landingMetaHoursMax: LANDING_META_HOURS_MAX,
+          landingMessageTitleMax: LANDING_MESSAGE_TITLE_MAX,
+          landingMessageBodyMax: LANDING_MESSAGE_BODY_MAX,
+          landingMessagePhotosMax: LANDING_MESSAGE_PHOTOS_MAX,
+        },
+      });
       const res = await adminFetch(
         `${apiBaseBrowser()}/events/${eventId}/customization`,
         {
