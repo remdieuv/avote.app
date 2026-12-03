@@ -12,8 +12,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: "Avote",
-  description: "Vote interactif en direct, simple et instantané.",
+  title: "AVOTE — Plateforme événementielle interactive",
+  description:
+    "Plateforme événementielle interactive : vote en direct, sondage et quiz interactifs, consultation interactive et mini-site événementiel — avant, pendant et après, par lien ou QR code.",
   icons: {
     icon: "/avote-icon.png",
     shortcut: "/avote-icon.png",

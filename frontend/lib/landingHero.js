@@ -1,5 +1,6 @@
 /**
- * Contenu Hero landing — uniquement features métier réellement créables
+ * Contenu Hero landing — positionnement commercial validé (refonte homepage).
+ * Les catégories restent alignées sur les types réellement créables
  * (voir QUESTION_TYPE_META / PollType côté création d’événement).
  */
 
@@ -7,8 +8,6 @@
 
 /**
  * Features opérationnelles en création d’événement / live.
- * Adapter la liste si un type disparaît du produit.
- *
  * @type {readonly HeroFeatureCategory[]}
  */
 export const HERO_FEATURE_CATEGORIES = Object.freeze([
@@ -18,10 +17,19 @@ export const HERO_FEATURE_CATEGORIES = Object.freeze([
   { id: "lead", label: "Collecte de contacts", icon: "lead" },
 ]);
 
-export const HERO_TITLE = "Faites participer votre audience en direct.";
+export const HERO_EYEBROW = "La plateforme événementielle interactive";
+
+export const HERO_TITLE =
+  "Faites participer votre public. Faites vivre votre événement.";
+
+export const HERO_TITLE_LINE_1 = "Faites participer votre public.";
+export const HERO_TITLE_LINE_2 = "Faites vivre votre événement.";
+
+export const HERO_SUPPORT_TEXT =
+  "Animez vos événements en direct, lancez vos consultations et créez votre mini-site interactif personnalisé.";
 
 /**
- * Texte support dérivé des catégories affichées + promesse QR.
+ * Texte support historique dérivé des catégories (tests / fallback SEO).
  * @param {readonly HeroFeatureCategory[]} [categories]
  */
 export function buildHeroSupportText(
@@ -37,8 +45,6 @@ export function buildHeroSupportText(
       : `${capitalize(labels.slice(0, -1).join(", "))}, ${labels[labels.length - 1]}…`;
   return `${head} Un QR code suffit pour lancer l’interaction en direct.`;
 }
-
-export const HERO_SUPPORT_TEXT = buildHeroSupportText();
 
 /** @param {string} s */
 function capitalize(s) {
