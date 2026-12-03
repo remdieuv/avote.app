@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArticlesAdminPanel } from "@/components/articles/ArticlesAdminPanel";
 import { LandingFeedAdminPanel } from "@/components/event/LandingFeedAdminPanel";
+import { ARTICLE_STATUS } from "@/lib/articleEditor";
+import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
   LANDING_JOURNAL_DEFAULT_TAB,
   LANDING_JOURNAL_TABS,
@@ -58,17 +60,83 @@ export function LandingJournalWorkspace({
   const [tab, setTab] = useState(
     /** @type {string} */ (LANDING_JOURNAL_DEFAULT_TAB),
   );
-  const [newsCount, setNewsCount] = useState(0);
-  const [articleStats, setArticleStats] = useState({
-    used: 0,
-    limit: 10,
-    draftCount: 0,
-  });
+  /** null = chargement : ne pas afficher un zéro trompeur. */
+  const [newsCount, setNewsCount] = useState(/** @type {number | null} */ (null));
+  const [articleStats, setArticleStats] = useState(
+    /** @type {{ used: number | null; limit: number; draftCount: number }} */ ({
+      used: null,
+      limit: 10,
+      draftCount: 0,
+    }),
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     setTab(parseLandingJournalTab(window.location.hash));
   }, []);
+
+  /**
+   * Compteurs indépendants du sous-onglet : charge Actualités + Articles dès
+   * l’ouverture du Journal (API existantes). Les panneaux montés mettent à jour
+   * via onNewsCount / onStats après actions éditoriales.
+   */
+  useEffect(() => {
+    if (!eventId) return;
+    let cancelled = false;
+
+    async function loadCounters() {
+      try {
+        const [newsRes, articlesRes] = await Promise.all([
+          adminFetch(
+            `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/landing/messages`,
+            { cache: "no-store" },
+          ),
+          adminFetch(
+            `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/articles`,
+            { cache: "no-store" },
+          ),
+        ]);
+        if (cancelled) return;
+
+        if (newsRes.ok) {
+          const newsData = await newsRes.json().catch(() => ({}));
+          const rows = Array.isArray(newsData?.messages) ? newsData.messages : [];
+          setNewsCount(rows.length);
+        } else {
+          setNewsCount(0);
+        }
+
+        if (articlesRes.ok) {
+          const body = await articlesRes.json().catch(() => ({}));
+          const rows = Array.isArray(body.articles) ? body.articles : [];
+          const used = Number(body.articleUsed);
+          const limit = Number(body.articleLimit) || 10;
+          const draftCount = rows.filter(
+            (a) => String(a?.status || "") === ARTICLE_STATUS.DRAFT,
+          ).length;
+          setArticleStats({
+            used: Number.isFinite(used) ? used : rows.length,
+            limit,
+            draftCount,
+          });
+        } else {
+          setArticleStats((prev) => ({ ...prev, used: 0 }));
+        }
+      } catch {
+        if (!cancelled) {
+          setNewsCount((n) => (n == null ? 0 : n));
+          setArticleStats((prev) =>
+            prev.used == null ? { ...prev, used: 0 } : prev,
+          );
+        }
+      }
+    }
+
+    void loadCounters();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId]);
 
   const selectTab = useCallback(
     (next) => {
@@ -83,6 +151,24 @@ export function LandingJournalWorkspace({
     },
     [onTabChange],
   );
+
+  const handleNewsCount = useCallback((count) => {
+    if (typeof count === "number" && Number.isFinite(count)) {
+      setNewsCount(Math.max(0, count));
+    }
+  }, []);
+
+  const handleArticleStats = useCallback((stats) => {
+    if (!stats || typeof stats !== "object") return;
+    const used = Number(stats.used);
+    const limit = Number(stats.limit);
+    const draftCount = Number(stats.draftCount);
+    setArticleStats({
+      used: Number.isFinite(used) ? used : 0,
+      limit: Number.isFinite(limit) && limit > 0 ? limit : 10,
+      draftCount: Number.isFinite(draftCount) ? draftCount : 0,
+    });
+  }, []);
 
   const momentsCount = photos.length;
   const counters = useMemo(
@@ -130,7 +216,9 @@ export function LandingJournalWorkspace({
     fontFamily: "inherit",
   };
 
-  const atArticleLimit = articleStats.used >= articleStats.limit;
+  const atArticleLimit =
+    typeof articleStats.used === "number" &&
+    articleStats.used >= articleStats.limit;
 
   return (
     <div data-testid="landing-journal-workspace" className="ljw">
@@ -157,9 +245,13 @@ export function LandingJournalWorkspace({
               type="button"
               className={`ljw-counter ljw-counter--${c.tone}`}
               onClick={() => selectTab(c.id)}
+              data-testid={`landing-journal-counter-${c.id}`}
+              data-count-ready={c.value == null ? "false" : "true"}
             >
               <span className="ljw-counter-label">{c.label}</span>
-              <span className="ljw-counter-value">{c.value}</span>
+              <span className="ljw-counter-value">
+                {c.value == null ? "—" : c.value}
+              </span>
             </button>
           ))}
         </div>
@@ -226,7 +318,7 @@ export function LandingJournalWorkspace({
               btnPrimaryStyle={primary}
               btnSecondaryStyle={secondary}
               hintStyle={hintStyle}
-              onStats={setArticleStats}
+              onStats={handleArticleStats}
             />
           ) : (
             <LandingFeedAdminPanel
@@ -254,7 +346,7 @@ export function LandingJournalWorkspace({
               composeDefaultCollapsed
               hideArticles
               hideResults
-              onNewsCount={setNewsCount}
+              onNewsCount={handleNewsCount}
             />
           )}
         </div>
