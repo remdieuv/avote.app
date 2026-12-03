@@ -106,10 +106,10 @@ test("navigation interne ?section= + état parent unique", () => {
 
 test("aperçu iframe Landing permanent supprimé (Live conservé)", () => {
   assert.match(page, /LandingAdminShell/);
-  assert.match(page, /isLivePage \? \(/);
+  assert.match(page, /LiveAdminShell/);
   assert.match(page, /customization-preview-iframe/);
   // bascule mobile Réglages/Aperçu uniquement Live
-  assert.match(page, /!loading && isLivePage/);
+  assert.match(page, /live-admin-mobile-tabs/);
   assert.doesNotMatch(
     page,
     /data-mobile-panel=\{mobilePanel\}[\s\S]*isLandingPage \? \(/,

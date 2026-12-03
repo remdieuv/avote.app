@@ -10,13 +10,24 @@ import {
   useState,
 } from "react";
 import { LandingAdminShell } from "@/components/admin/LandingAdminShell";
+import { LiveAdminShell } from "@/components/admin/LiveAdminShell";
 import { LandingJournalWorkspace } from "@/components/admin/LandingJournalWorkspace";
 import {
   LANDING_ADMIN_DEFAULT_SECTION,
   normalizeLandingAdminHash,
   parseLandingAdminSection,
 } from "@/lib/landingAdminSections";
+import {
+  LIVE_ADMIN_DEFAULT_SECTION,
+  liveAdminPreviewDefault,
+  parseLiveAdminSection,
+} from "@/lib/liveAdminSections";
 import { LANDING_ADMIN_PAGE_BG, LANDING_ADMIN_PURPLE } from "@/lib/landingAdminTheme";
+import {
+  LIVE_ADMIN_BLUE,
+  LIVE_ADMIN_PAGE_BG,
+  liveAdminCardStyle,
+} from "@/lib/liveAdminTheme";
 import { QRCodeSVG } from "qrcode.react";
 import { LiveMicroLabel } from "@/components/admin/LiveMicroIcon";
 import { EventInvitesPanel } from "@/components/admin/EventInvitesPanel";
@@ -163,55 +174,6 @@ function FieldError({ children }) {
   );
 }
 
-function CollapsibleSection({ title, defaultOpen = false, children, summaryHint }) {
-  return (
-    <details
-      className="customization-section"
-      style={card}
-      defaultOpen={defaultOpen}
-    >
-      <summary
-        className="customization-section-summary"
-        style={{
-          listStyle: "none",
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "0.75rem",
-          userSelect: "none",
-        }}
-      >
-        <span
-          style={{
-            fontSize: "0.72rem",
-            fontWeight: 800,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            color: "#64748b",
-          }}
-        >
-          {title}
-        </span>
-        {summaryHint ? (
-          <span
-            style={{
-              fontSize: "0.72rem",
-              fontWeight: 600,
-              color: "#94a3b8",
-              textTransform: "none",
-              letterSpacing: 0,
-            }}
-          >
-            {summaryHint}
-          </span>
-        ) : null}
-      </summary>
-      <div style={{ marginTop: "0.9rem" }}>{children}</div>
-    </details>
-  );
-}
-
 function EditorModeSwitch({ eventId, current }) {
   const liveHref = eventId ? `/admin/events/${encodeURIComponent(eventId)}/live` : "/admin/events";
   const landingHref = eventId
@@ -247,7 +209,7 @@ function EditorModeSwitch({ eventId, current }) {
         borderRadius: "999px",
         border: "1px solid #e2e8f0",
         background: "#f8fafc",
-        marginTop: current === "landing" ? 0 : "0.95rem",
+        marginTop: 0,
       }}
     >
       <Link
@@ -284,11 +246,16 @@ export function EventCustomizationEditor({ mode = "live" }) {
 
   const router = useRouter();
   const pathname = usePathname();
-  // useSearchParams uniquement utile en Landing (nav ?section=).
-  // Toujours appelé ici : la page /landing enveloppe l’éditeur dans <Suspense>.
+  // useSearchParams : nav ?section= (landing + live). Pages enveloppées dans <Suspense>.
   const searchParams = useSearchParams();
   const [landingSection, setLandingSectionState] = useState(
     /** @type {string} */ (LANDING_ADMIN_DEFAULT_SECTION),
+  );
+  const [liveSection, setLiveSectionState] = useState(
+    /** @type {string} */ (LIVE_ADMIN_DEFAULT_SECTION),
+  );
+  const [livePreviewOpen, setLivePreviewOpen] = useState(
+    () => liveAdminPreviewDefault(LIVE_ADMIN_DEFAULT_SECTION),
   );
 
   const setLandingSection = useCallback(
@@ -312,6 +279,21 @@ export function EventCustomizationEditor({ mode = "live" }) {
       });
     },
     [isLandingPage, pathname, router, searchParams],
+  );
+
+  const setLiveSection = useCallback(
+    (nextId) => {
+      const id = parseLiveAdminSection(nextId);
+      setLiveSectionState(id);
+      setLivePreviewOpen(liveAdminPreviewDefault(id));
+      if (!isLivePage) return;
+      const params = new URLSearchParams(
+        searchParams ? searchParams.toString() : "",
+      );
+      params.set("section", id);
+      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    },
+    [isLivePage, pathname, router, searchParams],
   );
 
   useEffect(() => {
@@ -341,6 +323,16 @@ export function EventCustomizationEditor({ mode = "live" }) {
     }
     setLandingSectionState(next);
   }, [isLandingPage, pathname, router, searchParams]);
+
+  useEffect(() => {
+    if (!isLivePage) return;
+    const next = parseLiveAdminSection(searchParams?.get("section"));
+    setLiveSectionState((prev) => {
+      if (prev === next) return prev;
+      setLivePreviewOpen(liveAdminPreviewDefault(next));
+      return next;
+    });
+  }, [isLivePage, searchParams]);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -1946,18 +1938,34 @@ export function EventCustomizationEditor({ mode = "live" }) {
     backgroundImage: "none",
   };
 
+  const liveBtnPrimary = {
+    ...btnPrimary,
+    background: LIVE_ADMIN_BLUE,
+    backgroundImage: "none",
+  };
+
   return (
     <main
-      className={isLandingPage ? "landing-admin-root" : "customization-shell"}
+      className={
+        isLandingPage
+          ? "landing-admin-root"
+          : isLivePage
+            ? "live-admin-root"
+            : "customization-shell"
+      }
       style={{
         minHeight: "100vh",
-        background: isLandingPage ? LANDING_ADMIN_PAGE_BG : "#f1f5f9",
+        background: isLandingPage
+          ? LANDING_ADMIN_PAGE_BG
+          : isLivePage
+            ? LIVE_ADMIN_PAGE_BG
+            : "#f1f5f9",
         fontFamily:
           'system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
         color: "#0f172a",
         lineHeight: 1.5,
         boxSizing: "border-box",
-        paddingBottom: isLandingPage ? 0 : "5.5rem",
+        paddingBottom: isLandingPage || isLivePage ? 0 : "5.5rem",
       }}
     >
       {toast ? (
@@ -1985,9 +1993,9 @@ export function EventCustomizationEditor({ mode = "live" }) {
       <div
         className="customization-shell-inner"
         style={
-          isLandingPage
+          isLandingPage || isLivePage
             ? {
-                /* Lot 2 : pleine largeur — ne pas appliquer adminContentMaxWidth(1440). */
+                /* Shells admin : pleine largeur — ne pas appliquer adminContentMaxWidth(1440). */
                 maxWidth: "none",
                 margin: 0,
                 padding: 0,
@@ -2003,36 +2011,6 @@ export function EventCustomizationEditor({ mode = "live" }) {
               }
         }
       >
-        {!isLandingPage ? (
-          <div className="customization-page-header" style={{ marginBottom: "1.35rem" }}>
-          <Link
-            href="/admin/events"
-            style={{
-              fontSize: "0.9rem",
-              fontWeight: 600,
-              color: "#475569",
-              textDecoration: "none",
-            }}
-          >
-            ← Mes événements
-          </Link>
-          <h1
-            style={{
-              margin: "0.65rem 0 0.35rem",
-              fontSize: "clamp(1.35rem, 3vw, 1.65rem)",
-              fontWeight: 800,
-              letterSpacing: "-0.02em",
-            }}
-          >
-            <LiveMicroLabel iconSize={18} gap="0.45rem" />
-          </h1>
-          <p style={{ margin: 0, color: "#64748b", fontSize: "0.95rem" }}>
-            Configurez l’expérience interactive et visuelle de votre salle de vote.
-          </p>
-          <EditorModeSwitch eventId={eventId} current="live" />
-        </div>
-        ) : null}
-
         {loadError ? (
           <p style={{ color: "#b91c1c" }} role="alert">
             {loadError}
@@ -2051,41 +2029,6 @@ export function EventCustomizationEditor({ mode = "live" }) {
           >
             {saveError}
           </p>
-        ) : null}
-
-        {!loading && isLivePage ? (
-          <div
-            className="customization-mobile-tabs"
-            role="tablist"
-            aria-label="Affichage mobile"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mobilePanel === "form"}
-              className={
-                mobilePanel === "form"
-                  ? "customization-mobile-tab customization-mobile-tab--active"
-                  : "customization-mobile-tab"
-              }
-              onClick={() => setMobilePanel("form")}
-            >
-              Réglages
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mobilePanel === "preview"}
-              className={
-                mobilePanel === "preview"
-                  ? "customization-mobile-tab customization-mobile-tab--active"
-                  : "customization-mobile-tab"
-              }
-              onClick={() => setMobilePanel("preview")}
-            >
-              Aperçu
-            </button>
-          </div>
         ) : null}
 
         {loading ? (
@@ -5019,679 +4962,81 @@ export function EventCustomizationEditor({ mode = "live" }) {
 
           </LandingAdminShell>
         ) : (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "minmax(340px, 42%) minmax(320px, 1fr)",
-              gap: "1.35rem",
-              alignItems: "start",
-              boxSizing: "border-box",
-            }}
-            className="customization-layout"
-            data-mobile-panel={mobilePanel}
+          <LiveAdminShell
+            eventId={eventId}
+            eventTitle={eventTitle}
+            logoUrl={logoUrl || null}
+            section={liveSection}
+            onSectionChange={setLiveSection}
+            publicPath={joinPath}
+            headerSwitch={
+              <EditorModeSwitch eventId={eventId} current="live" />
+            }
+            sectionActions={
+              <button
+                type="button"
+                data-testid="live-admin-toggle-preview"
+                className="live-admin-preview-toggle"
+                onClick={() => setLivePreviewOpen((v) => !v)}
+                style={{
+                  ...btnSecondary,
+                  borderColor: "#bfdbfe",
+                  color: "#1d4ed8",
+                }}
+              >
+                {livePreviewOpen ? "Masquer l’aperçu" : "Afficher l’aperçu"}
+              </button>
+            }
           >
             <div
-              className="customization-form-col"
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "1.1rem",
-                minWidth: 0,
-              }}
+              className="live-admin-workspace"
+              data-testid="live-admin-workspace"
+              data-preview={livePreviewOpen ? "open" : "closed"}
+              data-mobile-panel={mobilePanel}
             >
-                <>
-<CollapsibleSection title="Identité" defaultOpen>
-                    <label
-                      style={{
-                        display: "block",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        color: "#475569",
-                        marginBottom: "0.35rem",
-                      }}
-                    >
-                      Titre de l’événement
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={eventTitle}
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: "0.5rem 0.65rem",
-                        borderRadius: "8px",
-                        border: "1px solid #e2e8f0",
-                        background: "#f8fafc",
-                        color: "#64748b",
-                        fontSize: "0.88rem",
-                      }}
-                    />
-                    <p style={{ ...fieldHintStyle, margin: "0.35rem 0 0.85rem" }}>
-                      Défini à la création de l’événement.{" "}
-                      <Link
-                        href={`/admin/event/${encodeURIComponent(eventId)}`}
-                        style={{ color: "#2563eb", fontWeight: 600 }}
-                      >
-                        Ouvrir la régie
-                      </Link>{" "}
-                      pour le gérer.
-                    </p>
-                    <label
-                      style={{
-                        display: "block",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        color: "#475569",
-                        marginBottom: "0.35rem",
-                      }}
-                    >
-                      Description (salle /join)
-                    </label>
-                    <textarea
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      rows={4}
-                      maxLength={2000}
-                      placeholder="Texte affiché sous le titre pour les participants…"
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: "0.55rem 0.65rem",
-                        borderRadius: "8px",
-                        border: "1px solid #cbd5e1",
-                        fontSize: "0.88rem",
-                        resize: "vertical",
-                        fontFamily: "inherit",
-                      }}
-                    />
-                    <p
-                      style={{
-                        margin: "0.85rem 0 0.35rem",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        color: "#475569",
-                      }}
-                    >
-                      Logo
-                    </p>
-                    <p style={fieldHintStyle}>
-                      Visible pour les participants après enregistrement.
-                    </p>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "0.5rem",
-                        alignItems: "center",
-                      }}
-                    >
-                      {logoUrl ? (
-                        <img
-                          src={logoUrl}
-                          alt="Aperçu logo"
-                          style={{
-                            width: "56px",
-                            height: "56px",
-                            objectFit: "contain",
-                            borderRadius: "10px",
-                            border: "1px solid #e2e8f0",
-                            background: "#fff",
-                          }}
-                        />
-                      ) : null}
-                      <label
-                        style={{
-                          ...btnSecondary,
-                          display: "inline-block",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/gif"
-                          style={{ display: "none" }}
-                          disabled={uploadKind !== null}
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            e.target.value = "";
-                            if (f) void handleUpload("logo", f);
-                          }}
-                        />
-                        {uploadKind === "logo" ? "Envoi…" : "Envoyer un logo"}
-                      </label>
-                      {logoUrl ? (
-                        <button type="button" style={btnDanger} onClick={clearLogo}>
-                          Retirer
-                        </button>
-                      ) : null}
-                    </div>
-                  </CollapsibleSection>
+              <div
+                className="customization-mobile-tabs live-admin-mobile-tabs"
+                role="tablist"
+                aria-label="Affichage mobile"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobilePanel === "form"}
+                  className={
+                    mobilePanel === "form"
+                      ? "customization-mobile-tab customization-mobile-tab--active"
+                      : "customization-mobile-tab"
+                  }
+                  onClick={() => setMobilePanel("form")}
+                >
+                  Réglages
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobilePanel === "preview"}
+                  className={
+                    mobilePanel === "preview"
+                      ? "customization-mobile-tab customization-mobile-tab--active"
+                      : "customization-mobile-tab"
+                  }
+                  onClick={() => setMobilePanel("preview")}
+                >
+                  Aperçu
+                </button>
+              </div>
 
-                  <CollapsibleSection
-                    title="Infos & liens"
-                    defaultOpen={false}
-                    summaryHint="Optionnel"
-                  >
-                    <p style={{ ...fieldHintStyle, marginBottom: "0.75rem" }}>
-                      Textes et liens complémentaires pour la salle{" "}
-                      <code style={{ fontSize: "0.72rem" }}>/join</code> et la
-                      landing — pas la date, le lieu ni le programme (ceux-ci
-                      sont dans ✨ L&apos;événement). Les boutons n’apparaissent
-                      que si libellé et URL sont tous les deux renseignés.
-                    </p>
-                    <label
-                      style={{
-                        display: "block",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        color: "#475569",
-                        marginBottom: "0.35rem",
-                      }}
-                    >
-                      Titre du bloc
-                    </label>
-                    <input
-                      type="text"
-                      value={infoSectionTitle}
-                      maxLength={120}
-                      onChange={(e) => setInfoSectionTitle(e.target.value)}
-                      placeholder="Infos pratiques"
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: "0.5rem 0.65rem",
-                        borderRadius: "8px",
-                        border: "1px solid #cbd5e1",
-                        fontSize: "0.88rem",
-                        marginBottom: "0.75rem",
-                      }}
-                    />
-                    <label
-                      style={{
-                        display: "block",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        color: "#475569",
-                        marginBottom: "0.35rem",
-                      }}
-                    >
-                      Texte court
-                    </label>
-                    <textarea
-                      value={infoSectionText}
-                      onChange={(e) => setInfoSectionText(e.target.value)}
-                      rows={3}
-                      maxLength={1200}
-                      placeholder="Ex: Consultez le programme, le règlement ou nos ressources."
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: "0.55rem 0.65rem",
-                        borderRadius: "8px",
-                        border: "1px solid #cbd5e1",
-                        fontSize: "0.88rem",
-                        resize: "vertical",
-                        fontFamily: "inherit",
-                        marginBottom: "0.75rem",
-                      }}
-                    />
-                    <div
-                      style={{
-                        border: "1px dashed #cbd5e1",
-                        borderRadius: "10px",
-                        padding: "0.65rem",
-                        marginBottom: "0.6rem",
-                      }}
-                    >
-                      <p
-                        style={{
-                          margin: "0 0 0.45rem",
-                          fontSize: "0.76rem",
-                          fontWeight: 700,
-                          color: "#475569",
-                        }}
-                      >
-                        Bouton principal
-                      </p>
-                      <input
-                        type="text"
-                        value={infoPrimaryCtaLabel}
-                        maxLength={80}
-                        onChange={(e) => setInfoPrimaryCtaLabel(e.target.value)}
-                        placeholder="Label (ex: Programme)"
-                        aria-invalid={Boolean(liveFieldErrors.infoPrimaryCtaLabel)}
-                        style={{
-                          width: "100%",
-                          boxSizing: "border-box",
-                          padding: "0.47rem 0.6rem",
-                          borderRadius: "8px",
-                          border: liveFieldErrors.infoPrimaryCtaLabel
-                            ? "1px solid #fca5a5"
-                            : "1px solid #cbd5e1",
-                          fontSize: "0.84rem",
-                          marginBottom: "0.4rem",
-                        }}
-                      />
-                      <FieldError>{liveFieldErrors.infoPrimaryCtaLabel}</FieldError>
-                      <input
-                        type="url"
-                        value={infoPrimaryCtaUrl}
-                        onChange={(e) => setInfoPrimaryCtaUrl(e.target.value)}
-                        placeholder="https://..."
-                        aria-invalid={Boolean(liveFieldErrors.infoPrimaryCtaUrl)}
-                        style={{
-                          width: "100%",
-                          boxSizing: "border-box",
-                          padding: "0.47rem 0.6rem",
-                          borderRadius: "8px",
-                          border: liveFieldErrors.infoPrimaryCtaUrl
-                            ? "1px solid #fca5a5"
-                            : "1px solid #cbd5e1",
-                          fontSize: "0.84rem",
-                          marginTop: liveFieldErrors.infoPrimaryCtaLabel
-                            ? "0.4rem"
-                            : 0,
-                        }}
-                      />
-                      <FieldError>{liveFieldErrors.infoPrimaryCtaUrl}</FieldError>
-                    </div>
-                    <div
-                      style={{
-                        border: "1px dashed #cbd5e1",
-                        borderRadius: "10px",
-                        padding: "0.65rem",
-                        marginBottom: "0.7rem",
-                      }}
-                    >
-                      <p
-                        style={{
-                          margin: "0 0 0.45rem",
-                          fontSize: "0.76rem",
-                          fontWeight: 700,
-                          color: "#475569",
-                        }}
-                      >
-                        Bouton secondaire (optionnel)
-                      </p>
-                      <input
-                        type="text"
-                        value={infoSecondaryCtaLabel}
-                        maxLength={80}
-                        onChange={(e) => setInfoSecondaryCtaLabel(e.target.value)}
-                        placeholder="Label (ex: Règlement)"
-                        aria-invalid={Boolean(
-                          liveFieldErrors.infoSecondaryCtaLabel,
-                        )}
-                        style={{
-                          width: "100%",
-                          boxSizing: "border-box",
-                          padding: "0.47rem 0.6rem",
-                          borderRadius: "8px",
-                          border: liveFieldErrors.infoSecondaryCtaLabel
-                            ? "1px solid #fca5a5"
-                            : "1px solid #cbd5e1",
-                          fontSize: "0.84rem",
-                          marginBottom: "0.4rem",
-                        }}
-                      />
-                      <FieldError>
-                        {liveFieldErrors.infoSecondaryCtaLabel}
-                      </FieldError>
-                      <input
-                        type="url"
-                        value={infoSecondaryCtaUrl}
-                        onChange={(e) => setInfoSecondaryCtaUrl(e.target.value)}
-                        placeholder="https://..."
-                        aria-invalid={Boolean(liveFieldErrors.infoSecondaryCtaUrl)}
-                        style={{
-                          width: "100%",
-                          boxSizing: "border-box",
-                          padding: "0.47rem 0.6rem",
-                          borderRadius: "8px",
-                          border: liveFieldErrors.infoSecondaryCtaUrl
-                            ? "1px solid #fca5a5"
-                            : "1px solid #cbd5e1",
-                          fontSize: "0.84rem",
-                          marginTop: liveFieldErrors.infoSecondaryCtaLabel
-                            ? "0.4rem"
-                            : 0,
-                        }}
-                      />
-                      <FieldError>
-                        {liveFieldErrors.infoSecondaryCtaUrl}
-                      </FieldError>
-                    </div>
-                    <label
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "0.5rem",
-                        fontSize: "0.82rem",
-                        color: "#334155",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={infoShowOnFinished}
-                        onChange={(e) => setInfoShowOnFinished(e.target.checked)}
-                      />
-                      Afficher aussi après la fin de l’événement
-                    </label>
-                    <p style={{ ...fieldHintStyle, marginTop: "0.4rem" }}>
-                      Ce réglage s’applique sur la salle réelle une fois
-                      l’événement terminé (l’aperçu ne simule pas cette étape).
-                    </p>
-                  </CollapsibleSection>
-
-                  <CollapsibleSection title="Apparence" defaultOpen>
-                    <p style={{ ...fieldHintStyle, marginBottom: "0.85rem" }}>
-                      Fond, couleurs, thème et assombrissement — regroupés pour
-                      régler l’ambiance visuelle de la salle.
-                    </p>
-
-                    <div
-                      style={{
-                        border: "1px solid #e2e8f0",
-                        borderRadius: "10px",
-                        padding: "0.75rem",
-                        marginBottom: "0.85rem",
-                        background: "#f8fafc",
-                      }}
-                    >
-                      <p
-                        style={{
-                          margin: "0 0 0.35rem",
-                          fontSize: "0.78rem",
-                          fontWeight: 700,
-                          color: "#334155",
-                        }}
-                      >
-                        1. Image de fond (prioritaire)
-                      </p>
-                      <p style={fieldHintStyle}>
-                        Si une image est définie, elle remplace la couleur de
-                        fond. Visible pour les participants après
-                        enregistrement.
-                      </p>
-                      <div
-                        style={{
-                          display: "flex",
-                          flexWrap: "wrap",
-                          gap: "0.5rem",
-                          alignItems: "center",
-                          marginBottom: backgroundUrl ? "0.75rem" : 0,
-                        }}
-                      >
-                        {backgroundUrl ? (
-                          <img
-                            src={backgroundUrl}
-                            alt=""
-                            style={{
-                              width: "120px",
-                              height: "72px",
-                              objectFit: "cover",
-                              borderRadius: "8px",
-                              border: "1px solid #e2e8f0",
-                            }}
-                          />
-                        ) : null}
-                        <label
-                          style={{
-                            ...btnSecondary,
-                            display: "inline-block",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp,image/gif"
-                            style={{ display: "none" }}
-                            disabled={uploadKind !== null}
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              e.target.value = "";
-                              if (f) void handleUpload("background", f);
-                            }}
-                          />
-                          {uploadKind === "background"
-                            ? "Envoi…"
-                            : "Image de fond"}
-                        </label>
-                        {backgroundUrl ? (
-                          <button
-                            type="button"
-                            style={btnDanger}
-                            onClick={clearBackground}
-                          >
-                            Retirer
-                          </button>
-                        ) : null}
-                      </div>
-                      {backgroundUrl ? (
-                        <>
-                          <label
-                            style={{
-                              display: "block",
-                              fontSize: "0.78rem",
-                              fontWeight: 600,
-                              color: "#475569",
-                              marginBottom: "0.35rem",
-                            }}
-                          >
-                            Assombrissement sur l’image
-                          </label>
-                          <p style={fieldHintStyle}>
-                            Améliore la lisibilité du texte par-dessus l’image.
-                          </p>
-                          <select
-                            value={backgroundOverlayStrength}
-                            onChange={(e) =>
-                              setBackgroundOverlayStrength(e.target.value)
-                            }
-                            style={{
-                              width: "100%",
-                              maxWidth: "16rem",
-                              padding: "0.45rem 0.55rem",
-                              borderRadius: "8px",
-                              border: "1px solid #cbd5e1",
-                              fontSize: "0.88rem",
-                            }}
-                          >
-                            <option value="low">Faible</option>
-                            <option value="medium">Moyen</option>
-                            <option value="strong">Fort</option>
-                          </select>
-                        </>
-                      ) : (
-                        <p style={{ ...fieldHintStyle, margin: "0.55rem 0 0" }}>
-                          Sans image, l’assombrissement n’a pas d’effet. Ajoutez
-                          une image pour l’activer.
+              <div className="live-admin-workspace-grid">
+                <div className="live-admin-form-col customization-form-col">
+                  {liveSection === "identite" ? (
+                    <>
+                      <section style={liveAdminCardStyle}>
+                        <h2 style={{ margin: "0 0 0.55rem" }}>Propre à la salle</h2>
+                        <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
+                          Ces paramètres n’affectent que l’expérience{" "}
+                          <code style={{ fontSize: "0.72rem" }}>/join</code>.
                         </p>
-                      )}
-                    </div>
-
-                    <div
-                      style={{
-                        border: "1px solid #e2e8f0",
-                        borderRadius: "10px",
-                        padding: "0.75rem",
-                        marginBottom: "0.85rem",
-                        background: backgroundUrl ? "#fff" : "#f8fafc",
-                        opacity: backgroundUrl ? 0.72 : 1,
-                      }}
-                    >
-                      <p
-                        style={{
-                          margin: "0 0 0.35rem",
-                          fontSize: "0.78rem",
-                          fontWeight: 700,
-                          color: "#334155",
-                        }}
-                      >
-                        2. Couleur de fond (sans image)
-                      </p>
-                      <p style={fieldHintStyle}>
-                        {backgroundUrl
-                          ? "Une image est active : cette couleur ne s’applique qu’après retrait de l’image."
-                          : "S’applique lorsque aucune image de fond n’est définie. Sinon, dégradé ou thème par défaut."}
-                      </p>
-                      <div
-                        style={{
-                          display: "flex",
-                          flexWrap: "wrap",
-                          gap: "0.5rem",
-                          alignItems: "center",
-                        }}
-                      >
-                        <input
-                          type="text"
-                          value={roomBackgroundColor}
-                          onChange={(e) => setRoomBackgroundColor(e.target.value)}
-                          placeholder="#e5e7eb ou vide"
-                          aria-invalid={Boolean(
-                            liveFieldErrors.roomBackgroundColor,
-                          )}
-                          style={{
-                            width: "10rem",
-                            padding: "0.45rem 0.55rem",
-                            borderRadius: "8px",
-                            border: liveFieldErrors.roomBackgroundColor
-                              ? "1px solid #fca5a5"
-                              : "1px solid #cbd5e1",
-                            fontFamily: "ui-monospace, monospace",
-                            fontSize: "0.85rem",
-                          }}
-                        />
-                        <input
-                          type="color"
-                          value={
-                            isHexColor(roomBackgroundColor)
-                              ? roomBackgroundColor.trim()
-                              : "#e5e7eb"
-                          }
-                          onChange={(e) => setRoomBackgroundColor(e.target.value)}
-                          style={{
-                            width: "2.5rem",
-                            height: "2.5rem",
-                            padding: 0,
-                            border: "1px solid #cbd5e1",
-                            borderRadius: "8px",
-                            cursor: "pointer",
-                          }}
-                        />
-                        <button
-                          type="button"
-                          style={btnDanger}
-                          onClick={() => setRoomBackgroundColor("")}
-                        >
-                          Par défaut
-                        </button>
-                      </div>
-                      <FieldError>
-                        {liveFieldErrors.roomBackgroundColor}
-                      </FieldError>
-                    </div>
-
-                    <label
-                      style={{
-                        display: "block",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        color: "#475569",
-                        marginBottom: "0.35rem",
-                      }}
-                    >
-                      Couleur principale (accents)
-                    </label>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "0.5rem",
-                        alignItems: "center",
-                        marginBottom: "0.85rem",
-                      }}
-                    >
-                      <input
-                        type="text"
-                        value={primaryColor}
-                        onChange={(e) => setPrimaryColor(e.target.value)}
-                        placeholder="#2563eb"
-                        aria-invalid={Boolean(liveFieldErrors.primaryColor)}
-                        style={{
-                          width: "7rem",
-                          padding: "0.45rem 0.55rem",
-                          borderRadius: "8px",
-                          border: liveFieldErrors.primaryColor
-                            ? "1px solid #fca5a5"
-                            : "1px solid #cbd5e1",
-                          fontFamily: "ui-monospace, monospace",
-                          fontSize: "0.85rem",
-                        }}
-                      />
-                      <input
-                        type="color"
-                        value={
-                          isHexColor(primaryColor)
-                            ? primaryColor.trim()
-                            : "#2563eb"
-                        }
-                        onChange={(e) => setPrimaryColor(e.target.value)}
-                        style={{
-                          width: "2.5rem",
-                          height: "2.5rem",
-                          padding: 0,
-                          border: "1px solid #cbd5e1",
-                          borderRadius: "8px",
-                          cursor: "pointer",
-                        }}
-                      />
-                      <span
-                        style={{
-                          width: "2rem",
-                          height: "2rem",
-                          borderRadius: "8px",
-                          border: "1px solid #e2e8f0",
-                          background: isHexColor(primaryColor)
-                            ? primaryColor.trim()
-                            : "#2563eb",
-                        }}
-                        aria-hidden
-                      />
-                    </div>
-                    <FieldError>{liveFieldErrors.primaryColor}</FieldError>
-
-                    <label
-                      style={{
-                        display: "block",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        color: "#475569",
-                        margin: "0.85rem 0 0.35rem",
-                      }}
-                    >
-                      Thème de base
-                    </label>
-                    <select
-                      value={themeMode}
-                      onChange={(e) => setThemeMode(e.target.value)}
-                      style={{
-                        width: "100%",
-                        maxWidth: "16rem",
-                        padding: "0.45rem 0.55rem",
-                        borderRadius: "8px",
-                        border: "1px solid #cbd5e1",
-                        fontSize: "0.88rem",
-                      }}
-                    >
-                      <option value="dark">Sombre</option>
-                      <option value="light">Clair</option>
-                      <option value="auto">Auto (appareil)</option>
-                    </select>
-                    {!backgroundUrl ? (
-                      <div style={{ marginTop: "0.85rem" }}>
                         <label
                           style={{
                             display: "block",
@@ -5701,11 +5046,416 @@ export function EventCustomizationEditor({ mode = "live" }) {
                             marginBottom: "0.35rem",
                           }}
                         >
-                          Assombrissement image (mémorisé)
+                          Titre de l’événement
+                        </label>
+                        <input
+                          type="text"
+                          readOnly
+                          value={eventTitle}
+                          style={{
+                            width: "100%",
+                            boxSizing: "border-box",
+                            padding: "0.5rem 0.65rem",
+                            borderRadius: "8px",
+                            border: "1px solid #e2e8f0",
+                            background: "#f8fafc",
+                            color: "#64748b",
+                            fontSize: "0.88rem",
+                          }}
+                        />
+                        <p style={{ ...fieldHintStyle, margin: "0.35rem 0 0.85rem" }}>
+                          Défini à la création de l’événement.{" "}
+                          <Link
+                            href={`/admin/event/${encodeURIComponent(eventId)}`}
+                            style={{ color: "#2563eb", fontWeight: 600 }}
+                          >
+                            Ouvrir la régie
+                          </Link>{" "}
+                          pour le gérer.
+                        </p>
+                        <label
+                          style={{
+                            display: "block",
+                            fontSize: "0.78rem",
+                            fontWeight: 600,
+                            color: "#475569",
+                            marginBottom: "0.35rem",
+                          }}
+                        >
+                          Description (salle /join)
+                        </label>
+                        <textarea
+                          value={description}
+                          onChange={(e) => setDescription(e.target.value)}
+                          rows={4}
+                          maxLength={2000}
+                          placeholder="Texte affiché sous le titre pour les participants…"
+                          style={{
+                            width: "100%",
+                            boxSizing: "border-box",
+                            padding: "0.55rem 0.65rem",
+                            borderRadius: "8px",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "0.88rem",
+                            resize: "vertical",
+                            fontFamily: "inherit",
+                          }}
+                        />
+                      </section>
+
+                      <section style={liveAdminCardStyle}>
+                        <h2 style={{ margin: "0 0 0.55rem" }}>Partagé avec le mini-site</h2>
+                        <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
+                          Le logo est partagé avec l’administration du mini-site.
+                          Visible pour les participants après enregistrement.
+                        </p>
+                        <p
+                          style={{
+                            margin: "0 0 0.35rem",
+                            fontSize: "0.78rem",
+                            fontWeight: 600,
+                            color: "#475569",
+                          }}
+                        >
+                          Logo
+                        </p>
+                        <div
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: "0.5rem",
+                            alignItems: "center",
+                          }}
+                        >
+                          {logoUrl ? (
+                            <img
+                              src={logoUrl}
+                              alt="Aperçu logo"
+                              style={{
+                                width: "56px",
+                                height: "56px",
+                                objectFit: "contain",
+                                borderRadius: "10px",
+                                border: "1px solid #e2e8f0",
+                                background: "#fff",
+                              }}
+                            />
+                          ) : null}
+                          <label
+                            style={{
+                              ...btnSecondary,
+                              display: "inline-block",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/gif"
+                              style={{ display: "none" }}
+                              disabled={uploadKind !== null}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = "";
+                                if (f) void handleUpload("logo", f);
+                              }}
+                            />
+                            {uploadKind === "logo" ? "Envoi…" : "Envoyer un logo"}
+                          </label>
+                          {logoUrl ? (
+                            <button type="button" style={btnDanger} onClick={clearLogo}>
+                              Retirer
+                            </button>
+                          ) : null}
+                        </div>
+                      </section>
+                    </>
+                  ) : null}
+
+                  {liveSection === "infos" ? (
+                    <section style={liveAdminCardStyle}>
+                      <h2 style={{ margin: "0 0 0.55rem" }}>Bloc infos & liens</h2>
+                      <p style={{ ...fieldHintStyle, marginBottom: "0.85rem" }}>
+                        Textes et liens complémentaires pour la salle{" "}
+                        <code style={{ fontSize: "0.72rem" }}>/join</code> — pas la
+                        date, le lieu ni le programme (ceux-ci sont dans le mini-site).
+                        Les boutons n’apparaissent que si libellé et URL sont tous les
+                        deux renseignés.
+                      </p>
+                      <label
+                        style={{
+                          display: "block",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          color: "#475569",
+                          marginBottom: "0.35rem",
+                        }}
+                      >
+                        Titre du bloc
+                      </label>
+                      <input
+                        type="text"
+                        value={infoSectionTitle}
+                        maxLength={120}
+                        onChange={(e) => setInfoSectionTitle(e.target.value)}
+                        placeholder="Infos pratiques"
+                        style={{
+                          width: "100%",
+                          boxSizing: "border-box",
+                          padding: "0.5rem 0.65rem",
+                          borderRadius: "8px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "0.88rem",
+                          marginBottom: "0.75rem",
+                        }}
+                      />
+                      <label
+                        style={{
+                          display: "block",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          color: "#475569",
+                          marginBottom: "0.35rem",
+                        }}
+                      >
+                        Texte court
+                      </label>
+                      <textarea
+                        value={infoSectionText}
+                        onChange={(e) => setInfoSectionText(e.target.value)}
+                        rows={3}
+                        maxLength={1200}
+                        placeholder="Ex: Consultez le programme, le règlement ou nos ressources."
+                        style={{
+                          width: "100%",
+                          boxSizing: "border-box",
+                          padding: "0.55rem 0.65rem",
+                          borderRadius: "8px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "0.88rem",
+                          resize: "vertical",
+                          fontFamily: "inherit",
+                          marginBottom: "0.85rem",
+                        }}
+                      />
+
+                      <div className="live-admin-fields-grid">
+                        <div>
+                          <p
+                            style={{
+                              margin: "0 0 0.45rem",
+                              fontSize: "0.76rem",
+                              fontWeight: 700,
+                              color: "#475569",
+                            }}
+                          >
+                            Bouton principal
+                          </p>
+                          <input
+                            type="text"
+                            value={infoPrimaryCtaLabel}
+                            maxLength={80}
+                            onChange={(e) => setInfoPrimaryCtaLabel(e.target.value)}
+                            placeholder="Label (ex: Programme)"
+                            aria-invalid={Boolean(liveFieldErrors.infoPrimaryCtaLabel)}
+                            style={{
+                              width: "100%",
+                              boxSizing: "border-box",
+                              padding: "0.47rem 0.6rem",
+                              borderRadius: "8px",
+                              border: liveFieldErrors.infoPrimaryCtaLabel
+                                ? "1px solid #fca5a5"
+                                : "1px solid #cbd5e1",
+                              fontSize: "0.84rem",
+                              marginBottom: "0.4rem",
+                            }}
+                          />
+                          <FieldError>{liveFieldErrors.infoPrimaryCtaLabel}</FieldError>
+                          <input
+                            type="url"
+                            value={infoPrimaryCtaUrl}
+                            onChange={(e) => setInfoPrimaryCtaUrl(e.target.value)}
+                            placeholder="https://..."
+                            aria-invalid={Boolean(liveFieldErrors.infoPrimaryCtaUrl)}
+                            style={{
+                              width: "100%",
+                              boxSizing: "border-box",
+                              padding: "0.47rem 0.6rem",
+                              borderRadius: "8px",
+                              border: liveFieldErrors.infoPrimaryCtaUrl
+                                ? "1px solid #fca5a5"
+                                : "1px solid #cbd5e1",
+                              fontSize: "0.84rem",
+                              marginTop: liveFieldErrors.infoPrimaryCtaLabel
+                                ? "0.4rem"
+                                : 0,
+                            }}
+                          />
+                          <FieldError>{liveFieldErrors.infoPrimaryCtaUrl}</FieldError>
+                        </div>
+                        <div>
+                          <p
+                            style={{
+                              margin: "0 0 0.45rem",
+                              fontSize: "0.76rem",
+                              fontWeight: 700,
+                              color: "#475569",
+                            }}
+                          >
+                            Bouton secondaire (optionnel)
+                          </p>
+                          <input
+                            type="text"
+                            value={infoSecondaryCtaLabel}
+                            maxLength={80}
+                            onChange={(e) => setInfoSecondaryCtaLabel(e.target.value)}
+                            placeholder="Label (ex: Règlement)"
+                            aria-invalid={Boolean(
+                              liveFieldErrors.infoSecondaryCtaLabel,
+                            )}
+                            style={{
+                              width: "100%",
+                              boxSizing: "border-box",
+                              padding: "0.47rem 0.6rem",
+                              borderRadius: "8px",
+                              border: liveFieldErrors.infoSecondaryCtaLabel
+                                ? "1px solid #fca5a5"
+                                : "1px solid #cbd5e1",
+                              fontSize: "0.84rem",
+                              marginBottom: "0.4rem",
+                            }}
+                          />
+                          <FieldError>
+                            {liveFieldErrors.infoSecondaryCtaLabel}
+                          </FieldError>
+                          <input
+                            type="url"
+                            value={infoSecondaryCtaUrl}
+                            onChange={(e) => setInfoSecondaryCtaUrl(e.target.value)}
+                            placeholder="https://..."
+                            aria-invalid={Boolean(liveFieldErrors.infoSecondaryCtaUrl)}
+                            style={{
+                              width: "100%",
+                              boxSizing: "border-box",
+                              padding: "0.47rem 0.6rem",
+                              borderRadius: "8px",
+                              border: liveFieldErrors.infoSecondaryCtaUrl
+                                ? "1px solid #fca5a5"
+                                : "1px solid #cbd5e1",
+                              fontSize: "0.84rem",
+                              marginTop: liveFieldErrors.infoSecondaryCtaLabel
+                                ? "0.4rem"
+                                : 0,
+                            }}
+                          />
+                          <FieldError>
+                            {liveFieldErrors.infoSecondaryCtaUrl}
+                          </FieldError>
+                        </div>
+                      </div>
+
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.5rem",
+                          fontSize: "0.82rem",
+                          color: "#334155",
+                          cursor: "pointer",
+                          marginTop: "0.85rem",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={infoShowOnFinished}
+                          onChange={(e) => setInfoShowOnFinished(e.target.checked)}
+                        />
+                        Afficher aussi après la fin de l’événement
+                      </label>
+                      <p style={{ ...fieldHintStyle, marginTop: "0.4rem" }}>
+                        Ce réglage s’applique sur la salle réelle une fois
+                        l’événement terminé (l’aperçu ne simule pas cette étape).
+                      </p>
+                    </section>
+                  ) : null}
+
+                  {liveSection === "apparence" ? (
+                    <>
+                      <section style={liveAdminCardStyle}>
+                        <h2 style={{ margin: "0 0 0.55rem" }}>Image de fond</h2>
+                        <p style={{ ...fieldHintStyle, marginBottom: "0.75rem" }}>
+                          Prioritaire : si une image est définie, elle remplace la
+                          couleur de fond. Visible après enregistrement.
+                        </p>
+                        <div
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: "0.5rem",
+                            alignItems: "center",
+                            marginBottom: backgroundUrl ? "0.75rem" : 0,
+                          }}
+                        >
+                          {backgroundUrl ? (
+                            <img
+                              src={backgroundUrl}
+                              alt=""
+                              style={{
+                                width: "120px",
+                                height: "72px",
+                                objectFit: "cover",
+                                borderRadius: "8px",
+                                border: "1px solid #e2e8f0",
+                              }}
+                            />
+                          ) : null}
+                          <label
+                            style={{
+                              ...btnSecondary,
+                              display: "inline-block",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/gif"
+                              style={{ display: "none" }}
+                              disabled={uploadKind !== null}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = "";
+                                if (f) void handleUpload("background", f);
+                              }}
+                            />
+                            {uploadKind === "background"
+                              ? "Envoi…"
+                              : "Image de fond"}
+                          </label>
+                          {backgroundUrl ? (
+                            <button
+                              type="button"
+                              style={btnDanger}
+                              onClick={clearBackground}
+                            >
+                              Retirer
+                            </button>
+                          ) : null}
+                        </div>
+                        <label
+                          style={{
+                            display: "block",
+                            fontSize: "0.78rem",
+                            fontWeight: 600,
+                            color: "#475569",
+                            marginBottom: "0.35rem",
+                            marginTop: "0.35rem",
+                          }}
+                        >
+                          Assombrissement de l’image
                         </label>
                         <p style={fieldHintStyle}>
-                          Conservé pour la prochaine image de fond. Sans effet
-                          tant qu’aucune image n’est définie.
+                          {backgroundUrl
+                            ? "Améliore la lisibilité du texte par-dessus l’image."
+                            : "Conservé pour la prochaine image. Sans effet tant qu’aucune image n’est définie."}
                         </p>
                         <select
                           value={backgroundOverlayStrength}
@@ -5725,150 +5475,257 @@ export function EventCustomizationEditor({ mode = "live" }) {
                           <option value="medium">Moyen</option>
                           <option value="strong">Fort</option>
                         </select>
-                      </div>
-                    ) : null}
-                  </CollapsibleSection>
+                      </section>
 
-                </>
-            </div>
-
-{/*
-              Desktop : colonne d’aperçu fixe dans la zone de travail (pas de sticky).
-              Le formulaire et l’iframe défilent chacun dans leur panneau.
-            */}
-            <div className="customization-preview-col">
-              <div style={card} className="customization-preview-card">
-                <div className="customization-preview-header">
-                  <h2
-                    style={{
-                      margin: "0 0 0.15rem",
-                      fontSize: "1rem",
-                      fontWeight: 800,
-                    }}
-                  >
-                    {isLandingPage ? "Aperçu page événement" : "Aperçu brouillon"}
-                  </h2>
-                  <p
-                    style={{
-                      margin: "0 0 0.85rem",
-                      fontSize: "0.82rem",
-                      color: "#64748b",
-                    }}
-                  >
-                    {isLandingPage
-                      ? landingPreviewActive
-                        ? "Dernière version enregistrée + galeries déjà en ligne. « Enregistrer » met à jour titre, accroche, couverture et publication."
-                        : "Activez puis enregistrez la landing pour prévisualiser /e ici (sans afficher la salle live)."
-                      : "Brouillon en direct dans cette page (mise en page, couleurs, médias). Les participants voient uniquement la version enregistrée. Cet aperçu ne simule pas les étapes de vote."}
-                  </p>
-                </div>
-                {isLandingPage && !landingPreviewActive ? (
-                  <div className="customization-preview-empty">
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: "0.95rem",
-                        fontWeight: 700,
-                        color: "#334155",
-                      }}
-                    >
-                      {landingEnabled
-                        ? "Enregistrez pour activer l’aperçu"
-                        : EVENT_PAGE_DISABLED_LABEL}
-                    </p>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: "0.82rem",
-                        color: "#64748b",
-                        maxWidth: "22rem",
-                      }}
-                    >
-                      {landingEnabled
-                        ? "La case est cochée : cliquez « Enregistrer » pour publier /e et charger l’aperçu."
-                        : `Cochez « Activer la ${EVENT_PAGE_LABEL.toLowerCase()} », puis enregistrez. Tant qu’elle est off, /e redirige vers la salle.`}
-                    </p>
-                    {landingPath && !landingEnabled ? (
-                      <button
-                        type="button"
-                        style={btnSecondary}
-                        onClick={() =>
-                          window.open(
-                            `${window.location.origin}${landingPath}`,
-                            "_blank",
-                            "noopener,noreferrer",
-                          )
-                        }
-                      >
-                        Ouvrir /e (redirige vers la salle)
-                      </button>
-                    ) : null}
-                  </div>
-                ) : (isLandingPage ? landingPath : joinPath) ? (
-                  <>
-                    <div className="customization-preview-frame">
-                      <div
-                        className="customization-preview-notch"
-                        aria-hidden
-                      />
-                      <iframe
-                        ref={previewIframeRef}
-                        className="customization-preview-iframe"
-                        key={`${mode}-${slug ?? "preview"}-${previewNonce}`}
-                        title={
-                          isLandingPage ? "Aperçu page événement" : "Aperçu salle"
-                        }
-                        src={isLandingPage ? landingPath : joinPath}
-                        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-                        onLoad={() => {
-                          if (!isLivePage) return;
-                          setPreviewIframeReady(true);
-                          window.requestAnimationFrame(() => {
-                            postPreviewToIframe();
-                          });
+                      <section
+                        style={{
+                          ...liveAdminCardStyle,
+                          opacity: backgroundUrl ? 0.78 : 1,
                         }}
-                      />
-                    </div>
-                    <div className="customization-preview-actions">
-                      <button
-                        type="button"
-                        style={{ ...btnSecondary, width: "100%" }}
-                        onClick={() =>
-                          window.open(
-                            `${window.location.origin}${isLandingPage ? landingPath : joinPath}`,
-                            "_blank",
-                            "noopener,noreferrer",
-                          )
-                        }
                       >
-                        {isLandingPage
-                          ? "Ouvrir la page publiée"
-                          : "Ouvrir la salle publiée"}
-                      </button>
-                      {isLivePage ? (
-                        <p
-                          style={{ ...fieldHintStyle, marginTop: "0.45rem" }}
-                        >
-                          La salle publiée ignore le brouillon non enregistré de
-                          cette page.
+                        <h2 style={{ margin: "0 0 0.55rem" }}>
+                          Couleur de fond (salle)
+                        </h2>
+                        <p style={{ ...fieldHintStyle, marginBottom: "0.75rem" }}>
+                          {backgroundUrl
+                            ? "Une image est active : cette couleur propre à la salle ne s’applique qu’après retrait de l’image."
+                            : "Propre à la salle. S’applique lorsqu’aucune image de fond n’est définie."}
                         </p>
-                      ) : (
-                        <p
-                          style={{ ...fieldHintStyle, marginTop: "0.45rem" }}
+                        <div
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: "0.5rem",
+                            alignItems: "center",
+                          }}
                         >
-                          Galerie événement et fil (photos) sont déjà publics ;
-                          titre, accroche, couverture et activation suivent «
-                          Enregistrer ».
+                          <input
+                            type="text"
+                            value={roomBackgroundColor}
+                            onChange={(e) => setRoomBackgroundColor(e.target.value)}
+                            placeholder="#e5e7eb ou vide"
+                            aria-invalid={Boolean(
+                              liveFieldErrors.roomBackgroundColor,
+                            )}
+                            style={{
+                              width: "10rem",
+                              padding: "0.45rem 0.55rem",
+                              borderRadius: "8px",
+                              border: liveFieldErrors.roomBackgroundColor
+                                ? "1px solid #fca5a5"
+                                : "1px solid #cbd5e1",
+                              fontFamily: "ui-monospace, monospace",
+                              fontSize: "0.85rem",
+                            }}
+                          />
+                          <input
+                            type="color"
+                            value={
+                              isHexColor(roomBackgroundColor)
+                                ? roomBackgroundColor.trim()
+                                : "#e5e7eb"
+                            }
+                            onChange={(e) => setRoomBackgroundColor(e.target.value)}
+                            style={{
+                              width: "2.5rem",
+                              height: "2.5rem",
+                              padding: 0,
+                              border: "1px solid #cbd5e1",
+                              borderRadius: "8px",
+                              cursor: "pointer",
+                            }}
+                          />
+                          <button
+                            type="button"
+                            style={btnDanger}
+                            onClick={() => setRoomBackgroundColor("")}
+                          >
+                            Par défaut
+                          </button>
+                        </div>
+                        <FieldError>
+                          {liveFieldErrors.roomBackgroundColor}
+                        </FieldError>
+                      </section>
+
+                      <section style={liveAdminCardStyle}>
+                        <h2 style={{ margin: "0 0 0.55rem" }}>
+                          Couleur principale (partagée)
+                        </h2>
+                        <p style={{ ...fieldHintStyle, marginBottom: "0.75rem" }}>
+                          Accents de la salle — partagée avec le mini-site.
                         </p>
-                      )}
+                        <div
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: "0.5rem",
+                            alignItems: "center",
+                            marginBottom: "0.35rem",
+                          }}
+                        >
+                          <input
+                            type="text"
+                            value={primaryColor}
+                            onChange={(e) => setPrimaryColor(e.target.value)}
+                            placeholder="#2563eb"
+                            aria-invalid={Boolean(liveFieldErrors.primaryColor)}
+                            style={{
+                              width: "7rem",
+                              padding: "0.45rem 0.55rem",
+                              borderRadius: "8px",
+                              border: liveFieldErrors.primaryColor
+                                ? "1px solid #fca5a5"
+                                : "1px solid #cbd5e1",
+                              fontFamily: "ui-monospace, monospace",
+                              fontSize: "0.85rem",
+                            }}
+                          />
+                          <input
+                            type="color"
+                            value={
+                              isHexColor(primaryColor)
+                                ? primaryColor.trim()
+                                : "#2563eb"
+                            }
+                            onChange={(e) => setPrimaryColor(e.target.value)}
+                            style={{
+                              width: "2.5rem",
+                              height: "2.5rem",
+                              padding: 0,
+                              border: "1px solid #cbd5e1",
+                              borderRadius: "8px",
+                              cursor: "pointer",
+                            }}
+                          />
+                          <span
+                            style={{
+                              width: "2rem",
+                              height: "2rem",
+                              borderRadius: "8px",
+                              border: "1px solid #e2e8f0",
+                              background: isHexColor(primaryColor)
+                                ? primaryColor.trim()
+                                : "#2563eb",
+                            }}
+                            aria-hidden
+                          />
+                        </div>
+                        <FieldError>{liveFieldErrors.primaryColor}</FieldError>
+
+                        <label
+                          style={{
+                            display: "block",
+                            fontSize: "0.78rem",
+                            fontWeight: 600,
+                            color: "#475569",
+                            margin: "0.85rem 0 0.35rem",
+                          }}
+                        >
+                          Thème de base
+                        </label>
+                        <select
+                          value={themeMode}
+                          onChange={(e) => setThemeMode(e.target.value)}
+                          style={{
+                            width: "100%",
+                            maxWidth: "16rem",
+                            padding: "0.45rem 0.55rem",
+                            borderRadius: "8px",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "0.88rem",
+                          }}
+                        >
+                          <option value="dark">Sombre</option>
+                          <option value="light">Clair</option>
+                          <option value="auto">Auto (appareil)</option>
+                        </select>
+                      </section>
+                    </>
+                  ) : null}
+                </div>
+
+                <div
+                  className="live-admin-preview-col customization-preview-col"
+                  aria-hidden={!livePreviewOpen}
+                  style={{
+                    display: livePreviewOpen ? undefined : "none",
+                  }}
+                >
+                  <div style={liveAdminCardStyle} className="customization-preview-card">
+                    <div className="customization-preview-header">
+                      <h2
+                        style={{
+                          margin: "0 0 0.15rem",
+                          fontSize: "1rem",
+                          fontWeight: 800,
+                        }}
+                      >
+                        Aperçu brouillon
+                      </h2>
+                      <p
+                        style={{
+                          margin: "0 0 0.85rem",
+                          fontSize: "0.82rem",
+                          color: "#64748b",
+                        }}
+                      >
+                        Brouillon en direct (mise en page, couleurs, médias). Les
+                        participants voient uniquement la version enregistrée. Cet
+                        aperçu ne simule pas les étapes de vote.
+                      </p>
                     </div>
-                  </>
-                ) : (
-                  <p style={{ color: "#64748b", margin: 0 }}>Slug manquant.</p>
-                )}
+                    {joinPath ? (
+                      <>
+                        <div className="customization-preview-frame">
+                          <div
+                            className="customization-preview-notch"
+                            aria-hidden
+                          />
+                          <iframe
+                            ref={previewIframeRef}
+                            className="customization-preview-iframe"
+                            key={`live-${slug ?? "preview"}-${previewNonce}`}
+                            title="Aperçu salle"
+                            src={joinPath}
+                            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                            onLoad={() => {
+                              if (!isLivePage) return;
+                              setPreviewIframeReady(true);
+                              window.requestAnimationFrame(() => {
+                                postPreviewToIframe();
+                              });
+                            }}
+                          />
+                        </div>
+                        <div className="customization-preview-actions">
+                          <button
+                            type="button"
+                            style={{ ...btnSecondary, width: "100%" }}
+                            onClick={() =>
+                              window.open(
+                                `${window.location.origin}${joinPath}`,
+                                "_blank",
+                                "noopener,noreferrer",
+                              )
+                            }
+                          >
+                            Ouvrir la salle publiée
+                          </button>
+                          <p style={{ ...fieldHintStyle, marginTop: "0.45rem" }}>
+                            La salle publiée ignore le brouillon non enregistré de
+                            cette page.
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      <p style={{ color: "#64748b", margin: 0 }}>Slug manquant.</p>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
+          </LiveAdminShell>
         )}
       </div>
 
@@ -5877,23 +5734,27 @@ export function EventCustomizationEditor({ mode = "live" }) {
           className={
             isLandingPage
               ? "customization-sticky-bar customization-sticky-bar--landing"
-              : "customization-sticky-bar"
+              : isLivePage
+                ? "customization-sticky-bar customization-sticky-bar--live"
+                : "customization-sticky-bar"
           }
           role="region"
           aria-label="Enregistrement"
-          data-testid="landing-admin-save-bar"
+          data-testid={
+            isLivePage ? "live-admin-save-bar" : "landing-admin-save-bar"
+          }
         >
           <div className="customization-sticky-bar-inner">
             <p
               style={{
                 margin: 0,
-                fontSize: isLandingPage ? "0.9rem" : "0.82rem",
+                fontSize: isLandingPage || isLivePage ? "0.9rem" : "0.82rem",
                 fontWeight: 600,
                 color: dirty
                   ? "#b45309"
                   : hasLiveFieldErrors && isLivePage
                     ? "#b91c1c"
-                    : isLandingPage
+                    : isLandingPage || isLivePage
                       ? "#15803d"
                       : "#64748b",
                 flex: "1 1 auto",
@@ -5908,18 +5769,25 @@ export function EventCustomizationEditor({ mode = "live" }) {
                 : dirty
                   ? isLandingPage
                     ? "● Modifications non enregistrées — les publications immédiates (Journal, Galerie) restent déjà en ligne"
-                    : "Modifications non enregistrées"
+                    : "● Modifications non enregistrées"
                   : isLandingPage
                     ? "✓ Toutes les modifications sont enregistrées"
-                    : "Tout est enregistré"}
+                    : isLivePage
+                      ? "✓ Toutes les modifications sont enregistrées"
+                      : "Tout est enregistré"}
             </p>
             <button
               type="button"
               style={{
-                ...(isLandingPage ? landingBtnPrimary : btnPrimary),
+                ...(isLandingPage
+                  ? landingBtnPrimary
+                  : isLivePage
+                    ? liveBtnPrimary
+                    : btnPrimary),
                 opacity: saving || (isLivePage && hasLiveFieldErrors) ? 0.7 : 1,
                 whiteSpace: "nowrap",
-                padding: isLandingPage ? "0.65rem 1.25rem" : undefined,
+                padding:
+                  isLandingPage || isLivePage ? "0.65rem 1.25rem" : undefined,
               }}
               disabled={saving || (isLivePage && hasLiveFieldErrors)}
               onClick={() => void handleSave()}
@@ -6019,7 +5887,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
           backdrop-filter: blur(8px);
         }
         .customization-sticky-bar-inner {
-          max-width: ${isLandingPage ? "none" : adminContentMaxWidth("workspace")};
+          max-width: ${isLandingPage || isLivePage ? "none" : adminContentMaxWidth("workspace")};
           margin: 0 auto;
           padding: 0.7rem clamp(1rem, 3vw, 1.75rem);
           display: flex;
@@ -6032,6 +5900,55 @@ export function EventCustomizationEditor({ mode = "live" }) {
         .customization-sticky-bar--landing {
           border-top-color: #e8e4f2;
           background: rgba(255, 255, 255, 0.97);
+        }
+        .customization-sticky-bar--live {
+          border-top-color: #e2e8f0;
+          background: rgba(255, 255, 255, 0.97);
+        }
+        .live-admin-workspace {
+          min-width: 0;
+        }
+        .live-admin-workspace-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          gap: 1.15rem;
+          align-items: start;
+          min-width: 0;
+        }
+        .live-admin-workspace[data-preview="open"] .live-admin-workspace-grid {
+          grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr);
+        }
+        .live-admin-form-col {
+          display: flex;
+          flex-direction: column;
+          gap: 1rem;
+          min-width: 0;
+        }
+        .live-admin-mobile-tabs {
+          display: none;
+        }
+        @media (max-width: 900px) {
+          .live-admin-workspace-grid,
+          .live-admin-workspace[data-preview="open"] .live-admin-workspace-grid {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          .live-admin-mobile-tabs {
+            display: flex;
+          }
+          .live-admin-workspace[data-mobile-panel="form"] .live-admin-preview-col {
+            display: none !important;
+          }
+          .live-admin-workspace[data-mobile-panel="preview"] .live-admin-form-col {
+            display: none;
+          }
+          .live-admin-workspace[data-mobile-panel="preview"] .live-admin-preview-col {
+            display: block !important;
+          }
+        }
+        @media (min-width: 901px) {
+          .live-admin-root {
+            /* sticky save bar reserve handled via shell padding */
+          }
         }
         .landing-admin-root .landing-admin-fields-grid {
           display: grid;
