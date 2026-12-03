@@ -2336,17 +2336,20 @@ export function PollExperience({
       {!loading && !error && consultationPausedSs ? (
         <div
           role="status"
+          data-testid="poll-consultation-paused"
           style={{
             marginBottom: "1rem",
             padding: "0.85rem 1rem",
             borderRadius: "12px",
             border: `1px solid ${palette.cardBorder}`,
-            background: isDark ? "rgba(15, 23, 42, 0.45)" : "rgba(248, 250, 252, 0.95)",
-            color: palette.fg2,
+            background: palette.cardBg,
+            color: palette.fg,
             textAlign: "center",
           }}
         >
-          <p style={{ margin: 0, fontWeight: 700 }}>Consultation en pause</p>
+          <p style={{ margin: 0, fontWeight: 700, color: palette.fg }}>
+            Consultation en pause
+          </p>
           <p
             style={{
               margin: "0.35rem 0 0",

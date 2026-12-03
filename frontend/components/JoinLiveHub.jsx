@@ -1258,7 +1258,7 @@ export function JoinLiveHub({ slug }) {
               fontSize: `clamp(${1.2 * joinVisualTokens.titleClampMul}rem, ${4.2 * joinVisualTokens.titleClampMul}vw, ${1.75 * joinVisualTokens.titleClampMul}rem)`,
               fontWeight: joinVisualTokens.stateBadgeWeight,
               lineHeight: 1.35,
-              color: palette.fg2,
+              color: palette.fg,
             }}
           >
             {getParticipantFullLabel()}
@@ -1288,7 +1288,7 @@ export function JoinLiveHub({ slug }) {
             fontSize: `clamp(${1.2 * joinVisualTokens.titleClampMul}rem, ${4 * joinVisualTokens.titleClampMul}vw, ${1.65 * joinVisualTokens.titleClampMul}rem)`,
             fontWeight: joinVisualTokens.stateBadgeWeight,
             lineHeight: 1.4,
-            color: palette.fg2,
+            color: palette.fg,
             letterSpacing: "-0.02em",
           }}
         >
@@ -1335,7 +1335,7 @@ export function JoinLiveHub({ slug }) {
               fontSize: `clamp(${1.45 * joinVisualTokens.titleClampMul}rem, ${5.5 * joinVisualTokens.titleClampMul}vw, ${2.35 * joinVisualTokens.titleClampMul}rem)`,
               fontWeight: joinVisualTokens.stateBadgeWeight,
               lineHeight: 1.25,
-              color: palette.fg2,
+              color: palette.fg,
             }}
           >
             {joinPres.title}
@@ -1772,6 +1772,8 @@ export function JoinLiveHub({ slug }) {
                   votedPollIds={votedPollIds}
                   slug={slug}
                   accent={accent}
+                  isDark={isDark}
+                  palette={palette}
                   onSelectPoll={handleSelectSelfServicePoll}
                   selectedPollId={selectedSelfServicePollId}
                 />
@@ -1816,7 +1818,9 @@ export function JoinLiveHub({ slug }) {
                 borderRadius: "14px",
                 border: `1px solid ${palette.headerBorder}`,
                 background: palette.cardBg,
-                boxShadow: "0 8px 28px rgba(15,23,42,0.08)",
+                boxShadow: isDark
+                  ? "0 8px 28px rgba(0,0,0,0.28)"
+                  : "0 8px 28px rgba(15,23,42,0.08)",
                 padding: "0.85rem 0.95rem",
                 boxSizing: "border-box",
               }}
@@ -1826,7 +1830,7 @@ export function JoinLiveHub({ slug }) {
                   margin: "0 0 0.5rem 0",
                   fontSize: "0.78rem",
                   fontWeight: 800,
-                  color: palette.fg2,
+                  color: palette.fg,
                 }}
               >
                 Historique des questions ({historiqueQuestions.length})

@@ -38,15 +38,16 @@ export function createJoinRoomPalette(isDark, accent) {
     fg2: isDark ? "#e2e8f0" : "#334155",
     muted: isDark ? "#94a3b8" : "#64748b",
     muted2: isDark ? "#cbd5e1" : "#475569",
-    cardBg: isDark ? "rgba(15, 23, 42, 0.55)" : "rgba(255,255,255,0.92)",
+    // Opacité plus haute en sombre : lisibilité sur image de fond.
+    cardBg: isDark ? "rgba(15, 23, 42, 0.78)" : "rgba(255,255,255,0.92)",
     cardBorder: isDark
-      ? "rgba(148, 163, 184, 0.18)"
+      ? "rgba(148, 163, 184, 0.22)"
       : "rgba(15, 23, 42, 0.12)",
-    headerBg: isDark ? "rgba(15, 23, 42, 0.4)" : "rgba(255,255,255,0.82)",
+    headerBg: isDark ? "rgba(15, 23, 42, 0.55)" : "rgba(255,255,255,0.82)",
     headerBorder: isDark
-      ? "rgba(148, 163, 184, 0.12)"
+      ? "rgba(148, 163, 184, 0.16)"
       : "rgba(15, 23, 42, 0.08)",
-    footerBg: isDark ? "rgba(2, 6, 23, 0.35)" : "rgba(248,250,252,0.92)",
+    footerBg: isDark ? "rgba(2, 6, 23, 0.45)" : "rgba(248,250,252,0.92)",
     link: isDark ? "#93c5fd" : accent,
   };
 }

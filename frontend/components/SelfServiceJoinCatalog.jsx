@@ -2,6 +2,7 @@
 
 /**
  * Catalogue libre-service dans `/join`.
+ * Couleurs dérivées de la palette salle (clair / sombre / auto).
  * @param {{
  *   eventTitle?: string | null;
  *   consultationOpen: boolean;
@@ -15,6 +16,17 @@
  *   votedPollIds: Set<string> | Record<string, boolean>;
  *   slug?: string;
  *   accent?: string;
+ *   isDark?: boolean;
+ *   palette?: {
+ *     fg: string;
+ *     fg2: string;
+ *     muted: string;
+ *     muted2: string;
+ *     cardBg: string;
+ *     cardBorder: string;
+ *     headerBorder: string;
+ *     link: string;
+ *   } | null;
  *   onSelectPoll?: (pollId: string) => void;
  *   selectedPollId?: string | null;
  * }} props
@@ -26,6 +38,8 @@ export function SelfServiceJoinCatalog({
   votedPollIds,
   slug: _slug,
   accent = "#2563eb",
+  isDark = false,
+  palette = null,
   onSelectPoll,
   selectedPollId = null,
 }) {
@@ -41,15 +55,42 @@ export function SelfServiceJoinCatalog({
   const openPolls = (catalogPolls || []).filter((p) => p.open || p.votable);
   const closedPolls = (catalogPolls || []).filter((p) => !(p.open || p.votable));
 
+  const fg = palette?.fg || (isDark ? "#f8fafc" : "#0f172a");
+  const fg2 = palette?.fg2 || (isDark ? "#e2e8f0" : "#334155");
+  const muted = palette?.muted || (isDark ? "#94a3b8" : "#64748b");
+  const cardBg =
+    palette?.cardBg ||
+    (isDark ? "rgba(15, 23, 42, 0.72)" : "rgba(248, 250, 252, 0.95)");
+  const cardBorder =
+    palette?.cardBorder ||
+    (isDark ? "rgba(148, 163, 184, 0.22)" : "#e2e8f0");
+  const optionBg = isDark ? "rgba(15, 23, 42, 0.55)" : "#fff";
+  const optionBgSelected = isDark
+    ? `color-mix(in srgb, ${accent} 22%, rgba(15, 23, 42, 0.75))`
+    : "#eff6ff";
+  const optionBorder = isDark
+    ? "rgba(148, 163, 184, 0.28)"
+    : "#cbd5e1";
+  const closedBg = isDark ? "rgba(15, 23, 42, 0.4)" : "#f8fafc";
+  const closedBorder = isDark
+    ? "rgba(148, 163, 184, 0.18)"
+    : "#e2e8f0";
+  const doneColor = isDark ? "#86efac" : "#166534";
+
   return (
-    <div style={{ width: "100%", maxWidth: "36rem", margin: "0 auto" }}>
+    <div
+      style={{ width: "100%", maxWidth: "36rem", margin: "0 auto" }}
+      data-testid="self-service-join-catalog"
+      data-theme={isDark ? "dark" : "light"}
+    >
       {eventTitle ? (
         <h1
+          data-testid="self-service-event-title"
           style={{
             margin: "0 0 0.75rem",
             fontSize: "clamp(1.35rem, 4vw, 1.75rem)",
             fontWeight: 800,
-            color: "#0f172a",
+            color: fg,
             letterSpacing: "-0.02em",
             textAlign: "center",
           }}
@@ -61,23 +102,24 @@ export function SelfServiceJoinCatalog({
       {!consultationOpen ? (
         <div
           role="status"
+          data-testid="self-service-consultation-paused"
           style={{
             margin: "1rem 0",
             padding: "1.1rem 1.15rem",
             borderRadius: "14px",
-            border: "1px solid #e2e8f0",
-            background: "#f8fafc",
+            border: `1px solid ${cardBorder}`,
+            background: cardBg,
             textAlign: "center",
           }}
         >
-          <p style={{ margin: 0, fontWeight: 700, color: "#0f172a" }}>
+          <p style={{ margin: 0, fontWeight: 700, color: fg }}>
             Consultation en pause
           </p>
           <p
             style={{
               margin: "0.45rem 0 0",
               fontSize: "0.92rem",
-              color: "#64748b",
+              color: muted,
               lineHeight: 1.45,
             }}
           >
@@ -90,7 +132,7 @@ export function SelfServiceJoinCatalog({
           style={{
             margin: "0 0 1rem",
             textAlign: "center",
-            color: "#64748b",
+            color: muted,
             fontSize: "0.95rem",
             lineHeight: 1.45,
           }}
@@ -107,19 +149,19 @@ export function SelfServiceJoinCatalog({
             margin: "1rem 0",
             padding: "1.1rem 1.15rem",
             borderRadius: "14px",
-            border: "1px solid #e2e8f0",
-            background: "#f8fafc",
+            border: `1px solid ${cardBorder}`,
+            background: cardBg,
             textAlign: "center",
           }}
         >
-          <p style={{ margin: 0, fontWeight: 700, color: "#0f172a" }}>
+          <p style={{ margin: 0, fontWeight: 700, color: fg }}>
             Aucune question visible
           </p>
           <p
             style={{
               margin: "0.45rem 0 0",
               fontSize: "0.92rem",
-              color: "#64748b",
+              color: muted,
               lineHeight: 1.45,
             }}
           >
@@ -153,17 +195,19 @@ export function SelfServiceJoinCatalog({
                     borderRadius: "12px",
                     border: selected
                       ? `2px solid ${accent}`
-                      : "1px solid #cbd5e1",
-                    background: selected ? "#eff6ff" : "#fff",
+                      : `1px solid ${optionBorder}`,
+                    background: selected ? optionBgSelected : optionBg,
                     cursor: "pointer",
-                    boxShadow: "0 4px 14px rgba(15, 23, 42, 0.04)",
+                    boxShadow: isDark
+                      ? "0 4px 14px rgba(0, 0, 0, 0.28)"
+                      : "0 4px 14px rgba(15, 23, 42, 0.04)",
                   }}
                 >
                   <span
                     style={{
                       display: "block",
                       fontWeight: 700,
-                      color: "#0f172a",
+                      color: fg,
                       fontSize: "0.98rem",
                       lineHeight: 1.35,
                     }}
@@ -176,7 +220,7 @@ export function SelfServiceJoinCatalog({
                       marginTop: "0.4rem",
                       fontSize: "0.78rem",
                       fontWeight: 700,
-                      color: done ? "#166534" : accent,
+                      color: done ? doneColor : accent,
                     }}
                   >
                     {done ? "Répondu" : "À répondre"}
@@ -191,7 +235,7 @@ export function SelfServiceJoinCatalog({
           style={{
             margin: "1rem 0",
             textAlign: "center",
-            color: "#64748b",
+            color: muted,
             fontSize: "0.92rem",
           }}
         >
@@ -206,7 +250,7 @@ export function SelfServiceJoinCatalog({
               margin: "0 0 0.55rem",
               fontSize: "0.8rem",
               fontWeight: 700,
-              color: "#94a3b8",
+              color: muted,
               textTransform: "uppercase",
               letterSpacing: "0.04em",
             }}
@@ -225,9 +269,9 @@ export function SelfServiceJoinCatalog({
                     textAlign: "left",
                     padding: "0.7rem 0.85rem",
                     borderRadius: "10px",
-                    border: "1px solid #e2e8f0",
-                    background: "#f8fafc",
-                    color: "#334155",
+                    border: `1px solid ${closedBorder}`,
+                    background: closedBg,
+                    color: fg2,
                     fontWeight: 600,
                     fontSize: "0.9rem",
                     cursor: "pointer",
@@ -240,7 +284,7 @@ export function SelfServiceJoinCatalog({
                       marginTop: "0.2rem",
                       fontSize: "0.75rem",
                       fontWeight: 600,
-                      color: "#94a3b8",
+                      color: muted,
                     }}
                   >
                     {votedSet.has(p.id) ? "Répondu · résultats" : "Résultats"}
