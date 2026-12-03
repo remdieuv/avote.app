@@ -56,8 +56,8 @@ export function ArticleBodyView({
       data-testid="article-body-view"
       data-interactive={interactiveQuestions ? "true" : "false"}
       style={{
-        fontSize: "1.05rem",
-        lineHeight: 1.65,
+        fontSize: "0.875rem",
+        lineHeight: 1.6,
         color: "#334155",
         width: "100%",
       }}
@@ -130,7 +130,12 @@ function ArticleNode({
     if (!pollId) return null;
 
     if (interactiveQuestions && !questionPreviewMode) {
-      return <ArticleQuestionBlock pollId={pollId} />;
+      return (
+        <ArticleQuestionBlock
+          pollId={pollId}
+          siblingResultsAvailable={Boolean(lookupByPollId(articleResults, pollId))}
+        />
+      );
     }
 
     /** @type {object | null} */
@@ -236,7 +241,7 @@ function ArticleNode({
 
   if (type === "paragraph") {
     return (
-      <p style={{ margin: "0 0 1rem" }}>
+      <p style={{ margin: "0 0 12px" }}>
         {content.length === 0 ? <br /> : content.map((c, i) => (
           <ArticleNode key={i} node={c} {...childProps} />
         ))}
@@ -254,20 +259,20 @@ function ArticleNode({
     const style =
       level === 3
         ? {
-            margin: "1.35rem 0 0.55rem",
-            fontSize: "1.15rem",
-            fontWeight: 750,
+            margin: "16px 0 8px",
+            fontSize: "1rem",
+            fontWeight: 600,
+            letterSpacing: "-0.015em",
+            color: "#0f172a",
+            lineHeight: 1.35,
+          }
+        : {
+            margin: "20px 0 10px",
+            fontSize: "1.125rem",
+            fontWeight: 700,
             letterSpacing: "-0.02em",
             color: "#0f172a",
             lineHeight: 1.3,
-          }
-        : {
-            margin: "1.55rem 0 0.65rem",
-            fontSize: "1.35rem",
-            fontWeight: 780,
-            letterSpacing: "-0.025em",
-            color: "#0f172a",
-            lineHeight: 1.25,
           };
     return (
       <Tag style={style}>
@@ -280,7 +285,7 @@ function ArticleNode({
 
   if (type === "bulletList") {
     return (
-      <ul style={{ margin: "0 0 1rem", paddingLeft: "1.35rem" }}>
+      <ul style={{ margin: "0 0 12px", paddingLeft: "1.25rem", fontSize: "0.875rem" }}>
         {content.map((c, i) => (
           <ArticleNode key={i} node={c} {...childProps} />
         ))}
@@ -290,7 +295,7 @@ function ArticleNode({
 
   if (type === "orderedList") {
     return (
-      <ol style={{ margin: "0 0 1rem", paddingLeft: "1.35rem" }}>
+      <ol style={{ margin: "0 0 12px", paddingLeft: "1.25rem", fontSize: "0.875rem" }}>
         {content.map((c, i) => (
           <ArticleNode key={i} node={c} {...childProps} />
         ))}
@@ -300,7 +305,7 @@ function ArticleNode({
 
   if (type === "listItem") {
     return (
-      <li style={{ marginBottom: "0.35rem" }}>
+      <li style={{ marginBottom: "0.3rem", lineHeight: 1.6 }}>
         {content.map((c, i) => (
           <ArticleNode key={i} node={c} {...childProps} />
         ))}

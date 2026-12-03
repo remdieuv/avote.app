@@ -55,6 +55,7 @@
     "test:event-articles-v12-lot2": "node scripts/test-event-articles-v12-lot2.mjs",
     "test:event-articles-v12-lot2-fix": "node scripts/test-event-articles-v12-lot2-fix.mjs",
     "test:event-articles-v12-lot3": "node scripts/test-event-articles-v12-lot3.mjs",
+    "test:journal-article-typography-questions": "node scripts/test-journal-article-typography-questions.mjs",
     "test:mini-site-lot5-finition": "node scripts/test-mini-site-lot5-about-finition.mjs",
     "test:mini-site-bandeau-compact": "node scripts/test-mini-site-bandeau-compact.mjs",
     "test:landing-admin-ux-lot1": "node scripts/test-landing-admin-ux-lot1.mjs",

@@ -423,11 +423,11 @@ function ArticleDetailView({
       <h1
         style={{
           margin: cover ? "1.05rem 0 0" : "0.45rem 0 0",
-          fontSize: "clamp(1.45rem, 3vw, 1.85rem)",
-          fontWeight: 780,
+          fontSize: "clamp(1.375rem, 2.8vw, 1.625rem)",
+          fontWeight: 700,
           letterSpacing: "-0.03em",
           color: "#0f172a",
-          lineHeight: 1.2,
+          lineHeight: 1.25,
         }}
       >
         {formatFrenchDisplayText(title)}
@@ -435,8 +435,8 @@ function ArticleDetailView({
       {dek ? (
         <p
           style={{
-            margin: "0.85rem 0 0",
-            fontSize: "1.08rem",
+            margin: "0.75rem 0 0",
+            fontSize: "0.9375rem",
             lineHeight: 1.55,
             color: "#475569",
             fontWeight: 500,

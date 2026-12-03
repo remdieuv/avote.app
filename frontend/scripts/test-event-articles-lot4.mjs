@@ -132,9 +132,10 @@ test("TipTap : suppress updates pendant setContent sync", () => {
   assert.match(tiptap, /setContent\(value,\s*false\)/);
 });
 
-test("détail article : maxWidth 1080, Journal cards inchangées", () => {
+test("détail article : largeur pleine, Journal cards inchangées", () => {
   assert.match(detail, /journal-article-detail/);
-  assert.match(detail, /maxWidth:\s*1080/);
+  assert.match(detail, /maxWidth:\s*"100%"/);
+  assert.doesNotMatch(detail, /maxWidth:\s*1080/);
   assert.doesNotMatch(journal, /maxWidth:\s*1080/);
   assert.match(journal, /journal-article-card/);
 });

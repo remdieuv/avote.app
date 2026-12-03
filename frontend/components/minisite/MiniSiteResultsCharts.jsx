@@ -17,21 +17,30 @@ import { formatFrenchDisplayText } from "@/lib/miniSiteUi";
 /**
  * Barres horizontales des scores cumulés.
  * Styles inclus ici pour réutilisation (Journal, Accueil, etc.).
+ * `variant="article"` densifie les libellés (13px) sans toucher aux autres surfaces.
  * @param {{
  *   options: { id: string; label: string; answers: number; percent: number; isCorrect?: boolean }[];
  *   accent: string;
  *   percentMayExceed100?: boolean;
+ *   variant?: "default" | "article";
  * }} props
  */
-export function ResultBarsChart({ options, accent, percentMayExceed100 }) {
+export function ResultBarsChart({
+  options,
+  accent,
+  percentMayExceed100,
+  variant = "default",
+}) {
   const rows = Array.isArray(options) ? options : [];
   const maxPct = Math.max(
     100,
     ...rows.map((o) => Number(o?.percent) || 0),
     1,
   );
+  const isArticle = variant === "article";
+  const rootClass = isArticle ? "ms-r-bars ms-r-bars--article" : "ms-r-bars";
   return (
-    <div className="ms-r-bars" aria-label="Graphique des résultats">
+    <div className={rootClass} aria-label="Graphique des résultats">
       {rows.map((opt) => {
         const pct = Number(opt.percent) || 0;
         const width = Math.min(100, (pct / maxPct) * 100);
@@ -75,6 +84,9 @@ export function ResultBarsChart({ options, accent, percentMayExceed100 }) {
           display: flex; justify-content: space-between; align-items: baseline;
           gap: 0.75rem; font-size: 0.88rem; margin-bottom: 0.2rem;
         }
+        .ms-r-bars--article { gap: 0.45rem; }
+        .ms-r-bars--article .ms-r-bar-label { font-size: 0.8125rem; margin-bottom: 0.15rem; }
+        .ms-r-bars--article .ms-r-bar-track { height: 8px; }
         .ms-r-bar-label > span:first-child {
           font-weight: 600; color: #0f172a; min-width: 0; flex: 1 1 auto;
         }
@@ -89,6 +101,7 @@ export function ResultBarsChart({ options, accent, percentMayExceed100 }) {
           height: 100%; border-radius: 6px; min-width: 0; transition: width 0.35s ease;
         }
         .ms-r-note { margin: 0.65rem 0 0; font-size: 0.8rem; color: #64748b; line-height: 1.4; }
+        .ms-r-bars--article .ms-r-note { margin-top: 0.5rem; font-size: 0.75rem; }
       `}</style>
     </div>
   );

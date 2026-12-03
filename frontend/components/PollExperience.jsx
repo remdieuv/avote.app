@@ -313,7 +313,10 @@ function CarteVoteTermineAttenteResultats({
  *   parentThemeMode?: string | null;
  *   parentOverlayStrength?: string | null;
  *   suppressResults?: boolean — V1.1 article embed : jamais de barres / archive / révélation (V1.2)
+ *   variant?: "default" | "article" — styles / clôture densifiés (Journal uniquement)
+ *   siblingResultsAvailable?: boolean — article : un bloc résultats public existe pour ce poll
  *   onUnavailable?: (() => void) | null — article : masquer le bloc si poll non exposable / 404
+ *   onDeferToSiblingResults?: (() => void) | null — article : clôturée + résultats → masque le wrapper
  * }} props
  */
 export function PollExperience({
@@ -338,8 +341,12 @@ export function PollExperience({
   parentThemeMode = null,
   parentOverlayStrength = null,
   suppressResults = false,
+  variant = "default",
+  siblingResultsAvailable = false,
   onUnavailable = null,
+  onDeferToSiblingResults = null,
 }) {
+  const isArticleVariant = variant === "article";
   const [poll, setPoll] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1884,6 +1891,19 @@ export function PollExperience({
     !!poll &&
     String(poll.status || "").toUpperCase() === "CLOSED";
 
+  /**
+   * Article + résultats publics déjà rendus à côté : masquer le bloc vote
+   * (évite double titre / messages de participation inutiles).
+   */
+  const articleDeferToResults =
+    isArticleVariant && articleQuestionClosed && siblingResultsAvailable;
+
+  useEffect(() => {
+    if (!articleDeferToResults) return;
+    if (typeof onDeferToSiblingResults !== "function") return;
+    onDeferToSiblingResults();
+  }, [articleDeferToResults, onDeferToSiblingResults]);
+
   const closedAwaitingLabel = isContestEntry
     ? CONTEST_AWAITING_DRAW_LABEL
     : null;
@@ -2049,11 +2069,23 @@ export function PollExperience({
       ...glassPanelStyle({ palette, isDark, textAlign: "left" }),
       // Articles : ne pas hériter du plafond 42rem de la salle.
       ...(suppressResults ? { maxWidth: "100%" } : null),
-      border: pollPanelSurfaces.border,
-      background: pollPanelSurfaces.background,
-      boxShadow: pollPanelSurfaces.boxShadow,
+      border: isArticleVariant
+        ? `1px solid ${palette.cardBorder}`
+        : pollPanelSurfaces.border,
+      background: isArticleVariant
+        ? isDark
+          ? "rgba(15, 23, 42, 0.35)"
+          : "rgba(248, 250, 252, 0.95)"
+        : pollPanelSurfaces.background,
+      boxShadow: isArticleVariant ? "none" : pollPanelSurfaces.boxShadow,
+      ...(isArticleVariant
+        ? {
+            padding: "0.75rem 0.85rem 0.9rem",
+            borderRadius: 12,
+          }
+        : null),
     }),
-    [palette, isDark, pollPanelSurfaces, suppressResults],
+    [palette, isDark, pollPanelSurfaces, suppressResults, isArticleVariant],
   );
 
   const pollCtaGradient = useMemo(
@@ -2093,6 +2125,10 @@ export function PollExperience({
   );
 
   const ShellTag = embedded ? "div" : "main";
+
+  if (articleDeferToResults) {
+    return null;
+  }
 
   return (
     <>
@@ -2515,75 +2551,150 @@ export function PollExperience({
             </div>
           )}
 
-          <section
-            style={{
-              border: voteOuvert
-                ? mergeCardBorderWithAccent(
-                    palette.cardBorder,
-                    accent,
-                    Math.min(48, 18 + pollVisualTokens.borderAccentMixPct * 0.65),
-                  )
-                : `1px solid ${palette.cardBorder}`,
-              borderRadius: "16px",
-              padding: isStandaloneResultsSheet
-                ? "1rem 1.1rem"
-                : "1.25rem 1.35rem",
-              marginBottom: isStandaloneResultsSheet ? "0.75rem" : "1rem",
-              background: voteOuvert
-                ? isDark
-                  ? `color-mix(in srgb, ${accent} ${4 + pollVisualTokens.cardAccentTintPct * 0.9}%, rgba(15, 23, 42, 0.4))`
-                  : `color-mix(in srgb, ${accent} ${2.5 + pollVisualTokens.cardAccentTintPct * 0.55}%, rgba(255,255,255,0.55))`
-                : isDark
-                  ? "rgba(15, 23, 42, 0.4)"
-                  : "rgba(255,255,255,0.55)",
-              boxShadow: voteOuvert
-                ? isDark
-                  ? `0 ${Math.round(12 * pollVisualTokens.shadowScale)}px ${Math.round(28 * pollVisualTokens.shadowScale)}px rgba(0,0,0,${0.22 + pollVisualTokens.shadowScale * 0.04})`
-                  : `0 ${Math.round(10 * pollVisualTokens.shadowScale)}px ${Math.round(24 * pollVisualTokens.shadowScale)}px rgba(15,23,42,${0.06 + pollVisualTokens.shadowScale * 0.02})`
-                : undefined,
-            }}
-          >
-            {isStandaloneResultsSheet ? (
-              <p
-                style={{
-                  margin: "0 0 0.45rem 0",
-                  fontSize: "0.7rem",
-                  fontWeight: 800,
-                  letterSpacing: "0.12em",
-                  textTransform: "uppercase",
-                  color: accent,
-                }}
-              >
-                Question
-              </p>
-            ) : null}
-            <h2
+          {isArticleVariant && articleQuestionClosed ? (
+            <div
+              role="status"
+              data-testid="article-question-closed"
               style={{
-                fontSize: `clamp(${1.15 * (voteOuvert ? pollVisualTokens.titleClampMul : 1)}rem, 4vw, ${1.5 * (voteOuvert ? pollVisualTokens.titleClampMul : 1)}rem)`,
-                fontWeight: 800,
-                margin: "0 0 0.5rem 0",
-                color: palette.fg,
-                letterSpacing: "-0.02em",
-                lineHeight: 1.3,
+                marginBottom: 0,
+                padding: 0,
               }}
             >
-              {poll.title}
-            </h2>
-            {poll.question && poll.question !== poll.title ? (
-              <p
+              <div
                 style={{
-                  margin: "0 0 0.65rem 0",
-                  color: palette.fg2,
-                  fontSize: "1.02rem",
-                  lineHeight: 1.45,
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "baseline",
+                  gap: "0.4rem 0.65rem",
+                  marginBottom: "0.25rem",
                 }}
               >
-                {poll.question}
-              </p>
-            ) : null}
-          </section>
+                <h2
+                  style={{
+                    margin: 0,
+                    fontSize: "1rem",
+                    fontWeight: 600,
+                    color: palette.fg,
+                    letterSpacing: "-0.015em",
+                    lineHeight: 1.35,
+                  }}
+                >
+                  {poll.title}
+                </h2>
+                <span
+                  style={{
+                    fontSize: "0.68rem",
+                    fontWeight: 700,
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase",
+                    color: "#64748b",
+                  }}
+                >
+                  Clôturé
+                </span>
+              </div>
+              {poll.question && poll.question !== poll.title ? (
+                <p
+                  style={{
+                    margin: 0,
+                    color: palette.fg2,
+                    fontSize: "0.875rem",
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {poll.question}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <section
+              style={
+                isArticleVariant
+                  ? {
+                      border: "none",
+                      borderRadius: 0,
+                      padding: 0,
+                      marginBottom: voteOuvert ? "0.65rem" : "0.5rem",
+                      background: "transparent",
+                      boxShadow: "none",
+                    }
+                  : {
+                      border: voteOuvert
+                        ? mergeCardBorderWithAccent(
+                            palette.cardBorder,
+                            accent,
+                            Math.min(
+                              48,
+                              18 + pollVisualTokens.borderAccentMixPct * 0.65,
+                            ),
+                          )
+                        : `1px solid ${palette.cardBorder}`,
+                      borderRadius: "16px",
+                      padding: isStandaloneResultsSheet
+                        ? "1rem 1.1rem"
+                        : "1.25rem 1.35rem",
+                      marginBottom: isStandaloneResultsSheet
+                        ? "0.75rem"
+                        : "1rem",
+                      background: voteOuvert
+                        ? isDark
+                          ? `color-mix(in srgb, ${accent} ${4 + pollVisualTokens.cardAccentTintPct * 0.9}%, rgba(15, 23, 42, 0.4))`
+                          : `color-mix(in srgb, ${accent} ${2.5 + pollVisualTokens.cardAccentTintPct * 0.55}%, rgba(255,255,255,0.55))`
+                        : isDark
+                          ? "rgba(15, 23, 42, 0.4)"
+                          : "rgba(255,255,255,0.55)",
+                      boxShadow: voteOuvert
+                        ? isDark
+                          ? `0 ${Math.round(12 * pollVisualTokens.shadowScale)}px ${Math.round(28 * pollVisualTokens.shadowScale)}px rgba(0,0,0,${0.22 + pollVisualTokens.shadowScale * 0.04})`
+                          : `0 ${Math.round(10 * pollVisualTokens.shadowScale)}px ${Math.round(24 * pollVisualTokens.shadowScale)}px rgba(15,23,42,${0.06 + pollVisualTokens.shadowScale * 0.02})`
+                        : undefined,
+                    }
+              }
+            >
+              {isStandaloneResultsSheet ? (
+                <p
+                  style={{
+                    margin: "0 0 0.45rem 0",
+                    fontSize: "0.7rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.12em",
+                    textTransform: "uppercase",
+                    color: accent,
+                  }}
+                >
+                  Question
+                </p>
+              ) : null}
+              <h2
+                style={{
+                  fontSize: isArticleVariant
+                    ? "1rem"
+                    : `clamp(${1.15 * (voteOuvert ? pollVisualTokens.titleClampMul : 1)}rem, 4vw, ${1.5 * (voteOuvert ? pollVisualTokens.titleClampMul : 1)}rem)`,
+                  fontWeight: isArticleVariant ? 600 : 800,
+                  margin: isArticleVariant ? "0 0 0.35rem 0" : "0 0 0.5rem 0",
+                  color: palette.fg,
+                  letterSpacing: "-0.02em",
+                  lineHeight: 1.3,
+                }}
+              >
+                {poll.title}
+              </h2>
+              {poll.question && poll.question !== poll.title ? (
+                <p
+                  style={{
+                    margin: isArticleVariant ? "0 0 0.35rem 0" : "0 0 0.65rem 0",
+                    color: palette.fg2,
+                    fontSize: isArticleVariant ? "0.875rem" : "1.02rem",
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {poll.question}
+                </p>
+              ) : null}
+            </section>
+          )}
 
-          {articleQuestionClosed ? (
+          {!isArticleVariant && articleQuestionClosed ? (
             <div
               role="status"
               data-testid="article-question-closed"
@@ -2645,10 +2756,11 @@ export function PollExperience({
             </p>
           )}
 
-          {(merciPourVote ||
-            showLeadForm ||
-            leadSuccess ||
-            (isLeadCrm && !voteOuvert && !showLeadForm)) && (
+          {!(isArticleVariant && articleQuestionClosed) &&
+            (merciPourVote ||
+              showLeadForm ||
+              leadSuccess ||
+              (isLeadCrm && !voteOuvert && !showLeadForm)) && (
             <>
               {(merciPourVote || aDejaVoteEnStockage) &&
               !showLeadForm &&
@@ -2769,7 +2881,8 @@ export function PollExperience({
           {!merciPourVote &&
             aDejaVoteEnStockage &&
             storageVerifie &&
-            voteOuvert && (
+            voteOuvert &&
+            !isArticleVariant && (
               <p
                 style={{
                   marginBottom: "1rem",
@@ -2848,26 +2961,28 @@ export function PollExperience({
                   : "none",
               }}
             >
-              <h3
-                style={{
-                  fontSize: "0.78rem",
-                  fontWeight: 800,
-                  letterSpacing: "0.1em",
-                  textTransform: "uppercase",
-                  marginBottom: "0.75rem",
-                  color: accent,
-                }}
-              >
-                Ton choix
-              </h3>
+              {!isArticleVariant ? (
+                <h3
+                  style={{
+                    fontSize: "0.78rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.1em",
+                    textTransform: "uppercase",
+                    marginBottom: "0.75rem",
+                    color: accent,
+                  }}
+                >
+                  Ton choix
+                </h3>
+              ) : null}
               {!votesBloques && formNotice ? (
                 <p
                   style={{
-                    fontSize: "0.88rem",
+                    fontSize: isArticleVariant ? "0.8125rem" : "0.88rem",
                     color: palette.muted2,
-                    marginBottom: "0.75rem",
+                    marginBottom: isArticleVariant ? "0.55rem" : "0.75rem",
                     lineHeight: 1.45,
-                    padding: "0.65rem 0.75rem",
+                    padding: isArticleVariant ? "0.45rem 0.55rem" : "0.65rem 0.75rem",
                     borderRadius: "10px",
                     background: isDark
                       ? "rgba(15, 23, 42, 0.4)"
@@ -2878,7 +2993,7 @@ export function PollExperience({
                   {formNotice}
                 </p>
               ) : null}
-              {!votesBloques && (
+              {!votesBloques && !isArticleVariant ? (
                 <p
                   style={{
                     fontSize: "0.88rem",
@@ -2891,7 +3006,7 @@ export function PollExperience({
                     ? "Coche une ou plusieurs réponses, puis valide."
                     : "Choisis une réponse, puis valide."}
                 </p>
-              )}
+              ) : null}
               {enModeDejaVote ? (
                 <p
                   style={{
@@ -2933,13 +3048,14 @@ export function PollExperience({
                   <li
                     key={opt.id}
                     style={{
-                      marginBottom: "0.75rem",
+                      marginBottom: isArticleVariant ? "0.45rem" : "0.75rem",
                       display: "flex",
                       flexWrap: "wrap",
                       alignItems: "flex-start",
-                      gap: "0.65rem",
-                      padding: "0.85rem 1rem",
-                      borderRadius: "14px",
+                      gap: isArticleVariant ? "0.5rem" : "0.65rem",
+                      padding: isArticleVariant ? "0.65rem 0.75rem" : "0.85rem 1rem",
+                      minHeight: isArticleVariant ? 44 : undefined,
+                      borderRadius: isArticleVariant ? 10 : "14px",
                       border: mergeCardBorderWithAccent(
                         palette.cardBorder,
                         accent,
@@ -2969,8 +3085,19 @@ export function PollExperience({
                           onChange={() => toggleOptionMultiple(opt.id)}
                           style={{ marginTop: "0.25rem" }}
                         />
-                        <span style={{ color: palette.fg }}>
-                          <strong>{opt.label}</strong>
+                        <span
+                          style={{
+                            color: palette.fg,
+                            fontSize: isArticleVariant ? "0.875rem" : undefined,
+                            fontWeight: isArticleVariant ? 500 : undefined,
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          {isArticleVariant ? (
+                            opt.label
+                          ) : (
+                            <strong>{opt.label}</strong>
+                          )}
                         </span>
                       </label>
                     ) : (
@@ -2992,8 +3119,19 @@ export function PollExperience({
                           onChange={() => setSelectedOptionId(opt.id)}
                           style={{ marginTop: "0.25rem" }}
                         />
-                        <span style={{ color: palette.fg }}>
-                          <strong>{opt.label}</strong>
+                        <span
+                          style={{
+                            color: palette.fg,
+                            fontSize: isArticleVariant ? "0.875rem" : undefined,
+                            fontWeight: isArticleVariant ? 500 : undefined,
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          {isArticleVariant ? (
+                            opt.label
+                          ) : (
+                            <strong>{opt.label}</strong>
+                          )}
                         </span>
                       </label>
                     )}
@@ -3002,12 +3140,12 @@ export function PollExperience({
               </ul>
               )}
               {!enModeDejaVote ? (
-                <div style={{ marginTop: "1.15rem" }}>
+                <div style={{ marginTop: isArticleVariant ? "0.75rem" : "1.15rem" }}>
                 {hasAlreadyVotedLeadContest ? (
                   <p
                     style={{
                       margin: "0 0 0.65rem 0",
-                      fontSize: "0.84rem",
+                      fontSize: isArticleVariant ? "0.8125rem" : "0.84rem",
                       color: palette.muted,
                       fontWeight: 600,
                     }}
@@ -3026,10 +3164,15 @@ export function PollExperience({
                   }
                   style={{
                     width: "100%",
-                    maxWidth: "22rem",
-                    padding: `${1.05 * pollVisualTokens.ctaScale}rem ${1.4 * pollVisualTokens.ctaScale}rem`,
-                    fontSize: `clamp(${1 * pollVisualTokens.ctaScale}rem, 3.5vw, ${1.1 * pollVisualTokens.ctaScale}rem)`,
-                    borderRadius: "14px",
+                    maxWidth: isArticleVariant ? "100%" : "22rem",
+                    minHeight: isArticleVariant ? 44 : undefined,
+                    padding: isArticleVariant
+                      ? "0.7rem 1rem"
+                      : `${1.05 * pollVisualTokens.ctaScale}rem ${1.4 * pollVisualTokens.ctaScale}rem`,
+                    fontSize: isArticleVariant
+                      ? "0.875rem"
+                      : `clamp(${1 * pollVisualTokens.ctaScale}rem, 3.5vw, ${1.1 * pollVisualTokens.ctaScale}rem)`,
+                    borderRadius: isArticleVariant ? 10 : "14px",
                     border: "none",
                     background:
                       votesBloques ||
@@ -3048,12 +3191,13 @@ export function PollExperience({
                         !selectionChangedFromStoredVote)
                         ? "not-allowed"
                         : "pointer",
-                    fontWeight: 800,
+                    fontWeight: isArticleVariant ? 700 : 800,
                     boxShadow:
                       votesBloques ||
                       !hasSelectionValide ||
                       (hasAlreadyVotedLeadContest &&
-                        !selectionChangedFromStoredVote)
+                        !selectionChangedFromStoredVote) ||
+                      isArticleVariant
                         ? "none"
                         : `0 ${Math.round(8 * pollVisualTokens.shadowScale)}px ${Math.round(30 * pollVisualTokens.shadowScale)}px rgba(0, 0, 0, ${isDark ? 0.3 : 0.2})`,
                   }}
