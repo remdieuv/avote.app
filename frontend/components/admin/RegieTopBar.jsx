@@ -1,15 +1,10 @@
 "use client";
 
 import { RegieModeSelector } from "@/components/admin/RegieModeSelector";
-import {
-  REGIE_ADMIN_GREEN,
-  REGIE_ADMIN_GREEN_BORDER,
-  REGIE_ADMIN_GREEN_SOFT,
-} from "@/lib/regieAdminTheme";
 
 /**
  * Bandeau supérieur commun régie — structure Grid stable (Live + Libre-service).
- * Lot 1 : identité claire / accent vert (alignée RegieAdminShell).
+ * Pas de chrono / antenne / télécommande ici : réservés au pilotage Live.
  *
  * @param {{
  *   title?: string | null;
@@ -38,11 +33,12 @@ export function RegieTopBar({
     <section
       data-testid="regie-top-bar"
       style={{
-        borderRadius: "16px",
-        border: `1px solid ${REGIE_ADMIN_GREEN_BORDER}`,
+        borderRadius: "18px",
+        border: "1px solid rgba(124, 58, 237, 0.22)",
         padding: desktop ? "1.05rem 1.15rem" : "0.9rem 0.95rem",
-        background: "#ffffff",
-        boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+        background:
+          "linear-gradient(135deg, #0f172a 0%, #1e1b4b 42%, #312e81 100%)",
+        boxShadow: "0 22px 46px rgba(30, 27, 75, 0.24)",
         minWidth: 0,
       }}
       aria-label="Régie"
@@ -72,7 +68,7 @@ export function RegieTopBar({
                 fontWeight: 700,
                 letterSpacing: "0.08em",
                 textTransform: "uppercase",
-                color: REGIE_ADMIN_GREEN,
+                color: "rgba(224, 231, 255, 0.72)",
               }}
             >
               Régie
@@ -83,24 +79,13 @@ export function RegieTopBar({
                 fontSize: desktop ? "1.34rem" : "1.06rem",
                 fontWeight: 800,
                 letterSpacing: "-0.03em",
-                color: "#0f172a",
+                color: "#ffffff",
                 lineHeight: 1.15,
               }}
               title={title || undefined}
             >
               {title || "Événement"}
             </h2>
-            <p
-              style={{
-                margin: 0,
-                fontSize: "0.8rem",
-                fontWeight: 600,
-                color: "#64748b",
-                lineHeight: 1.35,
-              }}
-            >
-              Pilotage et diffusion de l’événement
-            </p>
           </div>
 
           <RegieModeSelector
@@ -133,8 +118,6 @@ export function RegieTopBar({
             alignItems: "center",
             gap: "0.42rem 0.5rem",
             minHeight: "1.7rem",
-            paddingTop: "0.15rem",
-            borderTop: `1px solid ${REGIE_ADMIN_GREEN_SOFT}`,
           }}
         >
           {modeStatus ? <StatusPill item={modeStatus} emphasize /> : null}
