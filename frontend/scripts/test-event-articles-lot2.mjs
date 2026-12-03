@@ -85,7 +85,11 @@ test("LandingFeed : actualité vs article distincts", () => {
   assert.match(feed, /Actualités/);
   assert.match(panel, /Rédiger un article/);
   assert.match(panel, /articles-quota/);
-  assert.match(panel, /id=\"articles\"/);
+  // Ancre #articles (défaut) ; Journal éditorial utilise journal-articles-list (Lot 2c).
+  assert.match(
+    panel,
+    /id=\{enableHashScroll \? ["']articles["'] : ["']journal-articles-list["']\}|id=["']articles["']/,
+  );
   assert.match(panel, /onglet[\s\n]+Journal est activé/);
   assert.doesNotMatch(panel, /prochainement/);
   assert.doesNotMatch(panel, /Lot 3/);

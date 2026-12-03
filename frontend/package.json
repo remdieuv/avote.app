@@ -61,6 +61,7 @@
     "test:landing-admin-shell-lot1": "node scripts/test-landing-admin-shell-lot1.mjs",
     "test:landing-admin-lot2-ui": "node scripts/test-landing-admin-lot2-ui.mjs",
     "test:landing-admin-lot2b-journal-counters": "node scripts/test-landing-admin-lot2b-journal-counters.mjs",
+    "test:landing-admin-lot2c-journal-stability": "node scripts/test-landing-admin-lot2c-journal-stability.mjs",
     "test:landing-admin-preview-sticky": "node scripts/test-landing-admin-preview-sticky.mjs",
     "test:landing-public-ux-lot2": "node scripts/test-landing-public-ux-lot2.mjs",
     "test:landing-hybride-v1": "node scripts/test-landing-hybride-v1.mjs",

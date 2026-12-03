@@ -21,6 +21,7 @@ import {
  *   variant?: "default" | "editorial";
  *   hideChrome?: boolean;
  *   createControl?: "internal" | "none";
+ *   enableHashScroll?: boolean;
  *   cardStyle?: Record<string, string | number>;
  *   btnPrimaryStyle?: Record<string, string | number>;
  *   btnSecondaryStyle?: Record<string, string | number>;
@@ -34,6 +35,7 @@ export function ArticlesAdminPanel({
   variant = "default",
   hideChrome = false,
   createControl = "internal",
+  enableHashScroll = true,
   cardStyle,
   btnPrimaryStyle,
   btnSecondaryStyle,
@@ -119,6 +121,8 @@ export function ArticlesAdminPanel({
   }, [load]);
 
   useEffect(() => {
+    // Lot 2c : désactivable dans le Journal (évite le saut vertical au changement d’onglet).
+    if (!enableHashScroll) return;
     if (typeof window === "undefined") return;
     const hash = String(window.location.hash || "")
       .split("#")
@@ -131,7 +135,7 @@ export function ArticlesAdminPanel({
       el.scrollIntoView({ behavior: "auto", block: "start" });
     }, 0);
     return () => window.clearTimeout(t);
-  }, [loading]);
+  }, [loading, enableHashScroll]);
 
   useEffect(() => {
     if (!menuOpenId) return;
@@ -230,7 +234,8 @@ export function ArticlesAdminPanel({
   return (
     <section
       ref={panelRef}
-      id="articles"
+      // Évite le scroll navigateur natif vers #articles dans le Journal éditorial.
+      id={enableHashScroll ? "articles" : "journal-articles-list"}
       style={
         editorial
           ? {

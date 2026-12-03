@@ -82,6 +82,8 @@ export function LandingFeedAdminPanel({
       []
     ),
   );
+  /** Évite d’émettre onNewsCount(0) avant le premier chargement (flash compteur). */
+  const [messagesReady, setMessagesReady] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
   const [draft, setDraft] = useState("");
   const [draftImageUrl, setDraftImageUrl] = useState(
@@ -137,7 +139,11 @@ export function LandingFeedAdminPanel({
         `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/landing/messages`,
         { cache: "no-store" },
       );
-      if (!res.ok) return;
+      if (!res.ok) {
+        setMessages([]);
+        setMessagesReady(true);
+        return;
+      }
       const data = await res.json();
       const rows = Array.isArray(data?.messages) ? data.messages : [];
       setMessages(
@@ -160,8 +166,9 @@ export function LandingFeedAdminPanel({
           createdAt: typeof m.createdAt === "string" ? m.createdAt : "",
         })),
       );
+      setMessagesReady(true);
     } catch {
-      /* silent */
+      setMessagesReady(true);
     }
   }, [eventId]);
 
@@ -213,9 +220,10 @@ export function LandingFeedAdminPanel({
   }, [loadMessages]);
 
   useEffect(() => {
-    // Compteur Journal = nombre réel d’actualités (liste complète, hors filtre d’onglet).
+    // Compteur Journal : uniquement après un chargement fiable (pas l’état initial []).
+    if (!messagesReady) return;
     onNewsCount?.(messages.length);
-  }, [messages, onNewsCount]);
+  }, [messages, messagesReady, onNewsCount]);
 
   const timeline = useMemo(() => {
     /** @type {{ key: string; type: "photo" | "message"; at: number; photo?: object; message?: object }[]} */
