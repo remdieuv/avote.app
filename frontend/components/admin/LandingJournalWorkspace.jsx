@@ -153,20 +153,21 @@ export function LandingJournalWorkspace({
   );
 
   const handleNewsCount = useCallback((count) => {
-    if (typeof count === "number" && Number.isFinite(count)) {
-      setNewsCount(Math.max(0, count));
-    }
+    // Uniquement des valeurs fiables post-chargement (jamais un flash 0 parasite).
+    if (typeof count !== "number" || !Number.isFinite(count)) return;
+    setNewsCount(Math.max(0, count));
   }, []);
 
   const handleArticleStats = useCallback((stats) => {
     if (!stats || typeof stats !== "object") return;
     const used = Number(stats.used);
+    if (!Number.isFinite(used)) return;
     const limit = Number(stats.limit);
     const draftCount = Number(stats.draftCount);
     setArticleStats({
-      used: Number.isFinite(used) ? used : 0,
+      used: Math.max(0, used),
       limit: Number.isFinite(limit) && limit > 0 ? limit : 10,
-      draftCount: Number.isFinite(draftCount) ? draftCount : 0,
+      draftCount: Number.isFinite(draftCount) ? Math.max(0, draftCount) : 0,
     });
   }, []);
 
@@ -307,20 +308,31 @@ export function LandingJournalWorkspace({
           </div>
         </div>
 
-        <div className="ljw-panel">
-          {tab === "articles" ? (
+        <div className="ljw-panel" data-active-tab={tab}>
+          {/* Panneaux gardés montés : pas de remount → compteurs et scroll stables. */}
+          <div
+            hidden={tab !== "articles"}
+            aria-hidden={tab !== "articles"}
+            data-testid="landing-journal-panel-articles"
+          >
             <ArticlesAdminPanel
               eventId={eventId}
               onToast={onToast}
               variant="editorial"
               hideChrome
               createControl="none"
+              enableHashScroll={false}
               btnPrimaryStyle={primary}
               btnSecondaryStyle={secondary}
               hintStyle={hintStyle}
               onStats={handleArticleStats}
             />
-          ) : (
+          </div>
+          <div
+            hidden={tab === "articles"}
+            aria-hidden={tab === "articles"}
+            data-testid="landing-journal-panel-feed"
+          >
             <LandingFeedAdminPanel
               eventId={eventId}
               photos={photos}
@@ -348,7 +360,7 @@ export function LandingJournalWorkspace({
               hideResults
               onNewsCount={handleNewsCount}
             />
-          )}
+          </div>
         </div>
       </div>
 
