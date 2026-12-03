@@ -72,8 +72,9 @@ test("Landing : plus d’iframe permanente ; Live conserve l’aperçu", () => {
 });
 
 test("onglets mobile Réglages / Aperçu réservés au Live", () => {
-  assert.match(page, /!loading && isLivePage/);
+  assert.match(page, /live-admin-mobile-tabs/);
   assert.match(page, /data-mobile-panel=\{mobilePanel\}/);
+  assert.match(page, /LiveAdminShell/);
 });
 
 test("distinction Enregistrer vs galeries immédiates", () => {
