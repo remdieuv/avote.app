@@ -184,7 +184,6 @@ const {
   PROGRAM_MAX_ITEMS,
   MESSAGE_TITLE_MAX,
   MESSAGE_BODY_MAX,
-  programSortOrderFromTimeLabel,
   sortLandingProgramItems,
   normalizeOptionalBoundedText,
   normalizeLandingCaption,
@@ -8009,21 +8008,31 @@ app.post("/events/:eventId/landing/program", requireAuth, async (req, res) => {
         error: `Programme limité à ${PROGRAM_MAX_ITEMS} étapes.`,
       });
     }
-    const timeLabel = normalizeOptionalBoundedText(
-      req.body?.timeLabel,
-      PROGRAM_TIME_MAX,
-    );
+    const timeNorm = Object.prototype.hasOwnProperty.call(
+      req.body || {},
+      "timeLabel",
+    )
+      ? normalizeOptionalBoundedText(req.body.timeLabel, PROGRAM_TIME_MAX)
+      : "";
+    if (timeNorm === undefined) {
+      return res.status(400).json({ error: "timeLabel invalide." });
+    }
+    const timeLabel = timeNorm === null ? "" : timeNorm;
     const title = normalizeOptionalBoundedText(
       req.body?.title,
       PROGRAM_TITLE_MAX,
     );
-    if (timeLabel === undefined || timeLabel === null) {
-      return res.status(400).json({ error: "timeLabel invalide." });
-    }
     if (title === undefined || title === null) {
       return res.status(400).json({ error: "title invalide." });
     }
-    const sortOrder = programSortOrderFromTimeLabel(timeLabel);
+    const maxSort = await prisma.eventLandingProgramItem.aggregate({
+      where: { eventId },
+      _max: { sortOrder: true },
+    });
+    const sortOrder =
+      typeof maxSort._max.sortOrder === "number"
+        ? maxSort._max.sortOrder + 1
+        : 0;
     const row = await prisma.eventLandingProgramItem.create({
       data: { eventId, timeLabel, title, sortOrder },
     });
@@ -8040,6 +8049,161 @@ app.post("/events/:eventId/landing/program", requireAuth, async (req, res) => {
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
+
+app.post(
+  "/events/:eventId/landing/program/bulk",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const rawItems = Array.isArray(req.body?.items) ? req.body.items : null;
+      if (!rawItems || rawItems.length === 0) {
+        return res.status(400).json({ error: "Aucune étape à ajouter." });
+      }
+      if (rawItems.length > PROGRAM_MAX_ITEMS) {
+        return res.status(400).json({
+          error: `Programme limité à ${PROGRAM_MAX_ITEMS} étapes.`,
+        });
+      }
+      /** @type {Array<{ timeLabel: string; title: string }>} */
+      const prepared = [];
+      for (const item of rawItems) {
+        const timeNorm = Object.prototype.hasOwnProperty.call(
+          item || {},
+          "timeLabel",
+        )
+          ? normalizeOptionalBoundedText(item.timeLabel, PROGRAM_TIME_MAX)
+          : "";
+        if (timeNorm === undefined) {
+          return res.status(400).json({ error: "timeLabel invalide." });
+        }
+        const title = normalizeOptionalBoundedText(
+          item?.title,
+          PROGRAM_TITLE_MAX,
+        );
+        if (title === undefined || title === null) {
+          return res.status(400).json({ error: "title invalide." });
+        }
+        prepared.push({
+          timeLabel: timeNorm === null ? "" : timeNorm,
+          title,
+        });
+      }
+      const count = await prisma.eventLandingProgramItem.count({
+        where: { eventId },
+      });
+      const remaining = PROGRAM_MAX_ITEMS - count;
+      if (prepared.length > remaining) {
+        return res.status(400).json({
+          error: `Places insuffisantes : ${remaining} disponible(s), ${prepared.length} demandée(s). Limite ${PROGRAM_MAX_ITEMS}.`,
+          remaining,
+          requested: prepared.length,
+          limit: PROGRAM_MAX_ITEMS,
+        });
+      }
+      const maxSort = await prisma.eventLandingProgramItem.aggregate({
+        where: { eventId },
+        _max: { sortOrder: true },
+      });
+      let nextSort =
+        typeof maxSort._max.sortOrder === "number"
+          ? maxSort._max.sortOrder + 1
+          : 0;
+      const created = await prisma.$transaction(
+        prepared.map((item) => {
+          const sortOrder = nextSort;
+          nextSort += 1;
+          return prisma.eventLandingProgramItem.create({
+            data: {
+              eventId,
+              timeLabel: item.timeLabel,
+              title: item.title,
+              sortOrder,
+            },
+          });
+        }),
+      );
+      return res.status(201).json({
+        items: created.map((row) => ({
+          id: row.id,
+          timeLabel: row.timeLabel,
+          title: row.title,
+          sortOrder: row.sortOrder,
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
+        })),
+      });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+app.put(
+  "/events/:eventId/landing/program/reorder",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const orderedIds = Array.isArray(req.body?.orderedIds)
+        ? req.body.orderedIds.map((id) => String(id || "").trim()).filter(Boolean)
+        : null;
+      if (!orderedIds || orderedIds.length === 0) {
+        return res.status(400).json({ error: "orderedIds invalide." });
+      }
+      const existing = await prisma.eventLandingProgramItem.findMany({
+        where: { eventId },
+        select: { id: true },
+      });
+      if (existing.length !== orderedIds.length) {
+        return res.status(400).json({
+          error: "La liste d’ordre doit contenir toutes les étapes.",
+        });
+      }
+      const existingSet = new Set(existing.map((row) => row.id));
+      const seen = new Set();
+      for (const id of orderedIds) {
+        if (!existingSet.has(id) || seen.has(id)) {
+          return res.status(400).json({ error: "orderedIds incohérent." });
+        }
+        seen.add(id);
+      }
+      await prisma.$transaction(
+        orderedIds.map((id, index) =>
+          prisma.eventLandingProgramItem.update({
+            where: { id },
+            data: { sortOrder: index },
+          }),
+        ),
+      );
+      const rows = await prisma.eventLandingProgramItem.findMany({
+        where: { eventId },
+      });
+      return res.json({
+        items: sortLandingProgramItems(rows).map((step) => ({
+          id: step.id,
+          timeLabel: step.timeLabel,
+          title: step.title,
+          sortOrder: step.sortOrder,
+          createdAt: step.createdAt.toISOString(),
+          updatedAt: step.updatedAt.toISOString(),
+        })),
+      });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
 
 app.patch(
   "/events/:eventId/landing/program/:itemId",
@@ -8061,18 +8225,18 @@ app.patch(
       if (!existing) {
         return res.status(404).json({ error: "Étape introuvable." });
       }
-      /** @type {{ timeLabel?: string; title?: string; sortOrder?: number }} */
+      /** @type {{ timeLabel?: string; title?: string }} */
       const data = {};
       if (Object.prototype.hasOwnProperty.call(req.body || {}, "timeLabel")) {
-        const timeLabel = normalizeOptionalBoundedText(
+        const timeNorm = normalizeOptionalBoundedText(
           req.body.timeLabel,
           PROGRAM_TIME_MAX,
         );
-        if (timeLabel === undefined || timeLabel === null) {
+        if (timeNorm === undefined) {
           return res.status(400).json({ error: "timeLabel invalide." });
         }
-        data.timeLabel = timeLabel;
-        data.sortOrder = programSortOrderFromTimeLabel(timeLabel);
+        // Heure facultative : null/"" → chaîne vide. Pas de re-tri auto (ordre manuel prioritaire).
+        data.timeLabel = timeNorm === null ? "" : timeNorm;
       }
       if (Object.prototype.hasOwnProperty.call(req.body || {}, "title")) {
         const title = normalizeOptionalBoundedText(

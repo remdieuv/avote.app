@@ -45,16 +45,15 @@ function IconPin({ color = "#2563eb" }) {
   );
 }
 
-function IconClock({ color = "#2563eb" }) {
+function IconInfo({ color = "#2563eb" }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
       <circle cx="12" cy="12" r="8.25" stroke={color} strokeWidth="1.75" />
       <path
-        d="M12 8v4.5l3 1.8"
+        d="M12 10.25v5.5M12 7.75h.01"
         stroke={color}
         strokeWidth="1.75"
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
     </svg>
   );
@@ -354,10 +353,10 @@ export function LandingEvenementPresentation({
             icon={<IconPin color={accent} />}
           />
           <MetaCard
-            label="Horaires"
+            label="Informations complémentaires"
             value={landingHours}
             accent={accent}
-            icon={<IconClock color={accent} />}
+            icon={<IconInfo color={accent} />}
           />
         </ul>
       ) : null}
@@ -403,11 +402,13 @@ export function LandingEvenementPresentation({
                 {programItems.map((step) => {
                   const time = String(step?.timeLabel || "").trim();
                   const stepTitle = String(step?.title || "").trim();
-                  if (!time || !stepTitle) return null;
+                  if (!stepTitle) return null;
                   return (
                     <li
                       key={String(step.id || `${time}-${stepTitle}`)}
-                      className="ev-evenement-timeline-item"
+                      className={`ev-evenement-timeline-item${
+                        time ? "" : " ev-evenement-timeline-item--no-time"
+                      }`}
                     >
                       <span
                         className="ev-evenement-timeline-dot"
@@ -415,15 +416,17 @@ export function LandingEvenementPresentation({
                         aria-hidden="true"
                       />
                       <div className="ev-evenement-timeline-row">
-                        <span
-                          className="ev-evenement-time-pill"
-                          style={{
-                            background: `color-mix(in srgb, ${accent} 12%, #fff)`,
-                            color: accent,
-                          }}
-                        >
-                          {time}
-                        </span>
+                        {time ? (
+                          <span
+                            className="ev-evenement-time-pill"
+                            style={{
+                              background: `color-mix(in srgb, ${accent} 12%, #fff)`,
+                              color: accent,
+                            }}
+                          >
+                            {time}
+                          </span>
+                        ) : null}
                         <span className="ev-evenement-step-title">
                           {stepTitle}
                         </span>

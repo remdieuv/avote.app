@@ -12,6 +12,7 @@ import {
 import { LandingAdminShell } from "@/components/admin/LandingAdminShell";
 import { LiveAdminShell } from "@/components/admin/LiveAdminShell";
 import { LandingJournalWorkspace } from "@/components/admin/LandingJournalWorkspace";
+import { LandingProgramAdminPanel } from "@/components/admin/LandingProgramAdminPanel";
 import { EventStructuredInfoPanel } from "@/components/admin/EventStructuredInfoPanel";
 import {
   LANDING_ADMIN_DEFAULT_SECTION,
@@ -58,8 +59,6 @@ import {
   LANDING_MESSAGE_BODY_MAX,
   LANDING_MESSAGE_PHOTOS_MAX,
   LANDING_MESSAGE_TITLE_MAX,
-  LANDING_PROGRAM_TIME_MAX,
-  LANDING_PROGRAM_TITLE_MAX,
   parseLandingMessagePhotoIds,
   sortLandingProgramItems,
 } from "@/lib/landingEventPresentation";
@@ -69,7 +68,6 @@ import { buildCustomizationSavePayload } from "@/lib/customizationSavePayload";
 /** Capacité Galerie incluse (miroir Event.galleryPhotoLimit, défaut 10). */
 const LANDING_SHOWCASE_DEFAULT_MAX = 10;
 const LANDING_LIVE_PHOTOS_MAX = 50;
-const LANDING_PROGRAM_MAX = 40;
 /** Lot 5 — À propos. */
 const ABOUT_PARTNER_MAX = 5;
 const ABOUT_NAME_MAX = 120;
@@ -458,14 +456,6 @@ export function EventCustomizationEditor({ mode = "live" }) {
   const [landingLivePhotos, setLandingLivePhotos] = useState([]);
   /** @type {{ id: string; timeLabel: string; title: string; sortOrder?: number; createdAt?: string }[]} */
   const [programItems, setProgramItems] = useState([]);
-  const [programDraftTime, setProgramDraftTime] = useState("");
-  const [programDraftTitle, setProgramDraftTitle] = useState("");
-  const [programBusy, setProgramBusy] = useState(false);
-  const [programEditId, setProgramEditId] = useState(
-    /** @type {string | null} */ (null),
-  );
-  const [programEditTime, setProgramEditTime] = useState("");
-  const [programEditTitle, setProgramEditTitle] = useState("");
   /** Questions CLOSED pour masquage fil (Lead CRM exclu côté panel). */
   const [closedLandingPolls, setClosedLandingPolls] = useState(
     /** @type {{ id: string; question?: string; title?: string; status?: string; type?: string; leadEnabled?: boolean; landingResultHidden?: boolean }[]} */ ([]),
@@ -1514,147 +1504,6 @@ export function EventCustomizationEditor({ mode = "live" }) {
       setSaveError(e.message || "Légende non enregistrée.");
     } finally {
       setShowcaseCaptionBusyId(null);
-    }
-  }
-
-  async function addProgramItem() {
-    if (!eventId || programBusy) return;
-    const timeLabel = programDraftTime.trim();
-    const title = programDraftTitle.trim();
-    if (!timeLabel || !title) {
-      setSaveError("Heure et titre requis pour une étape du programme.");
-      return;
-    }
-    if (programItems.length >= LANDING_PROGRAM_MAX) {
-      setSaveError(`Programme limité à ${LANDING_PROGRAM_MAX} étapes.`);
-      return;
-    }
-    setProgramBusy(true);
-    setSaveError(null);
-    try {
-      const res = await adminFetch(
-        `${apiBaseBrowser()}/events/${eventId}/landing/program`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            timeLabel: timeLabel.slice(0, LANDING_PROGRAM_TIME_MAX),
-            title: title.slice(0, LANDING_PROGRAM_TITLE_MAX),
-          }),
-        },
-      );
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(mapApiError(body, res.status, "Programme"));
-      }
-      setProgramItems((prev) =>
-        sortLandingProgramItems([
-          ...prev,
-          {
-            id: String(body.id),
-            timeLabel: String(body.timeLabel || timeLabel),
-            title: String(body.title || title),
-            sortOrder:
-              typeof body.sortOrder === "number" ? body.sortOrder : 0,
-            createdAt:
-              typeof body.createdAt === "string" ? body.createdAt : "",
-          },
-        ]),
-      );
-      setProgramDraftTime("");
-      setProgramDraftTitle("");
-      setToast("Étape ajoutée au programme");
-      window.setTimeout(() => setToast(null), 2200);
-      bumpLandingPreview();
-    } catch (e) {
-      setSaveError(e.message || "Ajout programme impossible.");
-    } finally {
-      setProgramBusy(false);
-    }
-  }
-
-  async function saveProgramEdit() {
-    if (!eventId || !programEditId || programBusy) return;
-    const timeLabel = programEditTime.trim();
-    const title = programEditTitle.trim();
-    if (!timeLabel || !title) {
-      setSaveError("Heure et titre requis.");
-      return;
-    }
-    setProgramBusy(true);
-    setSaveError(null);
-    try {
-      const res = await adminFetch(
-        `${apiBaseBrowser()}/events/${eventId}/landing/program/${encodeURIComponent(programEditId)}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            timeLabel: timeLabel.slice(0, LANDING_PROGRAM_TIME_MAX),
-            title: title.slice(0, LANDING_PROGRAM_TITLE_MAX),
-          }),
-        },
-      );
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(mapApiError(body, res.status, "Programme"));
-      }
-      setProgramItems((prev) =>
-        sortLandingProgramItems(
-          prev.map((step) =>
-            step.id === programEditId
-              ? {
-                  ...step,
-                  timeLabel: String(body.timeLabel || timeLabel),
-                  title: String(body.title || title),
-                  sortOrder:
-                    typeof body.sortOrder === "number"
-                      ? body.sortOrder
-                      : step.sortOrder,
-                }
-              : step,
-          ),
-        ),
-      );
-      setProgramEditId(null);
-      setProgramEditTime("");
-      setProgramEditTitle("");
-      setToast("Étape mise à jour");
-      window.setTimeout(() => setToast(null), 2200);
-      bumpLandingPreview();
-    } catch (e) {
-      setSaveError(e.message || "Modification programme impossible.");
-    } finally {
-      setProgramBusy(false);
-    }
-  }
-
-  async function removeProgramItem(itemId) {
-    if (!eventId || !itemId || programBusy) return;
-    setProgramBusy(true);
-    setSaveError(null);
-    try {
-      const res = await adminFetch(
-        `${apiBaseBrowser()}/events/${eventId}/landing/program/${encodeURIComponent(itemId)}`,
-        { method: "DELETE" },
-      );
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(mapApiError(body, res.status));
-      }
-      setProgramItems((prev) => prev.filter((step) => step.id !== itemId));
-      if (programEditId === itemId) {
-        setProgramEditId(null);
-        setProgramEditTime("");
-        setProgramEditTitle("");
-      }
-      setToast("Étape retirée");
-      window.setTimeout(() => setToast(null), 2000);
-      bumpLandingPreview();
-    } catch (e) {
-      setSaveError(e.message || "Suppression programme impossible.");
-    } finally {
-      setProgramBusy(false);
     }
   }
 
@@ -2803,14 +2652,14 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         marginBottom: "0.35rem",
                       }}
                     >
-                      Horaires (facultatifs)
+                      Informations complémentaires (facultatif)
                     </label>
                     <input
                       type="text"
                       value={landingHours}
                       maxLength={LANDING_META_HOURS_MAX}
                       onChange={(e) => setLandingHours(e.target.value)}
-                      placeholder="Ex. 19h – 23h"
+                      placeholder="Ex. Entrée libre, parking à proximité"
                       style={{
                         width: "100%",
                         boxSizing: "border-box",
@@ -3489,312 +3338,19 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     ) : null}
                   </section>
 
-                  {/* Programme */}
-                  <section style={card}>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "0.5rem",
-                        marginBottom: "0.45rem",
-                      }}
-                    >
-                      <h2
-                        style={{
-                          margin: 0,
-                          fontSize: "0.72rem",
-                          fontWeight: 800,
-                          letterSpacing: "0.08em",
-                          textTransform: "uppercase",
-                          color: "#64748b",
-                        }}
-                      >
-                        Programme
-                      </h2>
-                      <span
-                        style={{
-                          fontSize: "0.72rem",
-                          fontWeight: 700,
-                          color: "#0f766e",
-                          background: "#ecfdf5",
-                          border: "1px solid #a7f3d0",
-                          borderRadius: "999px",
-                          padding: "0.22rem 0.55rem",
-                        }}
-                      >
-                        En ligne dès l’ajout
-                      </span>
-                    </div>
-                    <p style={{ ...fieldHintStyle, margin: "0 0 0.65rem" }}>
-                      Heure + titre. Affiché dans l’ordre chronologique sur /e.
-                      {" "}
-                      {programItems.length}/{LANDING_PROGRAM_MAX} étapes.
-                    </p>
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "5.5rem 1fr auto",
-                        gap: "0.45rem",
-                        marginBottom: "0.75rem",
-                        alignItems: "end",
-                      }}
-                    >
-                      <div>
-                        <label
-                          style={{
-                            display: "block",
-                            fontSize: "0.72rem",
-                            fontWeight: 600,
-                            color: "#64748b",
-                            marginBottom: "0.25rem",
-                          }}
-                        >
-                          Heure
-                        </label>
-                        <input
-                          type="text"
-                          value={programDraftTime}
-                          maxLength={LANDING_PROGRAM_TIME_MAX}
-                          onChange={(e) => setProgramDraftTime(e.target.value)}
-                          placeholder="19h30"
-                          disabled={programBusy}
-                          style={{
-                            width: "100%",
-                            boxSizing: "border-box",
-                            padding: "0.45rem 0.5rem",
-                            borderRadius: "8px",
-                            border: "1px solid #cbd5e1",
-                            fontSize: "0.84rem",
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          style={{
-                            display: "block",
-                            fontSize: "0.72rem",
-                            fontWeight: 600,
-                            color: "#64748b",
-                            marginBottom: "0.25rem",
-                          }}
-                        >
-                          Titre
-                        </label>
-                        <input
-                          type="text"
-                          value={programDraftTitle}
-                          maxLength={LANDING_PROGRAM_TITLE_MAX}
-                          onChange={(e) => setProgramDraftTitle(e.target.value)}
-                          placeholder="Cocktail d’accueil"
-                          disabled={programBusy}
-                          style={{
-                            width: "100%",
-                            boxSizing: "border-box",
-                            padding: "0.45rem 0.5rem",
-                            borderRadius: "8px",
-                            border: "1px solid #cbd5e1",
-                            fontSize: "0.84rem",
-                          }}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        style={{
-                          ...btnPrimary,
-                          opacity:
-                            programBusy ||
-                            !programDraftTime.trim() ||
-                            !programDraftTitle.trim()
-                              ? 0.65
-                              : 1,
-                          cursor:
-                            programBusy ||
-                            !programDraftTime.trim() ||
-                            !programDraftTitle.trim()
-                              ? "not-allowed"
-                              : "pointer",
-                        }}
-                        disabled={
-                          programBusy ||
-                          !programDraftTime.trim() ||
-                          !programDraftTitle.trim()
-                        }
-                        onClick={() => void addProgramItem()}
-                      >
-                        Ajouter
-                      </button>
-                    </div>
-                    {programItems.length === 0 ? (
-                      <p style={{ ...fieldHintStyle, margin: 0 }}>
-                        Aucune étape pour l’instant.
-                      </p>
-                    ) : (
-                      <ul
-                        style={{
-                          listStyle: "none",
-                          margin: 0,
-                          padding: 0,
-                          display: "grid",
-                          gap: "0.45rem",
-                        }}
-                      >
-                        {programItems.map((step) => {
-                          const editing = programEditId === step.id;
-                          return (
-                            <li
-                              key={step.id}
-                              style={{
-                                padding: "0.55rem 0.65rem",
-                                borderRadius: "10px",
-                                border: "1px solid #e2e8f0",
-                                background: "#fff",
-                              }}
-                            >
-                              {editing ? (
-                                <div
-                                  style={{
-                                    display: "grid",
-                                    gap: "0.4rem",
-                                  }}
-                                >
-                                  <div
-                                    style={{
-                                      display: "grid",
-                                      gridTemplateColumns: "5.5rem 1fr",
-                                      gap: "0.4rem",
-                                    }}
-                                  >
-                                    <input
-                                      type="text"
-                                      value={programEditTime}
-                                      maxLength={LANDING_PROGRAM_TIME_MAX}
-                                      onChange={(e) =>
-                                        setProgramEditTime(e.target.value)
-                                      }
-                                      disabled={programBusy}
-                                      style={{
-                                        width: "100%",
-                                        boxSizing: "border-box",
-                                        padding: "0.4rem 0.5rem",
-                                        borderRadius: "8px",
-                                        border: "1px solid #cbd5e1",
-                                        fontSize: "0.84rem",
-                                      }}
-                                    />
-                                    <input
-                                      type="text"
-                                      value={programEditTitle}
-                                      maxLength={LANDING_PROGRAM_TITLE_MAX}
-                                      onChange={(e) =>
-                                        setProgramEditTitle(e.target.value)
-                                      }
-                                      disabled={programBusy}
-                                      style={{
-                                        width: "100%",
-                                        boxSizing: "border-box",
-                                        padding: "0.4rem 0.5rem",
-                                        borderRadius: "8px",
-                                        border: "1px solid #cbd5e1",
-                                        fontSize: "0.84rem",
-                                      }}
-                                    />
-                                  </div>
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      flexWrap: "wrap",
-                                      gap: "0.35rem",
-                                    }}
-                                  >
-                                    <button
-                                      type="button"
-                                      style={btnPrimary}
-                                      disabled={programBusy}
-                                      onClick={() => void saveProgramEdit()}
-                                    >
-                                      Enregistrer
-                                    </button>
-                                    <button
-                                      type="button"
-                                      style={btnSecondary}
-                                      disabled={programBusy}
-                                      onClick={() => {
-                                        setProgramEditId(null);
-                                        setProgramEditTime("");
-                                        setProgramEditTitle("");
-                                      }}
-                                    >
-                                      Annuler
-                                    </button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <div
-                                  style={{
-                                    display: "flex",
-                                    flexWrap: "wrap",
-                                    alignItems: "center",
-                                    justifyContent: "space-between",
-                                    gap: "0.5rem",
-                                  }}
-                                >
-                                  <p
-                                    style={{
-                                      margin: 0,
-                                      fontSize: "0.88rem",
-                                      color: "#0f172a",
-                                    }}
-                                  >
-                                    <strong style={{ fontWeight: 700 }}>
-                                      {step.timeLabel}
-                                    </strong>
-                                    {" · "}
-                                    {step.title}
-                                  </p>
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      flexWrap: "wrap",
-                                      gap: "0.35rem",
-                                    }}
-                                  >
-                                    <button
-                                      type="button"
-                                      style={btnSecondary}
-                                      disabled={programBusy}
-                                      onClick={() => {
-                                        setProgramEditId(step.id);
-                                        setProgramEditTime(step.timeLabel);
-                                        setProgramEditTitle(step.title);
-                                      }}
-                                    >
-                                      Modifier
-                                    </button>
-                                    <button
-                                      type="button"
-                                      style={{
-                                        ...btnSecondary,
-                                        color: "#b91c1c",
-                                        borderColor: "#fecaca",
-                                      }}
-                                      disabled={programBusy}
-                                      onClick={() =>
-                                        void removeProgramItem(step.id)
-                                      }
-                                    >
-                                      Supprimer
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </section>
+                  <LandingProgramAdminPanel
+                    eventId={eventId}
+                    programItems={programItems}
+                    setProgramItems={setProgramItems}
+                    card={card}
+                    fieldHintStyle={fieldHintStyle}
+                    btnPrimary={btnPrimary}
+                    btnSecondary={btnSecondary}
+                    setSaveError={setSaveError}
+                    setToast={setToast}
+                    bumpLandingPreview={bumpLandingPreview}
+                    mapApiError={mapApiError}
+                  />
 
                   <section style={card}>
                     <h2

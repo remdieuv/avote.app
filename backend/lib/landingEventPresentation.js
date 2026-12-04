@@ -55,6 +55,121 @@ function programSortOrderFromTimeLabel(timeLabel) {
 }
 
 /**
+ * Normalise une heure saisie vers le libellé stocké (ex. 18h00).
+ * @param {number} hours
+ * @param {number} minutes
+ * @returns {string | null}
+ */
+function formatProgramTimeLabel(hours, minutes) {
+  if (
+    !Number.isInteger(hours) ||
+    !Number.isInteger(minutes) ||
+    hours < 0 ||
+    hours > 47 ||
+    minutes < 0 ||
+    minutes > 59
+  ) {
+    return null;
+  }
+  return `${String(hours).padStart(2, "0")}h${String(minutes).padStart(2, "0")}`;
+}
+
+/**
+ * Parse une ligne collée (ajout en masse).
+ * @param {unknown} line
+ * @returns {{
+ *   status: "empty" | "ok" | "invalid";
+ *   timeLabel?: string;
+ *   title?: string;
+ *   raw?: string;
+ *   reason?: string;
+ * }}
+ */
+function parseProgramBulkLine(line) {
+  const raw = String(line || "").replace(/\s+/g, " ").trim();
+  if (!raw) return { status: "empty" };
+
+  /** @type {{ hours: number; minutes: number; title: string } | null} */
+  let timed = null;
+
+  let m = raw.match(/^(\d{1,2})\s*[hH:]\s*(\d{2})\s*[-–—:]\s*(.+)$/);
+  if (m) {
+    timed = { hours: Number(m[1]), minutes: Number(m[2]), title: m[3] };
+  } else if ((m = raw.match(/^(\d{1,2})\s*[hH]\s*[-–—:]\s*(.+)$/))) {
+    timed = { hours: Number(m[1]), minutes: 0, title: m[2] };
+  } else if ((m = raw.match(/^(\d{1,2})\s*[hH:]\s*(\d{2})\s+(.+)$/))) {
+    timed = { hours: Number(m[1]), minutes: Number(m[2]), title: m[3] };
+  } else if ((m = raw.match(/^(\d{1,2})\s*[hH]\s+(.+)$/))) {
+    timed = { hours: Number(m[1]), minutes: 0, title: m[2] };
+  }
+
+  if (timed) {
+    const title = String(timed.title || "").trim();
+    const timeLabel = formatProgramTimeLabel(timed.hours, timed.minutes);
+    if (timeLabel == null) {
+      return { status: "invalid", raw, reason: "heure" };
+    }
+    if (!title) {
+      return { status: "invalid", raw, reason: "titre" };
+    }
+    if (title.length > PROGRAM_TITLE_MAX) {
+      return { status: "invalid", raw, reason: "titre_trop_long" };
+    }
+    return {
+      status: "ok",
+      timeLabel,
+      title: title.slice(0, PROGRAM_TITLE_MAX),
+    };
+  }
+
+  // Ligne qui commence comme une heure mais sans titre exploitable.
+  if (/^\d{1,2}\s*[hH:]\s*\d{0,2}\s*$/.test(raw)) {
+    return { status: "invalid", raw, reason: "titre" };
+  }
+
+  if (raw.length > PROGRAM_TITLE_MAX) {
+    return { status: "invalid", raw, reason: "titre_trop_long" };
+  }
+  return { status: "ok", timeLabel: "", title: raw.slice(0, PROGRAM_TITLE_MAX) };
+}
+
+/**
+ * @param {unknown} text
+ * @returns {{
+ *   items: Array<{ timeLabel: string; title: string }>;
+ *   invalidLines: Array<{ raw: string; reason?: string }>;
+ *   emptySkipped: number;
+ * }}
+ */
+function parseProgramBulkText(text) {
+  const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+  /** @type {Array<{ timeLabel: string; title: string }>} */
+  const items = [];
+  /** @type {Array<{ raw: string; reason?: string }>} */
+  const invalidLines = [];
+  let emptySkipped = 0;
+  for (const line of lines) {
+    const parsed = parseProgramBulkLine(line);
+    if (parsed.status === "empty") {
+      emptySkipped += 1;
+      continue;
+    }
+    if (parsed.status === "invalid") {
+      invalidLines.push({
+        raw: parsed.raw || String(line),
+        reason: parsed.reason,
+      });
+      continue;
+    }
+    items.push({
+      timeLabel: parsed.timeLabel || "",
+      title: parsed.title || "",
+    });
+  }
+  return { items, invalidLines, emptySkipped };
+}
+
+/**
  * @param {Array<{ timeLabel?: string; sortOrder?: number; createdAt?: string | Date; id?: string; title?: string }>} items
  */
 function sortLandingProgramItems(items) {
@@ -250,6 +365,9 @@ module.exports = {
   UNPARSED_SORT_BASE,
   parseProgramTimeToMinutes,
   programSortOrderFromTimeLabel,
+  formatProgramTimeLabel,
+  parseProgramBulkLine,
+  parseProgramBulkText,
   sortLandingProgramItems,
   normalizeOptionalBoundedText,
   normalizeLandingCaption,
