@@ -7,9 +7,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  HERO_EYEBROW,
   HERO_FEATURE_CATEGORIES,
   HERO_SUPPORT_TEXT,
   HERO_TITLE,
+  HERO_TITLE_LINE_1,
+  HERO_TITLE_LINE_2,
   buildHeroSupportText,
 } from "../lib/landingHero.js";
 import { QUESTION_TYPE_META } from "../lib/createEventForm.js";
@@ -37,55 +40,60 @@ function read(rel) {
 
 const CREATE_TYPES = new Set(QUESTION_TYPE_META.map((m) => m.type));
 
-test("Titre Hero exact", () => {
-  assert.equal(HERO_TITLE, "Faites participer votre audience en direct.");
+test("Titre Hero lifting (plateforme événementielle)", () => {
+  assert.equal(
+    HERO_TITLE,
+    "Faites participer votre public. Faites vivre votre événement.",
+  );
+  assert.equal(HERO_TITLE_LINE_1, "Faites participer votre public.");
+  assert.equal(HERO_TITLE_LINE_2, "Faites vivre votre événement.");
+  assert.match(HERO_EYEBROW, /plateforme événementielle interactive/i);
 });
 
 test("Quatre catégories opérationnelles uniquement", () => {
   assert.equal(HERO_FEATURE_CATEGORIES.length, 4);
   const ids = HERO_FEATURE_CATEGORIES.map((c) => c.id);
   assert.deepEqual(ids, ["poll", "quiz", "contest", "lead"]);
-  // Alignement code métier création d’événement
   assert.ok(CREATE_TYPES.has("SINGLE_CHOICE") || CREATE_TYPES.has("MULTIPLE_CHOICE"));
   assert.ok(CREATE_TYPES.has("QUIZ"));
   assert.ok(CREATE_TYPES.has("CONTEST_ENTRY"));
   assert.ok(CREATE_TYPES.has("LEAD"));
 });
 
-test("Texte support dérivé + QR", () => {
-  assert.match(HERO_SUPPORT_TEXT, /Sondages/i);
-  assert.match(HERO_SUPPORT_TEXT, /quiz/i);
-  assert.match(HERO_SUPPORT_TEXT, /concours/i);
-  assert.match(HERO_SUPPORT_TEXT, /collecte de contacts/i);
-  assert.match(HERO_SUPPORT_TEXT, /QR code/i);
+test("Texte support Hero lifting", () => {
   assert.equal(
     HERO_SUPPORT_TEXT,
-    "Sondages, quiz, concours, collecte de contacts… Un QR code suffit pour lancer l’interaction en direct.",
+    "Sondages, quiz, consultations et mini-sites interactifs. Engagez votre public avant, pendant et après votre événement.",
   );
+  assert.match(HERO_SUPPORT_TEXT, /mini-sites/i);
+  assert.match(HERO_SUPPORT_TEXT, /consultations/i);
 });
 
-test("buildHeroSupportText s’adapte si une feature absente", () => {
-  const three = HERO_FEATURE_CATEGORIES.filter((c) => c.id !== "quiz");
-  const text = buildHeroSupportText(three);
-  assert.doesNotMatch(text, /quiz/i);
+test("buildHeroSupportText (fallback catégories + QR) reste disponible", () => {
+  const text = buildHeroSupportText();
   assert.match(text, /Sondages/i);
   assert.match(text, /QR code/i);
+  const three = HERO_FEATURE_CATEGORIES.filter((c) => c.id !== "quiz");
+  const adapted = buildHeroSupportText(three);
+  assert.doesNotMatch(adapted, /quiz/i);
+  assert.match(adapted, /Sondages/i);
 });
 
 test("page.js branche le Hero sur landingHero + bandeau", () => {
   const src = read("app/page.js");
   assert.match(src, /from ["']@\/lib\/landingHero["']/);
-  assert.match(src, /HERO_TITLE/);
+  assert.match(src, /HERO_TITLE_LINE_1/);
+  assert.match(src, /HERO_TITLE_LINE_2/);
   assert.match(src, /HERO_SUPPORT_TEXT/);
   assert.match(src, /HERO_FEATURE_CATEGORIES/);
   assert.match(src, /hero-feature-strip/);
   assert.match(src, /HeroFeatureStrip/);
   assert.match(src, /href="\/join\/demo"/);
   assert.match(src, /href="\/admin"/);
+  assert.match(src, /ma-ville-de-demain-demo/);
   assert.doesNotMatch(
     src,
-    /Faites voter\s*\n\s*votre/,
-    "ancien titre « Faites voter » retiré",
+    /Faites participer votre audience en direct/,
   );
 });
 
