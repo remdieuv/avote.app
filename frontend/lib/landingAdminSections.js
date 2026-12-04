@@ -13,7 +13,7 @@ export const LANDING_ADMIN_SECTIONS = [
     id: "general",
     label: "Configuration générale",
     description:
-      "Activation du mini-site, identité partagée (logo, couleur) et onglets publics.",
+      "Informations de l’événement, activation du mini-site, navigation et identité partagée.",
     icon: "⚙",
   },
   {

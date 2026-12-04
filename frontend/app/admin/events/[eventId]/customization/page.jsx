@@ -12,6 +12,7 @@ import {
 import { LandingAdminShell } from "@/components/admin/LandingAdminShell";
 import { LiveAdminShell } from "@/components/admin/LiveAdminShell";
 import { LandingJournalWorkspace } from "@/components/admin/LandingJournalWorkspace";
+import { EventStructuredInfoPanel } from "@/components/admin/EventStructuredInfoPanel";
 import {
   LANDING_ADMIN_DEFAULT_SECTION,
   normalizeLandingAdminHash,
@@ -338,6 +339,28 @@ export function EventCustomizationEditor({ mode = "live" }) {
   const [loadError, setLoadError] = useState(null);
   const [slug, setSlug] = useState(null);
   const [eventTitle, setEventTitle] = useState("");
+  /** Métadonnées événement (source unique — hors payload mini-site). */
+  const [eventRecord, setEventRecord] = useState(
+    /** @type {{
+     *   id: string;
+     *   title: string;
+     *   visibility: string;
+     *   city: string | null;
+     *   startsAt: string | null;
+     *   primaryThemeId: string | null;
+     *   secondaryThemeId: string | null;
+     *   organizerProfileId: string | null;
+     * }} */ ({
+      id: "",
+      title: "",
+      visibility: "private",
+      city: null,
+      startsAt: null,
+      primaryThemeId: null,
+      secondaryThemeId: null,
+      organizerProfileId: null,
+    }),
+  );
 
   const [description, setDescription] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
@@ -709,7 +732,34 @@ export function EventCustomizationEditor({ mode = "live" }) {
       if (!res.ok) throw new Error(`Erreur ${res.status}`);
       const data = await res.json();
       setSlug(typeof data.slug === "string" ? data.slug : null);
-      setEventTitle(typeof data.title === "string" ? data.title : "");
+      const loadedTitle = typeof data.title === "string" ? data.title : "";
+      setEventTitle(loadedTitle);
+      const loadedVisibility =
+        typeof data.visibility === "string" && data.visibility.trim()
+          ? String(data.visibility).toLowerCase()
+          : data.isPublic === true
+            ? "public"
+            : "private";
+      setEventRecord({
+        id: String(eventId),
+        title: loadedTitle,
+        visibility: loadedVisibility,
+        city: typeof data.city === "string" ? data.city : data.city ?? null,
+        startsAt:
+          typeof data.startsAt === "string" ? data.startsAt : data.startsAt ?? null,
+        primaryThemeId:
+          typeof data.primaryThemeId === "string"
+            ? data.primaryThemeId
+            : data.primaryThemeId ?? null,
+        secondaryThemeId:
+          typeof data.secondaryThemeId === "string"
+            ? data.secondaryThemeId
+            : data.secondaryThemeId ?? null,
+        organizerProfileId:
+          typeof data.organizerProfileId === "string"
+            ? data.organizerProfileId
+            : data.organizerProfileId ?? null,
+      });
       const d = data.description;
       const desc = typeof d === "string" ? d : "";
       const lu = data.logoUrl;
@@ -1924,6 +1974,61 @@ export function EventCustomizationEditor({ mode = "live" }) {
     await copyPublicPath(landingPath, "landing");
   }
 
+  function handleEventInfoUpdated(id, patch) {
+    if (!id || !patch || typeof patch !== "object") return;
+    if (typeof patch.title === "string" && patch.title.trim()) {
+      setEventTitle(patch.title.trim());
+    }
+    setEventRecord((prev) => {
+      if (String(prev.id) !== String(id) && prev.id) return prev;
+      return { ...prev, id: String(id), ...patch };
+    });
+  }
+
+  function handleEventTitleUpdated(id, title) {
+    const trimmed = typeof title === "string" ? title.trim() : "";
+    if (!trimmed) return;
+    setEventTitle(trimmed);
+    setEventRecord((prev) =>
+      String(prev.id) === String(id) || !prev.id
+        ? { ...prev, id: String(id), title: trimmed }
+        : prev,
+    );
+  }
+
+  async function handleEventVisibilityChange(id, next, opts) {
+    const res = await adminFetch(
+      `${apiBaseBrowser()}/events/${encodeURIComponent(id)}/visibility`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visibility: next,
+          confirmPublic: Boolean(opts?.confirmPublic),
+        }),
+      },
+    );
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(mapApiError(body, res.status));
+    }
+    const nextVis =
+      typeof body?.visibility === "string" && body.visibility.trim()
+        ? String(body.visibility).toLowerCase()
+        : next;
+    setEventRecord((prev) =>
+      String(prev.id) === String(id) || !prev.id
+        ? { ...prev, id: String(id), visibility: nextVis }
+        : prev,
+    );
+    setToast(
+      nextVis === "public"
+        ? "Événement rendu public"
+        : "Événement repassé en privé",
+    );
+    window.setTimeout(() => setToast(null), 3200);
+  }
+
   if (!eventId) {
     return (
       <main style={{ padding: "2rem", fontFamily: "system-ui" }}>
@@ -2050,7 +2155,30 @@ export function EventCustomizationEditor({ mode = "live" }) {
 
                   {landingSection === "general" ? (
                     <>
-                  {/* 1. Publication */}
+                  {/* 1. Informations de l’événement (indépendant du mini-site) */}
+                  <div data-testid="landing-general-event-info">
+                    <EventStructuredInfoPanel
+                      event={{
+                        id: eventRecord.id || eventId,
+                        title: eventRecord.title || eventTitle,
+                        visibility: eventRecord.visibility,
+                        city: eventRecord.city,
+                        startsAt: eventRecord.startsAt,
+                        primaryThemeId: eventRecord.primaryThemeId,
+                        secondaryThemeId: eventRecord.secondaryThemeId,
+                        organizerProfileId: eventRecord.organizerProfileId,
+                      }}
+                      disabled={saving}
+                      includeTitle
+                      includeVisibility
+                      compact={false}
+                      onUpdated={handleEventInfoUpdated}
+                      onTitleUpdated={handleEventTitleUpdated}
+                      onVisibilityChange={handleEventVisibilityChange}
+                    />
+                  </div>
+
+                  {/* 2. Publication */}
                   <section style={card}>
                     <h2
                       style={{
@@ -2151,7 +2279,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     )}
                   </section>
 
-                  {/* Navigation publique du mini-site */}
+                  {/* 3. Navigation publique du mini-site */}
                   <section style={card}>
                     <h2
                       style={{
@@ -2255,6 +2383,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     </div>
                   </section>
 
+                  {/* 4. Identité partagée */}
                   <section style={card}>
                     <h2
                       style={{

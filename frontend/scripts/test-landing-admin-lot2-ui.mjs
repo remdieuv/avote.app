@@ -69,6 +69,18 @@ test("shell maquette : sidebar, event card, statut, 9 rubriques", () => {
   assert.match(page, /hideSectionIntro=\{landingSection === "journal"\}/);
 });
 
+test("Configuration générale : bloc Informations avant Publication", () => {
+  assert.match(page, /landing-general-event-info/);
+  assert.match(page, /EventStructuredInfoPanel/);
+  assert.match(page, /includeTitle/);
+  assert.match(page, /includeVisibility/);
+  const generalIdx = page.indexOf('landingSection === "general"');
+  const infoIdx = page.indexOf("landing-general-event-info", generalIdx);
+  const pubIdx = page.indexOf("Publication", infoIdx);
+  assert.ok(infoIdx > generalIdx && pubIdx > infoIdx);
+  assert.match(sectionsLib, /Informations de l’événement|Informations de l'événement/);
+});
+
 test("Journal éditorial : compteurs + onglets + formulaire actualité à la demande", () => {
   assert.match(journal, /landing-journal-workspace/);
   assert.match(journal, /landing-journal-counters/);
