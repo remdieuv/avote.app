@@ -887,14 +887,24 @@ export default function HomePage() {
               ))}
             </div>
 
-            <div className="event-page-cta-row">
-              <Link
-                href="/e/ma-ville-de-demain-demo"
-                className="event-page-cta-ghost"
-                style={btnSecondary}
+            <div className="event-page-cta-block">
+              <p className="event-page-cta-lead">
+                Explorez un mini-site événementiel complet et découvrez
+                concrètement comment AVOTE prolonge l&apos;expérience de vos
+                participants, même après l&apos;événement.
+              </p>
+              <a
+                href="https://www.avote.app/e/ma-ville-de-demain-demo"
+                className="event-page-cta-demo"
+                style={btnPrimary}
+                target="_blank"
+                rel="noopener noreferrer"
               >
-                Découvrir un véritable mini-site événementiel
-              </Link>
+                Découvrir un événement de démonstration
+              </a>
+              <p className="event-page-cta-note">
+                Événement fictif de démonstration
+              </p>
             </div>
           </div>
         </section>
@@ -1930,23 +1940,42 @@ export default function HomePage() {
           line-height: 1.48;
           color: #64748b;
         }
-        .event-page-cta-row {
-          margin-top: clamp(1.1rem, 2.6vw, 1.45rem);
+        .event-page-cta-block {
+          margin-top: clamp(1.2rem, 2.8vw, 1.55rem);
           display: flex;
-          justify-content: center;
+          flex-direction: column;
+          align-items: center;
+          text-align: center;
+          gap: 0.75rem;
+          max-width: 36rem;
+          margin-left: auto;
+          margin-right: auto;
         }
-        .event-page-cta-ghost {
-          padding: 0.62rem 1.05rem !important;
-          font-size: 0.88rem !important;
-          font-weight: 650 !important;
-          background: rgba(255, 255, 255, 0.72) !important;
-          border-color: #c4b5fd !important;
-          color: #5b21b6 !important;
-          box-shadow: none !important;
+        .event-page-cta-lead {
+          margin: 0;
+          font-size: clamp(0.92rem, 2.2vw, 1.02rem);
+          line-height: 1.55;
+          color: #475569;
+          font-weight: 500;
         }
-        .event-page-cta-ghost:hover {
-          background: #fff !important;
-          border-color: #a78bfa !important;
+        .event-page-cta-demo {
+          width: min(100%, 26rem);
+          min-height: 2.85rem;
+          padding: 0.78rem 1.2rem !important;
+          font-size: 0.95rem !important;
+          font-weight: 700 !important;
+          text-align: center;
+          box-sizing: border-box;
+        }
+        .event-page-cta-demo:hover {
+          filter: brightness(1.05);
+        }
+        .event-page-cta-note {
+          margin: 0;
+          font-size: 0.72rem;
+          line-height: 1.35;
+          color: #94a3b8;
+          font-weight: 500;
         }
         @media (min-width: 900px) {
           .event-page-steps {
