@@ -18,10 +18,19 @@ export const HERO_FEATURE_CATEGORIES = Object.freeze([
   { id: "lead", label: "Collecte de contacts", icon: "lead" },
 ]);
 
-export const HERO_TITLE = "Faites participer votre audience en direct.";
+export const HERO_EYEBROW = "Plateforme événementielle interactive";
+
+export const HERO_TITLE =
+  "Faites participer votre public. Faites vivre votre événement.";
+
+export const HERO_TITLE_LINE_1 = "Faites participer votre public.";
+export const HERO_TITLE_LINE_2 = "Faites vivre votre événement.";
+
+export const HERO_SUPPORT_TEXT =
+  "Sondages, quiz, consultations et mini-sites interactifs. Engagez votre public avant, pendant et après votre événement.";
 
 /**
- * Texte support dérivé des catégories affichées + promesse QR.
+ * Texte support dérivé des catégories affichées + promesse QR (fallback / tests).
  * @param {readonly HeroFeatureCategory[]} [categories]
  */
 export function buildHeroSupportText(
@@ -37,8 +46,6 @@ export function buildHeroSupportText(
       : `${capitalize(labels.slice(0, -1).join(", "))}, ${labels[labels.length - 1]}…`;
   return `${head} Un QR code suffit pour lancer l’interaction en direct.`;
 }
-
-export const HERO_SUPPORT_TEXT = buildHeroSupportText();
 
 /** @param {string} s */
 function capitalize(s) {

@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import {
+  HERO_EYEBROW,
   HERO_FEATURE_CATEGORIES,
   HERO_SUPPORT_TEXT,
-  HERO_TITLE,
+  HERO_TITLE_LINE_1,
+  HERO_TITLE_LINE_2,
 } from "@/lib/landingHero";
 import { marketingContentShellStyle } from "@/lib/marketingLayout";
 
@@ -44,9 +46,18 @@ const btnSecondary = {
 };
 
 const sectionY = {
-  paddingTop: "clamp(4rem, 10vw, 6.25rem)",
-  paddingBottom: "clamp(4rem, 10vw, 6.25rem)",
+  paddingTop: "clamp(3.1rem, 8vw, 5rem)",
+  paddingBottom: "clamp(3.1rem, 8vw, 5rem)",
 };
+
+const EVENT_MINI_SPACES = [
+  { title: "Accueil", line: "Présentez votre événement." },
+  { title: "Participer", line: "Donnez la parole à votre public." },
+  { title: "Résultats", line: "Partagez résultats et statistiques." },
+  { title: "Journal", line: "Actualités et articles interactifs." },
+  { title: "Galerie", line: "Photos et moments forts." },
+  { title: "À propos", line: "Présentez votre organisation." },
+];
 
 /** Icônes SVG compactes du bandeau catégories Hero (décoratif). */
 function HeroCategoryIcon({ name }) {
@@ -728,15 +739,18 @@ function LiveLeadCapturePreviewCard() {
 
 export default function HomePage() {
   return (
-    <div style={shell}>
+    <div style={shell} className="home-page">
       <LandingHeader />
 
       <main style={{ ...inner, flex: 1 }}>
         {/* Hero */}
         <section id="hero" className="landing-hero" style={{ ...sectionY }}>
           <div className="landing-hero-text">
-            <span className="hero-eyebrow">Vote interactif en direct</span>
-            <h1 className="hero-title">{HERO_TITLE}</h1>
+            <span className="hero-eyebrow">{HERO_EYEBROW}</span>
+            <h1 className="hero-title">
+              <span className="hero-title-line">{HERO_TITLE_LINE_1}</span>
+              <span className="hero-title-accent">{HERO_TITLE_LINE_2}</span>
+            </h1>
             <HeroFeatureStrip />
             <p className="hero-subtitle">{HERO_SUPPORT_TEXT}</p>
             <div className="hero-cta-row">
@@ -767,9 +781,9 @@ export default function HomePage() {
                 Un vote, un impact visuel immédiat.
               </p>
               <p className="results-explain">
-                Dès qu’un participant répond, les barres s’actualisent en direct.
-                Régie, participants et écran voient la même dynamique au même moment.
-                Idéal pour maintenir l’attention et rythmer une session live.
+                En Live animé, dès qu’un participant répond, les barres s’actualisent
+                en direct. Régie, participants et écran voient la même dynamique au
+                même moment — idéal pour rythmer une session.
               </p>
             </div>
             <div className="results-dedicated-visual">
@@ -785,8 +799,9 @@ export default function HomePage() {
               <p className="how-eyebrow">Comment ça marche</p>
               <h2 className="how-title">De la question au résultat, en quelques secondes.</h2>
               <p className="how-subtitle">
-                Créez votre événement, partagez un QR code, laissez votre audience
-                voter, puis affichez les résultats en direct.
+                Créez votre événement, partagez un QR code, puis faites participer
+                votre public en Live animé ou en Libre-service, et affichez les
+                résultats.
               </p>
             </div>
 
@@ -837,12 +852,21 @@ export default function HomePage() {
             <div className="event-page-head">
               <p className="event-page-eyebrow">Votre événement, visible</p>
               <h2 id="event-page-heading" className="event-page-title">
-                Une page publique pour tout votre événement
+                Votre événement mérite son propre mini-site.
               </h2>
               <p className="event-page-subtitle">
-                Partagez un lien unique&nbsp;: informations, accès au live, photos
-                en direct et souvenir après l&apos;événement.
+                Un espace personnalisé pour informer, faire participer votre public
+                et partager vos résultats.
               </p>
+            </div>
+
+            <div className="event-page-spaces" role="list">
+              {EVENT_MINI_SPACES.map((space) => (
+                <article key={space.title} className="event-page-space" role="listitem">
+                  <h3 className="event-page-space-title">{space.title}</h3>
+                  <p className="event-page-space-line">{space.line}</p>
+                </article>
+              ))}
             </div>
 
             <div className="event-page-mockup-slot">
@@ -879,11 +903,11 @@ export default function HomePage() {
 
             <div className="event-page-cta-row">
               <Link
-                href="/e/demo"
+                href="/e/ma-ville-de-demain-demo"
                 className="event-page-cta-ghost"
                 style={btnSecondary}
               >
-                Voir un exemple de page événement
+                Découvrir un véritable mini-site événementiel
               </Link>
             </div>
           </div>
@@ -896,8 +920,8 @@ export default function HomePage() {
               <p className="live-eyebrow">Fiabilité produit</p>
               <h2 className="live-title">Pensé pour le live</h2>
               <p className="live-subtitle">
-                Une base robuste pour animer sans friction, du vote participant
-                à l’affichage en salle.
+                Animez en Live animé pour le temps réel, ou laissez votre public
+                participer en autonomie avec le Libre-service — sans friction.
               </p>
             </div>
 
@@ -905,18 +929,18 @@ export default function HomePage() {
               {[
                 {
                   icon: "⚡",
-                  title: "Mise à jour en temps réel",
-                  micro: "Temps réel natif",
+                  title: "Live animé",
+                  micro: "Interactions en temps réel, pilotées depuis la régie",
                 },
                 {
                   icon: "🔗",
-                  title: "Synchronisation régie / participants / écran",
-                  micro: "Synchronisation continue",
+                  title: "Libre-service",
+                  micro: "Consultations et participation autonome, à son rythme",
                 },
                 {
                   icon: "✨",
                   title: "Aucune installation",
-                  micro: "Accès direct via lien",
+                  micro: "Accès direct via lien ou QR code",
                 },
               ].map((item, idx) => (
                 <article key={item.title} className="live-card">
@@ -925,7 +949,7 @@ export default function HomePage() {
                       {item.icon}
                     </span>
                     <span className="live-badge">
-                      {idx === 0 ? "Live" : idx === 1 ? "Sync" : "Simple"}
+                      {idx === 0 ? "Live" : idx === 1 ? "Libre" : "Simple"}
                     </span>
                   </div>
                   <h3 className="live-card-title">{item.title}</h3>
@@ -1291,12 +1315,21 @@ export default function HomePage() {
         }
         .hero-title {
           margin: 0;
-          font-size: clamp(2rem, 5.4vw, 3.25rem);
-          line-height: 1.08;
+          display: flex;
+          flex-direction: column;
+          gap: 0.08em;
+          font-size: clamp(1.85rem, 4.8vw, 2.85rem);
+          line-height: 1.1;
           letter-spacing: -0.04em;
           font-weight: 830;
           color: #0f172a;
-          max-width: 18ch;
+          max-width: 16ch;
+        }
+        .hero-title-line {
+          color: #0f172a;
+        }
+        .hero-title-accent {
+          color: #7c3aed;
         }
         .hero-feature-strip {
           list-style: none;
@@ -1331,8 +1364,8 @@ export default function HomePage() {
         }
         .hero-subtitle {
           margin: 1rem 0 0;
-          max-width: 42ch;
-          font-size: clamp(1rem, 2vw, 1.14rem);
+          max-width: 44ch;
+          font-size: clamp(1.02rem, 2vw, 1.16rem);
           color: #475569;
           line-height: 1.6;
         }
@@ -1353,9 +1386,22 @@ export default function HomePage() {
         }
         .hero-reassurance {
           margin: 1.3rem 0 0;
-          font-size: 0.86rem;
+          font-size: 0.9rem;
           color: #64748b;
           font-weight: 520;
+        }
+        /* Homepage only — bouton auth bleu → violet AVOTE */
+        .home-page .header-auth-cta--primary {
+          border-color: #7c3aed !important;
+          background: linear-gradient(180deg, #8b5cf6, #7c3aed) !important;
+          box-shadow: 0 8px 22px rgba(124, 58, 237, 0.24) !important;
+        }
+        .home-page .header-auth-cta--primary:focus-visible {
+          outline-color: #c4b5fd !important;
+        }
+        .home-page .header-auth-cta--pending.header-auth-cta--primary {
+          border-color: #ddd6fe !important;
+          background: #ede9fe !important;
         }
         .landing-hero-visual {
           width: 100%;
@@ -1654,7 +1700,7 @@ export default function HomePage() {
         .how-subtitle {
           margin: 0.8rem auto 0;
           max-width: 62ch;
-          font-size: clamp(0.9rem, 2vw, 0.98rem);
+          font-size: clamp(0.95rem, 2vw, 1.02rem);
           line-height: 1.55;
           color: #64748b;
         }
@@ -1721,7 +1767,7 @@ export default function HomePage() {
         }
         .how-card-line {
           margin: 0;
-          font-size: 0.88rem;
+          font-size: 0.92rem;
           line-height: 1.5;
           color: #64748b;
         }
@@ -1779,9 +1825,43 @@ export default function HomePage() {
         .event-page-subtitle {
           margin: 0.85rem auto 0;
           max-width: 52ch;
-          font-size: clamp(0.9rem, 2vw, 1rem);
+          font-size: clamp(0.95rem, 2vw, 1.05rem);
           line-height: 1.55;
           color: #64748b;
+        }
+        .event-page-spaces {
+          margin-top: clamp(1.1rem, 2.8vw, 1.45rem);
+          display: grid;
+          gap: 0.65rem;
+          grid-template-columns: 1fr 1fr;
+        }
+        .event-page-space {
+          border-radius: 14px;
+          border: 1px solid #e9d5ff;
+          background: rgba(255, 255, 255, 0.9);
+          padding: 0.75rem 0.8rem;
+          box-shadow:
+            0 6px 16px rgba(15, 23, 42, 0.04),
+            inset 0 1px 0 rgba(255, 255, 255, 0.95);
+        }
+        .event-page-space-title {
+          margin: 0 0 0.2rem;
+          font-size: 0.9rem;
+          font-weight: 760;
+          color: #111827;
+          line-height: 1.25;
+        }
+        .event-page-space-line {
+          margin: 0;
+          font-size: 0.8rem;
+          line-height: 1.4;
+          color: #64748b;
+        }
+        @media (min-width: 900px) {
+          .event-page-spaces {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0.75rem;
+          }
         }
         .event-page-mockup-slot {
           margin-top: clamp(1.35rem, 3.2vw, 1.85rem);
@@ -1977,7 +2057,7 @@ export default function HomePage() {
         }
         .event-page-step-line {
           margin: 0;
-          font-size: 0.86rem;
+          font-size: 0.9rem;
           line-height: 1.48;
           color: #64748b;
         }
@@ -2058,8 +2138,8 @@ export default function HomePage() {
         }
         .live-subtitle {
           margin: 0.75rem auto 0;
-          max-width: 44ch;
-          font-size: clamp(0.9rem, 2.2vw, 1rem);
+          max-width: 48ch;
+          font-size: clamp(0.95rem, 2.2vw, 1.05rem);
           color: #64748b;
         }
         .live-grid {
@@ -2229,7 +2309,7 @@ export default function HomePage() {
         .results-explain {
           margin: 0.65rem 0 0;
           max-width: 52ch;
-          font-size: 0.9rem;
+          font-size: 0.95rem;
           line-height: 1.55;
           color: #64748b;
         }
