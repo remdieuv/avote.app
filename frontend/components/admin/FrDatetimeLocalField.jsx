@@ -1,10 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  frDateTimeToDatetimeLocal,
-  splitDatetimeLocalFr,
-} from "@/lib/frDateTime";
+import { splitDatetimeLocalFr } from "@/lib/frDateTime";
 
 const labelStyle = {
   display: "block",
@@ -27,7 +24,20 @@ const inputStyle = {
 };
 
 /**
- * Saisie date/heure FR (jj/mm/aaaa + 24 h) → valeur `datetime-local` inchangée.
+ * Découpe `YYYY-MM-DDTHH:mm` → parties natives date / time.
+ * @param {unknown} local
+ * @returns {{ dateIso: string; timeIso: string }}
+ */
+function splitNativeParts(local) {
+  const s = String(local ?? "").trim();
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(s);
+  if (!m) return { dateIso: "", timeIso: "" };
+  return { dateIso: m[1], timeIso: m[2] };
+}
+
+/**
+ * Saisie date/heure via calendrier + sélecteur 24 h (FR, fuseau local navigateur).
+ * Valeur émise inchangée : `datetime-local` `YYYY-MM-DDTHH:mm`.
  *
  * @param {{
  *   id?: string;
@@ -44,32 +54,41 @@ export function FrDatetimeLocalField({
   onChange,
   disabled = false,
 }) {
-  const split = splitDatetimeLocalFr(value);
-  const [dateFr, setDateFr] = useState(split?.dateFr || "");
-  const [timeFr, setTimeFr] = useState(split?.timeFr || "");
-  const [invalid, setInvalid] = useState(false);
+  const initial = splitNativeParts(value);
+  const [dateIso, setDateIso] = useState(initial.dateIso);
+  const [timeIso, setTimeIso] = useState(initial.timeIso);
+  /** Erreur uniquement après blur si un seul champ est rempli. */
+  const [showIncomplete, setShowIncomplete] = useState(false);
 
   useEffect(() => {
-    const next = splitDatetimeLocalFr(value);
-    setDateFr(next?.dateFr || "");
-    setTimeFr(next?.timeFr || "");
-    setInvalid(false);
+    const next = splitNativeParts(value);
+    setDateIso(next.dateIso);
+    setTimeIso(next.timeIso);
+    setShowIncomplete(false);
   }, [value]);
 
-  function commit(nextDate, nextTime) {
-    const local = frDateTimeToDatetimeLocal(nextDate, nextTime);
-    if (local === null) {
-      setInvalid(false);
+  function emit(nextDate, nextTime) {
+    if (!nextDate && !nextTime) {
+      setShowIncomplete(false);
       onChange?.("");
       return;
     }
-    if (local === undefined) {
-      setInvalid(true);
+    if (!nextDate || !nextTime) {
+      // Saisie en cours : pas d’erreur visuelle, pas d’écrasement de la valeur.
       return;
     }
-    setInvalid(false);
-    onChange?.(local);
+    setShowIncomplete(false);
+    onChange?.(`${nextDate}T${nextTime}`);
   }
+
+  function handleBlur() {
+    const hasPartial = Boolean(dateIso) !== Boolean(timeIso);
+    setShowIncomplete(hasPartial);
+  }
+
+  const frHint = splitDatetimeLocalFr(
+    dateIso && timeIso ? `${dateIso}T${timeIso}` : "",
+  );
 
   return (
     <div>
@@ -85,57 +104,58 @@ export function FrDatetimeLocalField({
       >
         <input
           id={`${id}-date`}
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="jj/mm/aaaa"
+          type="date"
           lang="fr-FR"
-          value={dateFr}
+          value={dateIso}
           disabled={disabled}
-          aria-invalid={invalid ? "true" : undefined}
+          aria-invalid={showIncomplete ? "true" : undefined}
           onChange={(e) => {
             const v = e.target.value;
-            setDateFr(v);
-            commit(v, timeFr);
+            setDateIso(v);
+            emit(v, timeIso);
           }}
+          onBlur={handleBlur}
           style={{
             ...inputStyle,
-            borderColor: invalid ? "#f87171" : inputStyle.border,
+            borderColor: showIncomplete ? "#f87171" : inputStyle.border,
           }}
+          data-testid={`${id}-date`}
         />
         <input
           id={`${id}-time`}
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="HH:mm"
+          type="time"
           lang="fr-FR"
-          value={timeFr}
+          step={60}
+          value={timeIso}
           disabled={disabled}
-          aria-invalid={invalid ? "true" : undefined}
+          aria-invalid={showIncomplete ? "true" : undefined}
           aria-label="Heure (24 h)"
           onChange={(e) => {
             const v = e.target.value;
-            setTimeFr(v);
-            commit(dateFr, v);
+            setTimeIso(v);
+            emit(dateIso, v);
           }}
+          onBlur={handleBlur}
           style={{
             ...inputStyle,
-            borderColor: invalid ? "#f87171" : inputStyle.border,
+            borderColor: showIncomplete ? "#f87171" : inputStyle.border,
           }}
+          data-testid={`${id}-time`}
         />
       </div>
       <p
         style={{
           margin: "0.28rem 0 0",
           fontSize: "0.72rem",
-          color: invalid ? "#b91c1c" : "#64748b",
+          color: showIncomplete ? "#b91c1c" : "#64748b",
           lineHeight: 1.35,
         }}
       >
-        {invalid
-          ? "Indiquez une date jj/mm/aaaa et une heure HH:mm (24 h), ou laissez vide."
-          : "Format français : jj/mm/aaaa et heure 24 h (ex. 15/12/2026 et 19:30)."}
+        {showIncomplete
+          ? "Indiquez à la fois une date et une heure (24 h), ou laissez les deux vides."
+          : frHint
+            ? `Affichage : ${frHint.dateFr} à ${frHint.timeFr} (fuseau local, 24 h).`
+            : "Calendrier et heure 24 h (format français). Dates passées autorisées."}
       </p>
     </div>
   );

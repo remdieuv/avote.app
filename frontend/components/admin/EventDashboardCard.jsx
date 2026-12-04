@@ -9,12 +9,7 @@ import {
   TelecommandeIcon,
   TelecommandeQrModal,
 } from "@/components/admin/TelecommandeQrModal";
-import {
-  EVENT_PAGE_DISABLED_LABEL,
-  EVENT_PAGE_ENABLE_HINT,
-  EVENT_PAGE_NAV_SHORT_EMOJI,
-  EVENT_PAGE_VIEW_CTA,
-} from "@/lib/eventPageLabels";
+import { EVENT_PAGE_NAV_SHORT_EMOJI } from "@/lib/eventPageLabels";
 import { isPublicVisibility } from "@/lib/eventVisibility";
 import { landingAdminHref } from "@/lib/landingAdminSections";
 import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
@@ -34,6 +29,8 @@ import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
  *     participantCount?: number;
  *     participantsUsed?: number | null;
  *     participantsLimit?: number | null;
+ *     isLiveConsumed?: boolean;
+ *     isLocked?: boolean;
  *     landingEnabled?: boolean;
  *     visibility?: string;
  *     organizerProfileId?: string | null;
@@ -89,6 +86,12 @@ export function EventDashboardCard({
   const isPublic = isPublicVisibility(ev.visibility);
   const visibilityLabel = isPublic ? "Public" : "Privé";
   const generalConfigHref = landingAdminHref(ev.id, "general");
+  /** Aligné backend create-topup-session : réel + non terminé (avant/après saturation). */
+  const canTopupCapacity =
+    !ev._localOnly &&
+    ev.isLiveConsumed === true &&
+    ux.key !== "finished";
+  const packsHref = `/admin/event/${encodeURIComponent(ev.id)}?topup=open`;
 
   useEffect(() => {
     const prev = prevUxKeyRef.current;
@@ -237,7 +240,6 @@ export function EventDashboardCard({
         : "#2563eb";
 
   const metaParts = [];
-  const landingOn = ev.landingEnabled === true;
   if (pc !== null) {
     metaParts.push(`${pc} question${pc !== 1 ? "s" : ""}`);
   }
@@ -666,7 +668,7 @@ export function EventDashboardCard({
         {participantsLine}
       </p>
       {hasParticipantsLimit ? (
-        <div style={{ margin: "-0.45rem 0 0.75rem" }}>
+        <div style={{ margin: "-0.45rem 0 0.55rem" }}>
           <div
             style={{
               width: "100%",
@@ -700,6 +702,52 @@ export function EventDashboardCard({
               {participantsHint}
             </p>
           ) : null}
+          {canTopupCapacity ? (
+            <Link
+              href={packsHref}
+              data-testid="event-card-packs-participants"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                marginTop: "0.55rem",
+                padding: "0.42rem 0.85rem",
+                borderRadius: "999px",
+                border: "1px solid #c4b5fd",
+                background: "linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%)",
+                color: "#fff",
+                fontSize: "0.76rem",
+                fontWeight: 800,
+                textDecoration: "none",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Packs participants
+            </Link>
+          ) : null}
+        </div>
+      ) : canTopupCapacity ? (
+        <div style={{ margin: "0 0 0.75rem" }}>
+          <Link
+            href={packsHref}
+            data-testid="event-card-packs-participants"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "0.42rem 0.85rem",
+              borderRadius: "999px",
+              border: "1px solid #c4b5fd",
+              background: "linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%)",
+              color: "#fff",
+              fontSize: "0.76rem",
+              fontWeight: 800,
+              textDecoration: "none",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Packs participants
+          </Link>
         </div>
       ) : null}
 
@@ -740,80 +788,6 @@ export function EventDashboardCard({
         }}
         className="avote-event-card-secondary-actions"
       >
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(8.5rem, 1fr))",
-            gap: "0.45rem",
-          }}
-          className="avote-event-card-secondary-grid"
-        >
-          {!ev._localOnly && ev.slug ? (
-            <>
-              <Link
-                href={`/join/${encodeURIComponent(ev.slug)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={secondaryLinkStyle}
-              >
-                Ouvrir la salle
-              </Link>
-              <Link
-                href={`/screen/${encodeURIComponent(ev.slug)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={secondaryLinkStyle}
-              >
-                Voir l’écran
-              </Link>
-              {landingOn ? (
-                <Link
-                  href={`/e/${encodeURIComponent(ev.slug)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={
-                    ux.key === "finished"
-                      ? {
-                          ...secondaryLinkStyle,
-                          border: "1px solid #334155",
-                          background: "#0f172a",
-                          color: "#fff",
-                          fontWeight: 800,
-                        }
-                      : secondaryLinkStyle
-                  }
-                >
-                  {ux.key === "finished" ? "Voir les souvenirs" : EVENT_PAGE_VIEW_CTA}
-                </Link>
-              ) : (
-                <span
-                  title={EVENT_PAGE_ENABLE_HINT}
-                  style={{
-                    ...secondaryLinkStyle,
-                    opacity: 0.5,
-                    cursor: "not-allowed",
-                    pointerEvents: "none",
-                  }}
-                >
-                  {EVENT_PAGE_DISABLED_LABEL}
-                </span>
-              )}
-            </>
-          ) : (
-            <>
-              <span style={{ ...secondaryLinkStyle, opacity: 0.45, cursor: "default", pointerEvents: "none" }}>
-                Ouvrir la salle
-              </span>
-              <span style={{ ...secondaryLinkStyle, opacity: 0.45, cursor: "default", pointerEvents: "none" }}>
-                Voir l’écran
-              </span>
-              <span style={{ ...secondaryLinkStyle, opacity: 0.45, cursor: "default", pointerEvents: "none" }}>
-                {EVENT_PAGE_DISABLED_LABEL}
-              </span>
-            </>
-          )}
-        </div>
-
         {ev._localOnly ? (
           <span
             title="Créez l’événement sur le serveur pour personnaliser la salle."
@@ -1195,9 +1169,6 @@ export function EventDashboardCard({
           }
         }
         @media (max-width: 520px) {
-          .avote-event-card-secondary-grid {
-            grid-template-columns: 1fr;
-          }
           .avote-event-card-universe-row {
             grid-template-columns: 1fr;
           }
@@ -1241,23 +1212,6 @@ export function EventDashboardCard({
     </article>
   );
 }
-
-const secondaryLinkStyle = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minHeight: "40px",
-  padding: "0.55rem 0.68rem",
-  fontSize: "0.8rem",
-  fontWeight: 600,
-  borderRadius: "10px",
-  textDecoration: "none",
-  border: "1px solid #cbd5e1",
-  background: "#fff",
-  color: "#334155",
-  boxSizing: "border-box",
-  textAlign: "center",
-};
 
 function GlobeIcon() {
   return (

@@ -141,6 +141,8 @@ test("Mes événements : panneau Infos déplacé vers config mini-site + termin�
   assert.match(panel, /discover-meta/);
   assert.match(panel, /listDiscoverEligibilityGaps/);
   assert.match(panel, /includeTitle|includeVisibility/);
+  assert.match(panel, /event-info-publish-status/);
+  assert.match(panel, /public-incomplete|public-eligible|private/);
   assert.doesNotMatch(panel, /finished|isFinished|liveState\s*===\s*["']finished["']/);
   const card = read("components/admin/EventDashboardCard.jsx");
   assert.doesNotMatch(card, /EventStructuredInfoPanel/);
@@ -152,9 +154,16 @@ test("Mes événements : panneau Infos déplacé vers config mini-site + termin�
   assert.match(landingPage, /landing-general-event-info/);
   assert.match(landingPage, /includeTitle/);
   assert.match(landingPage, /includeVisibility/);
+  const vis = read("components/admin/EventVisibilityControls.jsx");
+  assert.match(
+    vis,
+    /Un événement public peut apparaître dans l’annuaire AVOTE|Un événement public peut apparaître dans l'annuaire AVOTE/,
+  );
+  assert.doesNotMatch(vis, /Intention publique \/ SEO/);
   const eventsPage = read("app/admin/events/page.js");
   assert.match(eventsPage, /primaryThemeId|startsAt|city/);
   assert.match(eventsPage, /visibility/);
+  assert.match(eventsPage, /isLiveConsumed/);
 });
 
 test("pas de confusion page événement : copy structurée explicite", () => {
