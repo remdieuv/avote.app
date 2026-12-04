@@ -135,18 +135,26 @@ test("création : champs structurés sous Privé/Public + PATCH discover-meta", 
   assert.match(src, /datetime-local|startsAtLocal|primaryThemeId/);
 });
 
-test("Mes événements : panneau Infos + terminés modifiables", () => {
+test("Mes événements : panneau Infos déplacé vers config mini-site + terminés modifiables", () => {
   const panel = read("components/admin/EventStructuredInfoPanel.jsx");
   assert.match(panel, /Informations de l’événement|Informations de l'événement/);
   assert.match(panel, /discover-meta/);
   assert.match(panel, /listDiscoverEligibilityGaps/);
+  assert.match(panel, /includeTitle|includeVisibility/);
   assert.doesNotMatch(panel, /finished|isFinished|liveState\s*===\s*["']finished["']/);
   const card = read("components/admin/EventDashboardCard.jsx");
-  assert.match(card, /EventStructuredInfoPanel/);
+  assert.doesNotMatch(card, /EventStructuredInfoPanel/);
+  assert.match(card, /Modifier les informations de l’événement|Modifier les informations de l'événement/);
+  assert.match(card, /landingAdminHref|section=general/);
   assert.doesNotMatch(card, /EventOrganizerSelect/);
+  const landingPage = read("app/admin/events/[eventId]/customization/page.jsx");
+  assert.match(landingPage, /EventStructuredInfoPanel/);
+  assert.match(landingPage, /landing-general-event-info/);
+  assert.match(landingPage, /includeTitle/);
+  assert.match(landingPage, /includeVisibility/);
   const eventsPage = read("app/admin/events/page.js");
-  assert.match(eventsPage, /onStructuredInfoChange/);
   assert.match(eventsPage, /primaryThemeId|startsAt|city/);
+  assert.match(eventsPage, /visibility/);
 });
 
 test("pas de confusion page événement : copy structurée explicite", () => {

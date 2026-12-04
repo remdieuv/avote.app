@@ -9,8 +9,6 @@ import {
   TelecommandeIcon,
   TelecommandeQrModal,
 } from "@/components/admin/TelecommandeQrModal";
-import { EventStructuredInfoPanel } from "@/components/admin/EventStructuredInfoPanel";
-import { EventVisibilityControls } from "@/components/admin/EventVisibilityControls";
 import {
   EVENT_PAGE_DISABLED_LABEL,
   EVENT_PAGE_ENABLE_HINT,
@@ -18,6 +16,7 @@ import {
   EVENT_PAGE_VIEW_CTA,
 } from "@/lib/eventPageLabels";
 import { isPublicVisibility } from "@/lib/eventVisibility";
+import { landingAdminHref } from "@/lib/landingAdminSections";
 import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
 
 /**
@@ -51,15 +50,6 @@ import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
  *   onDuplicate?: (eventId: string) => void;
  *   onDelete?: (eventId: string) => void;
  *   onRename?: (eventId: string, title: string) => Promise<void>;
- *   onVisibilityChange?: (
- *     eventId: string,
- *     next: "public" | "private",
- *     opts: { confirmPublic: boolean },
- *   ) => Promise<void>;
- *   onStructuredInfoChange?: (
- *     eventId: string,
- *     patch: Record<string, unknown>,
- *   ) => void;
  * }} props
  */
 const EVENT_TITLE_MAX_LEN = 200;
@@ -73,8 +63,6 @@ export function EventDashboardCard({
   onDuplicate,
   onDelete,
   onRename,
-  onVisibilityChange,
-  onStructuredInfoChange,
 }) {
   const ev = event;
   const ux = getEventUxState(ev);
@@ -98,7 +86,9 @@ export function EventDashboardCard({
   const isLiveUx = ux.key === "voting";
   const canRename = Boolean(onRename) && !ev._localOnly && Boolean(ev.id);
   const canShowTelecommandeQr = !ev._localOnly && Boolean(ev.id);
-  const visibilityLabel = isPublicVisibility(ev.visibility) ? "Public" : "Privé";
+  const isPublic = isPublicVisibility(ev.visibility);
+  const visibilityLabel = isPublic ? "Public" : "Privé";
+  const generalConfigHref = landingAdminHref(ev.id, "general");
 
   useEffect(() => {
     const prev = prevUxKeyRef.current;
@@ -482,33 +472,70 @@ export function EventDashboardCard({
             </p>
           ) : null}
         </div>
-        <span
-          className={badgeClass}
+        <div
           style={{
             flexShrink: 0,
-            fontSize: "0.68rem",
-            fontWeight: 800,
-            letterSpacing: "0.06em",
-            textTransform: "uppercase",
-            padding: "0.32rem 0.65rem",
-            borderRadius: "999px",
-            background: badge.bg,
-            color: badge.color,
-            border: `1px solid ${badge.border}`,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: "0.35rem",
           }}
         >
-          {isLiveUx ? (
-            <span
-              className={
-                reducedMotion
-                  ? "avote-event-badge-live-dot avote-event-badge-live-dot--static"
-                  : "avote-event-badge-live-dot"
-              }
-              aria-hidden
-            />
-          ) : null}
-          {badge.label}
-        </span>
+          <span
+            className="avote-event-visibility-badge"
+            data-testid="event-card-visibility-badge"
+            data-visibility={isPublic ? "public" : "private"}
+            title={visibilityLabel}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.28rem",
+              fontSize: "0.68rem",
+              fontWeight: 800,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              padding: "0.32rem 0.58rem",
+              borderRadius: "999px",
+              border: isPublic
+                ? "1px solid rgba(22, 163, 74, 0.35)"
+                : "1px solid rgba(100, 116, 139, 0.35)",
+              background: isPublic
+                ? "rgba(22, 163, 74, 0.12)"
+                : "rgba(100, 116, 139, 0.12)",
+              color: isPublic ? "#166534" : "#475569",
+            }}
+          >
+            {isPublic ? <GlobeIcon /> : <LockIcon />}
+            {visibilityLabel}
+          </span>
+          <span
+            className={badgeClass}
+            style={{
+              fontSize: "0.68rem",
+              fontWeight: 800,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              padding: "0.32rem 0.65rem",
+              borderRadius: "999px",
+              background: badge.bg,
+              color: badge.color,
+              border: `1px solid ${badge.border}`,
+            }}
+          >
+            {isLiveUx ? (
+              <span
+                className={
+                  reducedMotion
+                    ? "avote-event-badge-live-dot avote-event-badge-live-dot--static"
+                    : "avote-event-badge-live-dot"
+                }
+                aria-hidden
+              />
+            ) : null}
+            {badge.label}
+          </span>
+        </div>
       </div>
 
       {!detailsOpen ? (
@@ -530,7 +557,7 @@ export function EventDashboardCard({
               lineHeight: 1.35,
             }}
           >
-            {[visibilityLabel, dateSummary].filter(Boolean).join(" · ")}
+            {dateSummary}
           </p>
           {participantsSummary || votesSummary ? (
             <p
@@ -565,25 +592,55 @@ export function EventDashboardCard({
       </p>
 
       {!ev._localOnly ? (
-        <>
-          <EventStructuredInfoPanel
-            event={ev}
-            disabled={actionBusy}
-            onUpdated={(eventId, patch) =>
-              onStructuredInfoChange?.(eventId, patch)
-            }
-          />
-          <EventVisibilityControls
-            visibility={ev.visibility}
-            disabled={actionBusy}
-            busy={actionBusy}
-            onChangeVisibility={
-              onVisibilityChange
-                ? (next, opts) => onVisibilityChange(ev.id, next, opts)
-                : undefined
-            }
-          />
-        </>
+        <div
+          data-testid="event-card-info-redirect"
+          style={{
+            margin: "0 0 0.85rem",
+            padding: "0.7rem 0.75rem 0.75rem",
+            borderRadius: "10px",
+            border: "1px solid #e2e8f0",
+            background: "#f8fafc",
+          }}
+        >
+          <h3
+            style={{
+              margin: "0 0 0.4rem",
+              fontSize: "0.78rem",
+              fontWeight: 800,
+              letterSpacing: "0.04em",
+              textTransform: "uppercase",
+              color: "#475569",
+            }}
+          >
+            Informations de l’événement
+          </h3>
+          <p
+            style={{
+              margin: "0 0 0.55rem",
+              fontSize: "0.8rem",
+              color: "#475569",
+              lineHeight: 1.45,
+              fontWeight: 500,
+            }}
+          >
+            Retrouvez les informations générales et les paramètres de visibilité
+            de votre événement dans la configuration du mini-site.
+          </p>
+          <Link
+            href={generalConfigHref}
+            data-testid="event-card-edit-info-link"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              fontSize: "0.8rem",
+              fontWeight: 750,
+              color: "#1d4ed8",
+              textDecoration: "none",
+            }}
+          >
+            Modifier les informations de l’événement
+          </Link>
+        </div>
       ) : null}
 
       {metaLine ? (
@@ -799,46 +856,6 @@ export function EventDashboardCard({
               }}
             >
               <Link
-                href={`/admin/events/${ev.id}/live`}
-                className="avote-universe-link avote-universe-link--live"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "0.55rem 0.95rem",
-                  fontSize: "0.84rem",
-                  fontWeight: 600,
-                  borderRadius: "10px",
-                  textDecoration: "none",
-                  border: "1px solid rgba(59, 130, 246, 0.24)",
-                  background: "rgba(59, 130, 246, 0.12)",
-                  color: "#1e3a8a",
-                  textAlign: "center",
-                }}
-              >
-                <LiveMicroLabel />
-              </Link>
-              <Link
-                href={`/admin/events/${ev.id}/landing`}
-                className="avote-universe-link avote-universe-link--landing"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "0.55rem 0.95rem",
-                  fontSize: "0.84rem",
-                  fontWeight: 700,
-                  borderRadius: "10px",
-                  textDecoration: "none",
-                  border: "1px solid rgba(168, 85, 247, 0.24)",
-                  background: "rgba(168, 85, 247, 0.12)",
-                  color: "#6d28d9",
-                  textAlign: "center",
-                }}
-              >
-                {EVENT_PAGE_NAV_SHORT_EMOJI}
-              </Link>
-              <Link
                 href={`/admin/event/${ev.id}/leads`}
                 style={{
                   display: "inline-flex",
@@ -956,6 +973,7 @@ export function EventDashboardCard({
           gap: "0.55rem",
         }}
         className="avote-event-card-actions"
+        data-testid="event-card-primary-actions"
       >
         <Link
           href={`/admin/event/${ev.id}`}
@@ -980,6 +998,65 @@ export function EventDashboardCard({
         >
           Ouvrir la régie
         </Link>
+
+        {!ev._localOnly ? (
+          <div
+            className="avote-event-card-universe-row"
+            data-testid="event-card-universe-actions"
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+              gap: "0.45rem",
+            }}
+          >
+            <Link
+              href={`/admin/events/${ev.id}/live`}
+              className="avote-universe-link avote-universe-link--live"
+              data-testid="event-card-salle-live"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                minHeight: "40px",
+                padding: "0.55rem 0.95rem",
+                fontSize: "0.84rem",
+                fontWeight: 600,
+                borderRadius: "10px",
+                textDecoration: "none",
+                border: "1px solid rgba(59, 130, 246, 0.24)",
+                background: "rgba(59, 130, 246, 0.12)",
+                color: "#1e3a8a",
+                textAlign: "center",
+                boxSizing: "border-box",
+              }}
+            >
+              <LiveMicroLabel />
+            </Link>
+            <Link
+              href={`/admin/events/${ev.id}/landing`}
+              className="avote-universe-link avote-universe-link--landing"
+              data-testid="event-card-minisite"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                minHeight: "40px",
+                padding: "0.55rem 0.95rem",
+                fontSize: "0.84rem",
+                fontWeight: 700,
+                borderRadius: "10px",
+                textDecoration: "none",
+                border: "1px solid rgba(168, 85, 247, 0.24)",
+                background: "rgba(168, 85, 247, 0.12)",
+                color: "#6d28d9",
+                textAlign: "center",
+                boxSizing: "border-box",
+              }}
+            >
+              {EVENT_PAGE_NAV_SHORT_EMOJI}
+            </Link>
+          </div>
+        ) : null}
 
         {canShowTelecommandeQr ? (
           <TelecommandeQrModal
@@ -1121,6 +1198,9 @@ export function EventDashboardCard({
           .avote-event-card-secondary-grid {
             grid-template-columns: 1fr;
           }
+          .avote-event-card-universe-row {
+            grid-template-columns: 1fr;
+          }
         }
         @media (prefers-reduced-motion: reduce) {
           .avote-event-card,
@@ -1178,3 +1258,43 @@ const secondaryLinkStyle = {
   boxSizing: "border-box",
   textAlign: "center",
 };
+
+function GlobeIcon() {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3a14 14 0 0 1 0 18" />
+      <path d="M12 3a14 14 0 0 0 0 18" />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}

@@ -39,7 +39,7 @@ test("Création : Informations événement repliable, ouvert par défaut", () =>
   assert.match(src, /admin-question-toggle/);
 });
 
-test("Mes événements : cartes repliées par défaut, régie visible", () => {
+test("Mes événements : cartes repliées par défaut, régie + accès directs visibles", () => {
   const src = read("components/admin/EventDashboardCard.jsx");
   assert.match(src, /useState\(false\)/);
   assert.match(src, /detailsOpen/);
@@ -51,11 +51,30 @@ test("Mes événements : cartes repliées par défaut, régie visible", () => {
   assert.match(src, /Ouvrir la régie/);
   assert.match(src, /visibilityLabel/);
   assert.match(src, /isPublicVisibility/);
-  // Actions dépliées conservées
+  assert.match(src, /event-card-visibility-badge/);
+  assert.match(src, /event-card-universe-actions/);
+  assert.match(src, /event-card-salle-live/);
+  assert.match(src, /event-card-minisite/);
+  assert.match(src, /event-card-edit-info-link/);
+  // Actions dépliées conservées (sans duplication Salle live / Mini-site)
   assert.match(src, /Dupliquer/);
   assert.match(src, /Supprimer/);
   assert.match(src, /Ouvrir la salle/);
   assert.match(src, /Statistiques/);
+  const universeStart = src.indexOf("event-card-universe-actions");
+  assert.ok(universeStart > 0);
+  const universeBlock = src.slice(universeStart, universeStart + 1200);
+  assert.match(universeBlock, /\/admin\/events\/\$\{ev\.id\}\/live/);
+  assert.match(universeBlock, /\/admin\/events\/\$\{ev\.id\}\/landing/);
+  // Pas de duplication Salle live / Mini-site dans la partie dépliée
+  const detailsStart = src.indexOf('data-testid="event-card-details"');
+  const detailsEnd = src.indexOf("avote-event-card-actions");
+  assert.ok(detailsStart > 0 && detailsEnd > detailsStart);
+  const detailsBlock = src.slice(detailsStart, detailsEnd);
+  assert.doesNotMatch(detailsBlock, /avote-universe-link--live/);
+  assert.doesNotMatch(detailsBlock, /avote-universe-link--landing/);
+  assert.doesNotMatch(detailsBlock, /event-card-salle-live/);
+  assert.doesNotMatch(detailsBlock, /event-card-minisite/);
 });
 
 if (failed > 0) {
