@@ -66,70 +66,54 @@ const STEPS = [
     n: "1",
     title: "Créez",
     text: "Configurez votre événement et ajoutez vos interactions.",
+    icon: "calendar",
   },
   {
     n: "2",
     title: "Personnalisez",
     text: "Adaptez votre salle live et votre mini-site à votre identité.",
+    icon: "palette",
   },
   {
     n: "3",
     title: "Partagez",
     text: "Diffusez votre lien ou votre QR code auprès de votre public.",
+    icon: "qr",
   },
   {
     n: "4",
     title: "Interagissez",
     text: "Faites participer votre public, analysez les réponses et partagez vos résultats.",
+    icon: "chart",
   },
 ];
 
 const USE_CASES = [
-  "Collectivités",
-  "Entreprises",
-  "Enseignement et formation",
-  "Associations",
-  "Événementiel",
-  "Créateurs de contenu",
+  { label: "Collectivités", icon: "building" },
+  { label: "Entreprises", icon: "office" },
+  { label: "Enseignement et formation", icon: "grad" },
+  { label: "Associations", icon: "people" },
+  { label: "Événementiel", icon: "mic" },
+  { label: "Créateurs de contenu", icon: "video" },
 ];
 
 const MINI_SPACES = [
-  {
-    id: "accueil",
-    title: "Accueil",
-    text: "Présentez votre événement.",
-  },
-  {
-    id: "participer",
-    title: "Participer",
-    text: "Donnez la parole à votre public.",
-  },
-  {
-    id: "resultats",
-    title: "Résultats",
-    text: "Partagez les résultats et statistiques.",
-  },
+  { id: "accueil", title: "Accueil", text: "Présentez votre événement." },
+  { id: "participer", title: "Participer", text: "Donnez la parole à votre public." },
+  { id: "resultats", title: "Résultats", text: "Partagez les résultats et statistiques." },
   {
     id: "journal",
     title: "Journal",
     text: "Publiez vos actualités et articles interactifs.",
   },
-  {
-    id: "galerie",
-    title: "Galerie",
-    text: "Partagez les photos et moments forts.",
-  },
-  {
-    id: "a-propos",
-    title: "À propos",
-    text: "Présentez votre organisation.",
-  },
+  { id: "galerie", title: "Galerie", text: "Partagez les photos et moments forts." },
+  { id: "a-propos", title: "À propos", text: "Présentez votre organisation." },
 ];
 
-function Icon({ name }) {
+function Icon({ name, size = 22 }) {
   const common = {
-    width: 22,
-    height: 22,
+    width: size,
+    height: size,
     viewBox: "0 0 24 24",
     fill: "none",
     stroke: "currentColor",
@@ -263,6 +247,60 @@ function Icon({ name }) {
           <path d="M18 18h2v2h-2z" />
         </svg>
       );
+    case "building":
+      return (
+        <svg {...common}>
+          <path d="M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16" />
+          <path d="M14 10h5a1 1 0 0 1 1 1v10" />
+          <path d="M8 8h2" />
+          <path d="M8 12h2" />
+          <path d="M8 16h2" />
+        </svg>
+      );
+    case "office":
+      return (
+        <svg {...common}>
+          <rect x="4" y="3" width="16" height="18" rx="1.5" />
+          <path d="M9 21v-6h6v6" />
+          <path d="M8 8h2" />
+          <path d="M14 8h2" />
+          <path d="M8 12h2" />
+          <path d="M14 12h2" />
+        </svg>
+      );
+    case "grad":
+      return (
+        <svg {...common}>
+          <path d="M2 9l10-5 10 5-10 5L2 9z" />
+          <path d="M6 11.5v4.5c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5" />
+          <path d="M22 9v6" />
+        </svg>
+      );
+    case "people":
+      return (
+        <svg {...common}>
+          <path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2" />
+          <circle cx="9.5" cy="7" r="3.5" />
+          <path d="M22 21v-2a3.5 3.5 0 0 0-2.6-3.4" />
+          <path d="M16.5 4.2a3.5 3.5 0 0 1 0 5.6" />
+        </svg>
+      );
+    case "mic":
+      return (
+        <svg {...common}>
+          <rect x="9" y="3" width="6" height="11" rx="3" />
+          <path d="M5 11a7 7 0 0 0 14 0" />
+          <path d="M12 18v3" />
+          <path d="M8 21h8" />
+        </svg>
+      );
+    case "video":
+      return (
+        <svg {...common}>
+          <rect x="3" y="6" width="13" height="12" rx="2" />
+          <path d="m16 10 5-3v10l-5-3" />
+        </svg>
+      );
     case "check":
       return (
         <svg {...common} width={16} height={16}>
@@ -298,7 +336,6 @@ function miniIcon(id) {
 }
 
 export default function HomePage() {
-  // Garde les 4 catégories métier dans le bundle (SEO / alignement produit).
   void HERO_FEATURE_CATEGORIES;
 
   return (
@@ -306,12 +343,11 @@ export default function HomePage() {
       <LandingHeader />
 
       <main style={{ ...inner, flex: 1 }}>
-        {/* Section 1 — Hero */}
         <section id="hero" className="home-hero" aria-labelledby="home-hero-title">
           <div className="home-hero-copy">
             <p className="home-eyebrow">{HERO_EYEBROW}</p>
             <h1 id="home-hero-title" className="home-hero-title">
-              <span className="home-hero-title-line">{HERO_TITLE_LINE_1}</span>{" "}
+              <span className="home-hero-title-line">{HERO_TITLE_LINE_1}</span>
               <span className="home-hero-title-accent">{HERO_TITLE_LINE_2}</span>
             </h1>
             <p className="home-hero-sub">{HERO_SUPPORT_TEXT}</p>
@@ -351,37 +387,36 @@ export default function HomePage() {
           </div>
 
           <div className="home-hero-visual" aria-hidden>
-            <div className="home-hero-desk">
-              <div className="home-hero-desk-bar">
-                <span />
-                <span />
-                <span />
+            <div className="home-hero-glow" />
+            <div className="home-device-laptop">
+              <div className="home-device-laptop-lid">
+                <Image
+                  src="/marketing/hero-projection.webp"
+                  alt=""
+                  width={1320}
+                  height={780}
+                  className="home-device-laptop-img"
+                  priority
+                  sizes="(max-width: 900px) 92vw, 540px"
+                />
               </div>
-              <Image
-                src="/marketing/screen-demo.webp"
-                alt=""
-                width={1000}
-                height={620}
-                className="home-hero-desk-img"
-                priority
-                sizes="(max-width: 900px) 92vw, 520px"
-              />
+              <div className="home-device-laptop-base" />
             </div>
-            <div className="home-hero-phone">
+            <div className="home-device-phone">
+              <div className="home-device-phone-notch" />
               <Image
-                src="/marketing/join-demo.webp"
+                src="/marketing/hero-phone-vote.webp"
                 alt=""
-                width={1000}
+                width={520}
                 height={700}
-                className="home-hero-phone-img"
+                className="home-device-phone-img"
                 priority
-                sizes="(max-width: 900px) 46vw, 220px"
+                sizes="(max-width: 900px) 42vw, 210px"
               />
             </div>
           </div>
         </section>
 
-        {/* Section 2 — Deux modes */}
         <section
           id={DEMO_SECTION_ID}
           className="home-section"
@@ -399,60 +434,68 @@ export default function HomePage() {
 
           <div className="home-modes-grid">
             <article className="home-mode-card">
-              <div className="home-mode-top">
-                <span className="home-mode-icon" aria-hidden>
-                  <Icon name="live" />
-                </span>
-                <h3 className="home-h3">Live animé</h3>
+              <div className="home-mode-body">
+                <div className="home-mode-top">
+                  <span className="home-mode-icon" aria-hidden>
+                    <Icon name="live" size={24} />
+                  </span>
+                  <h3 className="home-h3">Live animé</h3>
+                </div>
+                <p className="home-mode-text">
+                  Créez des moments d’interaction en temps réel. Pilotez depuis la
+                  régie, faites participer sur smartphone et projetez les résultats.
+                </p>
+                <Link href={DEMO_LIVE_HREF} className="home-btn home-btn-mode">
+                  Tester le Live animé
+                  <Icon name="arrow" />
+                </Link>
               </div>
-              <p className="home-mode-text">
-                Créez des moments d’interaction en temps réel. Pilotez depuis la
-                régie, faites participer sur smartphone et projetez les résultats.
-              </p>
-              <div className="home-mode-media">
+              <div className="home-mode-media home-mode-media-dark">
                 <Image
-                  src="/marketing/live-anime.webp"
-                  alt="Console Live animé AVOTE — régie et résultats en direct"
-                  width={1280}
+                  src="/marketing/live-projection.webp"
+                  alt="Projection AVOTE — résultats d’un sondage en direct"
+                  width={1360}
                   height={800}
-                  sizes="(max-width: 900px) 100vw, 520px"
+                  sizes="(max-width: 900px) 100vw, 480px"
                 />
               </div>
-              <Link href={DEMO_LIVE_HREF} className="home-text-link">
-                Tester le Live animé
-                <Icon name="arrow" />
-              </Link>
             </article>
 
             <article className="home-mode-card">
-              <div className="home-mode-top">
-                <span className="home-mode-icon" aria-hidden>
-                  <Icon name="phone" />
-                </span>
-                <h3 className="home-h3">Libre-service</h3>
+              <div className="home-mode-body">
+                <div className="home-mode-top">
+                  <span className="home-mode-icon" aria-hidden>
+                    <Icon name="phone" size={24} />
+                  </span>
+                  <h3 className="home-h3">Libre-service</h3>
+                </div>
+                <p className="home-mode-text">
+                  Laissez votre public participer à son rythme. Consultations,
+                  enquêtes et questionnaires sur plusieurs jours, en autonomie.
+                </p>
+                <Link
+                  href={DEMO_SELF_SERVICE_HREF}
+                  className="home-btn home-btn-mode"
+                >
+                  Découvrir le Libre-service
+                  <Icon name="arrow" />
+                </Link>
               </div>
-              <p className="home-mode-text">
-                Laissez votre public participer à son rythme. Consultations,
-                enquêtes et questionnaires sur plusieurs jours, en autonomie.
-              </p>
-              <div className="home-mode-media">
-                <Image
-                  src="/marketing/libre-service.webp"
-                  alt="Mode Libre-service AVOTE — consultation autonome"
-                  width={1280}
-                  height={800}
-                  sizes="(max-width: 900px) 100vw, 520px"
-                />
+              <div className="home-mode-media home-mode-media-phone">
+                <div className="home-mode-phone-frame">
+                  <Image
+                    src="/marketing/libre-service-phone.webp"
+                    alt="Consultation Libre-service AVOTE sur smartphone"
+                    width={780}
+                    height={1400}
+                    sizes="(max-width: 900px) 70vw, 220px"
+                  />
+                </div>
               </div>
-              <Link href={DEMO_SELF_SERVICE_HREF} className="home-text-link">
-                Découvrir le Libre-service
-                <Icon name="arrow" />
-              </Link>
             </article>
           </div>
         </section>
 
-        {/* Section 3 — Mini-site */}
         <section
           id="minisite"
           className="home-section home-minisite-section"
@@ -474,13 +517,11 @@ export default function HomePage() {
                 {MINI_SPACES.map((space) => (
                   <li key={space.id}>
                     <span className="home-minisite-list-ico" aria-hidden>
-                      <Icon name={miniIcon(space.id)} />
+                      <Icon name={miniIcon(space.id)} size={20} />
                     </span>
                     <span>
                       <strong>{space.title}</strong>
-                      <span className="home-minisite-list-text">
-                        {space.text}
-                      </span>
+                      <span className="home-minisite-list-text">{space.text}</span>
                     </span>
                   </li>
                 ))}
@@ -500,9 +541,9 @@ export default function HomePage() {
                 <Image
                   src="/marketing/minisite-ma-ville.webp"
                   alt="Mini-site AVOTE « Ma ville de demain » — Accueil, Participer, Résultats, Journal, Galerie, À propos"
-                  width={1200}
-                  height={840}
-                  sizes="(max-width: 900px) 100vw, 560px"
+                  width={1180}
+                  height={900}
+                  sizes="(max-width: 900px) 100vw, 620px"
                 />
               </div>
             </div>
@@ -510,7 +551,7 @@ export default function HomePage() {
             <div className="home-minisite-cta">
               <Link
                 href={DEMO_MINISITE_HREF}
-                className="home-btn home-btn-on-dark"
+                className="home-btn home-btn-on-dark home-btn-lg"
               >
                 Explorer un véritable mini-site événementiel
                 <Icon name="arrow" />
@@ -519,7 +560,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Section 4 — Avant / pendant / après */}
         <section
           id="cycle"
           className="home-section"
@@ -536,14 +576,14 @@ export default function HomePage() {
           <div className="home-cycle-grid">
             <article className="home-cycle-item">
               <span className="home-cycle-ico" aria-hidden>
-                <Icon name="calendar" />
+                <Icon name="calendar" size={26} />
               </span>
               <h3 className="home-h3">Avant l’événement</h3>
               <p>Informez, préparez et mobilisez votre public.</p>
             </article>
             <article className="home-cycle-item">
               <span className="home-cycle-ico" aria-hidden>
-                <Icon name="live" />
+                <Icon name="live" size={26} />
               </span>
               <h3 className="home-h3">Pendant l’événement</h3>
               <p>
@@ -553,7 +593,7 @@ export default function HomePage() {
             </article>
             <article className="home-cycle-item">
               <span className="home-cycle-ico" aria-hidden>
-                <Icon name="book" />
+                <Icon name="book" size={26} />
               </span>
               <h3 className="home-h3">Après l’événement</h3>
               <p>
@@ -564,7 +604,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Section 5 — Interactions */}
         <section
           id="interactions"
           className="home-section"
@@ -582,7 +621,7 @@ export default function HomePage() {
             {INTERACTIONS.map((item) => (
               <article key={item.id} className="home-interaction-card">
                 <span className="home-interaction-ico" aria-hidden>
-                  <Icon name={interactionIcon(item.id)} />
+                  <Icon name={interactionIcon(item.id)} size={28} />
                 </span>
                 <h3 className="home-h3">{item.title}</h3>
                 <p>{item.text}</p>
@@ -591,7 +630,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Section 6 — Comment ça marche */}
         <section
           id="how"
           className="home-section"
@@ -603,10 +641,16 @@ export default function HomePage() {
             </h2>
           </div>
           <ol className="home-steps">
-            {STEPS.map((step) => (
+            {STEPS.map((step, idx) => (
               <li key={step.n} className="home-step">
+                {idx < STEPS.length - 1 ? (
+                  <span className="home-step-connector" aria-hidden />
+                ) : null}
                 <span className="home-step-n" aria-hidden>
                   {step.n}
+                </span>
+                <span className="home-step-icon" aria-hidden>
+                  <Icon name={step.icon} size={22} />
                 </span>
                 <h3 className="home-h3">{step.title}</h3>
                 <p>{step.text}</p>
@@ -621,7 +665,6 @@ export default function HomePage() {
           </p>
         </section>
 
-        {/* Section 7 — Cas d’utilisation (aussi sur mobile) */}
         <section
           id="usecases"
           className="home-section"
@@ -633,20 +676,24 @@ export default function HomePage() {
             </h2>
           </div>
           <ul className="home-usecases">
-            {USE_CASES.map((label) => (
-              <li key={label}>{label}</li>
+            {USE_CASES.map((item) => (
+              <li key={item.label}>
+                <span className="home-usecase-ico" aria-hidden>
+                  <Icon name={item.icon} size={24} />
+                </span>
+                <span>{item.label}</span>
+              </li>
             ))}
           </ul>
         </section>
 
-        {/* Section 8 — CTA final */}
         <section
           id="cta"
           className="home-section home-final-section"
           aria-labelledby="home-final-title"
         >
           <div className="home-final-panel">
-            <h2 id="home-final-title" className="home-h2 home-h2-on-dark">
+            <h2 id="home-final-title" className="home-h2 home-h2-on-dark home-final-title">
               Votre prochain événement commence ici.
             </h2>
             <p className="home-lead home-lead-on-dark">
@@ -654,11 +701,11 @@ export default function HomePage() {
               parole à votre public.
             </p>
             <div className="home-cta-row home-cta-row-center">
-              <Link href="/admin" className="home-btn home-btn-inverse">
+              <Link href="/admin" className="home-btn home-btn-inverse home-btn-lg">
                 Créer mon événement gratuitement
                 <Icon name="arrow" />
               </Link>
-              <Link href="/pricing" className="home-btn home-btn-ghost">
+              <Link href="/pricing" className="home-btn home-btn-ghost home-btn-lg">
                 Découvrir nos tarifs
                 <Icon name="arrow" />
               </Link>
@@ -680,13 +727,27 @@ export default function HomePage() {
           --av-purple-deep: #4c1d95;
           --av-purple-ink: #2e1065;
           --av-text: #0f172a;
-          --av-muted: #64748b;
+          --av-muted: #475569;
           --av-line: #e2e8f0;
           --av-soft: #f8fafc;
         }
+        /* Header homepage only — Se connecter en violet */
+        .home-root .header-auth-cta--primary {
+          border-color: #7c3aed !important;
+          background: linear-gradient(180deg, #8b5cf6, #7c3aed) !important;
+          box-shadow: 0 8px 22px rgba(124, 58, 237, 0.24) !important;
+        }
+        .home-root .header-auth-cta--primary:focus-visible {
+          outline-color: #c4b5fd !important;
+        }
+        .home-root .header-auth-cta--pending.header-auth-cta--primary {
+          border-color: #ddd6fe !important;
+          background: #ede9fe !important;
+        }
+
         .home-eyebrow {
-          margin: 0 0 0.85rem;
-          font-size: 0.72rem;
+          margin: 0 0 0.7rem;
+          font-size: 0.74rem;
           font-weight: 700;
           letter-spacing: 0.12em;
           text-transform: uppercase;
@@ -695,7 +756,7 @@ export default function HomePage() {
         .home-eyebrow-on-dark { color: #ddd6fe; }
         .home-h2 {
           margin: 0;
-          font-size: clamp(1.45rem, 3.2vw, 2.05rem);
+          font-size: clamp(1.4rem, 3vw, 1.95rem);
           line-height: 1.15;
           letter-spacing: -0.03em;
           font-weight: 800;
@@ -704,26 +765,26 @@ export default function HomePage() {
         .home-h2-on-dark { color: #fff; }
         .home-h3 {
           margin: 0;
-          font-size: 1.05rem;
+          font-size: 1.08rem;
           font-weight: 750;
           color: var(--av-text);
           letter-spacing: -0.02em;
         }
         .home-lead {
-          margin: 0.75rem 0 0;
+          margin: 0.65rem 0 0;
           max-width: 48ch;
           color: var(--av-muted);
-          font-size: clamp(0.95rem, 1.8vw, 1.05rem);
+          font-size: clamp(0.98rem, 1.7vw, 1.08rem);
           line-height: 1.55;
         }
         .home-lead-on-dark { color: #e9d5ff; }
         .home-section {
-          padding: clamp(3.5rem, 8vw, 5.5rem) 0;
+          padding: clamp(2.4rem, 5.5vw, 3.6rem) 0;
         }
         .home-section-head {
           text-align: center;
           max-width: 720px;
-          margin: 0 auto 2rem;
+          margin: 0 auto 1.5rem;
         }
         .home-section-head .home-lead {
           margin-left: auto;
@@ -743,6 +804,10 @@ export default function HomePage() {
           transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
         }
         .home-btn:hover { transform: translateY(-1px); }
+        .home-btn-lg {
+          padding: 1rem 1.45rem;
+          font-size: 1.02rem;
+        }
         .home-btn-primary {
           background: var(--av-purple);
           color: #fff;
@@ -753,48 +818,47 @@ export default function HomePage() {
           color: var(--av-purple-deep);
           border-color: #ddd6fe;
         }
+        .home-btn-mode {
+          margin-top: 1rem;
+          align-self: flex-start;
+          background: var(--av-purple);
+          color: #fff;
+          box-shadow: 0 10px 22px rgba(124, 58, 237, 0.22);
+          font-size: 0.92rem;
+          padding: 0.72rem 1.05rem;
+        }
         .home-btn-on-dark {
           background: #fff;
           color: var(--av-purple-deep);
-          box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+          box-shadow: 0 12px 30px rgba(15, 23, 42, 0.2);
         }
         .home-btn-inverse {
           background: #fff;
           color: var(--av-purple-deep);
+          box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
         }
         .home-btn-ghost {
           background: transparent;
           color: #fff;
-          border-color: rgba(255,255,255,0.45);
+          border-color: rgba(255,255,255,0.5);
         }
         .home-cta-row {
           display: flex;
           flex-wrap: wrap;
           gap: 0.75rem;
-          margin-top: 1.6rem;
+          margin-top: 1.45rem;
         }
         .home-cta-row-center { justify-content: center; }
-        .home-text-link {
-          display: inline-flex;
-          align-items: center;
-          gap: 0.35rem;
-          margin-top: 0.95rem;
-          color: var(--av-purple);
-          font-weight: 700;
-          text-decoration: none;
-          font-size: 0.95rem;
-        }
-        .home-text-link:hover { text-decoration: underline; }
         .home-trust {
           list-style: none;
-          margin: 1.35rem 0 0;
+          margin: 1.2rem 0 0;
           padding: 0;
           display: flex;
           flex-wrap: wrap;
-          gap: 0.65rem 1.1rem;
-          color: #475569;
-          font-size: 0.88rem;
-          font-weight: 550;
+          gap: 0.55rem 1.05rem;
+          color: #334155;
+          font-size: 0.92rem;
+          font-weight: 560;
         }
         .home-trust li {
           display: inline-flex;
@@ -807,72 +871,118 @@ export default function HomePage() {
         }
 
         .home-hero {
+          position: relative;
           display: grid;
-          gap: clamp(2rem, 5vw, 3rem);
+          gap: clamp(1.6rem, 4vw, 2.4rem);
           align-items: center;
-          padding: clamp(2.5rem, 6vw, 4.5rem) 0 clamp(3rem, 7vw, 5rem);
+          padding: clamp(2rem, 5vw, 3.4rem) 0 clamp(2.2rem, 5vw, 3.2rem);
         }
+        .home-hero::before {
+          content: "";
+          position: absolute;
+          inset: -1rem -8% auto;
+          height: min(78%, 520px);
+          border-radius: 40%;
+          background:
+            radial-gradient(ellipse at 70% 40%, rgba(124, 58, 237, 0.16), transparent 62%),
+            radial-gradient(ellipse at 30% 20%, rgba(167, 139, 250, 0.14), transparent 55%);
+          pointer-events: none;
+          z-index: 0;
+        }
+        .home-hero-copy,
+        .home-hero-visual { position: relative; z-index: 1; }
         .home-hero-title {
           margin: 0;
-          font-size: clamp(2rem, 5vw, 3.15rem);
+          display: flex;
+          flex-direction: column;
+          gap: 0.12em;
+          font-size: clamp(2rem, 4.8vw, 3.05rem);
           line-height: 1.08;
           letter-spacing: -0.04em;
           font-weight: 830;
           color: var(--av-text);
-          max-width: 16ch;
+          max-width: 15ch;
         }
+        .home-hero-title-line { color: var(--av-text); }
         .home-hero-title-accent { color: var(--av-purple); }
         .home-hero-sub {
-          margin: 1.05rem 0 0;
+          margin: 1rem 0 0;
           max-width: 42ch;
           color: var(--av-muted);
-          font-size: clamp(1rem, 2vw, 1.12rem);
+          font-size: clamp(1.02rem, 2vw, 1.14rem);
           line-height: 1.6;
         }
         .home-hero-visual {
           position: relative;
-          min-height: 320px;
+          min-height: 300px;
           width: 100%;
-          max-width: 560px;
+          max-width: 580px;
+          margin: 0 auto;
+          padding: 0.5rem 0 1.5rem;
+        }
+        .home-hero-glow {
+          position: absolute;
+          inset: 8% 10% auto;
+          height: 70%;
+          border-radius: 50%;
+          background: radial-gradient(circle, rgba(124, 58, 237, 0.22), transparent 68%);
+          filter: blur(8px);
+          z-index: 0;
+        }
+        .home-device-laptop {
+          position: relative;
+          z-index: 1;
+          width: 92%;
           margin: 0 auto;
         }
-        .home-hero-desk {
-          border-radius: 16px;
+        .home-device-laptop-lid {
+          border-radius: 14px 14px 8px 8px;
           overflow: hidden;
-          border: 1px solid var(--av-line);
-          background: #0f172a;
-          box-shadow: 0 24px 48px rgba(15, 23, 42, 0.14);
+          border: 2px solid #1e293b;
+          background: #0b1220;
+          box-shadow:
+            0 28px 50px rgba(15, 23, 42, 0.22),
+            0 0 0 1px rgba(255,255,255,0.06) inset;
         }
-        .home-hero-desk-bar {
-          display: flex;
-          gap: 0.35rem;
-          padding: 0.55rem 0.75rem;
-          background: #1e293b;
-        }
-        .home-hero-desk-bar span {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          background: #64748b;
-        }
-        .home-hero-desk-img {
+        .home-device-laptop-img {
           display: block;
           width: 100%;
           height: auto;
-          background: #fff;
         }
-        .home-hero-phone {
+        .home-device-laptop-base {
+          height: 10px;
+          margin: 0 auto;
+          width: 104%;
+          margin-left: -2%;
+          border-radius: 0 0 10px 10px;
+          background: linear-gradient(180deg, #334155, #1e293b);
+          box-shadow: 0 8px 16px rgba(15, 23, 42, 0.18);
+        }
+        .home-device-phone {
           position: absolute;
-          right: 4%;
-          bottom: -6%;
-          width: min(42%, 210px);
-          border-radius: 18px;
+          right: 1%;
+          bottom: 0;
+          z-index: 2;
+          width: min(38%, 200px);
+          border-radius: 22px;
           overflow: hidden;
           border: 3px solid #0f172a;
           background: #fff;
-          box-shadow: 0 18px 36px rgba(15, 23, 42, 0.22);
+          box-shadow: 0 22px 40px rgba(15, 23, 42, 0.28);
         }
-        .home-hero-phone-img {
+        .home-device-phone-notch {
+          position: absolute;
+          top: 7px;
+          left: 50%;
+          transform: translateX(-50%);
+          width: 36%;
+          height: 7px;
+          border-radius: 999px;
+          background: #0f172a;
+          z-index: 2;
+          opacity: 0.85;
+        }
+        .home-device-phone-img {
           display: block;
           width: 100%;
           height: auto;
@@ -880,14 +990,20 @@ export default function HomePage() {
 
         .home-modes-grid {
           display: grid;
-          gap: 1.15rem;
+          gap: 1.1rem;
           grid-template-columns: 1fr;
         }
         .home-mode-card {
-          border-radius: 18px;
+          border-radius: 20px;
           border: 1px solid var(--av-line);
-          background: var(--av-soft);
-          padding: 1.2rem 1.2rem 1.25rem;
+          background: #fff;
+          box-shadow: 0 14px 34px rgba(15, 23, 42, 0.05);
+          overflow: hidden;
+          display: grid;
+          grid-template-columns: 1fr;
+        }
+        .home-mode-body {
+          padding: 1.25rem 1.25rem 1.15rem;
           display: flex;
           flex-direction: column;
         }
@@ -898,92 +1014,111 @@ export default function HomePage() {
           margin-bottom: 0.55rem;
         }
         .home-mode-icon {
-          width: 2.35rem;
-          height: 2.35rem;
-          border-radius: 11px;
+          width: 2.55rem;
+          height: 2.55rem;
+          border-radius: 12px;
           display: grid;
           place-items: center;
           color: var(--av-purple);
           background: #f5f3ff;
           border: 1px solid #ede9fe;
+          flex-shrink: 0;
         }
         .home-mode-text {
           margin: 0;
           color: var(--av-muted);
-          font-size: 0.94rem;
-          line-height: 1.5;
+          font-size: 0.98rem;
+          line-height: 1.55;
           flex: 1;
         }
         .home-mode-media {
-          margin-top: 1rem;
-          border-radius: 12px;
-          overflow: hidden;
-          border: 1px solid var(--av-line);
-          background: #fff;
+          background: #0b1220;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          min-height: 220px;
         }
         .home-mode-media img {
           display: block;
           width: 100%;
           height: auto;
         }
-
-        .home-minisite-panel {
-          border-radius: 24px;
+        .home-mode-media-phone {
           background:
-            radial-gradient(700px 240px at 12% 0%, rgba(167, 139, 250, 0.28), transparent 60%),
+            radial-gradient(circle at 50% 20%, rgba(124, 58, 237, 0.18), transparent 55%),
+            linear-gradient(180deg, #f8fafc, #eef2ff);
+          padding: 1.1rem 0;
+        }
+        .home-mode-phone-frame {
+          width: min(56%, 210px);
+          border-radius: 22px;
+          overflow: hidden;
+          border: 3px solid #0f172a;
+          box-shadow: 0 18px 36px rgba(15, 23, 42, 0.18);
+          background: #fff;
+        }
+
+        .home-minisite-section { padding-top: clamp(1.8rem, 4vw, 2.6rem); }
+        .home-minisite-panel {
+          border-radius: 26px;
+          background:
+            radial-gradient(700px 260px at 12% 0%, rgba(167, 139, 250, 0.32), transparent 60%),
             linear-gradient(160deg, #4c1d95 0%, #5b21b6 42%, #2e1065 100%);
-          padding: clamp(1.4rem, 3.8vw, 2.35rem);
+          padding: clamp(1.5rem, 3.6vw, 2.5rem);
           color: #fff;
           display: grid;
-          gap: 1.5rem;
+          gap: 1.35rem;
+          box-shadow: 0 28px 60px rgba(46, 16, 101, 0.28);
         }
         .home-minisite-list {
           list-style: none;
-          margin: 1.35rem 0 0;
+          margin: 1.25rem 0 0;
           padding: 0;
           display: grid;
-          gap: 0.75rem;
+          gap: 0.7rem;
         }
         .home-minisite-list li {
           display: grid;
           grid-template-columns: auto 1fr;
-          gap: 0.7rem;
+          gap: 0.75rem;
           align-items: start;
         }
         .home-minisite-list-ico {
-          width: 2.1rem;
-          height: 2.1rem;
-          border-radius: 10px;
+          width: 2.25rem;
+          height: 2.25rem;
+          border-radius: 11px;
           display: grid;
           place-items: center;
-          background: rgba(255,255,255,0.1);
-          border: 1px solid rgba(255,255,255,0.18);
-          color: #ede9fe;
+          background: rgba(255,255,255,0.12);
+          border: 1px solid rgba(255,255,255,0.2);
+          color: #f5f3ff;
         }
         .home-minisite-list strong {
           display: block;
-          font-size: 0.95rem;
-          font-weight: 750;
+          font-size: 1rem;
+          font-weight: 760;
         }
         .home-minisite-list-text {
           display: block;
-          margin-top: 0.12rem;
-          color: #ddd6fe;
-          font-size: 0.86rem;
+          margin-top: 0.15rem;
+          color: #e9d5ff;
+          font-size: 0.92rem;
           line-height: 1.4;
         }
         .home-browser {
-          border-radius: 14px;
+          border-radius: 16px;
           overflow: hidden;
           background: #0f172a;
-          border: 1px solid rgba(255,255,255,0.14);
-          box-shadow: 0 24px 48px rgba(15, 23, 42, 0.35);
+          border: 1px solid rgba(255,255,255,0.16);
+          box-shadow: 0 28px 56px rgba(15, 23, 42, 0.4);
+          transform: scale(1.02);
+          transform-origin: center;
         }
         .home-browser-bar {
           display: flex;
           align-items: center;
           gap: 0.35rem;
-          padding: 0.55rem 0.7rem;
+          padding: 0.6rem 0.75rem;
           background: #1e293b;
         }
         .home-browser-bar > span {
@@ -997,7 +1132,7 @@ export default function HomePage() {
           margin: 0 0 0 0.45rem;
           flex: 1;
           min-width: 0;
-          font-size: 0.68rem;
+          font-size: 0.7rem;
           color: #94a3b8;
           white-space: nowrap;
           overflow: hidden;
@@ -1013,52 +1148,72 @@ export default function HomePage() {
           display: flex;
           justify-content: center;
           grid-column: 1 / -1;
+          margin-top: 0.25rem;
         }
 
         .home-cycle-head {
           max-width: 520px;
-          margin-bottom: 1.75rem;
+          margin-bottom: 1.35rem;
         }
         .home-cycle-grid {
           display: grid;
-          gap: 1rem;
+          gap: 0.9rem;
           grid-template-columns: 1fr;
         }
         .home-cycle-item {
-          padding: 0.35rem 0;
+          padding: 1.15rem 1.1rem;
+          border-radius: 16px;
+          background: var(--av-soft);
+          border: 1px solid var(--av-line);
         }
         .home-cycle-ico {
           display: inline-flex;
+          width: 2.7rem;
+          height: 2.7rem;
+          border-radius: 12px;
+          place-items: center;
+          display: grid;
           color: var(--av-purple);
-          margin-bottom: 0.55rem;
+          background: #f5f3ff;
+          border: 1px solid #ede9fe;
+          margin-bottom: 0.7rem;
         }
         .home-cycle-item p {
-          margin: 0.4rem 0 0;
+          margin: 0.45rem 0 0;
           color: var(--av-muted);
-          font-size: 0.92rem;
+          font-size: 0.96rem;
           line-height: 1.5;
         }
 
         .home-interactions-grid {
           display: grid;
-          gap: 0.9rem;
+          gap: 0.85rem;
           grid-template-columns: 1fr 1fr;
         }
         .home-interaction-card {
-          padding: 1rem 0.9rem;
-          border-radius: 14px;
-          background: var(--av-soft);
+          padding: 1.2rem 1.05rem;
+          border-radius: 16px;
+          background: #fff;
           border: 1px solid var(--av-line);
+          box-shadow: 0 10px 24px rgba(15, 23, 42, 0.04);
+          min-height: 100%;
         }
         .home-interaction-ico {
           display: inline-flex;
+          width: 2.8rem;
+          height: 2.8rem;
+          border-radius: 12px;
+          place-items: center;
+          display: grid;
           color: var(--av-purple);
-          margin-bottom: 0.55rem;
+          background: #f5f3ff;
+          border: 1px solid #ede9fe;
+          margin-bottom: 0.7rem;
         }
         .home-interaction-card p {
-          margin: 0.4rem 0 0;
+          margin: 0.45rem 0 0;
           color: var(--av-muted);
-          font-size: 0.86rem;
+          font-size: 0.92rem;
           line-height: 1.45;
         }
 
@@ -1067,48 +1222,55 @@ export default function HomePage() {
           margin: 0;
           padding: 0;
           display: grid;
-          gap: 1rem;
+          gap: 0.9rem;
           grid-template-columns: 1fr;
-          counter-reset: none;
         }
         .home-step {
           position: relative;
-          padding: 0.2rem 0 0.2rem 3.1rem;
+          padding: 1.1rem 1rem 1.1rem 1rem;
+          border-radius: 16px;
+          border: 1px solid var(--av-line);
+          background: #fff;
         }
         .home-step-n {
-          position: absolute;
-          left: 0;
-          top: 0.1rem;
-          width: 2.2rem;
-          height: 2.2rem;
-          border-radius: 999px;
-          display: grid;
+          display: inline-grid;
           place-items: center;
-          background: #f5f3ff;
-          border: 1px solid #ddd6fe;
-          color: var(--av-purple);
+          width: 2.3rem;
+          height: 2.3rem;
+          border-radius: 999px;
+          background: var(--av-purple);
+          color: #fff;
           font-weight: 800;
-          font-size: 0.9rem;
+          font-size: 0.95rem;
+          margin-bottom: 0.65rem;
+        }
+        .home-step-icon {
+          display: inline-flex;
+          margin-left: 0.45rem;
+          color: var(--av-purple);
+          vertical-align: middle;
+          margin-bottom: 0.65rem;
         }
         .home-step p {
-          margin: 0.35rem 0 0;
+          margin: 0.4rem 0 0;
           color: var(--av-muted);
-          font-size: 0.9rem;
+          font-size: 0.93rem;
           line-height: 1.45;
         }
+        .home-step-connector { display: none; }
         .home-how-note {
-          margin: 1.5rem auto 0;
+          margin: 1.25rem auto 0;
           max-width: 42rem;
           display: flex;
           align-items: center;
           justify-content: center;
           gap: 0.55rem;
-          padding: 0.75rem 1rem;
+          padding: 0.8rem 1rem;
           border-radius: 12px;
           background: var(--av-soft);
           border: 1px solid var(--av-line);
-          color: #475569;
-          font-size: 0.9rem;
+          color: #334155;
+          font-size: 0.94rem;
           font-weight: 600;
           text-align: center;
         }
@@ -1127,35 +1289,56 @@ export default function HomePage() {
         }
         .home-usecases li {
           text-align: center;
-          padding: 0.95rem 0.6rem;
-          border-radius: 12px;
+          padding: 1.05rem 0.7rem;
+          border-radius: 14px;
           border: 1px solid var(--av-line);
           background: #fff;
-          font-size: 0.88rem;
+          font-size: 0.9rem;
           font-weight: 650;
           color: #334155;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 0.55rem;
+          min-height: 100%;
+        }
+        .home-usecase-ico {
+          width: 2.6rem;
+          height: 2.6rem;
+          border-radius: 12px;
+          display: grid;
+          place-items: center;
+          color: var(--av-purple);
+          background: #f5f3ff;
+          border: 1px solid #ede9fe;
         }
 
+        .home-final-section { padding-bottom: clamp(2.2rem, 5vw, 3rem); }
         .home-final-panel {
-          border-radius: 24px;
-          padding: clamp(2rem, 5vw, 3rem) clamp(1.2rem, 3vw, 2rem);
+          border-radius: 26px;
+          padding: clamp(2.2rem, 5vw, 3.2rem) clamp(1.2rem, 3vw, 2rem);
           text-align: center;
           background:
-            radial-gradient(600px 200px at 50% 0%, rgba(167, 139, 250, 0.35), transparent 65%),
+            radial-gradient(600px 200px at 50% 0%, rgba(167, 139, 250, 0.38), transparent 65%),
             linear-gradient(155deg, #5b21b6 0%, #4c1d95 50%, #2e1065 100%);
+          box-shadow: 0 24px 50px rgba(46, 16, 101, 0.25);
+        }
+        .home-final-title {
+          font-size: clamp(1.55rem, 3.4vw, 2.15rem) !important;
         }
         .home-final-panel .home-lead {
           margin-left: auto;
           margin-right: auto;
+          font-size: 1.05rem;
         }
         .home-final-micro {
-          margin: 1.1rem 0 0;
+          margin: 1.15rem 0 0;
           color: #ddd6fe;
-          font-size: 0.82rem;
+          font-size: 0.88rem;
         }
         .home-footer {
           border-top: 1px solid var(--av-line);
-          padding: 1.5rem 1.25rem;
+          padding: 1.35rem 1.25rem;
           text-align: center;
           font-size: 0.875rem;
           color: #94a3b8;
@@ -1163,28 +1346,50 @@ export default function HomePage() {
 
         @media (min-width: 760px) {
           .home-modes-grid { grid-template-columns: 1fr 1fr; }
-          .home-cycle-grid { grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
-          .home-steps { grid-template-columns: repeat(4, 1fr); gap: 1.1rem; }
-          .home-step { padding-left: 0; padding-top: 2.8rem; }
-          .home-step-n { top: 0; }
+          .home-mode-card {
+            grid-template-columns: 1.05fr 0.95fr;
+            align-items: stretch;
+          }
+          .home-mode-media { min-height: 100%; }
+          .home-cycle-grid { grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+          .home-steps {
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.85rem;
+          }
+          .home-step-connector {
+            display: block;
+            position: absolute;
+            top: 2.1rem;
+            right: -0.55rem;
+            width: calc(100% - 2.6rem);
+            height: 2px;
+            background: linear-gradient(90deg, #c4b5fd, #ddd6fe);
+            z-index: 0;
+            pointer-events: none;
+            left: 2.6rem;
+            width: calc(100% - 1.4rem);
+          }
+          .home-step:last-child .home-step-connector { display: none; }
           .home-usecases { grid-template-columns: repeat(3, 1fr); }
         }
         @media (min-width: 980px) {
           .home-hero {
-            grid-template-columns: minmax(0, 1.05fr) minmax(420px, 1fr);
-            gap: 2.5rem;
+            grid-template-columns: minmax(0, 1.02fr) minmax(440px, 1.05fr);
+            gap: 2.2rem;
           }
           .home-minisite-panel {
-            grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+            grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.15fr);
             align-items: center;
+            gap: 1.75rem 1.5rem;
           }
-          .home-minisite-cta { margin-top: 0.25rem; }
+          .home-minisite-visual { align-self: stretch; display: flex; }
+          .home-browser { width: 100%; transform: none; }
           .home-interactions-grid { grid-template-columns: repeat(4, 1fr); }
           .home-usecases { grid-template-columns: repeat(6, 1fr); }
           .home-cycle-head {
             display: grid;
             grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-            gap: 1.5rem;
+            gap: 1.25rem;
             align-items: end;
             max-width: none;
           }
@@ -1193,6 +1398,8 @@ export default function HomePage() {
         @media (max-width: 759px) {
           .home-hero-title { max-width: none; }
           .home-interactions-grid { grid-template-columns: 1fr; }
+          .home-device-phone { width: min(42%, 170px); }
+          .home-mode-phone-frame { width: min(48%, 190px); }
         }
         @media (prefers-reduced-motion: reduce) {
           .home-btn { transition: none; }
