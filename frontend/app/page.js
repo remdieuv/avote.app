@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import {
@@ -184,37 +185,22 @@ function HeroMockup() {
   );
 }
 
-/** Mockup décoratif : page publique événement (galerie + accès live). */
+/** Illustration de présentation du mini-site (devices). */
 function EventPublicPageMockup() {
   return (
-    <div className="event-page-mockup-wrap" aria-hidden>
-      <div className="event-page-phone">
-        <div className="event-page-phone-top">
-          <div className="event-page-phone-notch" />
-        </div>
-        <div className="event-page-phone-screen">
-          <div className="event-page-cover" />
-          <div className="event-page-phone-body">
-            <p className="event-page-event-eyebrow">Page événement · avote.app/e/…</p>
-            <h3 className="event-page-event-title">Soirée Innovation 2026</h3>
-            <p className="event-page-event-meta">
-              Jeudi 12 juin · Paris · Accès live inclus
-            </p>
-            <p className="event-page-gallery-label">Galerie live</p>
-            <div className="event-page-gallery">
-              <span className="event-page-photo event-page-photo-a" />
-              <span className="event-page-photo event-page-photo-b" />
-              <span className="event-page-photo event-page-photo-c" />
-              <span className="event-page-photo event-page-photo-d" />
-            </div>
-            <button type="button" className="event-page-join-btn">
-              Rejoindre le live
-            </button>
-          </div>
-        </div>
-      </div>
-      <span className="event-page-link-chip">Lien unique partageable</span>
-    </div>
+    <figure className="event-page-mockup-wrap">
+      <Image
+        src="/marketing/minisite-avote.webp"
+        alt="Illustration de présentation du mini-site AVOTE : consultation citoyenne sur ordinateur, vote sur smartphone et résultats en direct sur tablette"
+        width={1672}
+        height={941}
+        className="event-page-mockup-img"
+        sizes="(max-width: 900px) 92vw, 850px"
+      />
+      <figcaption className="event-page-mockup-caption">
+        Illustration de présentation
+      </figcaption>
+    </figure>
   );
 }
 
@@ -1864,156 +1850,39 @@ export default function HomePage() {
           }
         }
         .event-page-mockup-slot {
-          margin-top: clamp(1.35rem, 3.2vw, 1.85rem);
+          margin-top: clamp(1rem, 2.4vw, 1.35rem);
+          margin-bottom: clamp(0.35rem, 1vw, 0.55rem);
           display: flex;
           justify-content: center;
         }
         .event-page-mockup-wrap {
           position: relative;
-          width: min(100%, 320px);
+          width: min(100%, 850px);
+          margin: 0 auto;
           display: flex;
-          justify-content: center;
+          flex-direction: column;
+          align-items: center;
           isolation: isolate;
         }
-        .event-page-mockup-wrap::before {
-          content: "";
-          position: absolute;
-          inset: 8% 5% auto;
-          height: 55%;
-          border-radius: 999px;
-          background: radial-gradient(circle, rgba(124, 58, 237, 0.2), transparent 70%);
-          filter: blur(10px);
-          z-index: 0;
-          pointer-events: none;
-        }
-        .event-page-phone {
-          position: relative;
-          z-index: 1;
-          width: min(78vw, 300px);
-          border-radius: 1.85rem;
-          padding: 0.44rem;
-          background: linear-gradient(145deg, #0f172a 0%, #334155 100%);
-          box-shadow:
-            0 28px 52px rgba(15, 23, 42, 0.22),
-            0 0 0 1px rgba(255, 255, 255, 0.12) inset;
-          animation: eventPageFloat 5.2s ease-in-out infinite;
-        }
-        .event-page-phone-top {
-          height: 20px;
-          display: flex;
-          justify-content: center;
-          align-items: center;
-        }
-        .event-page-phone-notch {
-          width: 64px;
-          height: 5px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.18);
-        }
-        .event-page-phone-screen {
-          border-radius: 1.35rem;
-          overflow: hidden;
-          border: 1px solid #e2e8f0;
-          background: #fff;
-          display: flex;
-          flex-direction: column;
-        }
-        .event-page-cover {
-          height: 108px;
-          background:
-            linear-gradient(125deg, rgba(15, 23, 42, 0.15) 0%, transparent 55%),
-            linear-gradient(135deg, #6366f1 0%, #7c3aed 42%, #a855f7 100%);
-        }
-        .event-page-phone-body {
-          padding: 0.75rem 0.8rem 0.9rem;
-          display: flex;
-          flex-direction: column;
-          gap: 0.35rem;
-          min-height: 0;
-        }
-        .event-page-event-eyebrow {
-          margin: 0;
-          font-size: 0.58rem;
-          font-weight: 700;
-          letter-spacing: 0.04em;
-          text-transform: uppercase;
-          color: #94a3b8;
-        }
-        .event-page-event-title {
-          margin: 0;
-          font-size: 0.92rem;
-          font-weight: 800;
-          line-height: 1.25;
-          color: #0f172a;
-          letter-spacing: -0.02em;
-        }
-        .event-page-event-meta {
-          margin: 0 0 0.35rem;
-          font-size: 0.64rem;
-          line-height: 1.4;
-          color: #64748b;
-          font-weight: 500;
-        }
-        .event-page-gallery-label {
-          margin: 0.15rem 0 0;
-          font-size: 0.62rem;
-          font-weight: 700;
-          color: #6d28d9;
-          letter-spacing: 0.05em;
-          text-transform: uppercase;
-        }
-        .event-page-gallery {
-          display: grid;
-          grid-template-columns: repeat(2, 1fr);
-          gap: 0.35rem;
-        }
-        .event-page-photo {
+        .event-page-mockup-img {
           display: block;
-          aspect-ratio: 1 / 1;
-          border-radius: 8px;
-          border: 1px solid #e9d5ff;
+          width: auto;
+          max-width: 100%;
+          height: auto;
+          max-height: min(46vw, 400px);
         }
-        .event-page-photo-a {
-          background: linear-gradient(145deg, #c4b5fd 0%, #8b5cf6 100%);
+        .event-page-mockup-caption {
+          margin: 0.4rem 0 0;
+          font-size: 0.72rem;
+          line-height: 1.35;
+          color: #94a3b8;
+          font-weight: 500;
+          text-align: center;
         }
-        .event-page-photo-b {
-          background: linear-gradient(145deg, #fbcfe8 0%, #f472b6 100%);
-        }
-        .event-page-photo-c {
-          background: linear-gradient(145deg, #bfdbfe 0%, #60a5fa 100%);
-        }
-        .event-page-photo-d {
-          background: linear-gradient(145deg, #fde68a 0%, #f59e0b 100%);
-        }
-        .event-page-join-btn {
-          margin-top: 0.45rem;
-          width: 100%;
-          border: 1px solid #6d28d9;
-          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
-          color: #fff;
-          border-radius: 10px;
-          padding: 0.52rem 0.65rem;
-          font-size: 0.74rem;
-          font-weight: 760;
-          box-shadow: 0 8px 18px rgba(124, 58, 237, 0.22);
-          cursor: default;
-        }
-        .event-page-link-chip {
-          position: absolute;
-          right: -4%;
-          bottom: 14%;
-          z-index: 2;
-          max-width: 42%;
-          padding: 0.38rem 0.55rem;
-          border-radius: 10px;
-          border: 1px solid #e9d5ff;
-          background: rgba(255, 255, 255, 0.94);
-          font-size: 0.62rem;
-          font-weight: 700;
-          color: #5b21b6;
-          line-height: 1.3;
-          box-shadow: 0 10px 24px rgba(91, 33, 182, 0.12);
-          backdrop-filter: blur(8px);
+        @media (max-width: 759px) {
+          .event-page-mockup-img {
+            max-height: min(52vw, 260px);
+          }
         }
         .event-page-steps {
           margin-top: clamp(1.25rem, 3vw, 1.65rem);
@@ -2079,30 +1948,10 @@ export default function HomePage() {
           background: #fff !important;
           border-color: #a78bfa !important;
         }
-        @keyframes eventPageFloat {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-6px); }
-        }
         @media (min-width: 900px) {
           .event-page-steps {
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 0.95rem;
-          }
-        }
-        @media (max-width: 759px) {
-          .event-page-link-chip {
-            right: 0;
-            bottom: auto;
-            top: 4%;
-            max-width: 48%;
-          }
-          .event-page-phone {
-            animation: none;
-          }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .event-page-phone {
-            animation: none;
           }
         }
         .live-premium-wrap {
