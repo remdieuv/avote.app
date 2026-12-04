@@ -1221,7 +1221,7 @@ export function JoinLiveHub({ slug }) {
   const carteCentral = useMemo(
     () => ({
       width: "100%",
-      maxWidth: "min(36rem, 100%)",
+      maxWidth: "min(48rem, 100%)",
       padding: "clamp(1.35rem, 4vw, 2.35rem) clamp(1.1rem, 4vw, 2rem)",
       borderRadius: "20px",
       border: joinCardSurfaces.border,
@@ -1232,6 +1232,126 @@ export function JoinLiveHub({ slug }) {
     }),
     [joinCardSurfaces],
   );
+
+  const participationMaxWidth = "min(48rem, 100%)";
+
+  const infoSectionBlock = showInfoSection ? (
+    <section
+      data-testid="join-info-section"
+      style={{
+        width: "100%",
+        maxWidth: participationMaxWidth,
+        marginTop: "1rem",
+        borderRadius: "12px",
+        border: `1px solid ${palette.headerBorder}`,
+        background: palette.cardBg,
+        padding: "0.75rem 0.85rem",
+        boxSizing: "border-box",
+      }}
+    >
+      {effectiveInfoSectionTitle ? (
+        <p
+          style={{
+            margin: 0,
+            fontSize: "0.78rem",
+            fontWeight: 800,
+            color: palette.fg2,
+          }}
+        >
+          {effectiveInfoSectionTitle}
+        </p>
+      ) : null}
+      {effectiveInfoSectionText ? (
+        <p
+          style={{
+            margin: effectiveInfoSectionTitle ? "0.32rem 0 0" : "0",
+            fontSize: "0.8rem",
+            lineHeight: 1.45,
+            color: palette.muted,
+            whiteSpace: "pre-wrap",
+          }}
+        >
+          {effectiveInfoSectionText}
+        </p>
+      ) : null}
+      <div
+        style={{
+          marginTop:
+            effectiveInfoSectionTitle || effectiveInfoSectionText
+              ? "0.58rem"
+              : 0,
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "0.5rem",
+        }}
+      >
+        {effectiveInfoPrimaryCtaLabel && effectiveInfoPrimaryCtaUrl ? (
+          <a
+            href={effectiveInfoPrimaryCtaUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "0.45rem 0.68rem",
+              borderRadius: "9px",
+              textDecoration: "none",
+              fontSize: "0.78rem",
+              fontWeight: 700,
+              color: "#fff",
+              background: accent,
+            }}
+          >
+            ↗ {effectiveInfoPrimaryCtaLabel}
+          </a>
+        ) : null}
+        {effectiveInfoSecondaryCtaLabel && effectiveInfoSecondaryCtaUrl ? (
+          <a
+            href={effectiveInfoSecondaryCtaUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "0.45rem 0.68rem",
+              borderRadius: "9px",
+              textDecoration: "none",
+              fontSize: "0.78rem",
+              fontWeight: 700,
+              color: palette.fg2,
+              border: `1px solid ${palette.headerBorder}`,
+              background: palette.cardBg,
+            }}
+          >
+            ↗ {effectiveInfoSecondaryCtaLabel}
+          </a>
+        ) : null}
+      </div>
+    </section>
+  ) : null;
+
+  const progressionBlock =
+    !loading && !error && progressionLigne ? (
+      <p
+        data-testid="join-progress-counter"
+        style={{
+          margin: "0 0 0.65rem 0",
+          width: "100%",
+          maxWidth: participationMaxWidth,
+          fontSize: "0.8rem",
+          fontWeight: 600,
+          letterSpacing: "0.06em",
+          textTransform: "uppercase",
+          color: palette.muted,
+          textAlign: "center",
+          boxSizing: "border-box",
+        }}
+      >
+        {progressionLigne}
+      </p>
+    ) : null;
 
   const piedEncouragement =
     roomIsFull || embedPollSurface || embedSelfServicePoll || selfServiceHub
@@ -1453,22 +1573,8 @@ export function JoinLiveHub({ slug }) {
         palette={palette}
         isDark={isDark}
       >
-        {!loading && !error && progressionLigne ? (
-          <p
-            style={{
-              margin: "0.45rem 0 0 0",
-              fontSize: "0.8rem",
-              fontWeight: 600,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              color: palette.muted,
-            }}
-          >
-            {progressionLigne}
-          </p>
-        ) : null}
         {!loading && !error && landingEnabled ? (
-          <div style={{ marginTop: "0.65rem" }}>
+          <div style={{ marginTop: "0.5rem" }}>
             <Link
               href={`/e/${encodeURIComponent(slug)}`}
               style={{
@@ -1479,7 +1585,9 @@ export function JoinLiveHub({ slug }) {
                 padding: "0.45rem 0.75rem",
                 borderRadius: "10px",
                 border: `1px solid ${palette.headerBorder}`,
-                background: isDark ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.82)",
+                background: isDark
+                  ? "rgba(255,255,255,0.1)"
+                  : "rgba(255,255,255,0.82)",
                 color: palette.fg2,
                 textDecoration: "none",
                 fontSize: "0.82rem",
@@ -1497,108 +1605,16 @@ export function JoinLiveHub({ slug }) {
             </Link>
           </div>
         ) : null}
-        {showInfoSection ? (
-          <section
-            style={{
-              marginTop: "0.75rem",
-              borderRadius: "12px",
-              border: `1px solid ${palette.headerBorder}`,
-              background: palette.cardBg,
-              padding: "0.75rem 0.85rem",
-              boxSizing: "border-box",
-              maxWidth: "40rem",
-            }}
-          >
-            {effectiveInfoSectionTitle ? (
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: "0.78rem",
-                  fontWeight: 800,
-                  color: palette.fg2,
-                }}
-              >
-                {effectiveInfoSectionTitle}
-              </p>
-            ) : null}
-            {effectiveInfoSectionText ? (
-              <p
-                style={{
-                  margin: effectiveInfoSectionTitle ? "0.32rem 0 0" : "0",
-                  fontSize: "0.8rem",
-                  lineHeight: 1.45,
-                  color: palette.muted,
-                }}
-              >
-                {effectiveInfoSectionText}
-              </p>
-            ) : null}
-            <div
-              style={{
-                marginTop:
-                  effectiveInfoSectionTitle || effectiveInfoSectionText
-                    ? "0.58rem"
-                    : 0,
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.5rem",
-              }}
-            >
-              {effectiveInfoPrimaryCtaLabel && effectiveInfoPrimaryCtaUrl ? (
-                <a
-                  href={effectiveInfoPrimaryCtaUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: "0.45rem 0.68rem",
-                    borderRadius: "9px",
-                    textDecoration: "none",
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    color: "#fff",
-                    background: palette.link,
-                  }}
-                >
-                  ↗ {effectiveInfoPrimaryCtaLabel}
-                </a>
-              ) : null}
-              {effectiveInfoSecondaryCtaLabel && effectiveInfoSecondaryCtaUrl ? (
-                <a
-                  href={effectiveInfoSecondaryCtaUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: "0.45rem 0.68rem",
-                    borderRadius: "9px",
-                    textDecoration: "none",
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    color: palette.fg2,
-                    border: `1px solid ${palette.headerBorder}`,
-                    background: palette.cardBg,
-                  }}
-                >
-                  ↗ {effectiveInfoSecondaryCtaLabel}
-                </a>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
       </ExperienceHeader>
 
       <div className="join-live-zone" style={zoneMain}>
+        {progressionBlock}
         {showOfflineBanner ? (
           <div
             role="status"
             style={{
               width: "100%",
-              maxWidth: "min(36rem, 100%)",
+              maxWidth: participationMaxWidth,
               marginBottom: "0.85rem",
               padding: "0.85rem 1rem",
               borderRadius: "14px",
@@ -1710,7 +1726,7 @@ export function JoinLiveHub({ slug }) {
                   onClick={handleBackToSelfServiceCatalog}
                   style={{
                     alignSelf: "flex-start",
-                    maxWidth: "36rem",
+                    maxWidth: participationMaxWidth,
                     width: "100%",
                     margin: "0 auto",
                     padding: "0.55rem 0.85rem",
@@ -1762,11 +1778,10 @@ export function JoinLiveHub({ slug }) {
                 style={{
                   ...carteCentral,
                   textAlign: "left",
-                  maxWidth: "min(36rem, 100%)",
                 }}
               >
                 <SelfServiceJoinCatalog
-                  eventTitle={eventTitle}
+                  eventTitle={null}
                   consultationOpen={Boolean(selfServiceOpen)}
                   catalogPolls={catalogPolls}
                   votedPollIds={votedPollIds}
@@ -1812,7 +1827,7 @@ export function JoinLiveHub({ slug }) {
             <section
               style={{
                 width: "100%",
-                maxWidth: "36rem",
+                maxWidth: participationMaxWidth,
                 marginTop: "1rem",
                 textAlign: "left",
                 borderRadius: "14px",
@@ -1913,7 +1928,7 @@ export function JoinLiveHub({ slug }) {
             <details
               style={{
                 width: "100%",
-                maxWidth: "36rem",
+                maxWidth: participationMaxWidth,
                 marginTop: "1.25rem",
                 textAlign: "left",
               }}
@@ -2005,6 +2020,8 @@ export function JoinLiveHub({ slug }) {
             </details>
           )
         ) : null}
+
+        {infoSectionBlock}
       </div>
 
       {!loading && !error && eventId && scene !== "finished" ? (

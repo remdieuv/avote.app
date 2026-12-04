@@ -55,6 +55,16 @@ test("palette sombre : titres clairs + cartes opaques", () => {
   assert.match(light.cardBg, /255/);
 });
 
+test("palette sombre : liens dérivés de la couleur principale (pas de bleu figé)", () => {
+  const accent = "#168B78";
+  const dark = createJoinRoomPalette(true, accent);
+  const light = createJoinRoomPalette(false, accent);
+  assert.match(String(dark.link), /168B78|#168B78|color-mix/i);
+  assert.doesNotMatch(String(dark.link), /#93c5fd/i);
+  assert.equal(light.link, accent);
+  assert.equal(dark.accent, accent);
+});
+
 test("SelfServiceJoinCatalog accepte isDark/palette (plus de #0f172a figé seul)", () => {
   assert.match(catalog, /isDark/);
   assert.match(catalog, /palette/);

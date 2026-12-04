@@ -33,6 +33,8 @@ export function joinRoomAccent(primaryColor) {
  * @param {string} accent
  */
 export function createJoinRoomPalette(isDark, accent) {
+  const safeAccent =
+    accent && /^#[0-9A-Fa-f]{6}$/.test(accent) ? accent : "#2563eb";
   return {
     fg: isDark ? "#f8fafc" : "#0f172a",
     fg2: isDark ? "#e2e8f0" : "#334155",
@@ -48,7 +50,11 @@ export function createJoinRoomPalette(isDark, accent) {
       ? "rgba(148, 163, 184, 0.16)"
       : "rgba(15, 23, 42, 0.08)",
     footerBg: isDark ? "rgba(2, 6, 23, 0.45)" : "rgba(248,250,252,0.92)",
-    link: isDark ? "#93c5fd" : accent,
+    // Toujours dérivé de la couleur principale (pas de bleu figé en sombre).
+    link: isDark
+      ? `color-mix(in srgb, ${safeAccent} 78%, #ffffff)`
+      : safeAccent,
+    accent: safeAccent,
   };
 }
 
@@ -113,7 +119,7 @@ export function buildJoinRoomShellStyle({
 export function glassPanelStyle({ palette, isDark, textAlign = "center" }) {
   return {
     width: "100%",
-    maxWidth: "min(42rem, 100%)",
+    maxWidth: "min(48rem, 100%)",
     padding: "clamp(1.35rem, 4vw, 2rem) clamp(1.15rem, 4vw, 1.85rem)",
     borderRadius: "20px",
     border: `1px solid ${palette.cardBorder}`,

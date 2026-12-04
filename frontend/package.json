@@ -62,6 +62,7 @@
     "test:customization-save-isolation": "node scripts/test-customization-save-isolation.mjs",
     "test:live-admin-shell-lot2": "node scripts/test-live-admin-shell-lot2.mjs",
     "test:live-dark-theme-contrast": "node scripts/test-live-dark-theme-contrast.mjs",
+    "test:lot1-salle-live": "node scripts/test-lot1-salle-live-optimisation.mjs",
     "test:landing-admin-ux-lot1": "node scripts/test-landing-admin-ux-lot1.mjs",
     "test:landing-admin-shell-lot1": "node scripts/test-landing-admin-shell-lot1.mjs",
     "test:landing-admin-lot2-ui": "node scripts/test-landing-admin-lot2-ui.mjs",

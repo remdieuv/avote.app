@@ -79,7 +79,7 @@ export function JoinDemoExperience({ variant = "hub" } = {}) {
 
   const joinCtaGradient = useMemo(
     () =>
-      `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 40%, ${isDark ? "#1e1b4b" : "#c7d2fe"}))`,
+      `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 55%, ${isDark ? "#0f172a" : "#ffffff"}))`,
     [accent, isDark],
   );
 
@@ -611,5 +611,5 @@ function ResultBar({ label, pct, isMine, accent, palette, isDark, animated }) {
 }
 
 function joinBarGradient(accent, isDark) {
-  return `linear-gradient(90deg, ${accent}, color-mix(in srgb, ${accent} 65%, ${isDark ? "#6366f1" : "#818cf8"}))`;
+  return `linear-gradient(90deg, ${accent}, color-mix(in srgb, ${accent} 70%, ${isDark ? "#0f172a" : "#94a3b8"}))`;
 }

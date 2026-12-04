@@ -67,7 +67,7 @@ export function SelfServiceJoinCatalog({
   const optionBg = isDark ? "rgba(15, 23, 42, 0.55)" : "#fff";
   const optionBgSelected = isDark
     ? `color-mix(in srgb, ${accent} 22%, rgba(15, 23, 42, 0.75))`
-    : "#eff6ff";
+    : `color-mix(in srgb, ${accent} 12%, #ffffff)`;
   const optionBorder = isDark
     ? "rgba(148, 163, 184, 0.28)"
     : "#cbd5e1";
@@ -79,7 +79,7 @@ export function SelfServiceJoinCatalog({
 
   return (
     <div
-      style={{ width: "100%", maxWidth: "36rem", margin: "0 auto" }}
+      style={{ width: "100%", maxWidth: "min(48rem, 100%)", margin: "0 auto" }}
       data-testid="self-service-join-catalog"
       data-theme={isDark ? "dark" : "light"}
     >
