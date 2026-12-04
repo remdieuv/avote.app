@@ -119,8 +119,8 @@ export function EventVisibilityControls({
         }}
       >
         {isPublic
-          ? "Intention publique / SEO. L’annuaire Découvrir arrivera dans une prochaine étape."
-          : "Privé par défaut : hors Découvrir et noindex. Le live par lien/QR reste ouvert."}
+          ? "Un événement public peut apparaître dans l’annuaire AVOTE lorsque toutes les conditions de publication sont remplies."
+          : "Privé par défaut : hors annuaire AVOTE et noindex. Le live par lien/QR reste ouvert."}
       </p>
 
       {modal ? (

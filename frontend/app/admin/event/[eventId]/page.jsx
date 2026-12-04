@@ -5449,6 +5449,8 @@ export default function RegieEventPage() {
     } else if (topup === "cancel") {
       setToastNotif("Recharge annulée");
       window.setTimeout(() => setToastNotif(null), 2800);
+    } else if (topup === "open") {
+      setTopupModalOpen(true);
     }
     params.delete("topup");
     params.delete("pack");
@@ -6835,8 +6837,9 @@ export default function RegieEventPage() {
             : eventPlanType === "P1000"
               ? 1000
               : null);
+  /** Aligné backend : mode réel + non terminé (y compris après saturation / lock). */
   const canTopupCapacity =
-    Boolean(eventData?.isLiveConsumed) && !eventFinished && !eventLocked;
+    Boolean(eventData?.isLiveConsumed) && !eventFinished;
   const canGoNextBase =
     !busy && !eventFinished && totalQuestions > 0 && !eventLocked;
 

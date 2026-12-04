@@ -59,8 +59,14 @@ test("Mes événements : cartes repliées par défaut, régie + accès directs v
   // Actions dépliées conservées (sans duplication Salle live / Mini-site)
   assert.match(src, /Dupliquer/);
   assert.match(src, /Supprimer/);
-  assert.match(src, /Ouvrir la salle/);
   assert.match(src, /Statistiques/);
+  assert.match(src, /Leads/);
+  assert.match(src, /Packs participants/);
+  assert.match(src, /event-card-packs-participants/);
+  // Accès redondants retirés des cartes
+  assert.doesNotMatch(src, /Ouvrir la salle/);
+  assert.doesNotMatch(src, /Voir l’écran|Voir l'écran/);
+  assert.doesNotMatch(src, /Voir les souvenirs/);
   const universeStart = src.indexOf("event-card-universe-actions");
   assert.ok(universeStart > 0);
   const universeBlock = src.slice(universeStart, universeStart + 1200);

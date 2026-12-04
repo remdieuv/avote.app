@@ -167,15 +167,15 @@ test("AdminEventsToolbar : Terminés identifiable", () => {
   assert.match(src, /Statut : Terminés/);
 });
 
-test("EventDashboardCard : terminé → souvenirs + régie", () => {
+test("EventDashboardCard : terminé → régie + packs selon éligibilité", () => {
   const src = readFileSync(
     join(root, "components/admin/EventDashboardCard.jsx"),
     "utf8",
   );
   assert.match(src, /Ouvrir la régie/);
-  assert.match(src, /Voir les souvenirs/);
-  assert.match(src, /ux\.key === "finished"/);
-  assert.match(src, /EVENT_PAGE_VIEW_CTA/);
+  assert.match(src, /ux\.key !== "finished"/);
+  assert.match(src, /Packs participants/);
+  assert.doesNotMatch(src, /Voir les souvenirs/);
 });
 
 test("API Discover : privés exclus (pas de nouvelle règle FE)", () => {

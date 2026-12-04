@@ -303,11 +303,63 @@ export function EventStructuredInfoPanel({
         >
           Informations de l’événement
         </h3>
-        {isPublic && gaps.length === 0 ? (
-          <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#166534" }}>
-            Éligible annuaire
-          </span>
-        ) : null}
+        <span
+          data-testid="event-info-publish-status"
+          data-status={
+            !isPublic
+              ? "private"
+              : gaps.length > 0
+                ? "public-incomplete"
+                : "public-eligible"
+          }
+          style={{
+            fontSize: "0.72rem",
+            fontWeight: 700,
+            color: !isPublic
+              ? "#475569"
+              : gaps.length > 0
+                ? "#92400e"
+                : "#166534",
+          }}
+        >
+          {!isPublic
+            ? "Événement privé"
+            : gaps.length > 0
+              ? "Public — conditions manquantes"
+              : "Public — éligible annuaire"}
+        </span>
+      </div>
+
+      <div
+        data-testid="event-info-publish-explainer"
+        style={{
+          margin: "0 0 0.65rem",
+          padding: "0.45rem 0.55rem",
+          borderRadius: "8px",
+          border: !isPublic
+            ? "1px solid rgba(100, 116, 139, 0.28)"
+            : gaps.length > 0
+              ? "1px solid rgba(245, 158, 11, 0.4)"
+              : "1px solid rgba(22, 163, 74, 0.35)",
+          background: !isPublic
+            ? "rgba(100, 116, 139, 0.08)"
+            : gaps.length > 0
+              ? "rgba(255, 251, 235, 0.85)"
+              : "rgba(22, 163, 74, 0.08)",
+          fontSize: "0.74rem",
+          color: !isPublic
+            ? "#475569"
+            : gaps.length > 0
+              ? "#92400e"
+              : "#166534",
+          lineHeight: 1.4,
+        }}
+      >
+        {!isPublic
+          ? "Cet événement est privé : il n’apparaît pas dans l’annuaire AVOTE (noindex)."
+          : gaps.length > 0
+            ? "Cet événement est public, mais des informations manquent pour l’annuaire."
+            : "Cet événement est public et remplit les conditions de publication dans l’annuaire AVOTE."}
       </div>
 
       {includeTitle ? (
@@ -341,6 +393,7 @@ export function EventStructuredInfoPanel({
 
       {isPublic && gaps.length > 0 ? (
         <div
+          data-testid="event-info-publish-gaps"
           style={{
             marginTop: "0.55rem",
             padding: "0.45rem 0.55rem",
@@ -352,7 +405,7 @@ export function EventStructuredInfoPanel({
           }}
         >
           <p style={{ margin: "0 0 0.25rem", fontWeight: 750 }}>
-            Pour apparaître dans « Les événements », il manque :
+            Pour apparaître dans l’annuaire AVOTE, il manque :
           </p>
           <ul style={{ margin: 0, paddingLeft: "1rem" }}>
             {gaps.map((g) => (

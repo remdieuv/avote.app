@@ -91,6 +91,9 @@ function normalizeEventRow(e) {
           : null,
     participantsLimit:
       typeof e.participantsLimit === "number" ? e.participantsLimit : null,
+    isLiveConsumed:
+      typeof e.isLiveConsumed === "boolean" ? e.isLiveConsumed : undefined,
+    isLocked: typeof e.isLocked === "boolean" ? e.isLocked : undefined,
     voteState:
       typeof e.voteState === "string" && e.voteState.trim()
         ? String(e.voteState).toLowerCase()

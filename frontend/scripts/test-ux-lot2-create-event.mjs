@@ -131,9 +131,13 @@ test("libellés Page de l’événement (plus de Landing UI clé)", () => {
 
 test("FrDatetimeLocalField + checklist composants présents", () => {
   const frField = read("components/admin/FrDatetimeLocalField.jsx");
-  assert.match(frField, /jj\/mm\/aaaa/);
-  assert.match(frField, /HH:mm/);
-  assert.match(frField, /frDateTimeToDatetimeLocal/);
+  assert.match(frField, /type=["']date["']/);
+  assert.match(frField, /type=["']time["']/);
+  assert.match(frField, /step=\{60\}/);
+  assert.match(frField, /lang=["']fr-FR["']/);
+  assert.match(frField, /splitDatetimeLocalFr/);
+  assert.match(frField, /showIncomplete/);
+  assert.match(frField, /onBlur=\{handleBlur\}/);
   const checklist = read("components/admin/CreateEventPrepChecklist.jsx");
   assert.match(checklist, /create-event-prep-checklist/);
   assert.match(checklist, /Rien\s+n[’']est bloqué/);

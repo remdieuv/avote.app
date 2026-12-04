@@ -2508,6 +2508,8 @@ async function listEventsForAdmin(userId) {
       liveState: true,
       voteState: true,
       displayState: true,
+      isLiveConsumed: true,
+      isLocked: true,
       polls: { select: { id: true } },
     },
   });
@@ -2531,6 +2533,8 @@ async function listEventsForAdmin(userId) {
       voteState: String(e.voteState).toLowerCase(),
       displayState: String(e.displayState).toLowerCase(),
       landingEnabled: Boolean(e.landingEnabled),
+      isLiveConsumed: Boolean(e.isLiveConsumed),
+      isLocked: Boolean(e.isLocked),
       ...visibilityApiFields(e.visibility),
       city: e.city ?? null,
       startsAt: e.startsAt ? e.startsAt.toISOString() : null,
