@@ -226,6 +226,7 @@ await test("buildMinisiteJournal : chrono récente → ancienne + limit", async 
       ],
     },
     eventArticle: { findMany: async () => [] },
+    eventLandingPhoto: { findMany: async () => [] },
     poll: { findMany: async () => [] },
   };
   const built = await buildMinisiteJournal(

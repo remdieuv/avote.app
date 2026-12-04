@@ -181,6 +181,7 @@ await test("Journal : chrono commune news + article (publishedAt)", async () => 
         ];
       },
     },
+    eventLandingPhoto: { findMany: async () => [] },
     poll: { findMany: async () => [] },
   };
   const built = await buildMinisiteJournal(

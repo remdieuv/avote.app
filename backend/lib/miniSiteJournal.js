@@ -195,10 +195,46 @@ async function loadJournalAutoItems(db, event) {
 }
 
 /**
+ * Moments visibles dans le Journal : toujours avant/pendant le live,
+ * après clôture seulement si `landingKeepPhotosAfter` (même règle que le fil hybride).
+ * @param {{ liveState?: unknown; landingKeepPhotosAfter?: unknown } | null | undefined} event
+ */
+function shouldIncludeJournalMoments(event) {
+  const afterLive = String(event?.liveState || "").toLowerCase() === "finished";
+  return afterLive ? event?.landingKeepPhotosAfter !== false : true;
+}
+
+/**
+ * @param {{ id: unknown; url: string; cloudinaryPublicId?: string | null; caption?: string | null; createdAt: Date | string }} photo
+ * @param {{
+ *   resolveMediaUrl?: (url: string | null | undefined, publicId?: string | null) => string | null;
+ * }} [opts]
+ */
+function mapPublicJournalMoment(photo, opts = {}) {
+  const id = String(photo.id);
+  const url =
+    typeof opts.resolveMediaUrl === "function"
+      ? opts.resolveMediaUrl(photo.url, photo.cloudinaryPublicId || null)
+      : photo.url;
+  if (!url) return null;
+  const createdAt = new Date(photo.createdAt).toISOString();
+  return {
+    id,
+    url,
+    caption:
+      typeof photo.caption === "string" && photo.caption.trim()
+        ? photo.caption.trim()
+        : null,
+    createdAt,
+  };
+}
+
+/**
  * @param {{
  *   poll: { findMany: Function };
  *   eventLandingMessage: { findMany: Function };
  *   eventArticle: { findMany: Function };
+ *   eventLandingPhoto: { findMany: Function };
  * }} db
  * @param {object} event
  * @param {{
@@ -221,8 +257,35 @@ async function buildMinisiteJournal(db, event, ctx) {
     },
   });
 
-  /** @type {{ type: string; id: string; occurredAt: string; news?: object; article?: object; auto?: object; result?: object }[]} */
+  /** @type {{ type: string; id: string; occurredAt: string; news?: object; article?: object; photo?: object; auto?: object; result?: object }[]} */
   const items = [];
+
+  if (shouldIncludeJournalMoments(event)) {
+    const photoRows = await db.eventLandingPhoto.findMany({
+      where: { eventId: event.id },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: {
+        id: true,
+        url: true,
+        cloudinaryPublicId: true,
+        caption: true,
+        createdAt: true,
+      },
+    });
+    for (const p of photoRows) {
+      const photo = mapPublicJournalMoment(p, {
+        resolveMediaUrl: ctx.resolveMediaUrl,
+      });
+      if (!photo) continue;
+      items.push({
+        type: "photo",
+        id: `photo:${photo.id}`,
+        occurredAt: photo.createdAt,
+        photo,
+      });
+    }
+  }
 
   for (const m of messages) {
     const news = mapPublicJournalNews(m, {
@@ -407,6 +470,8 @@ module.exports = {
   JOURNAL_TITLE_MAX,
   JOURNAL_BODY_MAX,
   mapPublicJournalNews,
+  mapPublicJournalMoment,
+  shouldIncludeJournalMoments,
   journalNewsSharePath,
   loadJournalAutoItems,
   buildMinisiteJournal,

@@ -40,6 +40,7 @@
     "test:mini-site-lot2-finition": "node scripts/test-mini-site-lot2-finition.mjs",
     "test:mini-site-lot3": "node scripts/test-mini-site-lot3-journal.mjs",
     "test:mini-site-lot3-finition": "node scripts/test-mini-site-lot3-journal-finition.mjs",
+    "test:mini-site-journal-moments": "node scripts/test-mini-site-journal-moments.mjs",
     "test:mini-site-lot4": "node scripts/test-mini-site-lot4-gallery.mjs",
     "test:mini-site-lot4-finition": "node scripts/test-mini-site-lot4-galerie-finition.mjs",
     "test:mini-site-lot4-visibilite-nav": "node scripts/test-mini-site-lot4-visibilite-nav.mjs",
