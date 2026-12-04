@@ -87,8 +87,14 @@ test("visibilité bloc Fil + distinction L'événement", () => {
     shouldShowLandingFeedBlock({ phase: "after", hasItems: false, canUpload: false }),
     true,
   );
-  assert.match(getLandingEvenementLead({ phase: "before" }), /Infos pratiques|programme/i);
-  assert.match(getLandingEvenementLead({ phase: "after" }), /fil ci-dessous|souvenirs/i);
+  assert.match(
+    getLandingEvenementLead({ phase: "before" }),
+    /informations pratiques et le programme/i,
+  );
+  assert.match(
+    getLandingEvenementLead({ phase: "after" }),
+    /informations pratiques et le programme/i,
+  );
   assert.match(getLandingFeedSubtitle({ phase: "after" }), /conservés|Souvenirs/i);
 });
 

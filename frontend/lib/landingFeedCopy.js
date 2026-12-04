@@ -89,15 +89,8 @@ export function getLandingFeedShareCopy(args = {}) {
  * Accroche section « ✨ L'événement » (infos / programme — pas le Fil).
  * @param {{ phase?: unknown }} [args]
  */
-export function getLandingEvenementLead(args = {}) {
-  const phase = normalizeLandingFeedPhase(args.phase);
-  if (phase === "after") {
-    return "Infos et programme de l’événement. Les souvenirs et résultats sont dans le fil ci-dessous.";
-  }
-  if (phase === "during") {
-    return "Infos pratiques et programme — le live et les souvenirs se suivent dans le fil.";
-  }
-  return "Infos pratiques, date, lieu et programme — distincts du journal de souvenirs.";
+export function getLandingEvenementLead(_args = {}) {
+  return "Retrouvez les informations pratiques et le programme de l’événement.";
 }
 
 /**

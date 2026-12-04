@@ -91,7 +91,8 @@ test("API : PATCH méta + captions + CRUD programme", () => {
   assert.match(backend, /landing\/showcase-photos\/:photoId/);
   assert.match(backend, /landing\/photos\/:photoId/);
   assert.match(backend, /\/events\/:eventId\/landing\/program/);
-  assert.match(backend, /programSortOrderFromTimeLabel/);
+  assert.match(backend, /landing\/program\/bulk/);
+  assert.match(backend, /landing\/program\/reorder/);
   assert.match(backend, /programItems,/);
   assert.match(backend, /landingEventDate: info\.landingEventDate/);
 });
@@ -204,13 +205,17 @@ test("front helpers miroir exportés", () => {
 });
 
 test("admin Landing : méta + programme + légendes showcase/Moments", () => {
+  const programPanel = readFileSync(
+    join(root, "components/admin/LandingProgramAdminPanel.jsx"),
+    "utf8",
+  );
   assert.match(customization, /landingEventDate/);
   assert.match(customization, /landingVenue/);
   assert.match(customization, /landingHours/);
-  assert.match(customization, /addProgramItem/);
+  assert.match(customization, /LandingProgramAdminPanel/);
+  assert.match(programPanel, /landing\/program/);
   assert.match(customization, /saveShowcaseCaption/);
   assert.match(customization, /onPhotoCaptionSaved/);
-  assert.match(customization, /landing\/program/);
   assert.match(feedAdmin, /Enregistrer la légende/);
   assert.match(feedAdmin, /LANDING_CAPTION_MAX/);
   assert.match(feedAdmin, /landing\/photos\//);

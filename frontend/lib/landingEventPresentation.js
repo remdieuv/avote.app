@@ -53,6 +53,140 @@ export function programSortOrderFromTimeLabel(timeLabel) {
 }
 
 /**
+ * @param {number} hours
+ * @param {number} minutes
+ * @returns {string | null}
+ */
+export function formatProgramTimeLabel(hours, minutes) {
+  if (
+    !Number.isInteger(hours) ||
+    !Number.isInteger(minutes) ||
+    hours < 0 ||
+    hours > 47 ||
+    minutes < 0 ||
+    minutes > 59
+  ) {
+    return null;
+  }
+  return `${String(hours).padStart(2, "0")}h${String(minutes).padStart(2, "0")}`;
+}
+
+/**
+ * Convertit une valeur `input[type=time]` (HH:MM) vers le libellé stocké.
+ * @param {string} value
+ */
+export function timeInputValueToLabel(value) {
+  const s = String(value || "").trim();
+  if (!s) return "";
+  const m = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return "";
+  return formatProgramTimeLabel(Number(m[1]), Number(m[2])) || "";
+}
+
+/**
+ * Convertit un libellé stocké vers `input[type=time]`.
+ * @param {string} label
+ */
+export function timeLabelToInputValue(label) {
+  const mins = parseProgramTimeToMinutes(label);
+  if (mins == null) return "";
+  const hours = Math.floor(mins / 60);
+  const minutes = mins % 60;
+  if (hours > 23) return "";
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+/**
+ * @param {unknown} line
+ * @returns {{
+ *   status: "empty" | "ok" | "invalid";
+ *   timeLabel?: string;
+ *   title?: string;
+ *   raw?: string;
+ *   reason?: string;
+ * }}
+ */
+export function parseProgramBulkLine(line) {
+  const raw = String(line || "").replace(/\s+/g, " ").trim();
+  if (!raw) return { status: "empty" };
+
+  /** @type {{ hours: number; minutes: number; title: string } | null} */
+  let timed = null;
+  let m = raw.match(/^(\d{1,2})\s*[hH:]\s*(\d{2})\s*[-–—:]\s*(.+)$/);
+  if (m) {
+    timed = { hours: Number(m[1]), minutes: Number(m[2]), title: m[3] };
+  } else if ((m = raw.match(/^(\d{1,2})\s*[hH]\s*[-–—:]\s*(.+)$/))) {
+    timed = { hours: Number(m[1]), minutes: 0, title: m[2] };
+  } else if ((m = raw.match(/^(\d{1,2})\s*[hH:]\s*(\d{2})\s+(.+)$/))) {
+    timed = { hours: Number(m[1]), minutes: Number(m[2]), title: m[3] };
+  } else if ((m = raw.match(/^(\d{1,2})\s*[hH]\s+(.+)$/))) {
+    timed = { hours: Number(m[1]), minutes: 0, title: m[2] };
+  }
+
+  if (timed) {
+    const title = String(timed.title || "").trim();
+    const timeLabel = formatProgramTimeLabel(timed.hours, timed.minutes);
+    if (timeLabel == null) {
+      return { status: "invalid", raw, reason: "heure" };
+    }
+    if (!title) {
+      return { status: "invalid", raw, reason: "titre" };
+    }
+    if (title.length > LANDING_PROGRAM_TITLE_MAX) {
+      return { status: "invalid", raw, reason: "titre_trop_long" };
+    }
+    return {
+      status: "ok",
+      timeLabel,
+      title: title.slice(0, LANDING_PROGRAM_TITLE_MAX),
+    };
+  }
+
+  if (/^\d{1,2}\s*[hH:]\s*\d{0,2}\s*$/.test(raw)) {
+    return { status: "invalid", raw, reason: "titre" };
+  }
+  if (raw.length > LANDING_PROGRAM_TITLE_MAX) {
+    return { status: "invalid", raw, reason: "titre_trop_long" };
+  }
+  return {
+    status: "ok",
+    timeLabel: "",
+    title: raw.slice(0, LANDING_PROGRAM_TITLE_MAX),
+  };
+}
+
+/**
+ * @param {unknown} text
+ */
+export function parseProgramBulkText(text) {
+  const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+  /** @type {Array<{ timeLabel: string; title: string }>} */
+  const items = [];
+  /** @type {Array<{ raw: string; reason?: string }>} */
+  const invalidLines = [];
+  let emptySkipped = 0;
+  for (const line of lines) {
+    const parsed = parseProgramBulkLine(line);
+    if (parsed.status === "empty") {
+      emptySkipped += 1;
+      continue;
+    }
+    if (parsed.status === "invalid") {
+      invalidLines.push({
+        raw: parsed.raw || String(line),
+        reason: parsed.reason,
+      });
+      continue;
+    }
+    items.push({
+      timeLabel: parsed.timeLabel || "",
+      title: parsed.title || "",
+    });
+  }
+  return { items, invalidLines, emptySkipped };
+}
+
+/**
  * @param {Array<{ timeLabel?: string; sortOrder?: number; createdAt?: string; id?: string }>} items
  */
 export function sortLandingProgramItems(items) {

@@ -49,10 +49,11 @@ test("méta : 3 cartes icônées + masquage absents", () => {
   assert.match(evenement, /ev-evenement-meta-card/);
   assert.match(evenement, /label="Date"/);
   assert.match(evenement, /label="Lieu"/);
-  assert.match(evenement, /label="Horaires"/);
+  assert.match(evenement, /label="Informations complémentaires"/);
+  assert.doesNotMatch(evenement, /label="Horaires"/);
   assert.match(evenement, /IconCalendar|function IconCalendar/);
   assert.match(evenement, /IconPin|function IconPin/);
-  assert.match(evenement, /IconClock|function IconClock/);
+  assert.match(evenement, /IconInfo|function IconInfo/);
   assert.match(evenement, /if \(!value\) return null/);
 });
 
