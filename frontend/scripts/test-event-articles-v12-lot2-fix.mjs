@@ -43,7 +43,7 @@ test("article public : plus de plafond 1080 imbriqué", () => {
 test("PollExperience articles : pleine largeur si suppressResults", () => {
   assert.match(
     pollExp,
-    /maxWidth:\s*suppressResults\s*\?\s*"100%"\s*:\s*"min\(36rem/,
+    /maxWidth:\s*suppressResults\s*\?\s*"100%"\s*:\s*"min\(48rem/,
   );
   assert.match(pollExp, /\.\.\.\(suppressResults\s*\?\s*\{\s*maxWidth:\s*"100%"/);
 });

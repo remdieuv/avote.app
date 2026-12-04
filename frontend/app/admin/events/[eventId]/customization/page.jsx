@@ -15,6 +15,7 @@ import { LandingJournalWorkspace } from "@/components/admin/LandingJournalWorksp
 import { EventStructuredInfoPanel } from "@/components/admin/EventStructuredInfoPanel";
 import {
   LANDING_ADMIN_DEFAULT_SECTION,
+  landingAdminHref,
   normalizeLandingAdminHash,
   parseLandingAdminSection,
 } from "@/lib/landingAdminSections";
@@ -5193,14 +5194,14 @@ export function EventCustomizationEditor({ mode = "live" }) {
                           }}
                         />
                         <p style={{ ...fieldHintStyle, margin: "0.35rem 0 0.85rem" }}>
-                          Défini à la création de l’événement.{" "}
+                          Le titre est partagé avec le mini-site.{" "}
                           <Link
-                            href={`/admin/event/${encodeURIComponent(eventId)}`}
+                            href={landingAdminHref(eventId, "general")}
                             style={{ color: "#2563eb", fontWeight: 600 }}
                           >
-                            Ouvrir la régie
-                          </Link>{" "}
-                          pour le gérer.
+                            Modifier dans Configuration générale
+                          </Link>
+                          .
                         </p>
                         <label
                           style={{

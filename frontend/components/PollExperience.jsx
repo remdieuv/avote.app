@@ -2090,7 +2090,7 @@ export function PollExperience({
 
   const pollCtaGradient = useMemo(
     () =>
-      `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 40%, ${isDark ? "#1e1b4b" : "#c7d2fe"}))`,
+      `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 55%, ${isDark ? "#0f172a" : "#ffffff"}))`,
     [accent, isDark],
   );
 
@@ -2163,8 +2163,8 @@ export function PollExperience({
             ? {
                 width: "100%",
                 // Articles (suppressResults) : pleine largeur du corps article.
-                // Salle /join : conserve le plafond historique 36rem.
-                maxWidth: suppressResults ? "100%" : "min(36rem, 100%)",
+                // Salle /join : largeur alignée sur la zone de participation (48rem).
+                maxWidth: suppressResults ? "100%" : "min(48rem, 100%)",
                 lineHeight: 1.5,
                 boxSizing: "border-box",
               }
@@ -3578,7 +3578,7 @@ export function PollExperience({
                               ? "#16a34a"
                               : isWinner
                                 ? accent
-                                : `color-mix(in srgb, ${accent} 75%, #6366f1)`,
+                                : `color-mix(in srgb, ${accent} 82%, ${isDark ? "#0f172a" : "#94a3b8"})`,
                             borderRadius: "9999px",
                             transition: "width 0.5s ease",
                           }}
