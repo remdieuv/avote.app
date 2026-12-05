@@ -473,12 +473,15 @@ model EventLandingShowcasePhoto {
   caption            String?
   /** false = photo message-only (pas dans la Galerie de l'événement). */
   showInGallery      Boolean  @default(true)
+  /** Ordre d’affichage Galerie (persistant sur le mini-site public). */
+  sortOrder          Int      @default(0)
   createdAt          DateTime @default(now())
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   @@index([eventId, createdAt])
   @@index([eventId, showInGallery])
+  @@index([eventId, sortOrder])
 }
 
 /** Photos galerie landing (upload organisateur, pas de vidéo V1). */

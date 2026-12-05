@@ -41,6 +41,7 @@ const TITLE_MAX = 120;
  *   hideArticles?: boolean;
  *   hideResults?: boolean;
  *   onNewsCount?: (count: number) => void;
+ *   miniSiteTabResults?: boolean;
  * }} props
  */
 export function LandingFeedAdminPanel({
@@ -64,6 +65,7 @@ export function LandingFeedAdminPanel({
   hideArticles = false,
   hideResults = false,
   onNewsCount,
+  miniSiteTabResults = false,
 }) {
   const mode = panelMode === "journal" || panelMode === "results" ? panelMode : "full";
   const tab = journalTab === "actualites" || journalTab === "moments" ? journalTab : null;
@@ -108,6 +110,7 @@ export function LandingFeedAdminPanel({
   const [captionBusyId, setCaptionBusyId] = useState(
     /** @type {string | null} */ (null),
   );
+  const [bulkResultsBusy, setBulkResultsBusy] = useState(false);
 
   useEffect(() => {
     /** @type {Record<string, string>} */
@@ -259,6 +262,21 @@ export function LandingFeedAdminPanel({
       return !p?.leadEnabled;
     });
   }, [closedPolls]);
+
+  const resultCounters = useMemo(() => {
+    let visible = 0;
+    let hidden = 0;
+    for (const p of resultRows) {
+      const pid = String(p.id);
+      if (Boolean(pollHidden[pid])) hidden += 1;
+      else visible += 1;
+    }
+    return {
+      available: resultRows.length,
+      visible,
+      hidden,
+    };
+  }, [pollHidden, resultRows]);
 
   const shell = cardStyle || {
     background: "#fff",
@@ -453,8 +471,9 @@ export function LandingFeedAdminPanel({
     }
   }
 
-  async function toggleResultHidden(pollId, hidden) {
-    if (!eventId || !pollId || resultBusyId) return;
+  async function toggleResultHidden(pollId, hidden, opts = {}) {
+    if (!eventId || !pollId || resultBusyId) return false;
+    const silent = Boolean(opts.silent);
     setResultBusyId(pollId);
     setError(null);
     try {
@@ -476,14 +495,51 @@ export function LandingFeedAdminPanel({
         ...prev,
         [pollId]: Boolean(data.landingResultHidden),
       }));
-      onToast?.(
-        hidden ? "Résultat masqué du fil" : "Résultat visible sur le fil",
-      );
-      onChanged?.();
+      if (!silent) {
+        onToast?.(
+          hidden
+            ? "Résultat masqué (fil et onglet Résultats)"
+            : "Résultat visible (fil et onglet Résultats)",
+        );
+        onChanged?.();
+      }
+      return true;
     } catch (e) {
-      setError(e?.message || "Mise à jour impossible.");
+      if (!silent) setError(e?.message || "Mise à jour impossible.");
+      return false;
     } finally {
       setResultBusyId(null);
+    }
+  }
+
+  async function bulkSetResultsHidden(hidden) {
+    if (!eventId || bulkResultsBusy || resultBusyId) return;
+    const targets = resultRows.filter((p) => {
+      const pid = String(p.id);
+      return Boolean(pollHidden[pid]) !== Boolean(hidden);
+    });
+    if (targets.length === 0) {
+      onToast?.(hidden ? "Tous les résultats sont déjà masqués" : "Tous les résultats sont déjà visibles");
+      return;
+    }
+    setBulkResultsBusy(true);
+    setError(null);
+    let okCount = 0;
+    try {
+      for (const p of targets) {
+        const ok = await toggleResultHidden(String(p.id), Boolean(hidden), {
+          silent: true,
+        });
+        if (ok) okCount += 1;
+      }
+      onToast?.(
+        hidden
+          ? `${okCount} résultat${okCount > 1 ? "s" : ""} masqué${okCount > 1 ? "s" : ""}`
+          : `${okCount} résultat${okCount > 1 ? "s" : ""} affiché${okCount > 1 ? "s" : ""}`,
+      );
+      onChanged?.();
+    } finally {
+      setBulkResultsBusy(false);
     }
   }
 
@@ -545,13 +601,13 @@ export function LandingFeedAdminPanel({
     mode === "journal"
       ? "Journal"
       : mode === "results"
-        ? "Résultats dans le fil"
+        ? "Visibilité des résultats"
         : "Fil de l'événement";
   const headingHint =
     mode === "journal"
       ? `Actualités courtes, articles éditoriaux et Moments live. Photos Moments ${photos.length}/${photosMax}.`
       : mode === "results"
-        ? "Questions terminées publiées automatiquement (hors Lead CRM). Masquez individuellement si besoin."
+        ? "Questions terminées (hors Lead CRM). Le masquage s’applique au fil Accueil et à l’onglet public Résultats — distinct de l’activation de l’onglet dans Configuration générale."
         : `Actualités courtes, articles éditoriaux, Moments live et résultats terminés. Photos Moments ${photos.length}/${photosMax}.`;
 
   return (
@@ -1013,18 +1069,39 @@ export function LandingFeedAdminPanel({
                     />
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <p
+                    <div
                       style={{
-                        margin: 0,
-                        fontSize: "0.65rem",
-                        fontWeight: 800,
-                        letterSpacing: "0.08em",
-                        textTransform: "uppercase",
-                        color: "#94a3b8",
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.35rem",
+                        alignItems: "center",
                       }}
                     >
-                      Moment
-                    </p>
+                      <span
+                        style={{
+                          fontSize: "0.65rem",
+                          fontWeight: 800,
+                          letterSpacing: "0.08em",
+                          textTransform: "uppercase",
+                          color: "#94a3b8",
+                        }}
+                      >
+                        Moment
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "0.72rem",
+                          fontWeight: 750,
+                          borderRadius: 999,
+                          padding: "0.18rem 0.5rem",
+                          background: "#ecfdf5",
+                          color: "#0f766e",
+                          border: "1px solid #a7f3d0",
+                        }}
+                      >
+                        Publié
+                      </span>
+                    </div>
                     <label
                       style={{
                         display: "block",
@@ -1132,107 +1209,146 @@ export function LandingFeedAdminPanel({
                 <li
                   key={item.key}
                   style={{
-                    padding: "0.65rem 0.75rem",
+                    display: "grid",
+                    gridTemplateColumns: m.imageUrl
+                      ? "72px minmax(0, 1fr)"
+                      : "minmax(0, 1fr)",
+                    gap: "0.65rem",
+                    alignItems: "start",
+                    padding: "0.55rem 0.65rem",
                     borderRadius: "12px",
                     border: "1px solid #e2e8f0",
                     background: m.hidden ? "#f8fafc" : "#fff",
                     opacity: m.hidden ? 0.78 : 1,
                   }}
                 >
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: "0.65rem",
-                      fontWeight: 800,
-                      letterSpacing: "0.08em",
-                      textTransform: "uppercase",
-                      color: "#94a3b8",
-                    }}
-                  >
-                    Actualité{m.hidden ? " · masquée" : ""}
-                  </p>
-                  {m.title ? (
+                  {m.imageUrl ? (
+                    <div
+                      style={{
+                        width: 72,
+                        height: 72,
+                        borderRadius: 10,
+                        overflow: "hidden",
+                        background: "#f1f5f9",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={m.imageUrl}
+                        alt=""
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.35rem",
+                        alignItems: "center",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "0.65rem",
+                          fontWeight: 800,
+                          letterSpacing: "0.08em",
+                          textTransform: "uppercase",
+                          color: "#94a3b8",
+                        }}
+                      >
+                        Actualité
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "0.72rem",
+                          fontWeight: 750,
+                          borderRadius: 999,
+                          padding: "0.18rem 0.5rem",
+                          background: m.hidden ? "#f1f5f9" : "#ecfdf5",
+                          color: m.hidden ? "#64748b" : "#0f766e",
+                          border: m.hidden
+                            ? "1px solid #e2e8f0"
+                            : "1px solid #a7f3d0",
+                        }}
+                      >
+                        {m.hidden ? "Masquée" : "Publiée"}
+                      </span>
+                    </div>
+                    {m.title ? (
+                      <p
+                        style={{
+                          margin: "0.35rem 0 0",
+                          fontSize: "0.92rem",
+                          fontWeight: 700,
+                          color: "#0f172a",
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {m.title}
+                      </p>
+                    ) : null}
                     <p
                       style={{
-                        margin: "0.35rem 0 0",
-                        fontSize: "0.92rem",
-                        fontWeight: 700,
+                        margin: "0.35rem 0 0.5rem",
+                        fontSize: "0.88rem",
                         color: "#0f172a",
-                        lineHeight: 1.35,
+                        lineHeight: 1.45,
+                        whiteSpace: "pre-wrap",
                       }}
                     >
-                      {m.title}
+                      {m.body}
                     </p>
-                  ) : null}
-                  {m.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={m.imageUrl}
-                      alt=""
+                    <div
                       style={{
-                        display: "block",
-                        marginTop: "0.4rem",
-                        width: "100%",
-                        maxHeight: 120,
-                        objectFit: "cover",
-                        borderRadius: 8,
-                        background: "#f1f5f9",
-                      }}
-                    />
-                  ) : null}
-                  <p
-                    style={{
-                      margin: "0.35rem 0 0.5rem",
-                      fontSize: "0.88rem",
-                      color: "#0f172a",
-                      lineHeight: 1.45,
-                      whiteSpace: "pre-wrap",
-                    }}
-                  >
-                    {m.body}
-                  </p>
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: "0.35rem",
-                    }}
-                  >
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => startEditMessage(m)}
-                      style={{
-                        ...secondary,
-                        cursor: busy ? "not-allowed" : "pointer",
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "0.35rem",
                       }}
                     >
-                      Modifier
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void setMessageHidden(m.id, !m.hidden)}
-                      style={{
-                        ...secondary,
-                        cursor: busy ? "not-allowed" : "pointer",
-                      }}
-                    >
-                      {m.hidden ? "Réafficher" : "Masquer"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void removeMessage(m.id)}
-                      style={{
-                        ...secondary,
-                        color: "#b91c1c",
-                        borderColor: "#fecaca",
-                        cursor: busy ? "not-allowed" : "pointer",
-                      }}
-                    >
-                      Supprimer
-                    </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => startEditMessage(m)}
+                        style={{
+                          ...secondary,
+                          cursor: busy ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        Modifier
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void setMessageHidden(m.id, !m.hidden)}
+                        style={{
+                          ...secondary,
+                          cursor: busy ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        {m.hidden ? "Réafficher" : "Masquer"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void removeMessage(m.id)}
+                        style={{
+                          ...secondary,
+                          color: "#b91c1c",
+                          borderColor: "#fecaca",
+                          cursor: busy ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        Supprimer
+                      </button>
+                    </div>
                   </div>
                 </li>
               );
@@ -1266,6 +1382,109 @@ export function LandingFeedAdminPanel({
           </p>
         </>
       ) : null}
+
+      {mode === "results" ? (
+        <div
+          style={{
+            display: "grid",
+            gap: "0.65rem",
+            marginBottom: "0.85rem",
+          }}
+          data-testid="landing-results-counters"
+        >
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(7.5rem, 1fr))",
+              gap: "0.45rem",
+            }}
+          >
+            {[
+              {
+                id: "available",
+                label: "Disponibles",
+                value: resultCounters.available,
+              },
+              {
+                id: "visible",
+                label: "Visibles",
+                value: resultCounters.visible,
+              },
+              {
+                id: "hidden",
+                label: "Masqués",
+                value: resultCounters.hidden,
+              },
+            ].map((c) => (
+              <div
+                key={c.id}
+                data-testid={`landing-results-counter-${c.id}`}
+                style={{
+                  padding: "0.55rem 0.65rem",
+                  borderRadius: 12,
+                  border: "1px solid #e2e8f0",
+                  background: "#f8fafc",
+                }}
+              >
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "0.68rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.05em",
+                    textTransform: "uppercase",
+                    color: "#94a3b8",
+                  }}
+                >
+                  {c.label}
+                </p>
+                <p
+                  style={{
+                    margin: "0.2rem 0 0",
+                    fontSize: "1.15rem",
+                    fontWeight: 800,
+                    color: "#0f172a",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {c.value}
+                </p>
+              </div>
+            ))}
+          </div>
+          <p style={{ ...hint, margin: 0 }}>
+            {miniSiteTabResults
+              ? "Onglet public Résultats : activé (Configuration générale). Masquer un résultat le retire du fil Accueil et de cet onglet."
+              : "Onglet public Résultats : désactivé (Configuration générale). Les bascules ci-dessous préparent la visibilité fil + onglet une fois l’onglet activé."}
+          </p>
+          {resultRows.length > 0 ? (
+            <div
+              style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}
+              data-testid="landing-results-bulk-actions"
+            >
+              <button
+                type="button"
+                style={secondary}
+                disabled={bulkResultsBusy || Boolean(resultBusyId)}
+                onClick={() => void bulkSetResultsHidden(false)}
+                data-testid="landing-results-show-all"
+              >
+                {bulkResultsBusy ? "…" : "Tout afficher"}
+              </button>
+              <button
+                type="button"
+                style={secondary}
+                disabled={bulkResultsBusy || Boolean(resultBusyId)}
+                onClick={() => void bulkSetResultsHidden(true)}
+                data-testid="landing-results-hide-all"
+              >
+                {bulkResultsBusy ? "…" : "Tout masquer"}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {resultRows.length === 0 ? (
         <p style={{ ...hint, margin: 0 }}>
           Aucune question terminée pour l’instant.
@@ -1304,21 +1523,47 @@ export function LandingFeedAdminPanel({
                 }}
               >
                 <div style={{ minWidth: 0, flex: "1 1 12rem" }}>
-                  <p
+                  <div
                     style={{
-                      margin: 0,
-                      fontSize: "0.65rem",
-                      fontWeight: 800,
-                      letterSpacing: "0.08em",
-                      textTransform: "uppercase",
-                      color: "#94a3b8",
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "0.35rem",
+                      alignItems: "center",
                     }}
                   >
-                    Résultat{hidden ? " · masqué" : ""}
-                  </p>
+                    <span
+                      style={{
+                        fontSize: "0.65rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "#94a3b8",
+                      }}
+                    >
+                      Résultat
+                    </span>
+                    <span
+                      data-testid={`landing-result-visibility-${pid}`}
+                      style={{
+                        fontSize: "0.72rem",
+                        fontWeight: 750,
+                        borderRadius: 999,
+                        padding: "0.18rem 0.5rem",
+                        background: hidden ? "#f1f5f9" : "#ecfdf5",
+                        color: hidden ? "#64748b" : "#0f766e",
+                        border: hidden
+                          ? "1px solid #e2e8f0"
+                          : "1px solid #a7f3d0",
+                      }}
+                    >
+                      {hidden
+                        ? "Masqué (fil + onglet Résultats)"
+                        : "Visible (fil + onglet Résultats)"}
+                    </span>
+                  </div>
                   <p
                     style={{
-                      margin: "0.2rem 0 0",
+                      margin: "0.35rem 0 0",
                       fontSize: "0.84rem",
                       fontWeight: 600,
                       color: "#0f172a",
@@ -1330,19 +1575,25 @@ export function LandingFeedAdminPanel({
                 </div>
                 <button
                   type="button"
-                  disabled={Boolean(resultBusyId)}
+                  disabled={Boolean(resultBusyId) || bulkResultsBusy}
                   onClick={() => void toggleResultHidden(pid, !hidden)}
                   style={{
                     ...secondary,
-                    cursor: resultBusyId ? "not-allowed" : "pointer",
-                    opacity: resultBusyId && !toggling ? 0.65 : 1,
+                    cursor:
+                      resultBusyId || bulkResultsBusy
+                        ? "not-allowed"
+                        : "pointer",
+                    opacity:
+                      (resultBusyId || bulkResultsBusy) && !toggling
+                        ? 0.65
+                        : 1,
                   }}
                 >
                   {toggling
                     ? "…"
                     : hidden
                       ? "Réafficher"
-                      : "Masquer du fil"}
+                      : "Masquer"}
                 </button>
               </li>
             );

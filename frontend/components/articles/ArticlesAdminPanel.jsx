@@ -387,13 +387,13 @@ export function ArticlesAdminPanel({
                   display: "grid",
                   gridTemplateColumns: cover
                     ? editorial
-                      ? "5.5rem minmax(0, 1fr)"
+                      ? "72px minmax(0, 1fr)"
                       : "64px minmax(0, 1fr)"
                     : "minmax(0, 1fr)",
-                  gap: editorial ? "1rem" : "0.75rem",
-                  alignItems: "center",
-                  padding: editorial ? "0.95rem 1rem" : "0.75rem",
-                  borderRadius: editorial ? 14 : 12,
+                  gap: editorial ? "0.65rem" : "0.75rem",
+                  alignItems: "start",
+                  padding: editorial ? "0.55rem 0.65rem" : "0.75rem",
+                  borderRadius: editorial ? 12 : 12,
                   border: "1px solid #e8e4f2",
                   background:
                     status === ARTICLE_STATUS.HIDDEN ? "#f8fafc" : "#fff",
@@ -404,18 +404,28 @@ export function ArticlesAdminPanel({
                 }}
               >
                 {cover ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={cover}
-                    alt=""
+                  <div
                     style={{
-                      width: editorial ? 88 : 64,
-                      height: editorial ? 64 : 64,
-                      objectFit: "cover",
+                      width: editorial ? 72 : 64,
+                      height: editorial ? 72 : 64,
                       borderRadius: 10,
+                      overflow: "hidden",
                       background: "#e2e8f0",
+                      flexShrink: 0,
                     }}
-                  />
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={cover}
+                      alt=""
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                        display: "block",
+                      }}
+                    />
+                  </div>
                 ) : null}
                 <div
                   style={{

@@ -11,8 +11,11 @@ import {
 } from "react";
 import { LandingAdminShell } from "@/components/admin/LandingAdminShell";
 import { LiveAdminShell } from "@/components/admin/LiveAdminShell";
+import { LandingGalleryAdminPanel } from "@/components/admin/LandingGalleryAdminPanel";
 import { LandingJournalWorkspace } from "@/components/admin/LandingJournalWorkspace";
+import { LandingParticiperPanel } from "@/components/admin/LandingParticiperPanel";
 import { LandingProgramAdminPanel } from "@/components/admin/LandingProgramAdminPanel";
+import { LandingShareQrPanel } from "@/components/admin/LandingShareQrPanel";
 import { EventStructuredInfoPanel } from "@/components/admin/EventStructuredInfoPanel";
 import {
   LANDING_ADMIN_DEFAULT_SECTION,
@@ -31,7 +34,6 @@ import {
   LIVE_ADMIN_PAGE_BG,
   liveAdminCardStyle,
 } from "@/lib/liveAdminTheme";
-import { QRCodeSVG } from "qrcode.react";
 import { LiveMicroLabel } from "@/components/admin/LiveMicroIcon";
 import { EventInvitesPanel } from "@/components/admin/EventInvitesPanel";
 import { LandingFeedAdminPanel } from "@/components/event/LandingFeedAdminPanel";
@@ -349,6 +351,12 @@ export function EventCustomizationEditor({ mode = "live" }) {
      *   primaryThemeId: string | null;
      *   secondaryThemeId: string | null;
      *   organizerProfileId: string | null;
+     *   consultationMode: string;
+     *   selfServiceOpen: boolean;
+     *   liveState: string | null;
+     *   voteState: string | null;
+     *   participantsUsed: number | null;
+     *   participantsLimit: number | null;
      * }} */ ({
       id: "",
       title: "",
@@ -358,6 +366,12 @@ export function EventCustomizationEditor({ mode = "live" }) {
       primaryThemeId: null,
       secondaryThemeId: null,
       organizerProfileId: null,
+      consultationMode: "live",
+      selfServiceOpen: false,
+      liveState: null,
+      voteState: null,
+      participantsUsed: null,
+      participantsLimit: null,
     }),
   );
 
@@ -750,6 +764,23 @@ export function EventCustomizationEditor({ mode = "live" }) {
           typeof data.organizerProfileId === "string"
             ? data.organizerProfileId
             : data.organizerProfileId ?? null,
+        consultationMode:
+          typeof data.consultationMode === "string"
+            ? data.consultationMode
+            : "live",
+        selfServiceOpen: Boolean(data.selfServiceOpen),
+        liveState:
+          typeof data.liveState === "string" ? data.liveState : null,
+        voteState:
+          typeof data.voteState === "string" ? data.voteState : null,
+        participantsUsed:
+          typeof data.participantsUsed === "number"
+            ? data.participantsUsed
+            : null,
+        participantsLimit:
+          typeof data.participantsLimit === "number"
+            ? data.participantsLimit
+            : null,
       });
       const d = data.description;
       const desc = typeof d === "string" ? d : "";
@@ -934,12 +965,20 @@ export function EventCustomizationEditor({ mode = "live" }) {
                 ? p.caption.trim()
                 : null,
             showInGallery: p?.showInGallery !== false,
+            sortOrder:
+              typeof p?.sortOrder === "number" && Number.isFinite(p.sortOrder)
+                ? p.sortOrder
+                : 0,
           }))
           .filter((p) => p.id);
         setMessagePhotoAssets(showcaseMapped);
-        const galleryOnly = showcaseMapped.filter(
-          (p) => p.showInGallery !== false,
-        );
+        const galleryOnly = showcaseMapped
+          .filter((p) => p.showInGallery !== false)
+          .slice()
+          .sort((a, b) => {
+            if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+            return String(a.createdAt).localeCompare(String(b.createdAt));
+          });
         setShowcasePhotos(galleryOnly);
         /** @type {Record<string, string>} */
         const drafts = {};
@@ -1399,6 +1438,11 @@ export function EventCustomizationEditor({ mode = "live" }) {
               typeof body.createdAt === "string" ? body.createdAt : "",
             caption: null,
             showInGallery: body.showInGallery !== false,
+            sortOrder:
+              typeof body.sortOrder === "number" &&
+              Number.isFinite(body.sortOrder)
+                ? body.sortOrder
+                : currentCount,
           };
           setShowcasePhotos((prev) => [...prev, mapped]);
           setMessagePhotoAssets((prev) => {
@@ -1504,6 +1548,76 @@ export function EventCustomizationEditor({ mode = "live" }) {
       setSaveError(e.message || "Légende non enregistrée.");
     } finally {
       setShowcaseCaptionBusyId(null);
+    }
+  }
+
+  async function reorderShowcasePhotos(orderedIds) {
+    if (!eventId || !Array.isArray(orderedIds) || orderedIds.length === 0) {
+      return;
+    }
+    setShowcasePhotoBusy(true);
+    setSaveError(null);
+    try {
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/events/${eventId}/landing/showcase-photos/reorder`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderedIds }),
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(mapApiError(body, res.status, "Ordre galerie"));
+      }
+      const rows = Array.isArray(body.photos) ? body.photos : [];
+      if (rows.length > 0) {
+        const mapped = rows
+          .map((p) => ({
+            id: String(p?.id || ""),
+            url:
+              typeof p?.url === "string" && p.url.trim()
+                ? resolveApiAssetUrl(p.url)
+                : "",
+            createdAt: typeof p?.createdAt === "string" ? p.createdAt : "",
+            caption:
+              typeof p?.caption === "string" && p.caption.trim()
+                ? p.caption.trim()
+                : null,
+            showInGallery: p?.showInGallery !== false,
+            sortOrder:
+              typeof p?.sortOrder === "number" && Number.isFinite(p.sortOrder)
+                ? p.sortOrder
+                : 0,
+          }))
+          .filter((p) => p.id);
+        setShowcasePhotos(mapped);
+        setMessagePhotoAssets((prev) => {
+          const byId = new Map(mapped.map((p) => [p.id, p]));
+          return prev.map((p) => (byId.has(p.id) ? { ...p, ...byId.get(p.id) } : p));
+        });
+      } else {
+        const orderMap = new Map(
+          orderedIds.map((id, index) => [String(id), index]),
+        );
+        setShowcasePhotos((prev) =>
+          prev
+            .slice()
+            .sort(
+              (a, b) =>
+                (orderMap.get(String(a.id)) ?? 0) -
+                (orderMap.get(String(b.id)) ?? 0),
+            )
+            .map((p, index) => ({ ...p, sortOrder: index })),
+        );
+      }
+      setToast("Ordre de la galerie enregistré");
+      window.setTimeout(() => setToast(null), 2200);
+      bumpLandingPreview();
+    } catch (e) {
+      setSaveError(e.message || "Réordonnancement impossible.");
+    } finally {
+      setShowcasePhotoBusy(false);
     }
   }
 
@@ -3394,75 +3508,20 @@ export function EventCustomizationEditor({ mode = "live" }) {
                   ) : null}
 
                   {landingSection === "participer" ? (
-                    <>
-                  <section style={card} data-testid="landing-admin-participer">
-                    <h2
-                      style={{
-                        margin: "0 0 0.55rem",
-                        fontSize: "0.72rem",
-                        fontWeight: 800,
-                        letterSpacing: "0.08em",
-                        textTransform: "uppercase",
-                        color: "#64748b",
-                      }}
-                    >
-                      Fonctionnement
-                    </h2>
-                    <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
-                      L&apos;onglet Participer du mini-site public oriente les
-                      participants vers la salle de vote (/join) ou le catalogue
-                      libre-service selon le mode de consultation de
-                      l&apos;événement. Aucun paramètre supplémentaire n&apos;est
-                      géré ici — la régie reste la source de vérité.
-                    </p>
-                    <ul
-                      style={{
-                        margin: "0 0 1rem",
-                        paddingLeft: "1.15rem",
-                        color: "#334155",
-                        fontSize: "0.88rem",
-                        lineHeight: 1.55,
-                      }}
-                    >
-                      <li>États live, libre-service et capacité : régie.</li>
-                      <li>Liens et QR de participation : rubrique Partage.</li>
-                      <li>Aucune modification des règles de vote depuis cet écran.</li>
-                    </ul>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "0.5rem",
-                      }}
-                    >
-                      <Link
-                        href={
-                          eventId
-                            ? `/admin/event/${encodeURIComponent(eventId)}`
-                            : "/admin/events"
-                        }
-                        style={{
-                          ...btnPrimary,
-                          textDecoration: "none",
-                          display: "inline-flex",
-                          alignItems: "center",
-                        }}
-                        data-testid="landing-admin-participer-regie"
-                      >
-                        Ouvrir la régie
-                      </Link>
-                      <button
-                        type="button"
-                        style={btnSecondary}
-                        onClick={() => setLandingSection("partage")}
-                        data-testid="landing-admin-participer-partage"
-                      >
-                        Partage et QR codes
-                      </button>
-                    </div>
-                  </section>
-
-                    </>
+                    <LandingParticiperPanel
+                      eventId={eventId || ""}
+                      consultationMode={eventRecord.consultationMode}
+                      selfServiceOpen={eventRecord.selfServiceOpen}
+                      liveState={eventRecord.liveState}
+                      voteState={eventRecord.voteState}
+                      participantsUsed={eventRecord.participantsUsed}
+                      participantsLimit={eventRecord.participantsLimit}
+                      landingEnabled={Boolean(landingEnabled)}
+                      onOpenPartage={() => setLandingSection("partage")}
+                      btnPrimaryStyle={landingBtnPrimary}
+                      btnSecondaryStyle={btnSecondary}
+                      hintStyle={fieldHintStyle}
+                    />
                   ) : null}
 
                   {landingSection === "resultats" ? (
@@ -3493,6 +3552,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                       btnSecondaryStyle={btnSecondary}
                       hintStyle={fieldHintStyle}
                       panelMode="results"
+                      miniSiteTabResults={Boolean(miniSiteTabResults)}
                     />
                   ) : null}
 
@@ -3569,349 +3629,44 @@ export function EventCustomizationEditor({ mode = "live" }) {
                   ) : null}
 
                   {landingSection === "galerie" ? (
-                    <>
-                  {/* 4. Galerie (mini-site) */}
-                  <section style={card}>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "0.5rem",
-                        marginBottom: "0.45rem",
-                      }}
-                    >
-                      <h2
-                        style={{
-                          margin: 0,
-                          fontSize: "0.72rem",
-                          fontWeight: 800,
-                          letterSpacing: "0.08em",
-                          textTransform: "uppercase",
-                          color: "#64748b",
-                        }}
-                      >
-                        Galerie
-                      </h2>
-                      <span
-                        style={{
-                          fontSize: "0.72rem",
-                          fontWeight: 700,
-                          color: "#0f766e",
-                          background: "#ecfdf5",
-                          border: "1px solid #a7f3d0",
-                          borderRadius: "999px",
-                          padding: "0.22rem 0.55rem",
-                        }}
-                      >
-                        En ligne dès l’ajout
-                      </span>
-                    </div>
-                    <p style={{ ...fieldHintStyle, margin: "0 0 0.65rem" }}>
-                      Photos de l’onglet Galerie (et aperçu Accueil si
-                      l’onglet est activé). Légende facultative — pas besoin
-                      d’Enregistrer pour les images.
-                      {showcasePhotos.length > galleryPhotoLimit
-                        ? " Vos photos existantes sont conservées ; les ajouts sont bloqués jusqu’à repasser sous la limite."
-                        : ""}
-                    </p>
-                    <div
-                      style={{
-                        margin: "0 0 0.85rem",
-                        padding: "0.7rem 0.8rem",
-                        borderRadius: "12px",
-                        border: "1px solid #e2e8f0",
-                        background: "#f8fafc",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          flexWrap: "wrap",
-                          alignItems: "baseline",
-                          justifyContent: "space-between",
-                          gap: "0.35rem",
-                          marginBottom: "0.45rem",
-                        }}
-                      >
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "0.92rem",
-                            fontWeight: 750,
-                            color: "#0f172a",
-                            fontVariantNumeric: "tabular-nums",
-                          }}
-                        >
-                          {showcasePhotos.length} / {galleryPhotoLimit} photos
-                        </p>
-                        {showcasePhotos.length >= galleryPhotoLimit ? (
-                          <p
-                            style={{
-                              margin: 0,
-                              fontSize: "0.78rem",
-                              fontWeight: 700,
-                              color: "#b45309",
-                            }}
-                          >
-                            Limite de photos atteinte
-                          </p>
-                        ) : null}
-                      </div>
-                      <div
-                        role="progressbar"
-                        aria-valuemin={0}
-                        aria-valuemax={galleryPhotoLimit}
-                        aria-valuenow={Math.min(
-                          showcasePhotos.length,
-                          galleryPhotoLimit,
-                        )}
-                        aria-label="Capacité Galerie"
-                        style={{
-                          height: "0.4rem",
-                          borderRadius: "999px",
-                          background: "#e2e8f0",
-                          overflow: "hidden",
-                        }}
-                      >
-                        <div
-                          style={{
-                            height: "100%",
-                            width: `${Math.min(
-                              100,
-                              galleryPhotoLimit > 0
-                                ? (showcasePhotos.length / galleryPhotoLimit) *
-                                  100
-                                : 0,
-                            )}%`,
-                            borderRadius: "999px",
-                            background:
-                              showcasePhotos.length >= galleryPhotoLimit
-                                ? "#f59e0b"
-                                : "#0f766e",
-                            transition: "width 0.2s ease",
-                          }}
-                        />
-                      </div>
-                      {showcasePhotos.length >= galleryPhotoLimit ? (
-                        <p
-                          style={{
-                            margin: "0.5rem 0 0",
-                            fontSize: "0.8rem",
-                            color: "#64748b",
-                            lineHeight: 1.4,
-                          }}
-                        >
-                          Supprimez une photo pour libérer un emplacement.
-                        </p>
-                      ) : null}
-                    </div>
-                    <label
-                      style={{
-                        ...btnPrimary,
-                        display: "inline-block",
-                        cursor:
-                          showcasePhotoBusy ||
-                          showcasePhotos.length >= galleryPhotoLimit
-                            ? "not-allowed"
-                            : "pointer",
-                        opacity:
-                          showcasePhotoBusy ||
-                          showcasePhotos.length >= galleryPhotoLimit
-                            ? 0.65
-                            : 1,
-                        marginBottom: "0.65rem",
-                      }}
-                    >
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/gif"
-                        multiple
-                        style={{ display: "none" }}
-                        disabled={
-                          showcasePhotoBusy ||
-                          showcasePhotos.length >= galleryPhotoLimit
-                        }
-                        onChange={(e) => {
-                          const raw = e.target.files;
-                          const files = raw?.length ? Array.from(raw) : [];
-                          e.target.value = "";
-                          if (files.length) void addShowcasePhotos(files);
-                        }}
-                      />
-                      {showcasePhotoBusy ? "Envoi…" : "Ajouter des photos"}
-                    </label>
-                    <div
-                      style={{
-                        display: "grid",
-                        gap: "0.65rem",
-                      }}
-                    >
-                      {showcasePhotos.map((ph) => {
-                        const draft = showcaseCaptionDrafts[ph.id] ?? "";
-                        const saved =
-                          typeof ph.caption === "string" && ph.caption.trim()
-                            ? ph.caption.trim()
-                            : "";
-                        const dirty = draft.trim() !== saved;
-                        const saving = showcaseCaptionBusyId === ph.id;
-                        return (
-                          <div
-                            key={ph.id}
-                            style={{
-                              display: "grid",
-                              gridTemplateColumns: "96px 1fr",
-                              gap: "0.65rem",
-                              alignItems: "start",
-                              padding: "0.5rem",
-                              borderRadius: "12px",
-                              border: "1px solid #e2e8f0",
-                              background: "#fff",
-                            }}
-                          >
-                            <div
-                              style={{
-                                position: "relative",
-                                borderRadius: "10px",
-                                overflow: "hidden",
-                                border: "1px solid #e2e8f0",
-                                aspectRatio: "1",
-                                background: "#f8fafc",
-                              }}
-                            >
-                              <img
-                                src={ph.url}
-                                alt=""
-                                style={{
-                                  width: "100%",
-                                  height: "100%",
-                                  objectFit: "cover",
-                                  display: "block",
-                                }}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => void removeShowcasePhoto(ph.id)}
-                                disabled={showcasePhotoBusy}
-                                aria-label="Retirer de la galerie événement"
-                                style={{
-                                  position: "absolute",
-                                  top: 4,
-                                  right: 4,
-                                  padding: "0.2rem 0.45rem",
-                                  fontSize: "0.68rem",
-                                  fontWeight: 700,
-                                  borderRadius: "6px",
-                                  border: "1px solid #fecaca",
-                                  background: "rgba(254,242,242,0.95)",
-                                  color: "#b91c1c",
-                                  cursor: showcasePhotoBusy
-                                    ? "not-allowed"
-                                    : "pointer",
-                                }}
-                              >
-                                ✕
-                              </button>
-                            </div>
-                            <div style={{ minWidth: 0 }}>
-                              <label
-                                style={{
-                                  display: "block",
-                                  fontSize: "0.72rem",
-                                  fontWeight: 600,
-                                  color: "#64748b",
-                                  marginBottom: "0.25rem",
-                                }}
-                              >
-                                Légende (facultative)
-                              </label>
-                              <textarea
-                                value={draft}
-                                maxLength={LANDING_CAPTION_MAX}
-                                rows={2}
-                                disabled={saving || showcasePhotoBusy}
-                                onChange={(e) =>
-                                  setShowcaseCaptionDrafts((prev) => ({
-                                    ...prev,
-                                    [ph.id]: e.target.value,
-                                  }))
-                                }
-                                placeholder="Ex. Vue de la salle"
-                                style={{
-                                  width: "100%",
-                                  boxSizing: "border-box",
-                                  resize: "vertical",
-                                  minHeight: "2.6rem",
-                                  padding: "0.4rem 0.5rem",
-                                  borderRadius: "8px",
-                                  border: "1px solid #cbd5e1",
-                                  fontSize: "0.8rem",
-                                  fontFamily: "inherit",
-                                }}
-                              />
-                              <div
-                                style={{
-                                  display: "flex",
-                                  flexWrap: "wrap",
-                                  gap: "0.35rem",
-                                  marginTop: "0.4rem",
-                                }}
-                              >
-                                <button
-                                  type="button"
-                                  style={{
-                                    ...btnSecondary,
-                                    opacity:
-                                      saving || showcasePhotoBusy || !dirty
-                                        ? 0.65
-                                        : 1,
-                                    cursor:
-                                      saving || showcasePhotoBusy || !dirty
-                                        ? "not-allowed"
-                                        : "pointer",
-                                  }}
-                                  disabled={
-                                    saving || showcasePhotoBusy || !dirty
-                                  }
-                                  onClick={() =>
-                                    void saveShowcaseCaption(ph.id)
-                                  }
-                                >
-                                  {saving ? "…" : "Enregistrer la légende"}
-                                </button>
-                                {saved || draft.trim() ? (
-                                  <button
-                                    type="button"
-                                    style={btnSecondary}
-                                    disabled={saving || showcasePhotoBusy}
-                                    onClick={() =>
-                                      void saveShowcaseCaption(ph.id, "")
-                                    }
-                                  >
-                                    Effacer
-                                  </button>
-                                ) : null}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {showcasePhotos.length === 0 ? (
-                      <p style={{ ...fieldHintStyle, margin: "0.55rem 0 0" }}>
-                        Aucune photo pour l’instant.
-                      </p>
-                    ) : null}
-                  </section>
-
-                    </>
+                    <LandingGalleryAdminPanel
+                      photos={showcasePhotos}
+                      photoLimit={galleryPhotoLimit}
+                      photoBusy={showcasePhotoBusy}
+                      captionDrafts={showcaseCaptionDrafts}
+                      captionBusyId={showcaseCaptionBusyId}
+                      onCaptionDraftChange={(photoId, value) =>
+                        setShowcaseCaptionDrafts((prev) => ({
+                          ...prev,
+                          [photoId]: value,
+                        }))
+                      }
+                      onSaveCaption={(photoId, override) =>
+                        void saveShowcaseCaption(photoId, override)
+                      }
+                      onAddPhotos={(files) => void addShowcasePhotos(files)}
+                      onRemovePhoto={(id) => void removeShowcasePhoto(id)}
+                      onReorder={(ids) => void reorderShowcasePhotos(ids)}
+                      btnPrimaryStyle={landingBtnPrimary}
+                      btnSecondaryStyle={btnSecondary}
+                      hintStyle={fieldHintStyle}
+                    />
                   ) : null}
 
                   {landingSection === "a-propos" ? (
                     <>
-                  {/* 4b. À propos (Lot 5) */}
-                  <section style={card}>
+                  <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
+                    Saisie explicite uniquement — jamais préremplie depuis votre
+                    compte. Le logo de l’événement est réutilisé automatiquement.
+                    Validez les textes avec{" "}
+                    <strong style={{ fontWeight: 700, color: "#475569" }}>
+                      Enregistrer la page
+                    </strong>
+                    ; les partenaires sont en ligne dès l’ajout.
+                  </p>
+
+                  {/* Présentation organisateur */}
+                  <section style={card} data-testid="landing-about-presentation">
                     <h2
                       style={{
                         margin: "0 0 0.45rem",
@@ -3922,23 +3677,12 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         color: "#64748b",
                       }}
                     >
-                      À propos
+                      Présentation de l’organisateur
                     </h2>
-                    <p style={{ ...fieldHintStyle, margin: "0 0 0.85rem" }}>
-                      Présentation de l’organisateur et partenaires (max{" "}
-                      {ABOUT_PARTNER_MAX}). Saisie explicite uniquement — jamais
-                      préremplie depuis votre compte. Le logo de l’événement est
-                      réutilisé automatiquement. Validez les textes avec{" "}
-                      <strong style={{ fontWeight: 700, color: "#475569" }}>
-                        Enregistrer la page
-                      </strong>
-                      ; les partenaires sont en ligne dès l’ajout.
-                    </p>
                     <div
                       style={{
                         display: "grid",
                         gap: "0.65rem",
-                        marginBottom: "1rem",
                       }}
                     >
                       <div>
@@ -4002,14 +3746,30 @@ export function EventCustomizationEditor({ mode = "live" }) {
                           }}
                         />
                       </div>
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns:
-                            "repeat(auto-fit, minmax(11rem, 1fr))",
-                          gap: "0.55rem",
-                        }}
-                      >
+                    </div>
+                  </section>
+
+                  <section style={card} data-testid="landing-about-contact">
+                    <h2
+                      style={{
+                        margin: "0 0 0.45rem",
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "#64748b",
+                      }}
+                    >
+                      Coordonnées publiques
+                    </h2>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns:
+                          "repeat(auto-fit, minmax(11rem, 1fr))",
+                        gap: "0.55rem",
+                      }}
+                    >
                         <div>
                           <label
                             style={{
@@ -4093,15 +3853,30 @@ export function EventCustomizationEditor({ mode = "live" }) {
                             }}
                           />
                         </div>
-                      </div>
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns:
-                            "repeat(auto-fit, minmax(11rem, 1fr))",
-                          gap: "0.55rem",
-                        }}
-                      >
+                    </div>
+                  </section>
+
+                  <section style={card} data-testid="landing-about-social">
+                    <h2
+                      style={{
+                        margin: "0 0 0.45rem",
+                        fontSize: "0.72rem",
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "#64748b",
+                      }}
+                    >
+                      Réseaux sociaux
+                    </h2>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns:
+                          "repeat(auto-fit, minmax(11rem, 1fr))",
+                        gap: "0.55rem",
+                      }}
+                    >
                         {[
                           ["Facebook", aboutSocialFacebook, setAboutSocialFacebook],
                           [
@@ -4144,19 +3919,80 @@ export function EventCustomizationEditor({ mode = "live" }) {
                             />
                           </div>
                         ))}
-                      </div>
                     </div>
+                  </section>
 
-                    <h3
+                  <section style={card} data-testid="landing-about-partners">
+                    <div
                       style={{
-                        margin: "0 0 0.45rem",
-                        fontSize: "0.78rem",
-                        fontWeight: 800,
-                        color: "#334155",
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "baseline",
+                        justifyContent: "space-between",
+                        gap: "0.45rem",
+                        marginBottom: "0.45rem",
                       }}
                     >
-                      Partenaires ({aboutPartners.length}/{ABOUT_PARTNER_MAX})
-                    </h3>
+                      <h2
+                        style={{
+                          margin: 0,
+                          fontSize: "0.72rem",
+                          fontWeight: 800,
+                          letterSpacing: "0.08em",
+                          textTransform: "uppercase",
+                          color: "#64748b",
+                        }}
+                      >
+                        Partenaires
+                      </h2>
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: "0.88rem",
+                          fontWeight: 750,
+                          color: "#0f172a",
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                        data-testid="landing-about-partners-quota"
+                      >
+                        {aboutPartners.length} / {ABOUT_PARTNER_MAX}
+                      </p>
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={ABOUT_PARTNER_MAX}
+                      aria-valuenow={Math.min(
+                        aboutPartners.length,
+                        ABOUT_PARTNER_MAX,
+                      )}
+                      aria-label="Capacité partenaires"
+                      style={{
+                        height: "0.35rem",
+                        borderRadius: "999px",
+                        background: "#e2e8f0",
+                        overflow: "hidden",
+                        marginBottom: "0.75rem",
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: "100%",
+                          width: `${Math.min(
+                            100,
+                            (aboutPartners.length / ABOUT_PARTNER_MAX) * 100,
+                          )}%`,
+                          background:
+                            aboutPartners.length >= ABOUT_PARTNER_MAX
+                              ? "#f59e0b"
+                              : "#0f766e",
+                        }}
+                      />
+                    </div>
+                    <p style={{ ...fieldHintStyle, margin: "0 0 0.75rem" }}>
+                      Maximum {ABOUT_PARTNER_MAX} partenaires. Logos bien visibles
+                      sur le mini-site — ajoutez un logo carré de préférence.
+                    </p>
                     <div
                       style={{
                         display: "grid",
@@ -4369,15 +4205,37 @@ export function EventCustomizationEditor({ mode = "live" }) {
                                         src={partner.logoUrl}
                                         alt=""
                                         style={{
-                                          width: "2.4rem",
-                                          height: "2.4rem",
+                                          width: "3.5rem",
+                                          height: "3.5rem",
                                           objectFit: "contain",
-                                          borderRadius: "8px",
+                                          borderRadius: "10px",
                                           border: "1px solid #e2e8f0",
-                                          background: "#f8fafc",
+                                          background: "#fff",
+                                          padding: "0.2rem",
                                         }}
                                       />
-                                    ) : null}
+                                    ) : (
+                                      <div
+                                        aria-hidden
+                                        style={{
+                                          width: "3.5rem",
+                                          height: "3.5rem",
+                                          borderRadius: "10px",
+                                          border: "1px dashed #cbd5e1",
+                                          background: "#f8fafc",
+                                          display: "grid",
+                                          placeItems: "center",
+                                          fontSize: "0.65rem",
+                                          fontWeight: 700,
+                                          color: "#94a3b8",
+                                          textAlign: "center",
+                                          lineHeight: 1.2,
+                                          padding: "0.25rem",
+                                        }}
+                                      >
+                                        Logo
+                                      </div>
+                                    )}
                                     <div style={{ minWidth: 0 }}>
                                       <p
                                         style={{
@@ -4481,169 +4339,23 @@ export function EventCustomizationEditor({ mode = "live" }) {
                   ) : null}
 
                   {landingSection === "confidentialite" ? (
-                    <>
-                  {eventId ? (
-                    <EventInvitesPanel eventId={eventId} eventSlug={slug} />
-                  ) : null}
-
-                    </>
+                    eventId ? (
+                      <EventInvitesPanel
+                        eventId={eventId}
+                        eventSlug={slug}
+                        visibility={eventRecord.visibility}
+                      />
+                    ) : null
                   ) : null}
 
                   {landingSection === "partage" ? (
-                    <>
-                  {/* 1b. QR codes et partage */}
-                  <section style={card}>
-                    <h2
-                      style={{
-                        margin: "0 0 0.55rem",
-                        fontSize: "0.72rem",
-                        fontWeight: 800,
-                        letterSpacing: "0.08em",
-                        textTransform: "uppercase",
-                        color: "#64748b",
-                      }}
-                    >
-                      QR codes et partage
-                    </h2>
-                    <p style={{ ...fieldHintStyle, margin: "0 0 1rem" }}>
-                      Deux destinations distinctes : participation directe
-                      (/join) et mini-site (/e). Les QR et liens participants
-                      existants sont conservés.
-                    </p>
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns:
-                          "repeat(auto-fit, minmax(11.5rem, 1fr))",
-                        gap: "1rem",
-                      }}
-                    >
-                      <div
-                        style={{
-                          padding: "0.85rem",
-                          borderRadius: "12px",
-                          border: "1px solid #e2e8f0",
-                          background: "#f8fafc",
-                        }}
-                      >
-                        <p
-                          style={{
-                            margin: "0 0 0.35rem",
-                            fontSize: "0.78rem",
-                            fontWeight: 800,
-                            color: "#0f172a",
-                          }}
-                        >
-                          QR participation directe
-                        </p>
-                        <p style={{ ...fieldHintStyle, margin: "0 0 0.65rem" }}>
-                          /join — salle et vote
-                        </p>
-                        {absoluteJoinUrl ? (
-                          <>
-                            <div
-                              style={{
-                                display: "inline-block",
-                                padding: "0.5rem",
-                                background: "#fff",
-                                borderRadius: "10px",
-                                border: "1px solid #e2e8f0",
-                              }}
-                            >
-                              <QRCodeSVG
-                                value={absoluteJoinUrl}
-                                size={128}
-                                level="M"
-                                includeMargin={false}
-                              />
-                            </div>
-                            <div
-                              style={{
-                                marginTop: "0.65rem",
-                                display: "flex",
-                                flexWrap: "wrap",
-                                gap: "0.4rem",
-                              }}
-                            >
-                              <button
-                                type="button"
-                                style={btnSecondary}
-                                onClick={() => void copyPublicPath(joinPath, "join")}
-                              >
-                                {joinLinkCopied ? "Lien copié" : "Copier /join"}
-                              </button>
-                            </div>
-                          </>
-                        ) : (
-                          <p style={fieldHintStyle}>Slug manquant.</p>
-                        )}
-                      </div>
-                      <div
-                        style={{
-                          padding: "0.85rem",
-                          borderRadius: "12px",
-                          border: "1px solid #e2e8f0",
-                          background: "#f8fafc",
-                        }}
-                      >
-                        <p
-                          style={{
-                            margin: "0 0 0.35rem",
-                            fontSize: "0.78rem",
-                            fontWeight: 800,
-                            color: "#0f172a",
-                          }}
-                        >
-                          QR mini-site événementiel
-                        </p>
-                        <p style={{ ...fieldHintStyle, margin: "0 0 0.65rem" }}>
-                          /e — Accueil du mini-site
-                        </p>
-                        {absoluteLandingUrl ? (
-                          <>
-                            <div
-                              style={{
-                                display: "inline-block",
-                                padding: "0.5rem",
-                                background: "#fff",
-                                borderRadius: "10px",
-                                border: "1px solid #e2e8f0",
-                              }}
-                            >
-                              <QRCodeSVG
-                                value={absoluteLandingUrl}
-                                size={128}
-                                level="M"
-                                includeMargin={false}
-                              />
-                            </div>
-                            <div
-                              style={{
-                                marginTop: "0.65rem",
-                                display: "flex",
-                                flexWrap: "wrap",
-                                gap: "0.4rem",
-                              }}
-                            >
-                              <button
-                                type="button"
-                                style={btnSecondary}
-                                onClick={() => void copyLandingPublicLink()}
-                              >
-                                {landingLinkCopied
-                                  ? "Lien copié"
-                                  : "Copier /e"}
-                              </button>
-                            </div>
-                          </>
-                        ) : (
-                          <p style={fieldHintStyle}>Slug manquant.</p>
-                        )}
-                      </div>
-                    </div>
-                  </section>
-
-                    </>
+                    <LandingShareQrPanel
+                      slug={slug}
+                      absoluteJoinUrl={absoluteJoinUrl}
+                      absoluteLandingUrl={absoluteLandingUrl}
+                      btnSecondaryStyle={btnSecondary}
+                      hintStyle={fieldHintStyle}
+                    />
                   ) : null}
 
           </LandingAdminShell>
@@ -5415,7 +5127,8 @@ export function EventCustomizationEditor({ mode = "live" }) {
         )}
       </div>
 
-      {!loading ? (
+      {!loading &&
+      !(isLandingPage && landingSection === "participer") ? (
         <div
           className={
             isLandingPage
