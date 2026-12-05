@@ -16,12 +16,14 @@ import {
  *   eventId: string;
  *   eventSlug?: string | null;
  *   visibility?: string | null;
+ *   onOpenGeneral?: () => void;
  * }} props
  */
 export function EventInvitesPanel({
   eventId,
   eventSlug,
   visibility = "private",
+  onOpenGeneral,
 }) {
   const isPublic = String(visibility || "").toLowerCase() === "public";
   const [loading, setLoading] = useState(true);
@@ -175,6 +177,14 @@ export function EventInvitesPanel({
           La participation live (/join) reste distincte : le vote n’utilise pas
           le code d’invitation du mini-site.
         </p>
+        <button
+          type="button"
+          style={btnPrimary}
+          onClick={() => onOpenGeneral?.()}
+          data-testid="landing-confidentialite-open-general"
+        >
+          Configuration générale
+        </button>
       </section>
     );
   }

@@ -4344,6 +4344,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         eventId={eventId}
                         eventSlug={slug}
                         visibility={eventRecord.visibility}
+                        onOpenGeneral={() => setLandingSection("general")}
                       />
                     ) : null
                   ) : null}
@@ -5128,7 +5129,13 @@ export function EventCustomizationEditor({ mode = "live" }) {
       </div>
 
       {!loading &&
-      !(isLandingPage && landingSection === "participer") ? (
+      !(
+        isLandingPage &&
+        (landingSection === "participer" ||
+          landingSection === "partage" ||
+          (landingSection === "confidentialite" &&
+            String(eventRecord.visibility || "").toLowerCase() === "public"))
+      ) ? (
         <div
           className={
             isLandingPage

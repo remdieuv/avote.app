@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
+  QR_PRINT_PNG_SIZE,
   downloadQrPngFromElement,
   downloadQrSvgFromElement,
 } from "@/lib/qrDownload";
@@ -38,6 +39,9 @@ function QrShareBlock({
   const svgHostRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(/** @type {null | "png" | "svg"} */ (null));
+  const [exportError, setExportError] = useState(
+    /** @type {string | null} */ (null),
+  );
 
   const secondary = btnSecondaryStyle || {
     padding: "0.45rem 0.8rem",
@@ -80,11 +84,17 @@ function QrShareBlock({
   async function downloadPng() {
     if (!absoluteUrl || !slug) return;
     setBusy("png");
+    setExportError(null);
     try {
       await downloadQrPngFromElement(
         getSvg(),
         `avote-qr-${slug}-${fileStem}`,
-        1024,
+        QR_PRINT_PNG_SIZE,
+      );
+    } catch (e) {
+      setExportError(
+        e?.message ||
+          "Téléchargement PNG impossible. Réessayez ou utilisez le SVG.",
       );
     } finally {
       setBusy(null);
@@ -94,8 +104,13 @@ function QrShareBlock({
   function downloadSvg() {
     if (!absoluteUrl || !slug) return;
     setBusy("svg");
+    setExportError(null);
     try {
       downloadQrSvgFromElement(getSvg(), `avote-qr-${slug}-${fileStem}`);
+    } catch (e) {
+      setExportError(
+        e?.message || "Téléchargement SVG impossible. Réessayez.",
+      );
     } finally {
       setBusy(null);
     }
@@ -154,9 +169,27 @@ function QrShareBlock({
               value={absoluteUrl}
               size={220}
               level="M"
-              includeMargin={false}
+              includeMargin
+              bgColor="#ffffff"
+              fgColor="#000000"
             />
           </div>
+
+          {exportError ? (
+            <p
+              role="alert"
+              data-testid={`${testId}-export-error`}
+              style={{
+                margin: 0,
+                fontSize: "0.82rem",
+                fontWeight: 650,
+                color: "#b91c1c",
+                lineHeight: 1.4,
+              }}
+            >
+              {exportError}
+            </p>
+          ) : null}
 
           <div>
             <p
