@@ -41,7 +41,7 @@ export const LANDING_ADMIN_SECTIONS = [
     id: "journal",
     label: "Journal",
     description:
-      "Gérez et publiez les contenus de votre événement : actualités, articles et Moments.",
+      "Gérez et publiez les contenus de votre événement : articles, actualités et Moments.",
     icon: "☰",
   },
   {

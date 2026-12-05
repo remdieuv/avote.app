@@ -172,19 +172,20 @@ export function LandingJournalWorkspace({
   }, []);
 
   const momentsCount = photos.length;
+  /** Ordre aligné sur LANDING_JOURNAL_TABS : Articles → Actualités → Moments. */
   const counters = useMemo(
     () => [
-      {
-        id: "actualites",
-        label: "Actualités",
-        value: newsCount,
-        tone: "purple",
-      },
       {
         id: "articles",
         label: "Articles",
         value: articleStats.used,
         tone: "blue",
+      },
+      {
+        id: "actualites",
+        label: "Actualités",
+        value: newsCount,
+        tone: "purple",
       },
       {
         id: "moments",
@@ -232,29 +233,38 @@ export function LandingJournalWorkspace({
             <div>
               <h2>Journal</h2>
               <p>
-                Gérez et publiez les contenus de votre événement : actualités,
-                articles et Moments.
+                Gérez et publiez les contenus de votre événement : articles,
+                actualités et Moments.
               </p>
             </div>
           </div>
         </div>
 
         <div className="ljw-counters" data-testid="landing-journal-counters">
-          {counters.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className={`ljw-counter ljw-counter--${c.tone}`}
-              onClick={() => selectTab(c.id)}
-              data-testid={`landing-journal-counter-${c.id}`}
-              data-count-ready={c.value == null ? "false" : "true"}
-            >
-              <span className="ljw-counter-label">{c.label}</span>
-              <span className="ljw-counter-value">
-                {c.value == null ? "—" : c.value}
-              </span>
-            </button>
-          ))}
+          {counters.map((c) => {
+            const active = tab === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                className={
+                  active
+                    ? `ljw-counter ljw-counter--${c.tone} ljw-counter--active`
+                    : `ljw-counter ljw-counter--${c.tone}`
+                }
+                onClick={() => selectTab(c.id)}
+                aria-pressed={active}
+                data-testid={`landing-journal-counter-${c.id}`}
+                data-count-ready={c.value == null ? "false" : "true"}
+                data-active={active ? "true" : "false"}
+              >
+                <span className="ljw-counter-label">{c.label}</span>
+                <span className="ljw-counter-value">
+                  {c.value == null ? "—" : c.value}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="ljw-tabs-row">
@@ -468,6 +478,10 @@ export function LandingJournalWorkspace({
         .ljw-counter--purple { border-color: #ddd6fe; background: #f5f3ff; }
         .ljw-counter--blue { border-color: #bfdbfe; background: #eff6ff; }
         .ljw-counter--green { border-color: #a7f3d0; background: #ecfdf5; }
+        .ljw-counter--active {
+          box-shadow: 0 0 0 2px ${LANDING_ADMIN_PURPLE};
+          border-color: ${LANDING_ADMIN_PURPLE_BORDER};
+        }
         .ljw-tabs-row {
           display: flex;
           flex-wrap: wrap;

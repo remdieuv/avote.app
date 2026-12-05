@@ -74,10 +74,10 @@ test("Participer : synthèse dynamique + pas de barre d’enregistrement", () =>
   assert.match(participer, /consultationMode|Libre-service|Live \(régie\)/);
   assert.match(participer, /landing-admin-participer-regie/);
   assert.match(participer, /landing-admin-participer-partage/);
-  assert.match(
-    page,
-    /!\(isLandingPage && landingSection === ["']participer["']\)/,
-  );
+  assert.match(page, /landingSection === ["']participer["']/);
+  assert.match(page, /landing-admin-save-bar/);
+  // Barre masquée aussi sur Partage / Confidentialité public (Lot 3 bis).
+  assert.match(page, /landingSection === ["']partage["']/);
 });
 
 test("Résultats : compteurs + bulk + distinction fil / onglet", () => {
