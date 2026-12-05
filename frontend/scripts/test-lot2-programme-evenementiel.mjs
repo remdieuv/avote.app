@@ -91,7 +91,7 @@ test("API backend : heure facultative + bulk + reorder", () => {
   const server = read("../backend/server.js");
   assert.match(server, /landing\/program\/bulk/);
   assert.match(server, /landing\/program\/reorder/);
-  assert.match(server, /timeNorm === null \? "" : timeNorm/);
+  assert.match(server, /normalizeProgramTimeLabelInput/);
   assert.doesNotMatch(
     server,
     /data\.sortOrder = programSortOrderFromTimeLabel\(timeLabel\)/,

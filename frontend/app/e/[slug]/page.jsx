@@ -145,10 +145,7 @@ export default function EventLandingPage() {
     typeof payload.landingHours === "string" ? payload.landingHours.trim() : "";
   const programItemsList = sortLandingProgramItems(
     Array.isArray(payload.programItems) ? payload.programItems : [],
-  ).filter(
-    (step) =>
-      String(step?.timeLabel || "").trim() && String(step?.title || "").trim(),
-  );
+  ).filter((step) => String(step?.title || "").trim());
   const galleryTabOn =
     payload.miniSiteTabGallery === true ||
     (Array.isArray(payload.tabs) &&

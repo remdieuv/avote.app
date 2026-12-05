@@ -25,20 +25,20 @@ export function parseProgramTimeToMinutes(raw) {
   if (m) {
     const h = Number(m[1]);
     const min = Number(m[2]);
-    if (h >= 0 && h <= 47 && min >= 0 && min <= 59) return h * 60 + min;
+    if (h >= 0 && h <= 23 && min >= 0 && min <= 59) return h * 60 + min;
     return null;
   }
   m = s.match(/^(\d{1,2})\s*h\s*$/);
   if (m) {
     const h = Number(m[1]);
-    if (h >= 0 && h <= 47) return h * 60;
+    if (h >= 0 && h <= 23) return h * 60;
     return null;
   }
   m = s.match(/^(\d{1,2})\s*:\s*(\d{2})\s*$/);
   if (m) {
     const h = Number(m[1]);
     const min = Number(m[2]);
-    if (h >= 0 && h <= 47 && min >= 0 && min <= 59) return h * 60 + min;
+    if (h >= 0 && h <= 23 && min >= 0 && min <= 59) return h * 60 + min;
   }
   return null;
 }
@@ -62,13 +62,37 @@ export function formatProgramTimeLabel(hours, minutes) {
     !Number.isInteger(hours) ||
     !Number.isInteger(minutes) ||
     hours < 0 ||
-    hours > 47 ||
+    hours > 23 ||
     minutes < 0 ||
     minutes > 59
   ) {
     return null;
   }
   return `${String(hours).padStart(2, "0")}h${String(minutes).padStart(2, "0")}`;
+}
+
+/**
+ * @param {unknown} raw
+ */
+export function isValidProgramTitle(raw) {
+  const title = String(raw || "").trim();
+  if (!title) return false;
+  if (/^[-–—\s.:]+$/.test(title)) return false;
+  return true;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {string | undefined}
+ */
+export function normalizeProgramTimeLabelInput(raw) {
+  if (raw === null || raw === undefined) return "";
+  if (typeof raw !== "string" && typeof raw !== "number") return undefined;
+  const t = String(raw).trim();
+  if (t === "") return "";
+  const mins = parseProgramTimeToMinutes(t);
+  if (mins == null) return undefined;
+  return formatProgramTimeLabel(Math.floor(mins / 60), mins % 60) || undefined;
 }
 
 /**
@@ -129,7 +153,7 @@ export function parseProgramBulkLine(line) {
     if (timeLabel == null) {
       return { status: "invalid", raw, reason: "heure" };
     }
-    if (!title) {
+    if (!isValidProgramTitle(title)) {
       return { status: "invalid", raw, reason: "titre" };
     }
     if (title.length > LANDING_PROGRAM_TITLE_MAX) {
@@ -142,7 +166,10 @@ export function parseProgramBulkLine(line) {
     };
   }
 
-  if (/^\d{1,2}\s*[hH:]\s*\d{0,2}\s*$/.test(raw)) {
+  if (/^\d{1,2}\s*[hH:]/.test(raw)) {
+    return { status: "invalid", raw, reason: "heure_ou_titre" };
+  }
+  if (!isValidProgramTitle(raw)) {
     return { status: "invalid", raw, reason: "titre" };
   }
   if (raw.length > LANDING_PROGRAM_TITLE_MAX) {
