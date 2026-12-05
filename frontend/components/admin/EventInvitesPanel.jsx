@@ -2,12 +2,28 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import {
+  LANDING_ADMIN_PURPLE,
+  LANDING_ADMIN_PURPLE_BORDER,
+  LANDING_ADMIN_PURPLE_SOFT,
+  landingAdminCardStyle,
+} from "@/lib/landingAdminTheme";
 
 /**
- * Lot F — Invitations et confidentialité (Landing admin).
- * @param {{ eventId: string; eventSlug?: string | null }} props
+ * Lot F + Lot 3 — Invitations et confidentialité (Landing admin).
+ * UI adaptée à la visibilité réelle (public vs privé).
+ * @param {{
+ *   eventId: string;
+ *   eventSlug?: string | null;
+ *   visibility?: string | null;
+ * }} props
  */
-export function EventInvitesPanel({ eventId, eventSlug }) {
+export function EventInvitesPanel({
+  eventId,
+  eventSlug,
+  visibility = "private",
+}) {
+  const isPublic = String(visibility || "").toLowerCase() === "public";
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(/** @type {string|null} */ (null));
@@ -17,7 +33,11 @@ export function EventInvitesPanel({ eventId, eventSlug }) {
   const [copied, setCopied] = useState(/** @type {string|null} */ (null));
 
   const load = useCallback(async () => {
-    if (!eventId) return;
+    if (!eventId || isPublic) {
+      setLoading(false);
+      setData(null);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -34,7 +54,7 @@ export function EventInvitesPanel({ eventId, eventSlug }) {
     } finally {
       setLoading(false);
     }
-  }, [eventId]);
+  }, [eventId, isPublic]);
 
   useEffect(() => {
     void load();
@@ -121,13 +141,55 @@ export function EventInvitesPanel({ eventId, eventSlug }) {
     }
   }
 
+  if (isPublic) {
+    return (
+      <section
+        style={landingAdminCardStyle}
+        data-testid="landing-admin-confidentialite-public"
+      >
+        <h2 style={sectionTitle}>Événement public</h2>
+        <p style={hint}>
+          Le mini-site est accessible publiquement (lien /e et Discover selon
+          éligibilité). Aucune protection sur invitation n’est applicable tant
+          que l’événement reste public.
+        </p>
+        <div
+          style={{
+            padding: "0.85rem 1rem",
+            borderRadius: 12,
+            border: `1px solid ${LANDING_ADMIN_PURPLE_BORDER}`,
+            background: LANDING_ADMIN_PURPLE_SOFT,
+            marginBottom: "0.85rem",
+          }}
+        >
+          <p style={{ margin: "0 0 0.35rem", fontWeight: 800, color: "#5b21b6" }}>
+            État : mini-site public
+          </p>
+          <p style={{ margin: 0, fontSize: "0.86rem", lineHeight: 1.5, color: "#475569" }}>
+            Pour restreindre l’accès aux souvenirs (photos, fil, médias), passez
+            l’événement en privé dans Configuration générale, puis activez la
+            protection sur invitation ici.
+          </p>
+        </div>
+        <p style={hint}>
+          La participation live (/join) reste distincte : le vote n’utilise pas
+          le code d’invitation du mini-site.
+        </p>
+      </section>
+    );
+  }
+
   return (
-    <section style={card}>
-      <h2 style={sectionTitle}>Invitations et confidentialité</h2>
+    <section
+      style={landingAdminCardStyle}
+      data-testid="landing-admin-confidentialite-private"
+    >
+      <h2 style={sectionTitle}>Événement privé — invitations</h2>
       <p style={hint}>
-        Protège réellement les souvenirs de la page de l’événement (photos, fil, médias). Le
-        live <code style={{ fontSize: "0.72rem" }}>/join</code> et le vote restent
-        ouverts sans code. Les événements publics ne sont pas concernés.
+        Protège réellement les souvenirs de la page de l’événement (photos, fil,
+        médias). Le live <code style={{ fontSize: "0.72rem" }}>/join</code> et le
+        vote restent ouverts sans code : ce n’est pas la même protection que le
+        mini-site.
       </p>
 
       {loading ? <p style={{ color: "#64748b" }}>Chargement…</p> : null}
@@ -146,6 +208,7 @@ export function EventInvitesPanel({ eventId, eventSlug }) {
               fontWeight: 750,
               color: data.inviteEnabled ? "#15803d" : "#b45309",
             }}
+            data-testid="landing-invite-status"
           >
             {data.inviteEnabled
               ? data.mediaProtectionEnabled
@@ -265,15 +328,6 @@ export function EventInvitesPanel({ eventId, eventSlug }) {
   );
 }
 
-const card = {
-  marginBottom: "1.15rem",
-  padding: "1rem 1.05rem",
-  borderRadius: 14,
-  border: "1px solid #e2e8f0",
-  background: "#fff",
-  boxShadow: "0 2px 12px rgba(15, 23, 42, 0.04)",
-};
-
 const sectionTitle = {
   margin: "0 0 0.55rem",
   fontSize: "0.72rem",
@@ -324,8 +378,8 @@ const btnPrimary = {
   minHeight: 40,
   padding: "0.45rem 0.85rem",
   borderRadius: 10,
-  border: "1px solid #1d4ed8",
-  background: "#1d4ed8",
+  border: `1px solid ${LANDING_ADMIN_PURPLE}`,
+  background: LANDING_ADMIN_PURPLE,
   color: "#fff",
   fontWeight: 800,
   cursor: "pointer",
@@ -334,6 +388,6 @@ const btnPrimary = {
 const btnGhost = {
   ...btnPrimary,
   background: "#fff",
-  color: "#1d4ed8",
-  border: "1px solid #bfdbfe",
+  color: LANDING_ADMIN_PURPLE,
+  border: `1px solid ${LANDING_ADMIN_PURPLE_BORDER}`,
 };

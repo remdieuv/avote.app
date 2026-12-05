@@ -33,12 +33,13 @@ async function buildMinisiteGallery(db, event, ctx) {
   const limit = resolveGalleryPhotoLimit(event);
   const rows = await db.eventLandingShowcasePhoto.findMany({
     where: { eventId: event.id, showInGallery: true },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
     select: {
       id: true,
       url: true,
       cloudinaryPublicId: true,
       caption: true,
+      sortOrder: true,
       createdAt: true,
     },
   });
@@ -61,6 +62,10 @@ async function buildMinisiteGallery(db, event, ctx) {
         typeof p.caption === "string" && p.caption.trim()
           ? p.caption.trim()
           : null,
+      sortOrder:
+        typeof p.sortOrder === "number" && Number.isFinite(p.sortOrder)
+          ? p.sortOrder
+          : 0,
       createdAt:
         p.createdAt instanceof Date
           ? p.createdAt.toISOString()

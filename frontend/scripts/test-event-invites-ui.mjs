@@ -41,10 +41,13 @@ test("EventInvitesPanel : avertissement + rotate", () => {
     join(root, "components/admin/EventInvitesPanel.jsx"),
     "utf8",
   );
-  assert.match(src, /Invitations et confidentialité/);
+  assert.match(src, /Événement privé — invitations|Invitations et confidentialité/);
   assert.match(src, /confirm: true/);
   assert.match(src, /Renouveler le code/);
   assert.match(src, /invite\/enable/);
+  assert.match(src, /isPublic|visibility/);
+  assert.match(src, /Événement public/);
+  assert.match(src, /landing-admin-confidentialite-public/);
 });
 
 test("Landing admin intègre le panneau", () => {
@@ -53,6 +56,7 @@ test("Landing admin intègre le panneau", () => {
     "utf8",
   );
   assert.match(src, /EventInvitesPanel/);
+  assert.match(src, /visibility=\{eventRecord\.visibility\}/);
 });
 
 test("Mes événements → Invitations branché sur /me/invitations", () => {

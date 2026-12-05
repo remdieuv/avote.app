@@ -472,6 +472,10 @@ function mapShowcasePhotoJson(p, eventForMedia) {
         ? p.caption.trim()
         : null,
     showInGallery: p.showInGallery !== false,
+    sortOrder:
+      typeof p.sortOrder === "number" && Number.isFinite(p.sortOrder)
+        ? p.sortOrder
+        : 0,
     createdAt:
       p.createdAt instanceof Date
         ? p.createdAt.toISOString()
@@ -4312,7 +4316,9 @@ app.get("/events/slug/:slug/landing", async (req, res) => {
       where: { slug },
       include: {
         landingPhotos: { orderBy: { createdAt: "desc" } },
-        landingShowcasePhotos: { orderBy: { createdAt: "asc" } },
+        landingShowcasePhotos: {
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        },
         landingMessages: {
           where: { hidden: false },
           orderBy: { createdAt: "desc" },
@@ -5299,7 +5305,7 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
               orderBy: { createdAt: "desc" },
             },
             landingShowcasePhotos: {
-              orderBy: { createdAt: "asc" },
+              orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
             },
             landingProgramItems: {
               orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -7755,12 +7761,21 @@ app.post("/events/:eventId/landing/showcase-photos", requireAuth, async (req, re
           err.code = "GALLERY_LIMIT";
           throw err;
         }
+        const maxSort = await tx.eventLandingShowcasePhoto.aggregate({
+          where: { eventId, showInGallery: true },
+          _max: { sortOrder: true },
+        });
+        const sortOrder =
+          typeof maxSort._max.sortOrder === "number"
+            ? maxSort._max.sortOrder + 1
+            : count;
         return tx.eventLandingShowcasePhoto.create({
           data: {
             eventId,
             url: stored.url,
             cloudinaryPublicId: stored.cloudinaryPublicId,
             showInGallery: true,
+            sortOrder,
           },
         });
       });
@@ -7960,6 +7975,72 @@ app.delete(
       await prisma.eventLandingShowcasePhoto.delete({ where: { id: pid } });
       void destroyCloudinaryByPublicId(existing.cloudinaryPublicId);
       return res.json({ ok: true });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+/** Réordonnancement Galerie (photos showInGallery=true uniquement). */
+app.put(
+  "/events/:eventId/landing/showcase-photos/reorder",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId } = req.params;
+      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const orderedIds = Array.isArray(req.body?.orderedIds)
+        ? req.body.orderedIds
+            .map((id) => String(id || "").trim())
+            .filter(Boolean)
+        : null;
+      if (!orderedIds || orderedIds.length === 0) {
+        return res.status(400).json({ error: "orderedIds invalide." });
+      }
+      const existing = await prisma.eventLandingShowcasePhoto.findMany({
+        where: { eventId, showInGallery: true },
+        select: { id: true },
+      });
+      if (existing.length !== orderedIds.length) {
+        return res.status(400).json({
+          error: "La liste d’ordre doit contenir toutes les photos de la galerie.",
+        });
+      }
+      const existingSet = new Set(existing.map((row) => row.id));
+      const seen = new Set();
+      for (const id of orderedIds) {
+        if (!existingSet.has(id) || seen.has(id)) {
+          return res.status(400).json({ error: "orderedIds incohérent." });
+        }
+        seen.add(id);
+      }
+      await prisma.$transaction(
+        orderedIds.map((id, index) =>
+          prisma.eventLandingShowcasePhoto.update({
+            where: { id },
+            data: { sortOrder: index },
+          }),
+        ),
+      );
+      const evMedia = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: { mediaProtectionEnabled: true },
+      });
+      const rows = await prisma.eventLandingShowcasePhoto.findMany({
+        where: { eventId, showInGallery: true },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      });
+      return res.json({
+        photos: rows.map((row) =>
+          mapShowcasePhotoJson(row, {
+            mediaProtectionEnabled: isMediaProtectionEnabled(evMedia || {}),
+          }),
+        ),
+      });
     } catch (e) {
       console.error(e);
       return res.status(500).json({ error: "Erreur serveur." });
