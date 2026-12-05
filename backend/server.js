@@ -186,6 +186,8 @@ const {
   MESSAGE_BODY_MAX,
   sortLandingProgramItems,
   normalizeOptionalBoundedText,
+  normalizeProgramTimeLabelInput,
+  isValidProgramTitle,
   normalizeLandingCaption,
   normalizeLandingMessagePhotoIds,
   parseStoredLandingPhotoIds,
@@ -8008,21 +8010,20 @@ app.post("/events/:eventId/landing/program", requireAuth, async (req, res) => {
         error: `Programme limité à ${PROGRAM_MAX_ITEMS} étapes.`,
       });
     }
-    const timeNorm = Object.prototype.hasOwnProperty.call(
+    const timeLabel = Object.prototype.hasOwnProperty.call(
       req.body || {},
       "timeLabel",
     )
-      ? normalizeOptionalBoundedText(req.body.timeLabel, PROGRAM_TIME_MAX)
+      ? normalizeProgramTimeLabelInput(req.body.timeLabel)
       : "";
-    if (timeNorm === undefined) {
+    if (timeLabel === undefined) {
       return res.status(400).json({ error: "timeLabel invalide." });
     }
-    const timeLabel = timeNorm === null ? "" : timeNorm;
     const title = normalizeOptionalBoundedText(
       req.body?.title,
       PROGRAM_TITLE_MAX,
     );
-    if (title === undefined || title === null) {
+    if (title === undefined || title === null || !isValidProgramTitle(title)) {
       return res.status(400).json({ error: "title invalide." });
     }
     const maxSort = await prisma.eventLandingProgramItem.aggregate({
@@ -8072,26 +8073,33 @@ app.post(
       /** @type {Array<{ timeLabel: string; title: string }>} */
       const prepared = [];
       for (const item of rawItems) {
-        const timeNorm = Object.prototype.hasOwnProperty.call(
+        const timeLabel = Object.prototype.hasOwnProperty.call(
           item || {},
           "timeLabel",
         )
-          ? normalizeOptionalBoundedText(item.timeLabel, PROGRAM_TIME_MAX)
+          ? normalizeProgramTimeLabelInput(item.timeLabel)
           : "";
-        if (timeNorm === undefined) {
-          return res.status(400).json({ error: "timeLabel invalide." });
+        if (timeLabel === undefined) {
+          return res.status(400).json({
+            error: "Lot invalide : timeLabel invalide.",
+            code: "PROGRAM_BULK_INVALID",
+          });
         }
         const title = normalizeOptionalBoundedText(
           item?.title,
           PROGRAM_TITLE_MAX,
         );
-        if (title === undefined || title === null) {
-          return res.status(400).json({ error: "title invalide." });
+        if (
+          title === undefined ||
+          title === null ||
+          !isValidProgramTitle(title)
+        ) {
+          return res.status(400).json({
+            error: "Lot invalide : title invalide.",
+            code: "PROGRAM_BULK_INVALID",
+          });
         }
-        prepared.push({
-          timeLabel: timeNorm === null ? "" : timeNorm,
-          title,
-        });
+        prepared.push({ timeLabel, title });
       }
       const count = await prisma.eventLandingProgramItem.count({
         where: { eventId },
@@ -8228,22 +8236,23 @@ app.patch(
       /** @type {{ timeLabel?: string; title?: string }} */
       const data = {};
       if (Object.prototype.hasOwnProperty.call(req.body || {}, "timeLabel")) {
-        const timeNorm = normalizeOptionalBoundedText(
-          req.body.timeLabel,
-          PROGRAM_TIME_MAX,
-        );
-        if (timeNorm === undefined) {
+        const timeLabel = normalizeProgramTimeLabelInput(req.body.timeLabel);
+        if (timeLabel === undefined) {
           return res.status(400).json({ error: "timeLabel invalide." });
         }
-        // Heure facultative : null/"" → chaîne vide. Pas de re-tri auto (ordre manuel prioritaire).
-        data.timeLabel = timeNorm === null ? "" : timeNorm;
+        // Heure facultative : null/"" → chaîne vide. Pas de re-tri auto.
+        data.timeLabel = timeLabel;
       }
       if (Object.prototype.hasOwnProperty.call(req.body || {}, "title")) {
         const title = normalizeOptionalBoundedText(
           req.body.title,
           PROGRAM_TITLE_MAX,
         );
-        if (title === undefined || title === null) {
+        if (
+          title === undefined ||
+          title === null ||
+          !isValidProgramTitle(title)
+        ) {
           return res.status(400).json({ error: "title invalide." });
         }
         data.title = title;

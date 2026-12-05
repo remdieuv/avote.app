@@ -979,7 +979,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
               createdAt:
                 typeof step?.createdAt === "string" ? step.createdAt : "",
             })),
-          ).filter((step) => step.id && step.timeLabel && step.title),
+          ).filter((step) => step.id && step.title),
         );
       } else {
         setProgramItems([]);

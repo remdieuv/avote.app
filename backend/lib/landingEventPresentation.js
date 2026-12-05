@@ -26,20 +26,20 @@ function parseProgramTimeToMinutes(raw) {
   if (m) {
     const h = Number(m[1]);
     const min = Number(m[2]);
-    if (h >= 0 && h <= 47 && min >= 0 && min <= 59) return h * 60 + min;
+    if (h >= 0 && h <= 23 && min >= 0 && min <= 59) return h * 60 + min;
     return null;
   }
   m = s.match(/^(\d{1,2})\s*h\s*$/);
   if (m) {
     const h = Number(m[1]);
-    if (h >= 0 && h <= 47) return h * 60;
+    if (h >= 0 && h <= 23) return h * 60;
     return null;
   }
   m = s.match(/^(\d{1,2})\s*:\s*(\d{2})\s*$/);
   if (m) {
     const h = Number(m[1]);
     const min = Number(m[2]);
-    if (h >= 0 && h <= 47 && min >= 0 && min <= 59) return h * 60 + min;
+    if (h >= 0 && h <= 23 && min >= 0 && min <= 59) return h * 60 + min;
   }
   return null;
 }
@@ -65,13 +65,41 @@ function formatProgramTimeLabel(hours, minutes) {
     !Number.isInteger(hours) ||
     !Number.isInteger(minutes) ||
     hours < 0 ||
-    hours > 47 ||
+    hours > 23 ||
     minutes < 0 ||
     minutes > 59
   ) {
     return null;
   }
   return `${String(hours).padStart(2, "0")}h${String(minutes).padStart(2, "0")}`;
+}
+
+/**
+ * Titre d'étape exploitable (pas vide, pas seulement séparateurs).
+ * @param {unknown} raw
+ * @returns {boolean}
+ */
+function isValidProgramTitle(raw) {
+  const title = String(raw || "").trim();
+  if (!title) return false;
+  if (/^[-–—\s.:]+$/.test(title)) return false;
+  return true;
+}
+
+/**
+ * Normalise un timeLabel API : "" autorisé ; non vide doit être une heure 00–23.
+ * @param {unknown} raw
+ * @returns {string | undefined} undefined = invalide
+ */
+function normalizeProgramTimeLabelInput(raw) {
+  if (raw === null) return "";
+  if (raw === undefined) return "";
+  if (typeof raw !== "string" && typeof raw !== "number") return undefined;
+  const t = String(raw).trim();
+  if (t === "") return "";
+  const mins = parseProgramTimeToMinutes(t);
+  if (mins == null) return undefined;
+  return formatProgramTimeLabel(Math.floor(mins / 60), mins % 60) || undefined;
 }
 
 /**
@@ -109,7 +137,7 @@ function parseProgramBulkLine(line) {
     if (timeLabel == null) {
       return { status: "invalid", raw, reason: "heure" };
     }
-    if (!title) {
+    if (!isValidProgramTitle(title)) {
       return { status: "invalid", raw, reason: "titre" };
     }
     if (title.length > PROGRAM_TITLE_MAX) {
@@ -122,11 +150,15 @@ function parseProgramBulkLine(line) {
     };
   }
 
-  // Ligne qui commence comme une heure mais sans titre exploitable.
-  if (/^\d{1,2}\s*[hH:]\s*\d{0,2}\s*$/.test(raw)) {
-    return { status: "invalid", raw, reason: "titre" };
+  // Préfixe horaire sans titre réel (ex. « 11h00 - », « 09h ») :
+  // ne jamais rétrograder silencieusement en titre sans horaire.
+  if (/^\d{1,2}\s*[hH:]/.test(raw)) {
+    return { status: "invalid", raw, reason: "heure_ou_titre" };
   }
 
+  if (!isValidProgramTitle(raw)) {
+    return { status: "invalid", raw, reason: "titre" };
+  }
   if (raw.length > PROGRAM_TITLE_MAX) {
     return { status: "invalid", raw, reason: "titre_trop_long" };
   }
@@ -366,6 +398,8 @@ module.exports = {
   parseProgramTimeToMinutes,
   programSortOrderFromTimeLabel,
   formatProgramTimeLabel,
+  isValidProgramTitle,
+  normalizeProgramTimeLabelInput,
   parseProgramBulkLine,
   parseProgramBulkText,
   sortLandingProgramItems,

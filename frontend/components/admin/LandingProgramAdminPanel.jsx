@@ -5,6 +5,7 @@ import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
   LANDING_PROGRAM_TIME_MAX,
   LANDING_PROGRAM_TITLE_MAX,
+  isValidProgramTitle,
   parseProgramBulkText,
   sortLandingProgramItems,
   timeInputValueToLabel,
@@ -12,6 +13,17 @@ import {
 } from "@/lib/landingEventPresentation";
 
 const LANDING_PROGRAM_MAX = 40;
+
+/** @param {string | undefined} reason */
+function bulkInvalidReasonLabel(reason) {
+  if (reason === "heure") return "horaire invalide (00h00–23h59)";
+  if (reason === "titre") return "titre manquant ou invalide";
+  if (reason === "titre_trop_long") return "titre trop long";
+  if (reason === "heure_ou_titre") {
+    return "horaire incomplet ou titre manquant après l’horaire";
+  }
+  return "ligne invalide";
+}
 
 /**
  * Programme Accueil mini-site — saisie unitaire, bulk, réordonnancement.
@@ -75,7 +87,7 @@ export function LandingProgramAdminPanel({
     if (!eventId || busy) return;
     const timeLabel = timeInputValueToLabel(draftTime);
     const title = draftTitle.trim();
-    if (!title) {
+    if (!isValidProgramTitle(title)) {
       setSaveError("Titre requis pour une étape du programme.");
       return;
     }
@@ -130,7 +142,7 @@ export function LandingProgramAdminPanel({
     if (!eventId || !editId || busy) return;
     const timeLabel = timeInputValueToLabel(editTime);
     const title = editTitle.trim();
-    if (!title) {
+    if (!isValidProgramTitle(title)) {
       setSaveError("Titre requis.");
       return;
     }
@@ -324,6 +336,7 @@ export function LandingProgramAdminPanel({
   const bulkCanConfirm =
     Boolean(bulkPreview) &&
     bulkPreview.items.length > 0 &&
+    bulkPreview.invalidLines.length === 0 &&
     bulkPreview.items.length <= remainingSlots;
 
   return (
@@ -553,6 +566,20 @@ export function LandingProgramAdminPanel({
                   ? ` · ${bulkPreview.invalidLines.length} ligne(s) invalide(s)`
                   : ""}
               </p>
+              {bulkPreview.invalidLines.length > 0 ? (
+                <p
+                  role="alert"
+                  style={{
+                    margin: "0 0 0.55rem",
+                    fontSize: "0.8rem",
+                    color: "#b91c1c",
+                    fontWeight: 600,
+                  }}
+                >
+                  Des lignes sont invalides. Corrigez la saisie : aucune étape
+                  ne sera ajoutée tant que le lot n’est pas entièrement valide.
+                </p>
+              ) : null}
               {bulkPreview.items.length > remainingSlots ? (
                 <p
                   role="alert"
@@ -634,7 +661,9 @@ export function LandingProgramAdminPanel({
                           padding: "0.3rem 0.45rem",
                         }}
                       >
-                        {line.raw}
+                        <strong>{line.raw || "(vide)"}</strong>
+                        {" — "}
+                        {bulkInvalidReasonLabel(line.reason)}
                       </li>
                     ))}
                   </ul>
