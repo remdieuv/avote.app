@@ -3480,7 +3480,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                       Après l&apos;événement
                     </h2>
                     <p style={{ ...fieldHintStyle, margin: "0 0 0.75rem" }}>
-                      Conservation des messages organisateur dans le fil public
+                      Conservation des messages organisateur sur le mini-site
                       une fois l&apos;événement terminé.
                     </p>
                     <label
@@ -3510,6 +3510,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                   {landingSection === "participer" ? (
                     <LandingParticiperPanel
                       eventId={eventId || ""}
+                      slug={slug}
                       consultationMode={eventRecord.consultationMode}
                       selfServiceOpen={eventRecord.selfServiceOpen}
                       liveState={eventRecord.liveState}
@@ -3570,7 +3571,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                       Après l&apos;événement
                     </h2>
                     <p style={{ ...fieldHintStyle, margin: "0 0 0.75rem" }}>
-                      Conservation des résultats des questions dans le fil public
+                      Conservation des résultats des questions sur le mini-site
                       une fois l&apos;événement terminé.
                     </p>
                     <label

@@ -447,7 +447,7 @@ export function LandingFeedAdminPanel({
 
   async function removeMessage(messageId) {
     if (!eventId || busy) return;
-    if (!window.confirm("Supprimer ce message du fil ?")) return;
+    if (!window.confirm("Supprimer ce message du mini-site ?")) return;
     setBusy(true);
     setError(null);
     try {
@@ -498,8 +498,8 @@ export function LandingFeedAdminPanel({
       if (!silent) {
         onToast?.(
           hidden
-            ? "Résultat masqué (fil et onglet Résultats)"
-            : "Résultat visible (fil et onglet Résultats)",
+            ? "Résultat masqué (mini-site et onglet Résultats)"
+            : "Résultat visible (mini-site et onglet Résultats)",
         );
         onChanged?.();
       }
@@ -607,7 +607,7 @@ export function LandingFeedAdminPanel({
     mode === "journal"
       ? `Actualités courtes, articles éditoriaux et Moments live. Photos Moments ${photos.length}/${photosMax}.`
       : mode === "results"
-        ? "Questions terminées (hors Lead CRM). Le masquage s’applique au fil Accueil et à l’onglet public Résultats — distinct de l’activation de l’onglet dans Configuration générale."
+        ? "Questions terminées (hors Lead CRM). Le masquage s’applique au mini-site Accueil et à l’onglet public Résultats — distinct de l’activation de l’onglet dans Configuration générale."
         : `Actualités courtes, articles éditoriaux, Moments live et résultats terminés. Photos Moments ${photos.length}/${photosMax}.`;
 
   return (
@@ -1374,7 +1374,7 @@ export function LandingFeedAdminPanel({
               color: "#94a3b8",
             }}
           >
-            Résultats dans le fil
+            Publication des résultats
           </p>
           <p style={{ ...hint, marginBottom: "0.55rem" }}>
             Questions terminées publiées automatiquement (hors Lead CRM). Masquez
@@ -1454,8 +1454,8 @@ export function LandingFeedAdminPanel({
           </div>
           <p style={{ ...hint, margin: 0 }}>
             {miniSiteTabResults
-              ? "Onglet public Résultats : activé (Configuration générale). Masquer un résultat le retire du fil Accueil et de cet onglet."
-              : "Onglet public Résultats : désactivé (Configuration générale). Les bascules ci-dessous préparent la visibilité fil + onglet une fois l’onglet activé."}
+              ? "Onglet public Résultats : activé (Configuration générale). Masquer un résultat le retire du mini-site Accueil et de cet onglet."
+              : "Onglet public Résultats : désactivé (Configuration générale). Les bascules ci-dessous préparent la visibilité mini-site + onglet une fois l’onglet activé."}
           </p>
           {resultRows.length > 0 ? (
             <div
@@ -1557,8 +1557,8 @@ export function LandingFeedAdminPanel({
                       }}
                     >
                       {hidden
-                        ? "Masqué (fil + onglet Résultats)"
-                        : "Visible (fil + onglet Résultats)"}
+                        ? "Masqué (mini-site + onglet Résultats)"
+                        : "Visible (mini-site + onglet Résultats)"}
                     </span>
                   </div>
                   <p

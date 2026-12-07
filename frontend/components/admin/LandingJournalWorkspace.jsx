@@ -393,7 +393,7 @@ export function LandingJournalWorkspace({
             fontSize: "0.88rem",
           }}
         >
-          Conservation des photos Moments dans le fil public une fois
+          Conservation des photos Moments sur le mini-site une fois
           l&apos;événement terminé.
         </p>
         <label

@@ -350,6 +350,55 @@ export function shouldPollFetchEventMetaBranding(input = {}) {
 }
 
 /**
+ * Lot 6 — cause du flash `/join` → `/p?poll=` :
+ * les axes live de l’événement (WAITING/FINISHED) étaient appliqués via le GET
+ * meta slug / socket **avant** le GET du poll épinglé, ce qui rendait un état
+ * intermédiaire (attente / clôture) pendant quelques dixièmes de seconde.
+ *
+ * Garder le spinner tant que la fiche archive n’a pas son poll.
+ *
+ * @param {{
+ *   embedded?: boolean;
+ *   archiveLookup?: boolean;
+ *   hasPoll?: boolean;
+ *   loading?: boolean;
+ *   error?: boolean;
+ *   pollFetch404?: boolean;
+ * }} input
+ */
+export function shouldAwaitPinnedArchivePoll(input = {}) {
+  if (input.embedded === true) return false;
+  if (input.archiveLookup !== true) return false;
+  if (input.hasPoll === true) return false;
+  if (input.error === true || input.pollFetch404 === true) return false;
+  return true;
+}
+
+/**
+ * Lot 6 — sur fiche archive, ignorer un `event_live_updated` qui ne porte pas
+ * le poll épinglé (évite abort + setLoading(false) prématuré).
+ *
+ * @param {{
+ *   archiveLookup?: boolean;
+ *   pinnedPollId?: string | null;
+ *   payloadPollId?: string | null;
+ * }} input
+ */
+export function shouldApplySocketLiveUpdateToArchiveLookup(input = {}) {
+  if (input.archiveLookup !== true) return true;
+  const pinned =
+    typeof input.pinnedPollId === "string" && input.pinnedPollId.trim()
+      ? input.pinnedPollId.trim()
+      : "";
+  if (!pinned) return false;
+  const payloadId =
+    typeof input.payloadPollId === "string" && input.payloadPollId.trim()
+      ? input.payloadPollId.trim()
+      : "";
+  return Boolean(payloadId && payloadId === pinned);
+}
+
+/**
  * Après `loadPoll` : lever le spinner si cette génération est encore la courante.
  * Inclut les fetches `silent` — un silent qui abort le GET initial ne doit pas
  * laisser « Chargement... » bloqué jusqu’à une action régie / snapshot socket.
@@ -773,8 +822,14 @@ export function mergePollJsonPreservingQuizReveal(prevPoll, nextPoll) {
   };
 }
 
+/** Message clôture : participant ayant réellement voté / répondu. */
+export const JOIN_FINISHED_TITLE_PARTICIPATED = "Merci d’avoir participé !";
+
+/** Message clôture : visiteur sans participation connue. */
+export const JOIN_FINISHED_TITLE_VISITOR = "Cet événement est terminé.";
+
 /**
- * G15 — contenu de la carte FINISHED sur `/join`.
+ * G15 / Lot 6 — contenu de la carte FINISHED sur `/join`.
  *
  * Cause historique du triple affichage :
  * 1. eyebrow = getLiveStateLabel(FINISHED) (« Merci… »)
@@ -782,24 +837,75 @@ export function mergePollJsonPreservingQuizReveal(prevPoll, nextPoll) {
  * 3. sous-texte = LIVE_UX_BODY_FINISHED_MERCI (encore le même)
  *
  * Contrat : un seul message visible, pas d’eyebrow, pas de body redondant.
+ * Participation fiable uniquement (`true` / `false`) ; sinon message neutre.
  *
+ * @param {{
+ *   hasParticipated?: boolean | null;
+ * }} [input]
  * @returns {{
  *   showEyebrow: false;
  *   title: string;
  *   body: null;
  * }}
  */
-export function resolveJoinFinishedCardContent() {
+export function resolveJoinFinishedCardContent(input = {}) {
+  const participated = input.hasParticipated;
+  let title = JOIN_FINISHED_TITLE_VISITOR;
+  if (participated === true) {
+    title = JOIN_FINISHED_TITLE_PARTICIPATED;
+  } else if (participated === false) {
+    title = JOIN_FINISHED_TITLE_VISITOR;
+  }
   return {
     showEyebrow: false,
-    title: getLiveStateLabel(LIVE_UX_STATE.FINISHED),
+    title,
     body: null,
   };
 }
 
 /**
- * Compte combien de fois le libellé FINISHED apparaîtrait dans la carte Join.
- * Utilisé pour verrouiller G15 (doit être exactement 1).
+ * Participation détectable côté `/join` via marqueurs locaux des questions
+ * historiques. `null` = indéterminable (pas de stockage / pas d’ids).
+ *
+ * Aligné sur `votedPollLocalStorageKey` (`avote_voted_poll_<id>`).
+ *
+ * @param {{
+ *   pollIds?: Array<string | null | undefined> | null;
+ *   localStorage?: Storage | null;
+ *   storageKeyForPollId?: ((pollId: string) => string) | null;
+ * }} input
+ * @returns {boolean | null}
+ */
+export function resolveJoinHasParticipatedFromLocalMarkers(input = {}) {
+  const ids = Array.isArray(input.pollIds)
+    ? [
+        ...new Set(
+          input.pollIds
+            .map((id) => (typeof id === "string" ? id.trim() : ""))
+            .filter(Boolean),
+        ),
+      ]
+    : [];
+  if (ids.length === 0) return null;
+  const ls = input.localStorage;
+  if (!ls || typeof ls.getItem !== "function") return null;
+  const keyFn =
+    typeof input.storageKeyForPollId === "function"
+      ? input.storageKeyForPollId
+      : (pollId) => `avote_voted_poll_${String(pollId || "").trim()}`;
+  try {
+    for (const id of ids) {
+      if (ls.getItem(keyFn(id)) === "true") return true;
+    }
+    return false;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Compte combien de fois le libellé FINISHED « Merci… » apparaîtrait.
+ * Utilisé pour verrouiller G15 (au plus 1 surface Merci).
  *
  * @param {{
  *   showEyebrow?: boolean;
@@ -810,7 +916,7 @@ export function resolveJoinFinishedCardContent() {
  * @returns {number}
  */
 export function countJoinFinishedMerciMessages(content = {}) {
-  const merci = getLiveStateLabel(LIVE_UX_STATE.FINISHED);
+  const merci = JOIN_FINISHED_TITLE_PARTICIPATED;
   let n = 0;
   if (content.showEyebrow === true) {
     const eyebrow = content.eyebrowText ?? null;

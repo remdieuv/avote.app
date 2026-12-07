@@ -116,37 +116,42 @@ export function MiniSiteResultsList({ slug, landingPayload }) {
       ) : null}
 
       <div className="ms-r-list">
-        {results.map((r) => (
-          <article key={r.pollId} className="ms-r-item">
-            <div className="ms-r-item-head">
-              <div>
-                <p className="ms-r-type">{minisiteResultTypeLabel(r.type)}</p>
-                <h2>{formatFrenchDisplayText(r.question)}</h2>
+        {results.map((r) => {
+          const isQuiz = String(r.type || "").toUpperCase() === "QUIZ";
+          return (
+            <article key={r.pollId} className="ms-r-card">
+              <div className="ms-r-item-head">
+                <div>
+                  <p className="ms-r-type">{minisiteResultTypeLabel(r.type)}</p>
+                  <h2>{formatFrenchDisplayText(r.question)}</h2>
+                </div>
+                <Link
+                  href={`/e/${encodeURIComponent(slug)}/resultats/${encodeURIComponent(r.pollId)}`}
+                  className="ms-r-link"
+                >
+                  Voir le détail
+                </Link>
               </div>
-              <Link
-                href={`/e/${encodeURIComponent(slug)}/resultats/${encodeURIComponent(r.pollId)}`}
-                className="ms-r-link"
-              >
-                Voir le détail
-              </Link>
-            </div>
-            <div className="ms-r-kpis">
-              <div>
-                <strong>{Number(r.respondents) || 0}</strong>
-                <span>Répondants</span>
+              <div className="ms-r-kpis">
+                <div>
+                  <strong>{Number(r.respondents) || 0}</strong>
+                  <span>Répondants</span>
+                </div>
+                <div>
+                  <strong>{Number(r.answers) || 0}</strong>
+                  <span>Réponses</span>
+                </div>
               </div>
-              <div>
-                <strong>{Number(r.answers) || 0}</strong>
-                <span>Réponses</span>
-              </div>
-            </div>
-            <ResultBarsChart
-              options={r.options || []}
-              accent={accent}
-              percentMayExceed100={Boolean(r.percentMayExceed100)}
-            />
-          </article>
-        ))}
+              <ResultBarsChart
+                options={r.options || []}
+                accent={accent}
+                percentMayExceed100={Boolean(r.percentMayExceed100)}
+                isQuiz={isQuiz}
+                quizRevealed={isQuiz}
+              />
+            </article>
+          );
+        })}
       </div>
     </div>
   );
@@ -175,10 +180,14 @@ function ResultsStyles({ accent }) {
       }
       .ms-r-muted { color: #64748b; margin: 1.25rem 0 0; }
       .ms-r-error { color: #b91c1c; margin: 1.25rem 0 0; }
-      .ms-r-list { display: flex; flex-direction: column; gap: 1.75rem; margin-top: 1.75rem; }
-      .ms-r-item {
-        padding: 1.15rem 0 0;
-        border-top: 1px solid rgba(15,23,42,0.08);
+      .ms-r-list { display: flex; flex-direction: column; gap: 1.15rem; margin-top: 1.75rem; }
+      .ms-r-card {
+        background: #fff;
+        border: 1px solid rgba(15,23,42,0.06);
+        border-radius: 16px;
+        box-shadow: 0 10px 28px rgba(15,23,42,0.05);
+        padding: 1.15rem 1.2rem 1.25rem;
+        box-sizing: border-box;
       }
       .ms-r-item-head {
         display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem;
@@ -190,7 +199,7 @@ function ResultsStyles({ accent }) {
         font-size: 0.72rem; font-weight: 800;
         letter-spacing: 0.06em; text-transform: uppercase; color: #94a3b8;
       }
-      .ms-r-item h2 {
+      .ms-r-card h2 {
         margin: 0; font-size: 1.15rem; font-weight: 750;
         letter-spacing: -0.02em; color: #0f172a; line-height: 1.3;
         max-width: 40rem;
@@ -212,17 +221,6 @@ function ResultsStyles({ accent }) {
         font-variant-numeric: tabular-nums; color: #0f172a;
       }
       .ms-r-kpis span { font-size: 0.8rem; color: #64748b; }
-      .ms-r-bars { display: flex; flex-direction: column; gap: 0.55rem; }
-      .ms-r-bar-label {
-        display: flex; justify-content: space-between; gap: 0.75rem;
-        font-size: 0.88rem; margin-bottom: 0.2rem;
-      }
-      .ms-r-bar-label > span:first-child { font-weight: 600; color: #0f172a; }
-      .ms-r-bar-meta { color: #64748b; font-variant-numeric: tabular-nums; white-space: nowrap; }
-      .ms-r-bar-track {
-        height: 10px; border-radius: 6px; background: #e2e8f0; overflow: hidden;
-      }
-      .ms-r-bar-fill { height: 100%; border-radius: 6px; min-width: 0; transition: width 0.35s ease; }
       .ms-r-note { margin: 0.65rem 0 0; font-size: 0.8rem; color: #64748b; line-height: 1.4; }
     `}</style>
   );

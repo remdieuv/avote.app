@@ -74,7 +74,7 @@ export function getLandingFeedShareCopy(args = {}) {
   if (phase === "during") {
     return {
       label: "Partager une photo",
-      title: "Partager une photo dans le fil en direct",
+      title: "Partager une photo sur le mini-site en direct",
       ariaLabel: "Partager une photo",
     };
   }

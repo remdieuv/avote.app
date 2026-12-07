@@ -116,8 +116,8 @@ test("admin Accueil : panel programme + infos complémentaires", () => {
 
 test("public : heure absente non affichée + lead + infos complémentaires", () => {
   const evenement = read("components/event/LandingEvenementPresentation.jsx");
-  assert.match(evenement, /Informations complémentaires/);
-  assert.match(evenement, /function IconInfo/);
+  assert.match(evenement, /label="Format"/);
+  assert.match(evenement, /function IconFormat/);
   assert.doesNotMatch(evenement, /label="Horaires"/);
   assert.match(evenement, /if \(!stepTitle\) return null/);
   assert.match(evenement, /time \? \(/);

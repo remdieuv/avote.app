@@ -11,6 +11,7 @@ import {
 import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
 import { votedPollLocalStorageKey } from "@/lib/startRealResetClient";
 import { isSelfServiceMode } from "@/lib/consultationMode";
+import { shouldShowJoinHistoriqueResultsLink } from "@/lib/leadContestLiveFlow";
 
 /**
  * Onglet Participer — états + CTA vers /join et /p (pas d’iframe).
@@ -181,21 +182,9 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
       }}
     >
       <header style={{ marginBottom: "1.35rem" }}>
-        <p
-          style={{
-            margin: 0,
-            fontSize: "0.72rem",
-            fontWeight: 800,
-            letterSpacing: "0.14em",
-            textTransform: "uppercase",
-            color: "#94a3b8",
-          }}
-        >
-          Participer
-        </p>
         <h1
           style={{
-            margin: "0.4rem 0 0",
+            margin: 0,
             fontSize: "clamp(1.45rem, 4vw, 1.95rem)",
             letterSpacing: "-0.03em",
             fontWeight: 780,
@@ -285,46 +274,74 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
                 "Question";
               const answered = votedIds.has(id);
               const open = p.open === true || p.votable === true;
+              const resultsConsultable =
+                !open &&
+                shouldShowJoinHistoriqueResultsLink({
+                  pollType: p.type,
+                  leadEnabled: p.leadEnabled,
+                });
               const href = `/p/${encodeURIComponent(slug)}?poll=${encodeURIComponent(id)}`;
+              const statusLabelRow = answered
+                ? "Déjà répondu"
+                : open
+                  ? "Ouverte"
+                  : resultsConsultable
+                    ? "Voir les résultats"
+                    : "Terminée";
+              const statusColor = answered
+                ? accent
+                : open
+                  ? "#15803d"
+                  : resultsConsultable
+                    ? accent
+                    : "#94a3b8";
+              const rowStyle = {
+                display: "flex",
+                justifyContent: "space-between",
+                gap: "0.75rem",
+                alignItems: "center",
+                padding: "0.95rem 1.05rem",
+                borderRadius: "14px",
+                background: "#fff",
+                border: "1px solid rgba(15,23,42,0.07)",
+                textDecoration: "none",
+                color: "#0f172a",
+              };
               return (
                 <li key={id}>
-                  <Link
-                    href={href}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      gap: "0.75rem",
-                      alignItems: "center",
-                      padding: "0.95rem 1.05rem",
-                      borderRadius: "14px",
-                      background: "#fff",
-                      border: "1px solid rgba(15,23,42,0.07)",
-                      textDecoration: "none",
-                      color: "#0f172a",
-                    }}
-                  >
-                    <span style={{ fontWeight: 650, lineHeight: 1.35 }}>
-                      {label}
-                    </span>
-                    <span
-                      style={{
-                        flexShrink: 0,
-                        fontSize: "0.78rem",
-                        fontWeight: 700,
-                        color: answered
-                          ? accent
-                          : open
-                            ? "#15803d"
-                            : "#94a3b8",
-                      }}
-                    >
-                      {answered
-                        ? "Déjà répondu"
-                        : open
-                          ? "Ouverte"
-                          : "Lecture"}
-                    </span>
-                  </Link>
+                  {open || answered || resultsConsultable ? (
+                    <Link href={href} style={rowStyle}>
+                      <span style={{ fontWeight: 650, lineHeight: 1.35 }}>
+                        {label}
+                      </span>
+                      <span
+                        style={{
+                          flexShrink: 0,
+                          fontSize: "0.78rem",
+                          fontWeight: 700,
+                          color: statusColor,
+                        }}
+                      >
+                        {statusLabelRow}
+                      </span>
+                    </Link>
+                  ) : (
+                    <div style={rowStyle} aria-disabled="true">
+                      <span style={{ fontWeight: 650, lineHeight: 1.35 }}>
+                        {label}
+                      </span>
+                      <span
+                        style={{
+                          flexShrink: 0,
+                          fontSize: "0.78rem",
+                          fontWeight: 700,
+                          color: statusColor,
+                        }}
+                      >
+                        {statusLabelRow}
+                      </span>
+                    </div>
+                  )}
                 </li>
               );
             })}

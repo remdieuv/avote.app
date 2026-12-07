@@ -94,10 +94,10 @@ test("graphiques : axes, grille, points, tooltip, mobile", () => {
   assert.doesNotMatch(charts, /max-height:\s*min\(280px/);
 });
 
-test("détail : un seul point d’historique géré ; modes cumulé/période conservés", () => {
+test("détail : graphiques d’évolution masqués si < 2 périodes ; modes cumulé/période conservés", () => {
   const detail = read("components/minisite/MiniSiteResultDetail.jsx");
-  assert.match(detail, /Une seule période disponible/);
-  assert.match(detail, /historyPoints\.length >= 1/);
+  assert.match(detail, /historyPoints\.length >= 2/);
+  assert.match(detail, /showHistoryCharts/);
   assert.match(detail, /Cumulé/);
   assert.match(detail, /Par période/);
   assert.match(detail, /overflow-x:\s*clip/);

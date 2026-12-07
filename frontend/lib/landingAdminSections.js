@@ -34,7 +34,7 @@ export const LANDING_ADMIN_SECTIONS = [
     id: "resultats",
     label: "Résultats",
     description:
-      "Visibilité des résultats dans le fil et conservation après l’événement.",
+      "Visibilité des résultats sur le mini-site et conservation après l’événement.",
     icon: "▤",
   },
   {

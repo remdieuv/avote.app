@@ -408,18 +408,31 @@ function JournalItemCard({ item, accent, slug, compact = false }) {
         }}
       >
         {image && !compact ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={image}
-            alt=""
+          <div
             style={{
-              display: "block",
               width: "100%",
-              maxHeight: "min(48vw, 280px)",
-              objectFit: "cover",
+              aspectRatio: "16 / 10",
+              maxHeight: "min(56vw, 340px)",
               background: "#e2e8f0",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              overflow: "hidden",
             }}
-          />
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={image}
+              alt=""
+              style={{
+                display: "block",
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                objectPosition: "center",
+              }}
+            />
+          </div>
         ) : null}
         <div
           style={{
@@ -549,20 +562,32 @@ function JournalItemCard({ item, accent, slug, compact = false }) {
         data-testid="journal-moment-card"
       >
         {!compact ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={image}
-            alt={caption || "Moment de l’événement"}
-            loading="lazy"
+          <div
             style={{
-              display: "block",
               width: "100%",
-              aspectRatio: "4 / 3",
-              maxHeight: "min(75vw, 440px)",
-              objectFit: "cover",
+              aspectRatio: "16 / 10",
+              maxHeight: "min(75vw, 460px)",
               background: "#e2e8f0",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              overflow: "hidden",
             }}
-          />
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={image}
+              alt={caption || "Moment de l’événement"}
+              loading="lazy"
+              style={{
+                display: "block",
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                objectPosition: "center",
+              }}
+            />
+          </div>
         ) : null}
         <div
           style={{
@@ -664,19 +689,31 @@ function JournalItemCard({ item, accent, slug, compact = false }) {
         data-testid="journal-article-card"
       >
         {image && !compact ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={image}
-            alt=""
+          <div
             style={{
-              display: "block",
               width: "100%",
-              aspectRatio: "16 / 9",
-              maxHeight: "min(48vw, 280px)",
-              objectFit: "cover",
+              aspectRatio: "16 / 10",
+              maxHeight: "min(56vw, 340px)",
               background: "#e2e8f0",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              overflow: "hidden",
             }}
-          />
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={image}
+              alt=""
+              style={{
+                display: "block",
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                objectPosition: "center",
+              }}
+            />
+          </div>
         ) : null}
         <div
           style={{

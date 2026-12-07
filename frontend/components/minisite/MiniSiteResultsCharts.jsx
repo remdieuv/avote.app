@@ -9,11 +9,18 @@ import {
   useState,
 } from "react";
 import {
+  buildIntegerYTicks,
   formatHistoryBucketAxis,
   formatHistoryBucketTooltip,
+  historyBucketsShareSameDay,
   normalizeHistoryGranularity,
+  pickHistoryXTickIndexes,
 } from "@/lib/miniSiteHistoryGranularity";
 import { formatFrenchDisplayText } from "@/lib/miniSiteUi";
+import {
+  getParticipantResultsOptionBadgeLabel,
+  getResultsLeadTieInfo,
+} from "@/lib/participantLiveFlow";
 
 /**
  * Graphiques SVG Lot 2 — axes, grille, points, infobulles (desktop + mobile).
@@ -35,6 +42,8 @@ export function ResultBarsChart({
   accent,
   percentMayExceed100,
   variant = "default",
+  isQuiz = false,
+  quizRevealed = false,
 }) {
   const rows = Array.isArray(options) ? options : [];
   const maxPct = Math.max(
@@ -42,25 +51,69 @@ export function ResultBarsChart({
     ...rows.map((o) => Number(o?.percent) || 0),
     1,
   );
+  const lead = getResultsLeadTieInfo(
+    rows.map((o) => ({
+      voteCount: Number(o?.answers) || 0,
+    })),
+  );
+  const resultsLeadIsTie = lead.tiedCount > 1;
   const isArticle = variant === "article";
   const rootClass = isArticle ? "ms-r-bars ms-r-bars--article" : "ms-r-bars";
   return (
     <div className={rootClass} aria-label="Graphique des résultats">
       {rows.map((opt) => {
         const pct = Number(opt.percent) || 0;
+        const answers = Number(opt.answers) || 0;
         const width = Math.min(100, (pct / maxPct) * 100);
         const pctLabel = formatFrenchDisplayText(
           `${pct.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`,
         );
+        const isQuizCorrect =
+          Boolean(isQuiz) &&
+          Boolean(quizRevealed) &&
+          Boolean(opt.isCorrect);
+        const isWinner =
+          lead.maxVotes > 0 && answers === lead.maxVotes;
+        const badgeLeaderLabel = getParticipantResultsOptionBadgeLabel({
+          isQuiz: Boolean(isQuiz),
+          quizRevealed: Boolean(quizRevealed),
+          isCorrect: Boolean(opt.isCorrect),
+          isWinner,
+          isTie: isWinner && resultsLeadIsTie,
+        });
+        const highlight = isWinner || isQuizCorrect;
         return (
-          <div key={opt.id} className="ms-r-bar-row">
+          <div
+            key={opt.id}
+            className={`ms-r-bar-row${highlight ? " ms-r-bar-row--lead" : ""}`}
+            style={
+              highlight
+                ? {
+                    borderLeft: `4px solid ${isQuizCorrect ? "#16a34a" : accent}`,
+                    background: isQuizCorrect
+                      ? "rgba(220, 252, 231, 0.85)"
+                      : `color-mix(in srgb, ${accent} 10%, #fff)`,
+                  }
+                : undefined
+            }
+          >
             <div className="ms-r-bar-label">
               <span>
                 {formatFrenchDisplayText(String(opt.label || ""))}
-                {opt.isCorrect ? " ✓" : ""}
+                {opt.isCorrect && quizRevealed ? " ✓" : ""}
+                {badgeLeaderLabel ? (
+                  <span
+                    className="ms-r-bar-badge"
+                    style={{
+                      background: isQuizCorrect ? "#16a34a" : accent,
+                    }}
+                  >
+                    {badgeLeaderLabel}
+                  </span>
+                ) : null}
               </span>
               <span className="ms-r-bar-meta">
-                {Number(opt.answers) || 0}
+                {answers}
                 {" · "}
                 {pctLabel}
               </span>
@@ -70,7 +123,11 @@ export function ResultBarsChart({
                 className="ms-r-bar-fill"
                 style={{
                   width: `${width}%`,
-                  background: accent,
+                  background: isQuizCorrect
+                    ? "#16a34a"
+                    : isWinner
+                      ? accent
+                      : `color-mix(in srgb, ${accent} 78%, #94a3b8)`,
                 }}
               />
             </div>
@@ -85,6 +142,11 @@ export function ResultBarsChart({
       ) : null}
       <style>{`
         .ms-r-bars { display: flex; flex-direction: column; gap: 0.55rem; }
+        .ms-r-bar-row--lead {
+          padding: 0.55rem 0.65rem;
+          border-radius: 10px;
+          margin: 0 -0.15rem;
+        }
         .ms-r-bar-label {
           display: flex; justify-content: space-between; align-items: baseline;
           gap: 0.75rem; font-size: 0.88rem; margin-bottom: 0.2rem;
@@ -94,6 +156,13 @@ export function ResultBarsChart({
         .ms-r-bars--article .ms-r-bar-track { height: 8px; }
         .ms-r-bar-label > span:first-child {
           font-weight: 600; color: #0f172a; min-width: 0; flex: 1 1 auto;
+          display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem;
+        }
+        .ms-r-bar-badge {
+          display: inline-flex; align-items: center;
+          font-size: 0.68rem; font-weight: 750;
+          text-transform: uppercase; letter-spacing: 0.02em;
+          color: #fff; padding: 0.12rem 0.4rem; border-radius: 999px;
         }
         .ms-r-bar-meta {
           color: #64748b; font-variant-numeric: tabular-nums;
@@ -281,6 +350,7 @@ function HistoryLineChart({
     /** @type {number | null} */ (null),
   );
   const [narrow, setNarrow] = useState(false);
+  const [chartWidthPx, setChartWidthPx] = useState(720);
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return undefined;
@@ -295,17 +365,36 @@ function HistoryLineChart({
     return () => mq.removeListener(apply);
   }, []);
 
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") {
+      if (el) setChartWidthPx(el.getBoundingClientRect().width || 720);
+      return undefined;
+    }
+    const ro = new ResizeObserver((entries) => {
+      const wPx = entries[0]?.contentRect?.width;
+      if (Number.isFinite(wPx) && wPx > 0) setChartWidthPx(wPx);
+    });
+    ro.observe(el);
+    setChartWidthPx(el.getBoundingClientRect().width || 720);
+    return () => ro.disconnect();
+  }, []);
+
   const n = buckets.length;
+  const sameDay = historyBucketsShareSameDay(buckets);
   /** ViewBox large : width 100% + height auto → pleine largeur du conteneur. */
   const w = 720;
-  const h = narrow ? 380 : 300;
+  const h = narrow ? 400 : 300;
   const pad = narrow
-    ? { t: 18, r: 14, b: 58, l: 52 }
-    : { t: 16, r: 12, b: 52, l: 48 };
+    ? { t: 18, r: 16, b: 72, l: 44 }
+    : { t: 16, r: 14, b: 56, l: 48 };
   const innerW = w - pad.l - pad.r;
   const innerH = h - pad.t - pad.b;
-  const yTicks = buildYTicks(yMax);
-  const xTickIdx = pickXTickIndexes(n);
+  const yTicks = buildYTicks(yMax, unitLabel);
+  const xTickIdx = pickXTickIndexes(n, {
+    chartWidthPx,
+    narrow,
+  });
 
   const xAt = useCallback(
     (i) =>
@@ -426,9 +515,10 @@ function HistoryLineChart({
 
           {xTickIdx.map((i) => {
             const x = xAt(i);
-            const label = formatHistoryBucketAxis(buckets[i], g);
+            const label = formatHistoryBucketAxis(buckets[i], g, { sameDay });
             const anchor =
               i === 0 ? "start" : i === n - 1 ? "end" : "middle";
+            const lines = String(label).split(" · ");
             return (
               <g key={`x-${i}`}>
                 <line
@@ -439,14 +529,28 @@ function HistoryLineChart({
                   stroke="#94a3b8"
                   strokeWidth="1"
                 />
-                <text
-                  x={x}
-                  y={h - 12}
-                  textAnchor={anchor}
-                  className="ms-r-tick ms-r-tick-x"
-                >
-                  {label}
-                </text>
+                {lines.length > 1 ? (
+                  lines.map((line, li) => (
+                    <text
+                      key={`x-${i}-${li}`}
+                      x={x}
+                      y={h - (narrow ? 28 : 26) + li * (narrow ? 15 : 13)}
+                      textAnchor={anchor}
+                      className="ms-r-tick ms-r-tick-x"
+                    >
+                      {line}
+                    </text>
+                  ))
+                ) : (
+                  <text
+                    x={x}
+                    y={h - (narrow ? 18 : 14)}
+                    textAnchor={anchor}
+                    className="ms-r-tick ms-r-tick-x"
+                  >
+                    {label}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -559,6 +663,9 @@ function HistoryLineChart({
       <style>{`
         .ms-r-chart {
           width: 100%;
+          max-width: 100%;
+          overflow-x: clip;
+          box-sizing: border-box;
         }
         .ms-r-chart-frame {
           position: relative;
@@ -566,10 +673,12 @@ function HistoryLineChart({
           cursor: crosshair;
           margin-top: 0.35rem;
           width: 100%;
+          max-width: 100%;
           overflow: visible;
         }
         .ms-r-svg {
           width: 100%;
+          max-width: 100%;
           height: auto;
           display: block;
           background: #fff;
@@ -582,10 +691,27 @@ function HistoryLineChart({
           font-family: "Segoe UI", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
         }
         .ms-r-tick-x { font-size: 12.5px; }
+        .ms-r-legend {
+          list-style: none; margin: 0.65rem 0 0; padding: 0;
+          display: flex; flex-wrap: wrap; gap: 0.55rem 0.95rem;
+          font-size: 0.8rem; color: #64748b;
+          max-width: 100%;
+        }
+        .ms-r-legend li {
+          display: inline-flex; align-items: flex-start; gap: 0.35rem;
+          min-width: 0; max-width: 100%;
+          overflow-wrap: anywhere; word-break: break-word;
+          line-height: 1.35;
+        }
+        .ms-r-legend span {
+          width: 10px; height: 10px; border-radius: 2px;
+          display: inline-block; flex: 0 0 auto; margin-top: 0.2rem;
+        }
         @media (max-width: 640px) {
-          .ms-r-tick { font-size: 16px; }
-          .ms-r-tick-x { font-size: 15px; }
+          .ms-r-tick { font-size: 14px; }
+          .ms-r-tick-x { font-size: 13px; }
           .ms-r-tooltip { font-size: 0.88rem; }
+          .ms-r-legend { font-size: 0.78rem; gap: 0.45rem 0.75rem; }
         }
         .ms-r-tooltip {
           position: absolute;
@@ -681,27 +807,26 @@ function niceCeil(max) {
   return 10 * pow;
 }
 
-/** @param {number} yMax */
-function buildYTicks(yMax) {
-  const steps = 4;
-  /** @type {number[]} */
-  const ticks = [];
-  for (let i = 0; i <= steps; i += 1) {
-    ticks.push(Math.round((yMax * i) / steps));
+/**
+ * @param {number} yMax
+ * @param {string} [unitLabel]
+ */
+function buildYTicks(yMax, unitLabel = "") {
+  if (unitLabel === "%") {
+    const max = Math.max(0, Number(yMax) || 0);
+    if (max <= 0) return [0];
+    if (max <= 100) return [0, 25, 50, 75, 100].filter((t) => t <= 100);
+    return buildIntegerYTicks(Math.ceil(max));
   }
-  return [...new Set(ticks)];
+  return buildIntegerYTicks(yMax);
 }
 
-/** @param {number} n */
-function pickXTickIndexes(n) {
-  if (n <= 0) return [];
-  if (n === 1) return [0];
-  if (n === 2) return [0, 1];
-  if (n <= 5) return Array.from({ length: n }, (_, i) => i);
-  const mid = Math.floor((n - 1) / 2);
-  const q1 = Math.floor((n - 1) / 4);
-  const q3 = Math.floor((3 * (n - 1)) / 4);
-  return [...new Set([0, q1, mid, q3, n - 1])].sort((a, b) => a - b);
+/**
+ * @param {number} n
+ * @param {{ chartWidthPx?: number; narrow?: boolean }} [opts]
+ */
+function pickXTickIndexes(n, opts = {}) {
+  return pickHistoryXTickIndexes(n, opts);
 }
 
 /** @param {number} v @param {string} unit */

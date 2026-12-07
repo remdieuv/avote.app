@@ -60,6 +60,8 @@ import {
   mergePollJsonPreservingQuizReveal,
   resolveParticipantTopStripLabel,
   shouldApplyEventLivePollToExperience,
+  shouldApplySocketLiveUpdateToArchiveLookup,
+  shouldAwaitPinnedArchivePoll,
   shouldClearPollLoadingAfterFetch,
   shouldPollApplyParentPollSnapshot,
   shouldPollFetchEventMetaBranding,
@@ -466,18 +468,25 @@ export function PollExperience({
       } else {
         setActivePollIdFromSlug(null);
       }
-      setLiveScene(meta.liveState ?? null);
-      setEventVoteStateUi(
-        typeof meta.voteState === "string"
-          ? meta.voteState.toLowerCase()
-          : null,
-      );
-      setEventDisplayStateUi(
-        typeof meta.displayState === "string"
-          ? meta.displayState.toLowerCase()
-          : null,
-      );
-      if (typeof meta.isLocked === "boolean") {
+      /**
+       * Lot 6 — fiche `/p?poll=` : ne pas appliquer les axes live de l’événement
+       * courant (WAITING / FINISHED) avant le GET poll ciblé — cause du flash
+       * d’état intermédiaire (« Ça va bientôt commencer » / clôture) avant les résultats.
+       */
+      if (!archiveLookup) {
+        setLiveScene(meta.liveState ?? null);
+        setEventVoteStateUi(
+          typeof meta.voteState === "string"
+            ? meta.voteState.toLowerCase()
+            : null,
+        );
+        setEventDisplayStateUi(
+          typeof meta.displayState === "string"
+            ? meta.displayState.toLowerCase()
+            : null,
+        );
+      }
+      if (typeof meta.isLocked === "boolean" && !archiveLookup) {
         setEventModeUi((prev) => ({
           ...prev,
           isLocked: meta.isLocked,
@@ -527,7 +536,7 @@ export function PollExperience({
         setError("Impossible de joindre l’API (port 4000 ?).");
       }
     }
-  }, [slugPublic, poll?.eventSlug]);
+  }, [slugPublic, poll?.eventSlug, archiveLookup]);
 
   useEffect(() => {
     if (!shouldPollFetchEventMetaBranding({ embedded })) return;
@@ -990,7 +999,27 @@ export function PollExperience({
       if (!payload || !eid || String(payload.eventId) !== String(eid)) {
         return;
       }
-      /** Priorité régie : coupe un GET /p/:slug obsolète + retire le spinner tout de suite (pas de flash chargement→contenu) */
+      /**
+       * Lot 6 — fiche archive `/p?poll=` : ne pas abort le GET ciblé ni lever le
+       * spinner tant que le poll épinglé n’est pas chargé (évite flash WAITING/FINISHED).
+       */
+      const payloadPollIdEarly =
+        payload.poll && typeof payload.poll === "object"
+          ? String(
+              /** @type {{ id?: unknown }} */ (payload.poll).id || "",
+            ).trim()
+          : "";
+      if (
+        !shouldApplySocketLiveUpdateToArchiveLookup({
+          archiveLookup,
+          pinnedPollId,
+          payloadPollId: payloadPollIdEarly || null,
+        })
+      ) {
+        // Fiche archive : laisser le GET ?poll= terminer (pas d’abort / spinner off).
+        return;
+      }
+      /** Priorité régie : coupe un GET /p/:slug obsolète + retire le spinner tout de suite */
       loadPollAbortRef.current?.abort();
       setLoading(false);
 
@@ -1184,6 +1213,7 @@ export function PollExperience({
     eventId,
     pollId,
     pinnedPollId,
+    archiveLookup,
     slugPublic,
     loadPoll,
     loadEventMetaForBranding,
@@ -1296,6 +1326,20 @@ export function PollExperience({
     !embedded &&
     !!poll &&
     (archiveResultsStandalone || affichageResultatsPublic);
+
+  /**
+   * Lot 6 — rester en chargement sur `/p?poll=` tant que le sondage ciblé
+   * n’est pas résolu (évite l’état WAITING/FINISHED furtif).
+   */
+  const awaitingPinnedArchivePoll = shouldAwaitPinnedArchivePoll({
+    embedded,
+    archiveLookup,
+    hasPoll: Boolean(poll),
+    loading,
+    error: Boolean(error),
+    pollFetch404: Boolean(pollFetch404Slug),
+  });
+  const showPollLoading = loading || awaitingPinnedArchivePoll;
 
   const optionsPourVote = useMemo(() => {
     return [...(poll?.options ?? [])].sort(
@@ -2290,7 +2334,7 @@ export function PollExperience({
         </div>
       ) : null}
 
-      {roomIsFull && !loading ? (
+      {roomIsFull && !showPollLoading ? (
         <div
           role="status"
           style={{
@@ -2319,7 +2363,7 @@ export function PollExperience({
         </div>
       ) : null}
 
-      {!loading && !error && !roomIsFull && !isStandaloneResultsSheet && topUxLabel ? (
+      {!showPollLoading && !error && !roomIsFull && !isStandaloneResultsSheet && topUxLabel ? (
         <div
           className="text-center text-sm opacity-80 mb-2"
           style={{
@@ -2363,11 +2407,11 @@ export function PollExperience({
           </p>
         </div>
       ) : null}
-      {loading && (
+      {showPollLoading && (
         <p style={{ color: palette.muted, marginTop: 0 }}>Chargement...</p>
       )}
 
-      {!loading && error && (
+      {!showPollLoading && error && (
         <p
           style={{
             color: isDark ? "#fecaca" : "#991b1b",
@@ -2387,9 +2431,10 @@ export function PollExperience({
         </p>
       )}
 
-      {!loading &&
+      {!showPollLoading &&
         !error &&
         !poll &&
+        !archiveLookup &&
         (sansPollMaisVoteFermeSansResultatsSalle ||
           sceneParticipant === "waiting" ||
           pollFetch404Slug) && (
@@ -2459,7 +2504,7 @@ export function PollExperience({
           </div>
         )}
 
-      {!loading && poll && (
+      {!showPollLoading && poll && (
         <>
           {voteOuvert && !roomIsFull && (
             <div style={{ marginBottom: "1rem" }}>

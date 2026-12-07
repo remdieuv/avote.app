@@ -45,12 +45,29 @@ function IconPin({ color = "#2563eb" }) {
   );
 }
 
-function IconInfo({ color = "#2563eb" }) {
+function IconFormat({ color = "#2563eb" }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <circle cx="12" cy="12" r="8.25" stroke={color} strokeWidth="1.75" />
+      <rect
+        x="3.5"
+        y="5"
+        width="7"
+        height="14"
+        rx="1.75"
+        stroke={color}
+        strokeWidth="1.75"
+      />
+      <rect
+        x="13.5"
+        y="5"
+        width="7"
+        height="8.5"
+        rx="1.75"
+        stroke={color}
+        strokeWidth="1.75"
+      />
       <path
-        d="M12 10.25v5.5M12 7.75h.01"
+        d="M15.5 17.5h5M15.5 20.5h3.5"
         stroke={color}
         strokeWidth="1.75"
         strokeLinecap="round"
@@ -353,10 +370,10 @@ export function LandingEvenementPresentation({
             icon={<IconPin color={accent} />}
           />
           <MetaCard
-            label="Informations complémentaires"
+            label="Format"
             value={landingHours}
             accent={accent}
-            icon={<IconInfo color={accent} />}
+            icon={<IconFormat color={accent} />}
           />
         </ul>
       ) : null}
@@ -643,7 +660,6 @@ export function LandingEvenementPresentation({
           margin: 0.45rem 0 0;
           font-size: 0.95rem;
           color: #64748b;
-          max-width: 36rem;
           line-height: 1.45;
         }
 
