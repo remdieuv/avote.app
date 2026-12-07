@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import { resolveApiAssetUrlNullable } from "@/lib/assetUrl";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
@@ -11,6 +11,12 @@ import {
   formatFrenchDisplayText,
   resolveMiniSiteAccent,
 } from "@/lib/miniSiteUi";
+import {
+  JOURNAL_CONTENT_FILTERS,
+  filterAndSortJournalItems,
+  parseJournalContentFilter,
+  parseJournalSortOrder,
+} from "@/lib/miniSiteJournalFilters";
 import { ResultBarsChart } from "@/components/minisite/MiniSiteResultsCharts";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
 
@@ -33,6 +39,12 @@ export function MiniSiteJournal({ slug, landingPayload }) {
     /** @type {null | { isTestMode?: boolean; items?: any[]; totalCount?: number }} */ (
       null
     ),
+  );
+  const [contentFilter, setContentFilter] = useState(
+    /** @type {"all" | "article" | "news" | "photo" | "auto_result"} */ ("all"),
+  );
+  const [sortOrder, setSortOrder] = useState(
+    /** @type {"newest" | "oldest"} */ ("newest"),
   );
 
   const load = useCallback(async () => {
@@ -84,6 +96,19 @@ export function MiniSiteJournal({ slug, landingPayload }) {
   const items = Array.isArray(data?.items) ? data.items : [];
   const isTestMode = Boolean(data?.isTestMode);
 
+  const visibleItems = useMemo(
+    () =>
+      filterAndSortJournalItems(items, {
+        contentFilter,
+        sortOrder,
+      }),
+    [items, contentFilter, sortOrder],
+  );
+
+  const activeFilterLabel =
+    JOURNAL_CONTENT_FILTERS.find((f) => f.id === contentFilter)?.label ||
+    "Tous";
+
   return (
     <div
       style={{
@@ -113,8 +138,7 @@ export function MiniSiteJournal({ slug, landingPayload }) {
             lineHeight: 1.45,
           }}
         >
-          Actualités, articles et moments clés, du plus récent au plus
-          ancien.
+          Actualités, articles, moments et résultats de l’événement.
         </p>
         {isTestMode ? (
           <p
@@ -134,6 +158,93 @@ export function MiniSiteJournal({ slug, landingPayload }) {
         ) : null}
       </header>
 
+      {!loading && !error ? (
+        <div
+          style={{
+            marginBottom: "1.1rem",
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.75rem",
+          }}
+          data-testid="minisite-journal-filters"
+        >
+          <div
+            role="group"
+            aria-label="Filtrer par type de contenu"
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.45rem",
+            }}
+          >
+            {JOURNAL_CONTENT_FILTERS.map((filter) => {
+              const active = contentFilter === filter.id;
+              return (
+                <button
+                  key={filter.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    setContentFilter(parseJournalContentFilter(filter.id))
+                  }
+                  style={{
+                    appearance: "none",
+                    border: active
+                      ? `1px solid ${accent}`
+                      : "1px solid #e2e8f0",
+                    background: active
+                      ? `color-mix(in srgb, ${accent} 14%, #fff)`
+                      : "#fff",
+                    color: active ? accent : "#334155",
+                    fontWeight: active ? 750 : 600,
+                    fontSize: "0.84rem",
+                    borderRadius: "999px",
+                    padding: "0.45rem 0.85rem",
+                    cursor: "pointer",
+                  }}
+                >
+                  {filter.label}
+                </button>
+              );
+            })}
+          </div>
+          <label
+            style={{
+              display: "inline-flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: "0.45rem",
+              fontSize: "0.86rem",
+              color: "#64748b",
+              fontWeight: 600,
+            }}
+          >
+            Tri
+            <select
+              value={sortOrder}
+              aria-label="Tri chronologique du journal"
+              onChange={(e) =>
+                setSortOrder(parseJournalSortOrder(e.target.value))
+              }
+              style={{
+                appearance: "auto",
+                border: "1px solid #e2e8f0",
+                borderRadius: "10px",
+                background: "#fff",
+                color: "#0f172a",
+                fontWeight: 650,
+                fontSize: "0.86rem",
+                padding: "0.45rem 0.7rem",
+                maxWidth: "100%",
+              }}
+            >
+              <option value="newest">Du plus récent au plus ancien</option>
+              <option value="oldest">Du plus ancien au plus récent</option>
+            </select>
+          </label>
+        </div>
+      ) : null}
+
       {loading ? (
         <p style={{ color: "#64748b" }}>Chargement…</p>
       ) : error ? (
@@ -143,6 +254,13 @@ export function MiniSiteJournal({ slug, landingPayload }) {
       ) : items.length === 0 ? (
         <p style={{ color: "#64748b", fontSize: "0.95rem" }}>
           Aucune publication pour le moment.
+        </p>
+      ) : visibleItems.length === 0 ? (
+        <p
+          style={{ color: "#64748b", fontSize: "0.95rem" }}
+          data-testid="minisite-journal-empty-filter"
+        >
+          Aucun contenu « {activeFilterLabel} » pour le moment.
         </p>
       ) : (
         <ol
@@ -155,7 +273,7 @@ export function MiniSiteJournal({ slug, landingPayload }) {
             gap: "0.95rem",
           }}
         >
-          {items.map((item) => (
+          {visibleItems.map((item) => (
             <li key={String(item.id)}>
               <JournalItemCard
                 item={item}

@@ -712,6 +712,7 @@ export function LandingEvenementPresentation({
         .ev-evenement-body {
           display: grid;
           gap: 1rem;
+          margin: 0 0 1.1rem;
         }
         @media (min-width: 900px) {
           .ev-evenement-body--split {

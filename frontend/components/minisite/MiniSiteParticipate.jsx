@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
-import { resolveMiniSiteAccent } from "@/lib/miniSiteUi";
+import {
+  resolveMiniSiteAccent,
+  resolveVisibleMiniSiteTabs,
+} from "@/lib/miniSiteUi";
 import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
 import { votedPollLocalStorageKey } from "@/lib/startRealResetClient";
 import { isSelfServiceMode } from "@/lib/consultationMode";
@@ -130,8 +133,24 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
         ? "La capacité maximale est atteinte temporairement — ce n’est pas une clôture définitive."
         : null;
 
+  const resultsTabVisible = resolveVisibleMiniSiteTabs(
+    Array.isArray(landingPayload?.tabs) ? landingPayload.tabs : [],
+  ).some((t) => t.id === "resultats");
+  const resultsHref = `/e/${encodeURIComponent(slug)}/resultats`;
+  const homeHref = `/e/${encodeURIComponent(slug)}`;
+
+  const statusDescription = finished
+    ? "La participation est désormais terminée. Retrouvez les questions proposées lors de cet événement."
+    : statusHint
+      ? statusHint
+      : ssMode
+        ? "Répondez à votre rythme aux questions proposées."
+        : "Rejoignez le live pour voter en direct depuis la salle de participation.";
+
   const primaryCtaLabel = finished
-    ? "Retour à l’accueil"
+    ? resultsTabVisible
+      ? "Consulter les résultats"
+      : "Retour à l’accueil"
     : capacityFull
       ? ssMode
         ? "Voir la consultation"
@@ -142,7 +161,15 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
           : "Voir les questions"
         : "Rejoindre le live";
 
-  const primaryHref = finished ? `/e/${encodeURIComponent(slug)}` : joinHref;
+  const primaryHref = finished
+    ? resultsTabVisible
+      ? resultsHref
+      : homeHref
+    : joinHref;
+
+  const secondaryHomeLink = finished
+    ? resultsTabVisible
+    : true;
 
   return (
     <div
@@ -176,31 +203,16 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
         >
           {statusLabel}
         </h1>
-        {statusHint ? (
-          <p
-            style={{
-              margin: "0.55rem 0 0",
-              color: "#64748b",
-              lineHeight: 1.5,
-              maxWidth: "36rem",
-            }}
-          >
-            {statusHint}
-          </p>
-        ) : (
-          <p
-            style={{
-              margin: "0.55rem 0 0",
-              color: "#64748b",
-              lineHeight: 1.5,
-              maxWidth: "36rem",
-            }}
-          >
-            {ssMode
-              ? "Répondez à votre rythme aux questions proposées."
-              : "Rejoignez le live pour voter en direct depuis la salle de participation."}
-          </p>
-        )}
+        <p
+          style={{
+            margin: "0.55rem 0 0",
+            color: "#64748b",
+            lineHeight: 1.5,
+            maxWidth: "36rem",
+          }}
+        >
+          {statusDescription}
+        </p>
       </header>
 
       {hubError ? (
@@ -223,9 +235,9 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
         >
           {primaryCtaLabel}
         </Link>
-        {!finished ? (
+        {secondaryHomeLink ? (
           <Link
-            href={`/e/${encodeURIComponent(slug)}`}
+            href={homeHref}
             style={{
               display: "inline-flex",
               alignItems: "center",
