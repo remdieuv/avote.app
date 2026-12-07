@@ -1,6 +1,10 @@
 /**
  * Construction du payload PATCH « Modifier la question » (testable).
  */
+import {
+  CONTEST_DEFAULT_OPTIONS,
+  LEAD_DEFAULT_OPTIONS,
+} from "./createEventForm.js";
 import { validateQuestionFormBuilder } from "./forms/formBuilder.js";
 import { regieFormPollKind } from "./forms/formUsage.js";
 import { getRegiePollEditGuardState } from "./regiePollEditGuards.js";
@@ -22,6 +26,7 @@ import {
  *   isLocked?: unknown;
  *   isLiveConsumed?: unknown;
  *   question?: unknown;
+ *   draftType?: unknown;
  *   optionLabels?: unknown;
  *   quizCorrectOrder?: unknown;
  *   leadTriggerOrder?: unknown;
@@ -40,11 +45,30 @@ import {
  */
 export function buildRegiePollEditPayload(input = {}) {
   const poll = input.poll || {};
-  const isContest = String(poll.type || "").toUpperCase() === "CONTEST_ENTRY";
-  const isQuiz = String(poll.type || "").toUpperCase() === "QUIZ";
-  const formKind = regieFormPollKind(poll);
-  const allowsOptionEdit = pollTypeAllowsOptionEdit(poll.type, {
-    leadEnabled: poll.leadEnabled,
+  const currentType = String(poll.type || "").toUpperCase();
+  const currentLogicalType =
+    currentType === "CONTEST_ENTRY"
+      ? "CONTEST_ENTRY"
+      : currentType === "LEAD" || Boolean(poll.leadEnabled)
+        ? "LEAD"
+        : currentType;
+  const draftTypeRaw = String(input.draftType || currentLogicalType || "")
+    .trim()
+    .toUpperCase();
+  const draftType = draftTypeRaw || currentLogicalType;
+  const typeChanged = draftType !== currentLogicalType;
+  const effectivePoll = typeChanged
+    ? {
+        ...poll,
+        type: draftType,
+        leadEnabled: draftType === "LEAD",
+      }
+    : poll;
+  const isContest = draftType === "CONTEST_ENTRY";
+  const isQuiz = draftType === "QUIZ";
+  const formKind = regieFormPollKind(effectivePoll);
+  const allowsOptionEdit = pollTypeAllowsOptionEdit(draftType, {
+    leadEnabled: effectivePoll.leadEnabled,
   });
   const guard = getRegiePollEditGuardState({
     isLocked: input.isLocked,
@@ -64,6 +88,18 @@ export function buildRegiePollEditPayload(input = {}) {
     };
   }
 
+  if (typeChanged && !guard.canChangeType) {
+    return {
+      ok: false,
+      error:
+        guard.voteCount > 0
+          ? "Le type de question ne peut plus être modifié après le premier vote."
+          : "Le type de question n’est pas modifiable.",
+      payload: null,
+      guard,
+    };
+  }
+
   const question = String(input.question || "").trim();
   if (!question) {
     return {
@@ -76,6 +112,9 @@ export function buildRegiePollEditPayload(input = {}) {
 
   /** @type {Record<string, unknown>} */
   const payload = { question };
+  if (typeChanged) {
+    payload.type = draftType;
+  }
 
   if (isContest) {
     const norm =
@@ -119,10 +158,15 @@ export function buildRegiePollEditPayload(input = {}) {
           : "contact");
   }
 
-  if (guard.canEditOptions && allowsOptionEdit) {
+  if (typeChanged && isContest) {
+    payload.options = [...CONTEST_DEFAULT_OPTIONS];
+    payload.leadTriggerOrder = 0;
+  } else if (guard.canEditOptions && allowsOptionEdit) {
     const draftRows = Array.isArray(input.optionLabels)
       ? input.optionLabels
-      : [];
+      : typeChanged && draftType === "LEAD"
+        ? [...LEAD_DEFAULT_OPTIONS]
+        : [];
     // Refusoins les lignes vides silencieuses (sinon 4e réponse « disparait »).
     const emptyIdx = draftRows.findIndex(
       (row) => !String(row ?? "").trim(),
@@ -153,7 +197,7 @@ export function buildRegiePollEditPayload(input = {}) {
       };
     }
     payload.options = validated.labels;
-    if (Boolean(poll.leadEnabled)) {
+    if (Boolean(effectivePoll.leadEnabled) || draftType === "LEAD") {
       payload.leadTriggerOrder = Math.max(
         0,
         Math.min(

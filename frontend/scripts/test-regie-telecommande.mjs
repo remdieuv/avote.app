@@ -131,25 +131,16 @@ test("Chrono télécommande — Démarrer / Pause / Reprendre via flags régie",
   );
 });
 
-test("Confirm Terminer exige le mot TERMINER", () => {
+test("Confirm Terminer renvoie le résultat du confirmFn (plus de prompt TERMINER)", () => {
   assert.equal(
     confirmTelecommandeFinish({
       confirmFn: () => true,
-      promptFn: () => "TERMINER",
     }),
     true,
   );
   assert.equal(
     confirmTelecommandeFinish({
-      confirmFn: () => true,
-      promptFn: () => "non",
-    }),
-    false,
-  );
-  assert.equal(
-    confirmTelecommandeFinish({
       confirmFn: () => false,
-      promptFn: () => "TERMINER",
     }),
     false,
   );
