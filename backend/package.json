@@ -40,6 +40,7 @@
     "test:mini-site-lot1": "node scripts/test-mini-site-lot1.mjs",
     "test:mini-site-lot2": "node scripts/test-mini-site-lot2-results.mjs",
     "test:mini-site-lot4-temporal-diagnostic": "node scripts/test-mini-site-lot4-temporal-chart-diagnostic.mjs",
+    "test:mini-site-lot5-temporal": "node scripts/test-mini-site-lot5-temporal-granularity.mjs",
     "test:mini-site-lot3": "node scripts/test-mini-site-lot3-journal.mjs",
     "test:mini-site-journal-moments": "node scripts/test-mini-site-journal-moments.mjs",
     "test:mini-site-lot4": "node scripts/test-mini-site-lot4-gallery.mjs",

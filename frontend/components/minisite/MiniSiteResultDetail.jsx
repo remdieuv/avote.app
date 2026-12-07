@@ -8,6 +8,7 @@ import {
   minisiteResultTypeLabel,
   resolveMiniSiteAccent,
 } from "@/lib/miniSiteUi";
+import { historyGranularityLabelFr } from "@/lib/miniSiteHistoryGranularity";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
 import {
@@ -251,8 +252,8 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
                 </div>
                 <p className="ms-r-note">
                   Granularité&nbsp;:{" "}
-                  {history.granularity === "day" ? "quotidienne" : "horaire"}
-                  . Les courbes «&nbsp;cumulé&nbsp;» et «&nbsp;par période&nbsp;» sont
+                  {historyGranularityLabelFr(history.granularity)}. Les
+                  courbes «&nbsp;cumulé&nbsp;» et «&nbsp;par période&nbsp;» sont
                   distinctes.
                 </p>
                 {historyPoints.length === 1 ? (
@@ -264,6 +265,11 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
                   volume={history.volume}
                   accent={accent}
                   mode={volumeMode}
+                  granularity={
+                    typeof history.granularity === "string"
+                      ? history.granularity
+                      : undefined
+                  }
                 />
               </section>
 
@@ -275,6 +281,11 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
                     label: o.label,
                   }))}
                   accent={accent}
+                  granularity={
+                    typeof history.granularity === "string"
+                      ? history.granularity
+                      : undefined
+                  }
                   disclaimer={
                     typeof history.disclaimer === "string"
                       ? history.disclaimer

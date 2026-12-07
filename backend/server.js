@@ -237,6 +237,7 @@ const {
 const {
   evaluatePollPatchGuards,
   pollPatchRequestsQuizCorrectChange,
+  normalizeRegieChangeablePollType,
 } = require("./lib/pollPatchGuards");
 const {
   resolvePatchOptionsRequest,
@@ -11205,11 +11206,27 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       return res.status(404).json({ error: "Sondage introuvable." });
     }
 
+    const currentType = String(poll.type || "").toUpperCase();
+    let nextType = currentType;
+    let wantsTypeChange = false;
+    if (Object.prototype.hasOwnProperty.call(body, "type")) {
+      const normalizedType = normalizeRegieChangeablePollType(body.type);
+      if (!normalizedType) {
+        return res.status(400).json({
+          error: "Type de question non supporté.",
+        });
+      }
+      if (normalizedType !== currentType) {
+        wantsTypeChange = true;
+        nextType = normalizedType;
+      }
+    }
+
     const wantsQuizCorrectChange = pollPatchRequestsQuizCorrectChange(
       body,
-      poll.type,
+      nextType,
     );
-    const optionsReq = resolvePatchOptionsRequest(body, poll.type);
+    const optionsReq = resolvePatchOptionsRequest(body, nextType);
     if (optionsReq.invalidShape) {
       return res.status(400).json({
         error: "options doit être un tableau de libellés.",
@@ -11226,6 +11243,7 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       quizRevealed: poll.quizRevealed,
       wantsQuizCorrectChange,
       wantsOptionsChange,
+      wantsTypeChange,
     });
     if (!guard.ok) {
       return res.status(guard.status).json({ error: guard.error });
@@ -11244,12 +11262,36 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       data.title = q.length > 120 ? `${q.slice(0, 117)}…` : q;
     }
 
-    const isContestEntry = String(poll.type || "").toUpperCase() === "CONTEST_ENTRY";
+    if (wantsTypeChange) {
+      // Défense : ne jamais changer de type s’il existe déjà des votes.
+      if ((poll._count?.votes ?? 0) > 0) {
+        return res.status(409).json({
+          error:
+            "Le type de question ne peut plus être modifié après le premier vote.",
+        });
+      }
+      data.type = nextType;
+      data.leadEnabled = nextType === "LEAD";
+      if (nextType !== "CONTEST_ENTRY") {
+        data.contestPrize = null;
+        data.contestWinnerCount = 1;
+      }
+      if (nextType !== "QUIZ") {
+        data.quizRevealed = false;
+      }
+      if (nextType !== "LEAD" && nextType !== "CONTEST_ENTRY") {
+        data.formDefinition = null;
+        data.formTemplateKey = null;
+      }
+    }
+
+    const isContestEntry = nextType === "CONTEST_ENTRY";
     const isLeadLike =
       isContestEntry ||
-      String(poll.type || "").toUpperCase() === "LEAD" ||
-      Boolean(poll.leadEnabled);
-    const isQuiz = String(poll.type || "").toUpperCase() === "QUIZ";
+      nextType === "LEAD" ||
+      Boolean(poll.leadEnabled) ||
+      (wantsTypeChange && nextType === "LEAD");
+    const isQuiz = nextType === "QUIZ";
     if (isContestEntry) {
       if (Object.prototype.hasOwnProperty.call(body, "contestPrize")) {
         data.contestPrize = normalizeContestPrize(body.contestPrize);
@@ -11320,7 +11362,10 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     let optionsUpdated = false;
     let quizCorrectUpdated = false;
 
-    if (wantsOptionsChange) {
+    // Concours : options Oui/Non fixes — forcer le remplacement si type → CONTEST.
+    const forceContestOptions =
+      wantsTypeChange && isContestEntry && (poll._count?.votes ?? 0) === 0;
+    if (wantsOptionsChange || forceContestOptions) {
       // Garde-fou : ne jamais supprimer des options si des votes existent
       // (onDelete Cascade sur Vote) — déjà bloqué par evaluatePollPatchGuards.
       if ((poll._count?.votes ?? 0) > 0) {
@@ -11329,11 +11374,14 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
             "Impossible de modifier les réponses : des votes existent déjà.",
         });
       }
+      const labelsForPatch = forceContestOptions
+        ? ["Oui", "Non"]
+        : optionsReq.options || [];
       let quizCorrectOrder = null;
       if (isQuiz) {
         quizCorrectOrder = normalizeQuizCorrectOrder(
           body.quizCorrectOrder,
-          Array.isArray(optionsReq.options) ? optionsReq.options.length : 0,
+          Array.isArray(labelsForPatch) ? labelsForPatch.length : 0,
         );
         if (quizCorrectOrder == null) {
           return res.status(400).json({
@@ -11343,14 +11391,17 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       }
       const leadTriggerOrder = normalizeLeadTriggerOrder(
         body.leadTriggerOrder,
-        Array.isArray(optionsReq.options) ? optionsReq.options.length : 0,
+        Array.isArray(labelsForPatch) ? labelsForPatch.length : 0,
       );
       const applied = await applyPollOptionsPatch(prisma, {
         pollId,
-        labelsRaw: optionsReq.options || [],
+        labelsRaw: labelsForPatch,
         isQuiz,
         quizCorrectOrder,
-        leadEnabled: Boolean(poll.leadEnabled) || isContestEntry,
+        leadEnabled:
+          nextType === "LEAD" ||
+          isContestEntry ||
+          Boolean(poll.leadEnabled),
         leadTriggerOrder,
       });
       if (!applied.ok) {
@@ -11482,12 +11533,10 @@ app.post(
       res.json(pollToJson(poll));
       // Fan-out room coalescé ; réponse HTTP déjà à jour pour le votant.
       schedulePollUpdatedAfterVote(io, pollId);
-      // Libre-service : polls ≠ activePollId — event_live_updated pour la régie (sans F5).
-      if (
-        pollEvt?.eventId &&
-        normalizeConsultationMode(pollEvt.event?.consultationMode) ===
-          CONSULTATION_MODE.SELF_SERVICE
-      ) {
+      // Live + Libre-service : event_live_updated porte participantsUsed pour la
+      // régie (compteurs / alerte saturation) sans F5. poll_updated seul ne
+      // suffit pas — la régie ne refetch pas sur poll_updated.
+      if (pollEvt?.eventId) {
         void emitEventLiveUpdated(io, pollEvt.eventId);
       }
       return;
