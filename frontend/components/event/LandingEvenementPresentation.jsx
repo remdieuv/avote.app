@@ -1,7 +1,10 @@
 "use client";
 
 import { resolveApiAssetUrlNullable } from "@/lib/assetUrl";
-import { splitLandingMessageParagraphs } from "@/lib/landingEventPresentation";
+import {
+  resolveLandingFormatKind,
+  splitLandingMessageParagraphs,
+} from "@/lib/landingEventPresentation";
 
 /**
  * Présentation visuelle V3 « ✨ L'événement » —
@@ -45,6 +48,47 @@ function IconPin({ color = "#2563eb" }) {
   );
 }
 
+function IconFormatPresentiel({ color = "#2563eb" }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M4 19.5V9.2L12 4.5l8 4.7v10.3"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.5 19.5v-5.5h5v5.5"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconFormatDistanciel({ color = "#2563eb" }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <rect
+        x="3.5"
+        y="5"
+        width="17"
+        height="11.5"
+        rx="2"
+        stroke={color}
+        strokeWidth="1.75"
+      />
+      <path
+        d="M8.5 19.5h7M12 16.5v3"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function IconFormat({ color = "#2563eb" }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -74,6 +118,13 @@ function IconFormat({ color = "#2563eb" }) {
       />
     </svg>
   );
+}
+
+function FormatMetaIcon({ value, color = "#2563eb" }) {
+  const kind = resolveLandingFormatKind(value);
+  if (kind === "presentiel") return <IconFormatPresentiel color={color} />;
+  if (kind === "distanciel") return <IconFormatDistanciel color={color} />;
+  return <IconFormat color={color} />;
 }
 
 function IconProgram({ color = "#2563eb" }) {
@@ -373,7 +424,7 @@ export function LandingEvenementPresentation({
             label="Format"
             value={landingHours}
             accent={accent}
-            icon={<IconFormat color={accent} />}
+            icon={<FormatMetaIcon value={landingHours} color={accent} />}
           />
         </ul>
       ) : null}

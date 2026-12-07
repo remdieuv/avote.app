@@ -10124,26 +10124,37 @@ export default function RegieEventPage() {
               title={eventData.title}
               desktop={desktop}
               consultationMode={eventData?.consultationMode}
-              modeDisabled={busy || eventLocked}
+              modeDisabled={busy || eventLocked || eventFinished}
               onSelectMode={(mode) => {
                 void setConsultationModeUi(mode);
               }}
               modeStatus={
-                isSelfServiceRegie
+                eventFinished || eventLocked
                   ? {
-                      label: eventData?.selfServiceOpen
-                        ? "Consultation ouverte"
-                        : "Consultation en pause",
-                      color: eventData?.selfServiceOpen ? "#166534" : "#9a3412",
-                      bg: eventData?.selfServiceOpen ? "#dcfce7" : "#ffedd5",
-                      border: eventData?.selfServiceOpen ? "#86efac" : "#fdba74",
+                      label: "Événement terminé",
+                      color: "#334155",
+                      bg: "#e2e8f0",
+                      border: "#cbd5e1",
                     }
-                  : {
-                      label: voteLabel,
-                      color: voteIsOpen ? "#166534" : "#334155",
-                      bg: voteIsOpen ? "#dcfce7" : "rgba(255,255,255,0.74)",
-                      border: voteIsOpen ? "#86efac" : "#cbd5e1",
-                    }
+                  : isSelfServiceRegie
+                    ? {
+                        label: eventData?.selfServiceOpen
+                          ? "Consultation ouverte"
+                          : "Consultation en pause",
+                        color: eventData?.selfServiceOpen
+                          ? "#166534"
+                          : "#9a3412",
+                        bg: eventData?.selfServiceOpen ? "#dcfce7" : "#ffedd5",
+                        border: eventData?.selfServiceOpen
+                          ? "#86efac"
+                          : "#fdba74",
+                      }
+                    : {
+                        label: voteLabel,
+                        color: voteIsOpen ? "#166534" : "#334155",
+                        bg: voteIsOpen ? "#dcfce7" : "rgba(255,255,255,0.74)",
+                        border: voteIsOpen ? "#86efac" : "#cbd5e1",
+                      }
               }
               statusPills={[
                 {
@@ -10418,8 +10429,10 @@ export default function RegieEventPage() {
                 polls={pollsOrdonnes}
                 busy={busy}
                 eventLocked={eventLocked}
+                eventFinished={eventFinished}
                 onChanged={() => fetchEvent({ silent: true })}
                 onAddQuestion={() => setAddQuestionModalOpen(true)}
+                onRequestFinish={() => setFinishModalOpen(true)}
                 desktop={desktop}
               />
             ) : null}

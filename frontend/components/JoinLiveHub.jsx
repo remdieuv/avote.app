@@ -1390,7 +1390,9 @@ export function JoinLiveHub({ slug }) {
     !error &&
     eventId &&
     !embedPollSurface &&
-    !selfServiceHub
+    // FINISHED prioritaire : même en Libre-service, afficher la carte de clôture
+    // (pas le catalogue « Consultation en pause »).
+    (!selfServiceHub || isFinishedUx)
   ) {
     if (roomIsFull) {
       corps = (
@@ -1731,7 +1733,11 @@ export function JoinLiveHub({ slug }) {
           </div>
         ) : null}
 
-        {!loading && !error && selfServiceHub && !roomIsFull ? (
+        {!loading &&
+        !error &&
+        selfServiceHub &&
+        !roomIsFull &&
+        !isFinishedUx ? (
           <div
             style={{
               width: "100%",
@@ -1820,7 +1826,11 @@ export function JoinLiveHub({ slug }) {
           </div>
         ) : null}
 
-        {!loading && !error && !embedPollSurface && !selfServiceHub && corps ? (
+        {!loading &&
+        !error &&
+        !embedPollSurface &&
+        (!selfServiceHub || isFinishedUx) &&
+        corps ? (
           <div className="join-live-card" style={carteCentral}>
             {/*
               G15 — l’eyebrow reprenait le même libellé FINISHED au-dessus du corps
@@ -1845,8 +1855,11 @@ export function JoinLiveHub({ slug }) {
           </div>
         ) : null}
 
-        {!loading && !error && !selfServiceHub && historiqueQuestions.length > 0 ? (
-          scene === "finished" ? (
+        {!loading &&
+        !error &&
+        (!selfServiceHub || isFinishedUx) &&
+        historiqueQuestions.length > 0 ? (
+          scene === "finished" || isFinishedUx ? (
             <section
               style={{
                 width: "100%",

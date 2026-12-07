@@ -47,6 +47,7 @@
     "test:mini-site-public-lot4-finitions": "node scripts/test-mini-site-public-lot4-finitions.mjs",
     "test:regie-lot5-corrections": "node scripts/test-regie-lot5-corrections.mjs",
     "test:lot6-finitions": "node scripts/test-lot6-finitions-ergonomiques.mjs",
+    "test:lot6-bis": "node scripts/test-lot6-bis-corrections.mjs",
     "test:mini-site-lot5": "node scripts/test-mini-site-lot5-about.mjs",
     "test:event-articles-lot2": "node scripts/test-event-articles-lot2.mjs",
     "test:event-articles-lot3": "node scripts/test-event-articles-lot3.mjs",

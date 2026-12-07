@@ -27,8 +27,10 @@ import { SelfServiceResultsModal } from "@/components/admin/SelfServiceResultsMo
  *   }> | null;
  *   busy?: boolean;
  *   eventLocked?: boolean;
+ *   eventFinished?: boolean;
  *   onChanged?: () => void | Promise<void>;
  *   onAddQuestion?: () => void;
+ *   onRequestFinish?: () => void;
  *   desktop?: boolean;
  * }} props
  */
@@ -39,8 +41,10 @@ export function SelfServiceRegieWorkspace({
   polls = [],
   busy = false,
   eventLocked = false,
+  eventFinished = false,
   onChanged,
   onAddQuestion,
+  onRequestFinish,
   desktop = true,
 }) {
   const [pending, setPending] = useState(false);
@@ -115,8 +119,11 @@ export function SelfServiceRegieWorkspace({
       if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
     });
 
-  const disabled = busy || eventLocked || pending;
+  const finished = eventFinished || eventLocked;
+  const disabled = busy || finished || pending;
   const joinHref = slug ? `/join/${encodeURIComponent(slug)}` : null;
+  const canFinish =
+    typeof onRequestFinish === "function" && !finished && !busy && !pending;
   const resultsPoll = useMemo(
     () =>
       resultsPollId
@@ -160,23 +167,54 @@ export function SelfServiceRegieWorkspace({
               régie active nécessaire.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => setOpen(!selfServiceOpen)}
-            data-testid="self-service-toggle-consultation"
+          <div
             style={{
-              ...primaryBtnStyle,
-              background: selfServiceOpen
-                ? "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)"
-                : "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)",
-              borderColor: selfServiceOpen ? "#c2410c" : "#15803d",
-              opacity: disabled ? 0.6 : 1,
-              cursor: disabled ? "not-allowed" : "pointer",
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.55rem",
+              justifyContent: "flex-end",
             }}
           >
-            {selfServiceOpen ? "Mettre en pause" : "Ouvrir la consultation"}
-          </button>
+            {!finished ? (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setOpen(!selfServiceOpen)}
+                data-testid="self-service-toggle-consultation"
+                style={{
+                  ...primaryBtnStyle,
+                  background: selfServiceOpen
+                    ? "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)"
+                    : "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)",
+                  borderColor: selfServiceOpen ? "#c2410c" : "#15803d",
+                  opacity: disabled ? 0.6 : 1,
+                  cursor: disabled ? "not-allowed" : "pointer",
+                }}
+              >
+                {selfServiceOpen ? "Mettre en pause" : "Ouvrir la consultation"}
+              </button>
+            ) : null}
+            {typeof onRequestFinish === "function" && !finished ? (
+              <button
+                type="button"
+                disabled={!canFinish}
+                onClick={() => onRequestFinish()}
+                data-testid="self-service-finish-event"
+                title="Terminer définitivement l’événement"
+                style={{
+                  ...primaryBtnStyle,
+                  background:
+                    "linear-gradient(180deg, #fb7185 0%, #e11d48 100%)",
+                  borderColor: "#be123c",
+                  color: "#fff",
+                  opacity: canFinish ? 1 : 0.6,
+                  cursor: canFinish ? "pointer" : "not-allowed",
+                }}
+              >
+                Terminer l’événement
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div
@@ -189,10 +227,16 @@ export function SelfServiceRegieWorkspace({
             gap: "0.55rem 0.85rem",
             padding: "0.75rem 0.9rem",
             borderRadius: "12px",
-            border: selfServiceOpen
-              ? "1px solid #86efac"
-              : "1px solid #fdba74",
-            background: selfServiceOpen ? "#f0fdf4" : "#fff7ed",
+            border: finished
+              ? "1px solid #cbd5e1"
+              : selfServiceOpen
+                ? "1px solid #86efac"
+                : "1px solid #fdba74",
+            background: finished
+              ? "#f8fafc"
+              : selfServiceOpen
+                ? "#f0fdf4"
+                : "#fff7ed",
           }}
         >
           <span
@@ -204,11 +248,19 @@ export function SelfServiceRegieWorkspace({
               borderRadius: "999px",
               fontSize: "0.74rem",
               fontWeight: 800,
-              background: selfServiceOpen ? "#dcfce7" : "#ffedd5",
-              color: selfServiceOpen ? "#166534" : "#9a3412",
+              background: finished
+                ? "#e2e8f0"
+                : selfServiceOpen
+                  ? "#dcfce7"
+                  : "#ffedd5",
+              color: finished
+                ? "#334155"
+                : selfServiceOpen
+                  ? "#166534"
+                  : "#9a3412",
             }}
           >
-            {selfServiceOpen ? "Ouverte" : "En pause"}
+            {finished ? "Terminé" : selfServiceOpen ? "Ouverte" : "En pause"}
           </span>
           <p
             style={{
@@ -220,9 +272,11 @@ export function SelfServiceRegieWorkspace({
               flex: "1 1 14rem",
             }}
           >
-            {selfServiceOpen
-              ? "La consultation est ouverte. Les participants peuvent voter sans régisseur."
-              : "La consultation est momentanément fermée. Les participants ne peuvent pas encore voter."}
+            {finished
+              ? "Événement terminé. La consultation est définitivement clôturée. Les votes et résultats sont conservés."
+              : selfServiceOpen
+                ? "La consultation est ouverte. Les participants peuvent voter sans régisseur."
+                : "La consultation est momentanément fermée. Les participants ne peuvent pas encore voter."}
           </p>
         </div>
       </section>

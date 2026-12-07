@@ -61,6 +61,7 @@ import {
   LANDING_MESSAGE_BODY_MAX,
   LANDING_MESSAGE_PHOTOS_MAX,
   LANDING_MESSAGE_TITLE_MAX,
+  getLandingFormatSelectOptions,
   parseLandingMessagePhotoIds,
   sortLandingProgramItems,
 } from "@/lib/landingEventPresentation";
@@ -2758,6 +2759,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                       }}
                     />
                     <label
+                      htmlFor="landing-format-select"
                       style={{
                         display: "block",
                         fontSize: "0.78rem",
@@ -2766,14 +2768,20 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         marginBottom: "0.35rem",
                       }}
                     >
-                      Informations complémentaires (facultatif)
+                      Format
                     </label>
-                    <input
-                      type="text"
+                    <select
+                      id="landing-format-select"
+                      data-testid="landing-format-select"
                       value={landingHours}
-                      maxLength={LANDING_META_HOURS_MAX}
-                      onChange={(e) => setLandingHours(e.target.value)}
-                      placeholder="Ex. Entrée libre, parking à proximité"
+                      onChange={(e) =>
+                        setLandingHours(
+                          String(e.target.value || "").slice(
+                            0,
+                            LANDING_META_HOURS_MAX,
+                          ),
+                        )
+                      }
                       style={{
                         width: "100%",
                         boxSizing: "border-box",
@@ -2782,8 +2790,16 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         border: "1px solid #cbd5e1",
                         fontSize: "0.88rem",
                         marginBottom: 0,
+                        background: "#fff",
+                        color: "#0f172a",
                       }}
-                    />
+                    >
+                      {getLandingFormatSelectOptions(landingHours).map((opt) => (
+                        <option key={opt.value || "__blank"} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                   </section>
 
                   {/* Message organisateur */}

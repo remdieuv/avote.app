@@ -8,6 +8,50 @@ export const LANDING_PROGRAM_TIME_MAX = 40;
 export const LANDING_META_DATE_MAX = 120;
 export const LANDING_META_VENUE_MAX = 200;
 export const LANDING_META_HOURS_MAX = 120;
+
+/** Valeurs canoniques du champ Format (stocké en `landingHours`). */
+export const LANDING_FORMAT_BLANK_LABEL = "Non renseigné";
+export const LANDING_FORMAT_VALUES = Object.freeze([
+  "Présentiel",
+  "Distanciel",
+  "Hybride",
+]);
+
+/**
+ * Options de la liste déroulante Format (admin Accueil).
+ * @returns {{ value: string; label: string }[]}
+ */
+export function getLandingFormatSelectOptions(currentValue = "") {
+  const current =
+    typeof currentValue === "string" ? currentValue.trim() : "";
+  /** @type {{ value: string; label: string }[]} */
+  const options = [
+    { value: "", label: LANDING_FORMAT_BLANK_LABEL },
+    ...LANDING_FORMAT_VALUES.map((v) => ({ value: v, label: v })),
+  ];
+  // Rétrocompatibilité : conserver une valeur libre existante sans l’effacer.
+  if (
+    current &&
+    !LANDING_FORMAT_VALUES.includes(current) &&
+    !options.some((o) => o.value === current)
+  ) {
+    options.push({ value: current, label: current });
+  }
+  return options;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {"presentiel" | "distanciel" | "hybride" | "legacy" | "empty"}
+ */
+export function resolveLandingFormatKind(raw) {
+  const v = typeof raw === "string" ? raw.trim() : "";
+  if (!v) return "empty";
+  if (v === "Présentiel") return "presentiel";
+  if (v === "Distanciel") return "distanciel";
+  if (v === "Hybride") return "hybride";
+  return "legacy";
+}
 export const LANDING_MESSAGE_TITLE_MAX = 200;
 export const LANDING_MESSAGE_BODY_MAX = 4000;
 export const LANDING_MESSAGE_PHOTOS_MAX = 8;

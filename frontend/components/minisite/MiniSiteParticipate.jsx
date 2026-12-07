@@ -197,7 +197,7 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
             margin: "0.55rem 0 0",
             color: "#64748b",
             lineHeight: 1.5,
-            maxWidth: "36rem",
+            maxWidth: "100%",
           }}
         >
           {statusDescription}
@@ -280,7 +280,11 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
                   pollType: p.type,
                   leadEnabled: p.leadEnabled,
                 });
-              const href = `/p/${encodeURIComponent(slug)}?poll=${encodeURIComponent(id)}`;
+              // Mini-site : « Voir les résultats » reste dans /e/.../resultats.
+              // Vote / consultation ouverte : salle /p (inchangé).
+              const href = resultsConsultable
+                ? `/e/${encodeURIComponent(slug)}/resultats/${encodeURIComponent(id)}`
+                : `/p/${encodeURIComponent(slug)}?poll=${encodeURIComponent(id)}`;
               const statusLabelRow = answered
                 ? "Déjà répondu"
                 : open

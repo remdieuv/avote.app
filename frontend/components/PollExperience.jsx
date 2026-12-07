@@ -1272,8 +1272,18 @@ export function PollExperience({
    * ni invitation à consulter les résultats — les résultats éditoriaux sont
    * dans les blocs articleResult (V1.2 Lot 2). Sans régression salle.
    */
+  const eventIsFinishedEarly =
+    String(liveScene || "").toLowerCase() === "finished" ||
+    String(poll?.liveState || "").toLowerCase() === "finished" ||
+    eventModeUi?.isLocked === true;
+  /**
+   * Pause temporaire ≠ clôture définitive.
+   * Jamais de bandeau pause sur fiche archive `/p?poll=` ni si FINISHED.
+   */
   const consultationPausedSsEarly =
     !suppressResults &&
+    !archiveLookup &&
+    !eventIsFinishedEarly &&
     selfServiceModePoll &&
     poll?.selfServiceOpen === false &&
     !voteSessionOpen;
@@ -2174,6 +2184,31 @@ export function PollExperience({
     return null;
   }
 
+  /**
+   * Lot 6 bis — fiche archive `/p?poll=` : chargement neutre uniquement.
+   * Cause résiduelle du flash : la coque salle (thème / header / panel live)
+   * s’affichait avant la fiche résultats, avec parfois un bandeau pause.
+   */
+  if (!embedded && archiveLookup && showPollLoading) {
+    return (
+      <main
+        data-testid="poll-archive-neutral-loading"
+        style={{
+          minHeight: "100vh",
+          margin: 0,
+          padding: "2rem clamp(1rem, 4vw, 2rem)",
+          boxSizing: "border-box",
+          background: "#f8fafc",
+          color: "#64748b",
+          fontFamily:
+            'system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
+        }}
+      >
+        <p style={{ margin: 0 }}>Chargement…</p>
+      </main>
+    );
+  }
+
   return (
     <>
       {!embedded && roomBackgroundUrl ? (
@@ -2377,7 +2412,12 @@ export function PollExperience({
           {topUxLabel}
         </div>
       ) : null}
-      {!loading && !error && consultationPausedSs ? (
+      {!showPollLoading &&
+      !error &&
+      !isStandaloneResultsSheet &&
+      !archiveLookup &&
+      !eventIsFinishedEarly &&
+      consultationPausedSs ? (
         <div
           role="status"
           data-testid="poll-consultation-paused"

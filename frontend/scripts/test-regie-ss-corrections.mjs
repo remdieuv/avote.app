@@ -56,6 +56,8 @@ test("régie : join multi-polls + modal résultats", () => {
     "utf8",
   );
   assert.match(ws, /SelfServiceResultsModal/);
+  assert.match(ws, /self-service-finish-event|onRequestFinish/);
+  assert.match(ws, /Terminer l’événement/);
   assert.doesNotMatch(ws, /href=\{`\/p\//);
 
   assert.ok(
