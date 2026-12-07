@@ -166,31 +166,33 @@ export function ConsultationModePanel({
 
       {isSs ? (
         <div style={{ marginTop: "0.75rem" }}>
-          <div
-            style={{
-              display: "flex",
-              gap: "0.4rem",
-              flexWrap: "wrap",
-              marginBottom: "0.65rem",
-            }}
-          >
-            <button
-              type="button"
-              disabled={disabled || Boolean(selfServiceOpen)}
-              onClick={() => setOpen(true)}
-              style={actionBtnStyle(Boolean(selfServiceOpen), disabled)}
+          {!eventLocked ? (
+            <div
+              style={{
+                display: "flex",
+                gap: "0.4rem",
+                flexWrap: "wrap",
+                marginBottom: "0.65rem",
+              }}
             >
-              Ouvrir la consultation
-            </button>
-            <button
-              type="button"
-              disabled={disabled || !selfServiceOpen}
-              onClick={() => setOpen(false)}
-              style={actionBtnStyle(!selfServiceOpen, disabled, true)}
-            >
-              Mettre en pause
-            </button>
-          </div>
+              <button
+                type="button"
+                disabled={disabled || Boolean(selfServiceOpen)}
+                onClick={() => setOpen(true)}
+                style={actionBtnStyle(Boolean(selfServiceOpen), disabled)}
+              >
+                Ouvrir la consultation
+              </button>
+              <button
+                type="button"
+                disabled={disabled || !selfServiceOpen}
+                onClick={() => setOpen(false)}
+                style={actionBtnStyle(!selfServiceOpen, disabled, true)}
+              >
+                Mettre en pause
+              </button>
+            </div>
+          ) : null}
           <p
             style={{
               margin: "0 0 0.45rem",
@@ -199,9 +201,11 @@ export function ConsultationModePanel({
               lineHeight: 1.4,
             }}
           >
-            {selfServiceOpen
-              ? "Consultation ouverte — les participants votent sans régisseur."
-              : "Consultation en pause — les votes sont temporairement fermés."}
+            {eventLocked
+              ? "Événement terminé — la consultation est définitivement clôturée."
+              : selfServiceOpen
+                ? "Consultation ouverte — les participants votent sans régisseur."
+                : "Consultation en pause — les votes sont temporairement fermés."}
           </p>
           <p
             style={{

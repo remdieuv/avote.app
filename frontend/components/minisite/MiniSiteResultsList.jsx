@@ -202,7 +202,9 @@ function ResultsStyles({ accent }) {
       .ms-r-card h2 {
         margin: 0; font-size: 1.15rem; font-weight: 750;
         letter-spacing: -0.02em; color: #0f172a; line-height: 1.3;
-        max-width: 40rem;
+        max-width: none;
+        flex: 1 1 auto;
+        min-width: 0;
         overflow-wrap: anywhere; word-break: break-word;
       }
       .ms-results { overflow-x: clip; }

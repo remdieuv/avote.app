@@ -128,9 +128,12 @@ test("12–14. Graphiques : ticks Y entiers + axe X adaptatif", () => {
   assert.match(charts, /overflow-wrap:\s*anywhere/);
 });
 
-test("15. Journal : object-fit contain sur couvertures", () => {
-  assert.match(journal, /objectFit:\s*"contain"/);
-  assert.match(newsDetail, /objectFit:\s*"contain"/);
+test("15. Journal : object-fit cover restauré (Lot 6 bis)", () => {
+  // Lot 6 bis : le contain du Lot 6 est refusé — couverture pleine largeur.
+  assert.match(journal, /objectFit:\s*"cover"/);
+  assert.match(newsDetail, /objectFit:\s*"cover"/);
+  assert.doesNotMatch(journal, /objectFit:\s*"contain"/);
+  assert.doesNotMatch(newsDetail, /objectFit:\s*"contain"/);
 });
 
 test("16. Clôture différenciée participant / visiteur", () => {

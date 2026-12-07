@@ -188,6 +188,219 @@ export function buildIntegerYTicks(yMax) {
   return [0, max];
 }
 
+/** Secondes par granularité (miroir backend). */
+export const HISTORY_GRANULARITY_SECONDS = Object.freeze({
+  "10s": 10,
+  "1m": 60,
+  "5m": 5 * 60,
+  "15m": 15 * 60,
+  "1h": 60 * 60,
+  "1d": 24 * 60 * 60,
+});
+
+/** Plafond de points synthétiques (évite explosion sur longues durées). */
+export const HISTORY_TIME_GRID_MAX_POINTS = 180;
+
+/**
+ * @param {unknown} granularity
+ * @returns {number}
+ */
+export function historyGranularitySeconds(granularity) {
+  const g = normalizeHistoryGranularity(granularity);
+  return HISTORY_GRANULARITY_SECONDS[g] || 60;
+}
+
+/**
+ * Aligne un timestamp sur le début de bucket (epoch UTC, comme le SQL backend).
+ * @param {number} ms
+ * @param {number} stepSec
+ */
+export function alignHistoryBucketMs(ms, stepSec) {
+  const sec = Math.floor(Number(ms) / 1000);
+  const step = Math.max(1, Math.floor(Number(stepSec) || 60));
+  return Math.floor(sec / step) * step * 1000;
+}
+
+/**
+ * Remplit les buckets manquants entre first et last à la granularité donnée.
+ * - period : 0 sur les trous
+ * - cumulative : maintien de la dernière valeur
+ * Si trop de points (> maxPoints), retourne la série sparse inchangée
+ * (le rendu bascule alors sur une échelle X temporelle proportionnelle).
+ *
+ * @param {Array<Record<string, unknown>>} points
+ * @param {unknown} granularity
+ * @param {{
+ *   mode?: "period" | "cumulative";
+ *   maxPoints?: number;
+ *   valueKeys?: string[];
+ * }} [opts]
+ */
+export function expandHistoryPointsToTimeGrid(points, granularity, opts = {}) {
+  const list = Array.isArray(points) ? points : [];
+  if (list.length <= 1) return list;
+
+  const stepSec = historyGranularitySeconds(granularity);
+  const maxPoints = Math.max(
+    2,
+    Number(opts.maxPoints) || HISTORY_TIME_GRID_MAX_POINTS,
+  );
+  const mode = opts.mode === "period" ? "period" : "cumulative";
+  const valueKeys = Array.isArray(opts.valueKeys)
+    ? opts.valueKeys
+    : Object.keys(list[0] || {}).filter((k) => k !== "bucketStart");
+
+  const times = list
+    .map((p) => {
+      const d = parseBucketDate(
+        typeof p?.bucketStart === "string" ? p.bucketStart : null,
+      );
+      return d ? d.getTime() : NaN;
+    })
+    .filter((t) => Number.isFinite(t));
+  if (times.length <= 1) return list;
+
+  const first = alignHistoryBucketMs(Math.min(...times), stepSec);
+  const last = alignHistoryBucketMs(Math.max(...times), stepSec);
+  if (!(last > first)) return list;
+
+  const expected =
+    Math.floor((last - first) / (stepSec * 1000)) + 1;
+  if (expected > maxPoints) {
+    // Trop dense : garder sparse — l’axe X temporel proportionnel gère l’espacement.
+    return list;
+  }
+
+  /** @type {Map<number, Record<string, unknown>>} */
+  const byMs = new Map();
+  for (const p of list) {
+    const d = parseBucketDate(
+      typeof p?.bucketStart === "string" ? p.bucketStart : null,
+    );
+    if (!d) continue;
+    byMs.set(alignHistoryBucketMs(d.getTime(), stepSec), p);
+  }
+
+  /** @type {Record<string, unknown>} */
+  let lastKnown = { ...list[0] };
+  /** @type {Record<string, unknown>[]} */
+  const out = [];
+  for (let t = first; t <= last; t += stepSec * 1000) {
+    const hit = byMs.get(t);
+    if (hit) {
+      lastKnown = { ...hit };
+      out.push({ ...hit, bucketStart: new Date(t).toISOString() });
+      continue;
+    }
+    /** @type {Record<string, unknown>} */
+    const row = { bucketStart: new Date(t).toISOString() };
+    for (const key of valueKeys) {
+      if (mode === "period") {
+        const sample = list[0]?.[key];
+        row[key] =
+          typeof sample === "number"
+            ? 0
+            : Array.isArray(sample)
+              ? []
+              : sample && typeof sample === "object"
+                ? null
+                : 0;
+      } else {
+        row[key] = lastKnown[key];
+      }
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+/**
+ * Remplit optionsSeries (proportions) : maintien des dernières proportions.
+ * @param {Array<{
+ *   bucketStart?: string;
+ *   options?: Array<{ optionId?: string; cumulativePercent?: number; cumulativeAnswers?: number }>;
+ *   [k: string]: unknown;
+ * }>} series
+ * @param {unknown} granularity
+ * @param {{ maxPoints?: number }} [opts]
+ */
+export function expandProportionsHistoryToTimeGrid(series, granularity, opts = {}) {
+  const list = Array.isArray(series) ? series : [];
+  if (list.length <= 1) return list;
+
+  const stepSec = historyGranularitySeconds(granularity);
+  const maxPoints = Math.max(
+    2,
+    Number(opts.maxPoints) || HISTORY_TIME_GRID_MAX_POINTS,
+  );
+  const times = list
+    .map((p) => {
+      const d = parseBucketDate(p?.bucketStart);
+      return d ? d.getTime() : NaN;
+    })
+    .filter((t) => Number.isFinite(t));
+  if (times.length <= 1) return list;
+
+  const first = alignHistoryBucketMs(Math.min(...times), stepSec);
+  const last = alignHistoryBucketMs(Math.max(...times), stepSec);
+  if (!(last > first)) return list;
+  const expected = Math.floor((last - first) / (stepSec * 1000)) + 1;
+  if (expected > maxPoints) return list;
+
+  /** @type {Map<number, (typeof list)[number]>} */
+  const byMs = new Map();
+  for (const p of list) {
+    const d = parseBucketDate(p?.bucketStart);
+    if (!d) continue;
+    byMs.set(alignHistoryBucketMs(d.getTime(), stepSec), p);
+  }
+
+  let lastKnown = list[0];
+  /** @type {typeof list} */
+  const out = [];
+  for (let t = first; t <= last; t += stepSec * 1000) {
+    const hit = byMs.get(t);
+    if (hit) {
+      lastKnown = hit;
+      out.push({ ...hit, bucketStart: new Date(t).toISOString() });
+    } else {
+      out.push({
+        ...lastKnown,
+        bucketStart: new Date(t).toISOString(),
+        options: Array.isArray(lastKnown?.options)
+          ? lastKnown.options.map((o) => ({ ...o }))
+          : [],
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Position X (0…1) d’un bucket sur une échelle temporelle réelle.
+ * @param {Array<string | null | undefined>} buckets
+ * @param {number} index
+ */
+export function historyTimeScaleRatio(buckets, index) {
+  const list = Array.isArray(buckets) ? buckets : [];
+  const n = list.length;
+  if (n <= 1) return 0.5;
+  if (index <= 0) return 0;
+  if (index >= n - 1) return 1;
+
+  const times = list.map((iso) => {
+    const d = parseBucketDate(iso);
+    return d ? d.getTime() : NaN;
+  });
+  if (times.some((t) => !Number.isFinite(t))) {
+    return index / Math.max(1, n - 1);
+  }
+  const t0 = times[0];
+  const t1 = times[n - 1];
+  if (!(t1 > t0)) return index / Math.max(1, n - 1);
+  return (times[index] - t0) / (t1 - t0);
+}
+
 /**
  * Index de graduations X selon le nombre de points et la largeur utile.
  * @param {number} n

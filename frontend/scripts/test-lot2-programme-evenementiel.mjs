@@ -102,7 +102,8 @@ test("admin Accueil : panel programme + infos complémentaires", () => {
   const page = read("app/admin/events/[eventId]/customization/page.jsx");
   const panel = read("components/admin/LandingProgramAdminPanel.jsx");
   assert.match(page, /LandingProgramAdminPanel/);
-  assert.match(page, /Informations complémentaires \(facultatif\)/);
+  assert.match(page, /Format/);
+  assert.match(page, /landing-format-select|getLandingFormatSelectOptions/);
   assert.doesNotMatch(page, /Horaires \(facultatifs\)/);
   assert.match(panel, /Ajouter plusieurs étapes/);
   assert.match(panel, /Prévisualiser les étapes/);

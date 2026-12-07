@@ -10,9 +10,12 @@ import {
 } from "react";
 import {
   buildIntegerYTicks,
+  expandHistoryPointsToTimeGrid,
+  expandProportionsHistoryToTimeGrid,
   formatHistoryBucketAxis,
   formatHistoryBucketTooltip,
   historyBucketsShareSameDay,
+  historyTimeScaleRatio,
   normalizeHistoryGranularity,
   pickHistoryXTickIndexes,
 } from "@/lib/miniSiteHistoryGranularity";
@@ -196,8 +199,21 @@ export function VolumeHistoryChart({
   mode = "cumulative",
   granularity,
 }) {
-  const points = Array.isArray(volume) ? volume : [];
+  const rawPoints = Array.isArray(volume) ? volume : [];
   const g = normalizeHistoryGranularity(granularity);
+  const points = useMemo(
+    () =>
+      expandHistoryPointsToTimeGrid(rawPoints, g, {
+        mode: mode === "period" ? "period" : "cumulative",
+        valueKeys: [
+          "periodRespondents",
+          "periodAnswers",
+          "cumulativeRespondents",
+          "cumulativeAnswers",
+        ],
+      }),
+    [rawPoints, g, mode],
+  );
 
   const series = useMemo(() => {
     const respKey =
@@ -273,9 +289,13 @@ export function ProportionsHistoryChart({
   percentMayExceed100,
   granularity,
 }) {
-  const points = Array.isArray(series) ? series : [];
+  const rawPoints = Array.isArray(series) ? series : [];
   const opts = Array.isArray(options) ? options : [];
   const g = normalizeHistoryGranularity(granularity);
+  const points = useMemo(
+    () => expandProportionsHistoryToTimeGrid(rawPoints, g),
+    [rawPoints, g],
+  );
   if (points.length === 0 || opts.length === 0) return null;
 
   const palette = buildPalette(accent, opts.length);
@@ -382,11 +402,14 @@ function HistoryLineChart({
 
   const n = buckets.length;
   const sameDay = historyBucketsShareSameDay(buckets);
-  /** ViewBox large : width 100% + height auto → pleine largeur du conteneur. */
-  const w = 720;
-  const h = narrow ? 400 : 300;
+  /**
+   * ViewBox mobile plus large → les polices CSS SVG restent lisibles
+   * (sinon 14px viewBox ≈ 6px réels sur 320px de large).
+   */
+  const w = narrow ? 420 : 720;
+  const h = narrow ? 360 : 300;
   const pad = narrow
-    ? { t: 18, r: 16, b: 72, l: 44 }
+    ? { t: 16, r: 14, b: 78, l: 42 }
     : { t: 16, r: 14, b: 56, l: 48 };
   const innerW = w - pad.l - pad.r;
   const innerH = h - pad.t - pad.b;
@@ -395,12 +418,23 @@ function HistoryLineChart({
     chartWidthPx,
     narrow,
   });
+  /** Taille visuelle cible ~11–12px : fontSvg ≈ cible * (viewBoxW / largeurCSS). */
+  const tickFontPx = Math.max(
+    narrow ? 12 : 12.5,
+    Math.round(12 * (w / Math.max(220, chartWidthPx))),
+  );
+  const tickXFontPx = Math.max(
+    narrow ? 11 : 12.5,
+    Math.round(11.5 * (w / Math.max(220, chartWidthPx))),
+  );
 
   const xAt = useCallback(
     (i) =>
       pad.l +
-      (n <= 1 ? innerW / 2 : (i / Math.max(1, n - 1)) * innerW),
-    [n, innerW, pad.l],
+      (n <= 1
+        ? innerW / 2
+        : historyTimeScaleRatio(buckets, i) * innerW),
+    [n, innerW, pad.l, buckets],
   );
   const yAt = useCallback(
     (v) => pad.t + innerH - (Math.max(0, Math.min(v, yMax)) / yMax) * innerH,
@@ -488,6 +522,7 @@ function HistoryLineChart({
                   y={y + 3.5}
                   textAnchor="end"
                   className="ms-r-tick"
+                  style={{ fontSize: `${tickFontPx}px` }}
                 >
                   {yTickFormat(tick)}
                 </text>
@@ -537,6 +572,7 @@ function HistoryLineChart({
                       y={h - (narrow ? 28 : 26) + li * (narrow ? 15 : 13)}
                       textAnchor={anchor}
                       className="ms-r-tick ms-r-tick-x"
+                      style={{ fontSize: `${tickXFontPx}px` }}
                     >
                       {line}
                     </text>
@@ -547,6 +583,7 @@ function HistoryLineChart({
                     y={h - (narrow ? 18 : 14)}
                     textAnchor={anchor}
                     className="ms-r-tick ms-r-tick-x"
+                    style={{ fontSize: `${tickXFontPx}px` }}
                   >
                     {label}
                   </text>
@@ -708,10 +745,8 @@ function HistoryLineChart({
           display: inline-block; flex: 0 0 auto; margin-top: 0.2rem;
         }
         @media (max-width: 640px) {
-          .ms-r-tick { font-size: 14px; }
-          .ms-r-tick-x { font-size: 13px; }
           .ms-r-tooltip { font-size: 0.88rem; }
-          .ms-r-legend { font-size: 0.78rem; gap: 0.45rem 0.75rem; }
+          .ms-r-legend { font-size: 0.82rem; gap: 0.45rem 0.75rem; }
         }
         .ms-r-tooltip {
           position: absolute;

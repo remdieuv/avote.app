@@ -245,33 +245,20 @@ function NewsDetailView({ slug, messageId, news, accent }) {
         />
       </div>
       {image ? (
-        <div
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={image}
+          alt=""
           style={{
-            marginTop: "1.15rem",
+            display: "block",
             width: "100%",
-            maxHeight: "min(70vw, 480px)",
-            aspectRatio: "16 / 10",
+            marginTop: "1.15rem",
+            maxHeight: "min(62vw, 420px)",
+            objectFit: "cover",
             borderRadius: 16,
             background: "#e2e8f0",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            overflow: "hidden",
           }}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={image}
-            alt=""
-            style={{
-              display: "block",
-              width: "100%",
-              height: "100%",
-              objectFit: "contain",
-              objectPosition: "center",
-            }}
-          />
-        </div>
+        />
       ) : null}
       {bodyText ? (
         <p
@@ -418,33 +405,20 @@ function ArticleDetailView({
         Article{dateLabel ? ` · ${dateLabel}` : ""}
       </p>
       {cover ? (
-        <div
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={cover}
+          alt=""
           style={{
-            marginTop: "0.85rem",
+            display: "block",
             width: "100%",
-            aspectRatio: "16 / 10",
-            maxHeight: "min(70vw, 480px)",
+            marginTop: "0.85rem",
+            aspectRatio: "16 / 9",
+            objectFit: "cover",
             borderRadius: 16,
             background: "#e2e8f0",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            overflow: "hidden",
           }}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={cover}
-            alt=""
-            style={{
-              display: "block",
-              width: "100%",
-              height: "100%",
-              objectFit: "contain",
-              objectPosition: "center",
-            }}
-          />
-        </div>
+        />
       ) : null}
       <h1
         style={{
