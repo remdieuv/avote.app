@@ -21,6 +21,12 @@ import {
 import { AjouterQuestionLiveModal } from "@/components/AjouterQuestionLiveModal";
 import { FormBuilderPanel } from "@/components/admin/FormBuilderPanel";
 import { LiveMicroLabel } from "@/components/admin/LiveMicroIcon";
+import { RegieFinishEventModal } from "@/components/admin/RegieFinishEventModal";
+import {
+  CONTEST_DEFAULT_OPTIONS,
+  LEAD_DEFAULT_OPTIONS,
+  QUESTION_TYPE_META,
+} from "@/lib/createEventForm";
 import { defaultFormStateForPollKind } from "@/lib/forms/formBuilder";
 import {
   collectUsedFormIdsFromLeadRows,
@@ -168,10 +174,8 @@ import {
   buildSkipPollRequestBody,
   getRegieSkipQuestionState,
 } from "@/lib/regieSkipQuestion";
-import { withFinishArticlesHint } from "@/lib/regieFinishConfirm";
 import {
   buildRegieModeHref,
-  confirmTelecommandeFinish,
   getTelecommandeChronoAction,
   getTelecommandeNextAction,
   getTelecommandeVoteToggle,
@@ -5161,6 +5165,7 @@ export default function RegieEventPage() {
   );
   const [editPollModalOpen, setEditPollModalOpen] = useState(false);
   const [editingPoll, setEditingPoll] = useState(/** @type {any | null} */ (null));
+  const [editDraftType, setEditDraftType] = useState("");
   const [editQuestionText, setEditQuestionText] = useState("");
   const [editContestPrize, setEditContestPrize] = useState("");
   const [editContestWinnerCount, setEditContestWinnerCount] = useState(1);
@@ -5168,6 +5173,8 @@ export default function RegieEventPage() {
   const [editOptionLabels, setEditOptionLabels] = useState(
     /** @type {string[]} */ (["", ""]),
   );
+  const [finishModalOpen, setFinishModalOpen] = useState(false);
+  const [finishBusy, setFinishBusy] = useState(false);
   const [editLeadTriggerOrder, setEditLeadTriggerOrder] = useState(0);
   const [editFormTemplateKey, setEditFormTemplateKey] = useState(
     /** @type {string | null} */ (null),
@@ -6092,6 +6099,11 @@ export default function RegieEventPage() {
 
       // L6 — formulaire Lead/Concours + soft lock depuis leads existants.
       const formKind = regieFormPollKind(src);
+      const initialDraftType =
+        formKind === "LEAD"
+          ? "LEAD"
+          : String(src?.type || "").toUpperCase() || "SINGLE_CHOICE";
+      setEditDraftType(initialDraftType);
       setEditUsedFieldIds([]);
       setEditUsedOptionIdsByField({});
       if (formKind) {
@@ -6341,6 +6353,7 @@ export default function RegieEventPage() {
       isLocked: eventData?.isLocked,
       isLiveConsumed: eventData?.isLiveConsumed,
       question: editQuestionText,
+      draftType: editDraftType,
       optionLabels: editOptionLabels,
       quizCorrectOrder: editQuizCorrectOrder,
       leadTriggerOrder: editLeadTriggerOrder,
@@ -6385,7 +6398,11 @@ export default function RegieEventPage() {
       const nextOptions = Array.isArray(body?.options)
         ? body.options
         : null;
-      if (nextOptions || body?.formDefinition) {
+      const nextType =
+        typeof body?.type === "string" && body.type
+          ? String(body.type)
+          : null;
+      if (nextOptions || body?.formDefinition || nextType) {
         setEventData((prev) => {
           if (!prev?.polls) return prev;
           return {
@@ -6400,6 +6417,11 @@ export default function RegieEventPage() {
                         : p.question,
                     title:
                       typeof body.title === "string" ? body.title : p.title,
+                    ...(nextType ? { type: nextType } : null),
+                    leadEnabled:
+                      body.leadEnabled !== undefined
+                        ? Boolean(body.leadEnabled)
+                        : p.leadEnabled,
                     options: nextOptions || p.options,
                     leadTriggerOptionId:
                       body.leadTriggerOptionId !== undefined
@@ -7507,19 +7529,7 @@ export default function RegieEventPage() {
       return;
     }
     if (primaryLiveAction === "finish") {
-      if (typeof window === "undefined") return;
-      const ok = window.confirm(
-        withFinishArticlesHint(
-          "Terminer l’événement maintenant ? Cette action clôture l’événement (différent de Fermer le vote).",
-        ),
-      );
-      if (!ok) return;
-      const confirmWord = window.prompt(
-        "Confirmation de sécurité : tapez TERMINER pour confirmer.",
-        "",
-      );
-      if (String(confirmWord || "").trim().toUpperCase() !== "TERMINER") return;
-      await postAction(`/events/${eventId}/finish`, "Evenement termine");
+      setFinishModalOpen(true);
     }
   }, [
     selectedIsConsultOnly,
@@ -7535,22 +7545,23 @@ export default function RegieEventPage() {
     postAction,
   ]);
 
+  const confirmFinishEvent = useCallback(async () => {
+    if (!eventId || busy || finishBusy) return;
+    setFinishBusy(true);
+    try {
+      await postAction(`/events/${eventId}/finish`, "Evenement termine");
+      setFinishModalOpen(false);
+    } finally {
+      setFinishBusy(false);
+    }
+  }, [eventId, busy, finishBusy, postAction]);
+
   const handleSkipQuestion = useCallback(async () => {
     if (!eventId || !skipQuestionState.canSkip) return;
     if (typeof window === "undefined") return;
 
     if (skipQuestionState.isLastQuestion) {
-      const ok = window.confirm(
-        skipQuestionState.finishConfirmMessage ||
-          "C’est la dernière question. Terminer l’événement maintenant ?",
-      );
-      if (!ok) return;
-      const confirmWord = window.prompt(
-        "Confirmation de sécurité : tapez TERMINER pour confirmer.",
-        "",
-      );
-      if (String(confirmWord || "").trim().toUpperCase() !== "TERMINER") return;
-      await postAction(`/events/${eventId}/finish`, "Evenement termine");
+      setFinishModalOpen(true);
       return;
     }
 
@@ -7817,9 +7828,8 @@ export default function RegieEventPage() {
 
   const runTelecommandeFinish = useCallback(async () => {
     if (busy || eventFinished || !allowedLiveActions.finish) return;
-    if (!confirmTelecommandeFinish()) return;
-    await postAction(`/events/${eventId}/finish`, "Evenement termine");
-  }, [busy, eventFinished, allowedLiveActions.finish, eventId, postAction]);
+    setFinishModalOpen(true);
+  }, [busy, eventFinished, allowedLiveActions.finish]);
 
   const telecommandeQuestions = useMemo(
     () =>
@@ -8267,9 +8277,9 @@ export default function RegieEventPage() {
         isLiveConsumed: eventData?.isLiveConsumed,
         voteCount: editingPoll?.voteCount,
         quizRevealed: editingPoll?.quizRevealed,
-        isQuiz: String(editingPoll?.type || "").toUpperCase() === "QUIZ",
-        allowsOptionEdit: pollTypeAllowsOptionEdit(editingPoll?.type, {
-          leadEnabled: editingPoll?.leadEnabled,
+        isQuiz: String(editDraftType || "").toUpperCase() === "QUIZ",
+        allowsOptionEdit: pollTypeAllowsOptionEdit(editDraftType, {
+          leadEnabled: String(editDraftType || "").toUpperCase() === "LEAD",
         }),
       }),
     [
@@ -8277,8 +8287,7 @@ export default function RegieEventPage() {
       eventData?.isLiveConsumed,
       editingPoll?.voteCount,
       editingPoll?.quizRevealed,
-      editingPoll?.type,
-      editingPoll?.leadEnabled,
+      editDraftType,
     ],
   );
 
@@ -8565,7 +8574,10 @@ export default function RegieEventPage() {
           <div
             style={{
               width: "100%",
-              maxWidth: regieFormPollKind(editingPoll) ? "34rem" : "30rem",
+              maxWidth:
+                editDraftType === "LEAD" || editDraftType === "CONTEST_ENTRY"
+                  ? "34rem"
+                  : "30rem",
               maxHeight: "min(92vh, 760px)",
               overflow: "auto",
               borderRadius: "14px",
@@ -8589,12 +8601,99 @@ export default function RegieEventPage() {
                 ? "Consulter la question"
                 : "Modifier la question"}
             </p>
-            <p style={{ margin: "0.28rem 0 0 0", fontSize: "0.86rem", color: "#64748b" }}>
-              Type :{" "}
-              <strong style={{ color: "#111827" }}>{editingPoll.type}</strong>
-              {" · "}
-              non modifiable
-            </p>
+            {pollEditGuard.canChangeType ? (
+              <label
+                style={{
+                  display: "block",
+                  margin: "0.28rem 0 0 0",
+                  fontSize: "0.86rem",
+                  color: "#64748b",
+                }}
+              >
+                Type
+                <select
+                  value={editDraftType}
+                  disabled={busy}
+                  data-testid="regie-edit-poll-type"
+                  onChange={(e) => {
+                    const next = String(e.target.value || "").toUpperCase();
+                    setEditDraftType(next);
+                    if (next === "LEAD") {
+                      setEditOptionLabels([...LEAD_DEFAULT_OPTIONS]);
+                      setEditLeadTriggerOrder(0);
+                      const defaults = defaultFormStateForPollKind("LEAD");
+                      setEditFormDefinition(defaults.formDefinition);
+                      setEditFormTemplateKey(defaults.formTemplateKey);
+                    } else if (next === "CONTEST_ENTRY") {
+                      setEditOptionLabels([...CONTEST_DEFAULT_OPTIONS]);
+                      setEditLeadTriggerOrder(0);
+                      setEditContestPrize((prev) => prev || "");
+                      setEditContestWinnerCount((prev) =>
+                        normalizeContestWinnerCount(prev),
+                      );
+                      const defaults =
+                        defaultFormStateForPollKind("CONTEST_ENTRY");
+                      setEditFormDefinition(defaults.formDefinition);
+                      setEditFormTemplateKey(defaults.formTemplateKey);
+                    } else {
+                      setEditFormDefinition(null);
+                      setEditFormTemplateKey(null);
+                      setEditOptionLabels((prev) =>
+                        Array.isArray(prev) && prev.length >= 2
+                          ? prev
+                          : ["", ""],
+                      );
+                      if (next === "QUIZ") {
+                        setEditQuizCorrectOrder(0);
+                      }
+                    }
+                  }}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    boxSizing: "border-box",
+                    marginTop: "0.32rem",
+                    padding: "0.5rem 0.6rem",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "0.88rem",
+                    background: "#fff",
+                    color: "#111827",
+                  }}
+                >
+                  {QUESTION_TYPE_META.map((meta) => (
+                    <option key={meta.type} value={meta.type}>
+                      {meta.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p
+                style={{
+                  margin: "0.28rem 0 0 0",
+                  fontSize: "0.86rem",
+                  color: "#64748b",
+                }}
+              >
+                Type :{" "}
+                <strong style={{ color: "#111827" }}>
+                  {QUESTION_TYPE_META.find((m) => m.type === editDraftType)
+                    ?.label ||
+                    getRegiePollTypeLabel({
+                      type:
+                        editDraftType === "LEAD"
+                          ? "SINGLE_CHOICE"
+                          : editDraftType || editingPoll.type,
+                      leadEnabled: editDraftType === "LEAD",
+                    })}
+                </strong>
+                {" · "}
+                {Number(editingPoll?.voteCount || 0) > 0
+                  ? "verrouillé après le premier vote"
+                  : "non modifiable"}
+              </p>
+            )}
             {pollEditGuard.lockedReason ? (
               <p
                 style={{
@@ -8688,7 +8787,7 @@ export default function RegieEventPage() {
                 resize: "vertical",
               }}
             />
-            {String(editingPoll?.type || "").toUpperCase() === "CONTEST_ENTRY" ? (
+            {String(editDraftType || "").toUpperCase() === "CONTEST_ENTRY" ? (
               <>
                 <label
                   style={{
@@ -8751,8 +8850,8 @@ export default function RegieEventPage() {
                 />
               </>
             ) : null}
-            {pollTypeAllowsOptionEdit(editingPoll?.type, {
-              leadEnabled: editingPoll?.leadEnabled,
+            {pollTypeAllowsOptionEdit(editDraftType, {
+              leadEnabled: String(editDraftType || "").toUpperCase() === "LEAD",
             }) ? (
               <div style={{ marginTop: "0.85rem" }}>
                 <p
@@ -8880,7 +8979,7 @@ export default function RegieEventPage() {
                 >
                   + Ajouter une réponse
                 </button>
-                {Boolean(editingPoll?.leadEnabled) ? (
+                {String(editDraftType || "").toUpperCase() === "LEAD" ? (
                   <div
                     style={{
                       margin: "0.35rem 0 0.55rem 0",
@@ -8937,13 +9036,18 @@ export default function RegieEventPage() {
                 ) : null}
               </div>
             ) : null}
-            {regieFormPollKind(editingPoll) && editFormDefinition ? (
+            {(editDraftType === "LEAD" || editDraftType === "CONTEST_ENTRY") &&
+            editFormDefinition ? (
               <div
                 data-testid="regie-edit-form-builder"
                 style={{ marginTop: "0.85rem" }}
               >
                 <FormBuilderPanel
-                  pollKind={regieFormPollKind(editingPoll)}
+                  pollKind={
+                    editDraftType === "CONTEST_ENTRY"
+                      ? "CONTEST_ENTRY"
+                      : "LEAD"
+                  }
                   formTemplateKey={editFormTemplateKey}
                   formDefinition={editFormDefinition}
                   disabled={busy || !pollEditGuard.canEditSoftFields}
@@ -8956,7 +9060,7 @@ export default function RegieEventPage() {
                 />
               </div>
             ) : null}
-            {String(editingPoll?.type || "").toUpperCase() === "QUIZ" ? (
+            {String(editDraftType || "").toUpperCase() === "QUIZ" ? (
               <div
                 style={{
                   marginTop: "0.7rem",
@@ -9125,6 +9229,12 @@ export default function RegieEventPage() {
           </div>
         </div>
       ) : null}
+      <RegieFinishEventModal
+        open={finishModalOpen}
+        busy={busy || finishBusy}
+        onCancel={() => !finishBusy && setFinishModalOpen(false)}
+        onConfirm={confirmFinishEvent}
+      />
       {startRealPlanModalOpen ? (
         <div
           role="dialog"
@@ -11158,28 +11268,7 @@ export default function RegieEventPage() {
                           type="button"
                           disabled={busy || eventFinished || !allowedLiveActions.finish}
                           title={REGIE_FINISH_EVENT_TITLE}
-                          onClick={async () => {
-                            if (typeof window === "undefined") return;
-                            const ok = window.confirm(
-                              withFinishArticlesHint(
-                                "Terminer l’événement maintenant ? Cette action clôture l’événement (différent de Fermer le vote).",
-                              ),
-                            );
-                            if (!ok) return;
-                            const confirmWord = window.prompt(
-                              "Confirmation de sécurité : tapez TERMINER pour confirmer.",
-                              "",
-                            );
-                            if (
-                              String(confirmWord || "").trim().toUpperCase() !==
-                              "TERMINER"
-                            )
-                              return;
-                            await postAction(
-                              `/events/${eventId}/finish`,
-                              "Evenement termine",
-                            );
-                          }}
+                          onClick={() => setFinishModalOpen(true)}
                           style={{
                             background: "transparent",
                             border: "none",

@@ -8,6 +8,11 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  formatHistoryBucketAxis,
+  formatHistoryBucketTooltip,
+  normalizeHistoryGranularity,
+} from "@/lib/miniSiteHistoryGranularity";
 import { formatFrenchDisplayText } from "@/lib/miniSiteUi";
 
 /**
@@ -113,10 +118,17 @@ export function ResultBarsChart({
  *   volume: { bucketStart: string; cumulativeRespondents: number; cumulativeAnswers: number; periodRespondents?: number; periodAnswers?: number }[];
  *   accent: string;
  *   mode?: "cumulative" | "period";
+ *   granularity?: string;
  * }} props
  */
-export function VolumeHistoryChart({ volume, accent, mode = "cumulative" }) {
+export function VolumeHistoryChart({
+  volume,
+  accent,
+  mode = "cumulative",
+  granularity,
+}) {
   const points = Array.isArray(volume) ? volume : [];
+  const g = normalizeHistoryGranularity(granularity);
 
   const series = useMemo(() => {
     const respKey =
@@ -162,6 +174,7 @@ export function VolumeHistoryChart({ volume, accent, mode = "cumulative" }) {
       yMax={yMax}
       yTickFormat={(v) => String(v)}
       unitLabel=""
+      granularity={g}
       overlapNote={
         overlapIdentical
           ? "Les courbes se superposent : répondants et réponses sont identiques à chaque date."
@@ -180,6 +193,7 @@ export function VolumeHistoryChart({ volume, accent, mode = "cumulative" }) {
  *   accent: string;
  *   disclaimer?: string;
  *   percentMayExceed100?: boolean;
+ *   granularity?: string;
  * }} props
  */
 export function ProportionsHistoryChart({
@@ -188,9 +202,11 @@ export function ProportionsHistoryChart({
   accent,
   disclaimer,
   percentMayExceed100,
+  granularity,
 }) {
   const points = Array.isArray(series) ? series : [];
   const opts = Array.isArray(options) ? options : [];
+  const g = normalizeHistoryGranularity(granularity);
   if (points.length === 0 || opts.length === 0) return null;
 
   const palette = buildPalette(accent, opts.length);
@@ -219,6 +235,7 @@ export function ProportionsHistoryChart({
       yMax={yMax}
       yTickFormat={(v) => `${v}\u00A0%`}
       unitLabel="%"
+      granularity={g}
       leadNote={disclaimer || null}
       footNote={
         percentMayExceed100
@@ -237,6 +254,7 @@ export function ProportionsHistoryChart({
  *   yMax: number;
  *   yTickFormat: (v: number) => string;
  *   unitLabel?: string;
+ *   granularity?: string;
  *   leadNote?: string | null;
  *   footNote?: string | null;
  *   overlapNote?: string | null;
@@ -250,11 +268,13 @@ function HistoryLineChart({
   yMax,
   yTickFormat,
   unitLabel = "",
+  granularity,
   leadNote = null,
   footNote = null,
   overlapNote = null,
   offsetIdenticalSeries = false,
 }) {
+  const g = normalizeHistoryGranularity(granularity);
   const uid = useId();
   const wrapRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [active, setActive] = useState(
@@ -406,7 +426,7 @@ function HistoryLineChart({
 
           {xTickIdx.map((i) => {
             const x = xAt(i);
-            const label = formatBucketAxis(buckets[i]);
+            const label = formatHistoryBucketAxis(buckets[i], g);
             const anchor =
               i === 0 ? "start" : i === n - 1 ? "end" : "middle";
             return (
@@ -495,7 +515,7 @@ function HistoryLineChart({
             }
           >
             <p className="ms-r-tooltip-date">
-              {formatBucketTooltip(buckets[active])}
+              {formatHistoryBucketTooltip(buckets[active], g)}
             </p>
             <ul>
               {series.map((s) => (
@@ -682,37 +702,6 @@ function pickXTickIndexes(n) {
   const q1 = Math.floor((n - 1) / 4);
   const q3 = Math.floor((3 * (n - 1)) / 4);
   return [...new Set([0, q1, mid, q3, n - 1])].sort((a, b) => a - b);
-}
-
-/** @param {string | null | undefined} iso */
-function formatBucketAxis(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const day = d.toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "short",
-  });
-  const time = d.toLocaleTimeString("fr-FR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${day}\n${time}`.replace("\n", " · ");
-}
-
-/** @param {string | null | undefined} iso */
-function formatBucketTooltip(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString("fr-FR", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 /** @param {number} v @param {string} unit */

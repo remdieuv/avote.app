@@ -81,6 +81,10 @@ function buildEventLiveUpdatedPayload(event, pollJson, questionTimer) {
       event.participantsLimit == null
         ? null
         : Number(event.participantsLimit),
+    participantsUsed:
+      event.participantsUsed == null
+        ? null
+        : Math.max(0, Number(event.participantsUsed) || 0),
     eventPlanType: event.eventPlanType
       ? String(event.eventPlanType)
       : null,

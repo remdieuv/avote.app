@@ -164,7 +164,8 @@ export function getTelecommandeNextAction(input = {}) {
 }
 
 /**
- * Double confirmation Terminer (T-E4) — même pattern que la régie.
+ * Confirmation Terminer (legacy / tests). La régie ouvre désormais
+ * RegieFinishEventModal plutôt que d’appeler cette fonction.
  * @param {{
  *   confirmFn?: (message: string) => boolean;
  *   promptFn?: (message: string, defaultValue?: string) => string | null;
@@ -178,24 +179,14 @@ export function confirmTelecommandeFinish(io = {}) {
       : typeof window !== "undefined" && typeof window.confirm === "function"
         ? window.confirm.bind(window)
         : () => false;
-  const promptFn =
-    typeof io.promptFn === "function"
-      ? io.promptFn
-      : typeof window !== "undefined" && typeof window.prompt === "function"
-        ? window.prompt.bind(window)
-        : () => null;
 
-  const ok = confirmFn(
-    withFinishArticlesHint(
-      "Terminer l’événement maintenant ? Cette action clôture l’événement.",
+  return Boolean(
+    confirmFn(
+      withFinishArticlesHint(
+        "Terminer l’événement maintenant ? Cette action clôture l’événement.",
+      ),
     ),
   );
-  if (!ok) return false;
-  const confirmWord = promptFn(
-    "Confirmation de sécurité : tapez TERMINER pour confirmer.",
-    "",
-  );
-  return String(confirmWord || "").trim().toUpperCase() === "TERMINER";
 }
 
 /**

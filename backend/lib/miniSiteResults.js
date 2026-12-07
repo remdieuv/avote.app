@@ -37,17 +37,71 @@ function isMinisiteResultsSupportedType(type) {
   return MINISITE_RESULTS_SUPPORTED_TYPES.includes(t);
 }
 
+/** @typedef {"10s" | "1m" | "5m" | "15m" | "1h" | "1d"} HistoryGranularity */
+
+const HISTORY_GRANULARITY_SECONDS = Object.freeze({
+  "10s": 10,
+  "1m": 60,
+  "5m": 5 * 60,
+  "15m": 15 * 60,
+  "1h": 60 * 60,
+  "1d": 24 * 60 * 60,
+});
+
 /**
- * Granularité historique : heure si durée < 48 h, sinon jour.
+ * Granularité automatique selon la durée first→last vote (Lot 5).
+ * Grille validée :
+ * ≤2 min → 10s ; >2 min–1 h → 1 min ; >1–6 h → 5 min ;
+ * >6–24 h → 15 min ; >24–48 h → 1 h ; >48 h → 1 jour.
  * @param {Date | null | undefined} firstAt
  * @param {Date | null | undefined} lastAt
- * @returns {"hour" | "day"}
+ * @returns {HistoryGranularity}
  */
 function resolveHistoryGranularity(firstAt, lastAt) {
-  if (!(firstAt instanceof Date) || !(lastAt instanceof Date)) return "hour";
+  if (!(firstAt instanceof Date) || !(lastAt instanceof Date)) return "1m";
   const ms = lastAt.getTime() - firstAt.getTime();
-  if (!Number.isFinite(ms) || ms < 0) return "hour";
-  return ms < 48 * 60 * 60 * 1000 ? "hour" : "day";
+  if (!Number.isFinite(ms) || ms < 0) return "1m";
+  const twoMin = 2 * 60 * 1000;
+  const oneHour = 60 * 60 * 1000;
+  const sixHours = 6 * oneHour;
+  const day = 24 * oneHour;
+  const twoDays = 48 * oneHour;
+  if (ms <= twoMin) return "10s";
+  if (ms <= oneHour) return "1m";
+  if (ms <= sixHours) return "5m";
+  if (ms <= day) return "15m";
+  if (ms <= twoDays) return "1h";
+  return "1d";
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {HistoryGranularity | null}
+ */
+function parseHistoryGranularity(raw) {
+  const g = String(raw || "").trim();
+  if (Object.prototype.hasOwnProperty.call(HISTORY_GRANULARITY_SECONDS, g)) {
+    return /** @type {HistoryGranularity} */ (g);
+  }
+  // Alias historiques Lot 2 (tests / clients anciens).
+  if (g === "hour") return "1h";
+  if (g === "day") return "1d";
+  return null;
+}
+
+/**
+ * Expression SQL de bucket (epoch pour 10s/1m/5m/15m/1h, date_trunc day pour 1d).
+ * @param {HistoryGranularity} granularity
+ * @param {string} columnSql — ex. `v."createdAt"` (injecté via Prisma.raw, colonnes fixes)
+ */
+function historyBucketSql(granularity, columnSql) {
+  if (granularity === "1d") {
+    return Prisma.raw(`date_trunc('day', ${columnSql})`);
+  }
+  const sec = HISTORY_GRANULARITY_SECONDS[granularity] || 60;
+  return Prisma.raw(
+    `to_timestamp(floor(extract(epoch from ${columnSql}) / ${sec}) * ${sec})`,
+  );
 }
 
 /**
@@ -178,7 +232,7 @@ async function fetchMinisiteResultHistory(db, pollId, opts) {
     opts.percentBase === "respondents" ? "respondents" : "answers";
   if (!id) {
     return {
-      granularity: "hour",
+      granularity: "1m",
       disclaimer:
         "Évolution de l’état cumulé du scrutin (bulletins enregistrés), pas le suivi individuel des opinions.",
       volume: [],
@@ -197,14 +251,14 @@ async function fetchMinisiteResultHistory(db, pollId, opts) {
   const firstAt = bounds?.[0]?.firstAt ? new Date(bounds[0].firstAt) : null;
   const lastAt = bounds?.[0]?.lastAt ? new Date(bounds[0].lastAt) : null;
   const granularity =
-    opts.granularity === "hour" || opts.granularity === "day"
-      ? opts.granularity
-      : resolveHistoryGranularity(firstAt, lastAt);
+    parseHistoryGranularity(opts.granularity) ||
+    resolveHistoryGranularity(firstAt, lastAt);
 
-  const trunc = granularity === "day" ? "day" : "hour";
+  const firstBucketExpr = historyBucketSql(granularity, 'sub."firstAt"');
+  const voteBucketExpr = historyBucketSql(granularity, 'v."createdAt"');
 
   const firstVoteBuckets = await db.$queryRaw`
-    SELECT date_trunc(${Prisma.raw(`'${trunc}'`)}, sub."firstAt") AS "bucketStart",
+    SELECT ${firstBucketExpr} AS "bucketStart",
            COUNT(*)::int AS "newRespondents"
     FROM (
       SELECT v."voterSessionId", MIN(v."createdAt") AS "firstAt"
@@ -217,7 +271,7 @@ async function fetchMinisiteResultHistory(db, pollId, opts) {
   `;
 
   const answerBuckets = await db.$queryRaw`
-    SELECT date_trunc(${Prisma.raw(`'${trunc}'`)}, v."createdAt") AS "bucketStart",
+    SELECT ${voteBucketExpr} AS "bucketStart",
            COUNT(*)::int AS "newAnswers"
     FROM "Vote" v
     WHERE v."pollId" = ${id}
@@ -229,7 +283,7 @@ async function fetchMinisiteResultHistory(db, pollId, opts) {
     optionIds.length === 0
       ? []
       : await db.$queryRaw`
-          SELECT date_trunc(${Prisma.raw(`'${trunc}'`)}, v."createdAt") AS "bucketStart",
+          SELECT ${voteBucketExpr} AS "bucketStart",
                  v."optionId" AS "optionId",
                  COUNT(*)::int AS "newAnswers"
           FROM "Vote" v
@@ -432,8 +486,10 @@ async function buildMinisiteResultDetail(db, event, pollId, ctx) {
 module.exports = {
   MINISITE_RESULTS_SUPPORTED_TYPES,
   ADVANCED_TYPES_EXCLUDED_V1,
+  HISTORY_GRANULARITY_SECONDS,
   isMinisiteResultsSupportedType,
   resolveHistoryGranularity,
+  parseHistoryGranularity,
   loadMinisiteResultPolls,
   buildPublicResultPayload,
   fetchMinisiteResultHistory,

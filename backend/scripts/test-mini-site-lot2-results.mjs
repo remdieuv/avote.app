@@ -57,12 +57,14 @@ test("types V1 supportés / exclus", () => {
   assert.equal(isMinisiteResultsSupportedType("open_text"), false);
 });
 
-test("granularité historique <48h = hour, sinon day", () => {
+test("granularité historique Lot 5 : grille automatique", () => {
   const a = new Date("2026-11-27T10:00:00Z");
-  const b = new Date("2026-11-28T09:00:00Z");
-  assert.equal(resolveHistoryGranularity(a, b), "hour");
-  const c = new Date("2026-11-30T10:00:00Z");
-  assert.equal(resolveHistoryGranularity(a, c), "day");
+  const b = new Date("2026-11-28T09:00:00Z"); // ~23 h → 15m
+  assert.equal(resolveHistoryGranularity(a, b), "15m");
+  const c = new Date("2026-11-30T10:00:00Z"); // 72 h → 1d
+  assert.equal(resolveHistoryGranularity(a, c), "1d");
+  const d = new Date("2026-11-27T10:30:00Z"); // 30 min → 1m
+  assert.equal(resolveHistoryGranularity(a, d), "1m");
 });
 
 test("payload public : MC % sur répondants, peut dépasser 100", () => {
@@ -178,7 +180,7 @@ test("historique cumulatif multi-buckets + disclaimer", async () => {
     percentBase: "answers",
   });
   assert.equal(hist.hasHistory, true);
-  assert.equal(hist.granularity, "hour");
+  assert.equal(hist.granularity, "1m");
   assert.equal(hist.volume.length, 2);
   assert.equal(hist.volume[1].cumulativeRespondents, 3);
   assert.equal(hist.volume[1].cumulativeAnswers, 3);

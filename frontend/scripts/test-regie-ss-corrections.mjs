@@ -98,11 +98,12 @@ test("participant SS : progression + pause + résultats actuels", () => {
   );
 });
 
-test("vote SS émet event_live_updated (sync régie) sans poll antenne", () => {
+test("vote SS/Live émet event_live_updated (sync régie) sans poll antenne SS", () => {
   const src = readFileSync(join(backendRoot, "server.js"), "utf8");
+  // Lot 5 : event_live_updated après chaque vote OK (Live + Libre-service).
   assert.match(
     src,
-    /SELF_SERVICE[\s\S]{0,200}emitEventLiveUpdated/,
+    /schedulePollUpdatedAfterVote\(io, pollId\);\s*\n\s*\/\/ Live \+ Libre-service[\s\S]{0,280}emitEventLiveUpdated\(io, pollEvt\.eventId\)/,
   );
   assert.match(src, /ssLive/);
   assert.match(src, /initialPollStatus = eventIsSelfService \? "DRAFT"/);

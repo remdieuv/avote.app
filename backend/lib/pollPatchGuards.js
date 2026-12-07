@@ -14,6 +14,15 @@ function asNonNegInt(n) {
 const POLL_OPTIONS_MIN = 2;
 const POLL_OPTIONS_MAX = 32;
 
+/** Types modifiables via PATCH régie (avant 1er vote). */
+const REGIE_CHANGEABLE_POLL_TYPES = Object.freeze([
+  "SINGLE_CHOICE",
+  "MULTIPLE_CHOICE",
+  "LEAD",
+  "CONTEST_ENTRY",
+  "QUIZ",
+]);
+
 /**
  * @param {unknown} raw
  * @returns {string[]}
@@ -56,6 +65,7 @@ function validatePollOptionLabels(raw) {
  *   quizRevealed?: unknown;
  *   wantsQuizCorrectChange?: unknown;
  *   wantsOptionsChange?: unknown;
+ *   wantsTypeChange?: unknown;
  * }} [input]
  * @returns {{
  *   ok: boolean;
@@ -75,6 +85,7 @@ function evaluatePollPatchGuards(input = {}) {
   const quizRevealed = Boolean(input.quizRevealed);
   const wantsQuizCorrectChange = Boolean(input.wantsQuizCorrectChange);
   const wantsOptionsChange = Boolean(input.wantsOptionsChange);
+  const wantsTypeChange = Boolean(input.wantsTypeChange);
   const softEditWithVotes = voteCount > 0;
 
   if (isLocked) {
@@ -82,6 +93,19 @@ function evaluatePollPatchGuards(input = {}) {
       ok: false,
       status: 403,
       error: "Cet événement est terminé et ne peut plus être modifié.",
+      blockQuizCorrect: true,
+      blockOptions: true,
+      softEditWithVotes,
+      isTestMode,
+    };
+  }
+
+  if (wantsTypeChange && voteCount > 0) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        "Le type de question ne peut plus être modifié après le premier vote.",
       blockQuizCorrect: true,
       blockOptions: true,
       softEditWithVotes,
@@ -172,6 +196,17 @@ function pollPatchRequestsOptionsChange(body, pollType) {
   return Array.isArray(b.options);
 }
 
+/**
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
+function normalizeRegieChangeablePollType(raw) {
+  const t = String(raw || "")
+    .trim()
+    .toUpperCase();
+  return REGIE_CHANGEABLE_POLL_TYPES.includes(t) ? t : null;
+}
+
 module.exports = {
   evaluatePollPatchGuards,
   pollPatchRequestsSoftFields,
@@ -179,6 +214,8 @@ module.exports = {
   pollPatchRequestsOptionsChange,
   normalizePollOptionLabels,
   validatePollOptionLabels,
+  normalizeRegieChangeablePollType,
+  REGIE_CHANGEABLE_POLL_TYPES,
   POLL_OPTIONS_MIN,
   POLL_OPTIONS_MAX,
 };

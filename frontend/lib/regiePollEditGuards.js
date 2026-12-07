@@ -27,6 +27,7 @@ function asNonNegInt(n) {
  *   voteCount: number;
  *   canEditSoftFields: boolean;
  *   canEditOptions: boolean;
+ *   canChangeType: boolean;
  *   canEditQuizCorrect: boolean;
  *   softWarning: string | null;
  *   optionsBlockedReason: string | null;
@@ -50,6 +51,8 @@ export function getRegiePollEditGuardState(input = {}) {
     : null;
 
   const canEditSoftFields = !eventLocked;
+  /** Type modifiable uniquement avant le 1er vote (jamais en clôture). */
+  const canChangeType = !eventLocked && voteCount === 0;
 
   let canEditOptions = !eventLocked && allowsOptionEdit && voteCount === 0;
   let optionsBlockedReason = null;
@@ -102,6 +105,7 @@ export function getRegiePollEditGuardState(input = {}) {
     voteCount,
     canEditSoftFields,
     canEditOptions,
+    canChangeType,
     canEditQuizCorrect,
     softWarning,
     optionsBlockedReason,
