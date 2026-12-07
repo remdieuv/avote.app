@@ -47,7 +47,7 @@ test("section Fil/Journal dans admin landing", () => {
   assert.match(feedAdmin, /Publier une photo/);
   assert.match(feedAdmin, /Publier l’actualité|Publier le message/);
   assert.match(feedAdmin, /Publications \(récent/);
-  assert.match(feedAdmin, /Résultats dans le fil/);
+  assert.match(feedAdmin, /Publication des résultats/);
   assert.match(customization, /panelMode="results"/);
 });
 

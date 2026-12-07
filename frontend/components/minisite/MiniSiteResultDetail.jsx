@@ -105,15 +105,16 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
         : "";
 
   const historyPoints = Array.isArray(history?.volume) ? history.volume : [];
-  const showHistory =
+  const hasHistoryVotes =
     Boolean(history) &&
-    historyPoints.length >= 1 &&
     historyPoints.some(
       (p) =>
         (Number(p.cumulativeAnswers) || 0) > 0 ||
         (Number(p.cumulativeRespondents) || 0) > 0,
     );
-  const showHistorySeries = historyPoints.length >= 1;
+  /** Lot 6 — masquer les graphiques d’évolution si moins de 2 périodes. */
+  const showHistoryCharts = hasHistoryVotes && historyPoints.length >= 2;
+  const isQuiz = String(result?.type || "").toUpperCase() === "QUIZ";
 
   return (
     <div
@@ -138,7 +139,7 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
 
       {result ? (
         <>
-          <header className="ms-rd-header">
+          <header className="ms-rd-card ms-rd-header">
             <p className="ms-r-type">{minisiteResultTypeLabel(result.type)}</p>
             <h1>{formatFrenchDisplayText(result.question)}</h1>
             {isTestMode ? (
@@ -159,29 +160,30 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
                 accent={accent}
               />
             </div>
+            <div className="ms-r-kpis">
+              <div>
+                <strong>{Number(result.respondents) || 0}</strong>
+                <span>Répondants</span>
+              </div>
+              <div>
+                <strong>{Number(result.answers) || 0}</strong>
+                <span>Réponses</span>
+              </div>
+            </div>
           </header>
 
-          <div className="ms-r-kpis">
-            <div>
-              <strong>{Number(result.respondents) || 0}</strong>
-              <span>Répondants</span>
-            </div>
-            <div>
-              <strong>{Number(result.answers) || 0}</strong>
-              <span>Réponses</span>
-            </div>
-          </div>
-
-          <section className="ms-rd-section">
+          <section className="ms-rd-card ms-rd-section">
             <h2>Résultats cumulés</h2>
             <ResultBarsChart
               options={result.options || []}
               accent={accent}
               percentMayExceed100={Boolean(result.percentMayExceed100)}
+              isQuiz={isQuiz}
+              quizRevealed={isQuiz}
             />
           </section>
 
-          <section className="ms-rd-section">
+          <section className="ms-rd-card ms-rd-section">
             <h2>Tableau</h2>
             <div className="ms-rd-table-wrap">
               <table className="ms-rd-table">
@@ -224,9 +226,9 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
             ) : null}
           </section>
 
-          {showHistory && showHistorySeries ? (
+          {showHistoryCharts ? (
             <>
-              <section className="ms-rd-section">
+              <section className="ms-rd-card ms-rd-section">
                 <div className="ms-rd-section-head">
                   <h2>Évolution dans le temps</h2>
                   <div className="ms-rd-toggle" role="group" aria-label="Type de données">
@@ -256,11 +258,6 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
                   courbes «&nbsp;cumulé&nbsp;» et «&nbsp;par période&nbsp;» sont
                   distinctes.
                 </p>
-                {historyPoints.length === 1 ? (
-                  <p className="ms-r-note">
-                    Une seule période disponible pour l’instant.
-                  </p>
-                ) : null}
                 <VolumeHistoryChart
                   volume={history.volume}
                   accent={accent}
@@ -273,7 +270,7 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
                 />
               </section>
 
-              <section className="ms-rd-section">
+              <section className="ms-rd-card ms-rd-section">
                 <ProportionsHistoryChart
                   series={history.options || []}
                   options={(result.options || []).map((o) => ({
@@ -295,15 +292,7 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
                 />
               </section>
             </>
-          ) : (
-            <section className="ms-rd-section">
-              <h2>Évolution dans le temps</h2>
-              <p className="ms-r-muted">
-                Pas encore assez de données pour afficher une évolution
-                fiable.
-              </p>
-            </section>
-          )}
+          ) : null}
         </>
       ) : null}
     </div>
@@ -337,7 +326,7 @@ function DetailStyles({ accent }) {
         font-size: 0.82rem; font-weight: 700;
       }
       .ms-r-kpis {
-        display: flex; gap: 1.75rem; margin: 1.35rem 0 0.5rem;
+        display: flex; gap: 1.75rem; margin: 1.15rem 0 0;
       }
       .ms-r-kpis strong {
         display: block; font-size: 1.45rem; font-weight: 780;
@@ -345,7 +334,16 @@ function DetailStyles({ accent }) {
       }
       .ms-r-kpis span { font-size: 0.8rem; color: #64748b; }
       .ms-result-detail { overflow-x: clip; }
-      .ms-rd-section { margin-top: 2rem; overflow-x: clip; }
+      .ms-rd-card {
+        background: #fff;
+        border: 1px solid rgba(15,23,42,0.06);
+        border-radius: 16px;
+        box-shadow: 0 10px 28px rgba(15,23,42,0.05);
+        padding: 1.15rem 1.2rem 1.25rem;
+        box-sizing: border-box;
+        margin-top: 1.15rem;
+        overflow-x: clip;
+      }
       .ms-rd-section h2 {
         margin: 0 0 0.75rem; font-size: 1.05rem; font-weight: 750; color: #0f172a;
       }

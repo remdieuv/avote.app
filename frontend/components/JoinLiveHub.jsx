@@ -28,6 +28,7 @@ import {
   getParticipantOfflineLabel,
   resolveJoinContestStatusPollIds,
   resolveJoinFinishedCardContent,
+  resolveJoinHasParticipatedFromLocalMarkers,
   resolveJoinHistoriqueQuestions,
   resolveJoinSocketOnlineTransition,
   resolveJoinPollRoomAfterEventLive,
@@ -919,9 +920,6 @@ export function JoinLiveHub({ slug }) {
   const isFinishedUx =
     scene === "finished" ||
     String(joinPresCore.ux || "").toUpperCase() === LIVE_UX_STATE.FINISHED;
-  const finishedCardContent = isFinishedUx
-    ? resolveJoinFinishedCardContent()
-    : null;
 
   const enAttenteRevealAuto = useMemo(() => {
     if (vs !== "closed") return false;
@@ -1058,6 +1056,31 @@ export function JoinLiveHub({ slug }) {
     () => resolveJoinHistoriqueQuestions(pastPolls),
     [pastPolls],
   );
+  const finishedParticipation = useMemo(() => {
+    if (!isFinishedUx) return null;
+    const ids = [
+      ...historiqueQuestions.map((p) => p.id),
+      ...(Array.isArray(catalogPolls) ? catalogPolls.map((p) => p?.id) : []),
+      activePollId,
+    ];
+    if (typeof window === "undefined") return null;
+    return resolveJoinHasParticipatedFromLocalMarkers({
+      pollIds: ids,
+      localStorage: window.localStorage,
+      storageKeyForPollId: votedPollLocalStorageKey,
+    });
+  }, [
+    isFinishedUx,
+    historiqueQuestions,
+    catalogPolls,
+    activePollId,
+    votedPollIdsTick,
+  ]);
+  const finishedCardContent = isFinishedUx
+    ? resolveJoinFinishedCardContent({
+        hasParticipated: finishedParticipation,
+      })
+    : null;
   const winningContestPolls = useMemo(
     () =>
       historiqueQuestions.filter(

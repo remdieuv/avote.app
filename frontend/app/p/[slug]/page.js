@@ -69,12 +69,12 @@ export default function PublicEventPollPage() {
             padding: "2rem",
             fontFamily:
               'system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
-            background:
-              "linear-gradient(165deg, #0b1120 0%, #0f172a 38%, #1e1b4b 100%)",
-            color: "#e2e8f0",
+            background: "#f8fafc",
+            color: "#64748b",
             minHeight: "100vh",
             boxSizing: "border-box",
           }}
+          data-testid="poll-page-suspense-fallback"
         >
           <p style={{ margin: 0 }}>Chargement…</p>
         </main>

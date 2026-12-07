@@ -87,9 +87,9 @@ test("détail : tableau, historique, partage, cumulé vs période", () => {
   assert.match(charts, /pas le suivi individuel|non le suivi individuel|disclaimer/i);
 });
 
-test("pas de graphique historique trompeur (données vides)", () => {
-  assert.match(detail, /historyPoints|hasHistory/);
-  assert.match(detail, /Pas encore assez de données/);
+test("pas de graphique historique trompeur (données vides / < 2 périodes)", () => {
+  assert.match(detail, /historyPoints|hasHistoryVotes|showHistoryCharts/);
+  assert.match(detail, /historyPoints\.length >= 2/);
 });
 
 test("admin : case Afficher l’onglet Résultats", () => {

@@ -204,15 +204,23 @@ test("FINISHED != FULL même si isLocked (Terminer événement réel)", () => {
   );
 });
 
-test("G15. carte FINISHED /join → exactement 1 « Merci d’avoir participé ! »", () => {
+test("G15. carte FINISHED /join → un seul message (Merci si participation)", () => {
   const merci = getLiveStateLabel(LIVE_UX_STATE.FINISHED);
   assert.equal(merci, "Merci d’avoir participé !");
 
-  const card = resolveJoinFinishedCardContent();
-  assert.equal(card.showEyebrow, false);
-  assert.equal(card.title, merci);
-  assert.equal(card.body, null);
-  assert.equal(countJoinFinishedMerciMessages(card), 1);
+  const cardParticipated = resolveJoinFinishedCardContent({
+    hasParticipated: true,
+  });
+  assert.equal(cardParticipated.showEyebrow, false);
+  assert.equal(cardParticipated.title, merci);
+  assert.equal(cardParticipated.body, null);
+  assert.equal(countJoinFinishedMerciMessages(cardParticipated), 1);
+
+  const cardVisitor = resolveJoinFinishedCardContent({
+    hasParticipated: false,
+  });
+  assert.equal(cardVisitor.title, "Cet événement est terminé.");
+  assert.equal(countJoinFinishedMerciMessages(cardVisitor), 0);
 
   // Régression explicite du bug réel : eyebrow + titre + LIVE_UX_BODY_FINISHED_MERCI
   const tripleBug = {
@@ -223,7 +231,7 @@ test("G15. carte FINISHED /join → exactement 1 « Merci d’avoir participé !
   };
   assert.equal(countJoinFinishedMerciMessages(tripleBug), 3);
 
-  // Présentation UX FINISHED : titre = Merci, subtitle null (pas un 2ᵉ Merci)
+  // Présentation UX FINISHED (label canonique) : titre = Merci, subtitle null
   const pres = getLiveStatePresentation({
     liveScene: "finished",
     displayState: "waiting",
@@ -232,14 +240,6 @@ test("G15. carte FINISHED /join → exactement 1 « Merci d’avoir participé !
   assert.equal(pres.ux, LIVE_UX_STATE.FINISHED);
   assert.equal(pres.title, merci);
   assert.equal(pres.subtitle, null);
-  assert.equal(
-    countJoinFinishedMerciMessages({
-      showEyebrow: false,
-      title: pres.title,
-      body: null,
-    }),
-    1,
-  );
 });
 
 // J — aucune navigation automatique join→p

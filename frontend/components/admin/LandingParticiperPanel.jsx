@@ -12,6 +12,7 @@ import {
  * Rubrique Participer — synthèse dynamique (lecture seule), raccourcis Régie / Partage.
  * @param {{
  *   eventId: string;
+ *   slug?: string | null;
  *   consultationMode?: string | null;
  *   selfServiceOpen?: boolean;
  *   liveState?: string | null;
@@ -27,6 +28,7 @@ import {
  */
 export function LandingParticiperPanel({
   eventId,
+  slug = null,
   consultationMode = "live",
   selfServiceOpen = false,
   liveState = null,
@@ -245,6 +247,17 @@ export function LandingParticiperPanel({
         >
           Ouvrir la régie
         </Link>
+        {typeof slug === "string" && slug.trim() ? (
+          <Link
+            href={`/e/${encodeURIComponent(slug.trim())}/participer`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={secondary}
+            data-testid="landing-admin-participer-voir-page"
+          >
+            Voir la page Participer
+          </Link>
+        ) : null}
         <button
           type="button"
           style={secondary}
