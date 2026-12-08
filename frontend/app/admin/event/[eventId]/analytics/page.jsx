@@ -677,11 +677,19 @@ export default function EventAnalyticsPage() {
         }
         .av-analytics-card-pad { padding: 1rem 1.1rem; }
         .av-analytics-section-title {
-          margin: 0 0 0.55rem; color: #1e1b4b; font-size: 1.0625rem; font-weight: 800;
+          margin: 0 0 0.45rem; color: #1e1b4b; font-size: 1.125rem; font-weight: 800;
+          letter-spacing: -0.01em;
         }
         .av-analytics-section-sub {
           margin: 0 0 0.85rem; color: #64748b; font-size: 0.8125rem; font-weight: 600;
-          line-height: 1.4;
+          line-height: 1.45;
+        }
+        .av-analytics-kpi-value {
+          margin: 0; color: #1e1b4b; font-size: clamp(1.85rem, 2.6vw, 2.25rem);
+          line-height: 1.1; font-weight: 800; letter-spacing: -0.025em;
+        }
+        .av-analytics-kpi-label {
+          margin: 0 0 0.35rem 0; color: #6d28d9; font-size: 0.8125rem; font-weight: 800;
         }
         .av-analytics-body { font-size: 0.875rem; color: #334155; line-height: 1.45; }
         .av-analytics-stack { display: grid; gap: 1.05rem; }
@@ -1338,17 +1346,21 @@ function AnalysisTab({
 
   return (
     <div className="av-analytics-stack">
-      <section className="av-analytics-card av-analytics-card-pad">
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "0.65rem",
-            flexWrap: "wrap",
-            marginBottom: filtersOpen ? "0.55rem" : 0,
-          }}
-        >
+      <div className="av-analytics-analysis-toolbar">
+        <nav className="av-analytics-subtabs" aria-label="Sections d’analyse">
+          {subTabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`av-analytics-subtab${activeSubTab === t.id ? " is-active" : ""}`}
+              aria-current={activeSubTab === t.id ? "page" : undefined}
+              onClick={() => setAnalysisSubTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+        <div className="av-analytics-toolbar-actions">
           <button
             type="button"
             className="av-analytics-filters-toggle"
@@ -1369,24 +1381,16 @@ function AnalysisTab({
             <button
               type="button"
               onClick={resetFilters}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                padding: "0.4rem 0.65rem",
-                borderRadius: "9px",
-                border: "1px solid #ddd6fe",
-                background: "#fff",
-                color: "#5b21b6",
-                fontSize: "0.78rem",
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
+              className="av-analytics-filters-reset"
             >
               Réinitialiser
             </button>
           ) : null}
         </div>
-        {filtersOpen ? (
+      </div>
+
+      {filtersOpen ? (
+        <section className="av-analytics-card av-analytics-card-pad">
           <div
             style={{
               display: "grid",
@@ -1484,27 +1488,14 @@ function AnalysisTab({
               />
             </FilterField>
           </div>
-        ) : null}
-        {analysisError ? (
-          <p style={{ margin: "0.65rem 0 0", color: "#b91c1c", fontWeight: 700, fontSize: "0.875rem" }}>
-            {analysisError}
-          </p>
-        ) : null}
-      </section>
+        </section>
+      ) : null}
 
-      <nav className="av-analytics-subtabs" aria-label="Sections d’analyse">
-        {subTabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={`av-analytics-subtab${activeSubTab === t.id ? " is-active" : ""}`}
-            aria-current={activeSubTab === t.id ? "page" : undefined}
-            onClick={() => setAnalysisSubTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      {analysisError ? (
+        <p className="av-analytics-error" style={{ margin: 0 }}>
+          {analysisError}
+        </p>
+      ) : null}
 
       {analysisLoading ? (
         <p className="av-analytics-muted" style={{ margin: 0 }}>
@@ -1572,21 +1563,40 @@ function AnalysisTab({
       ) : null}
 
       <style>{`
+        .av-analytics-analysis-toolbar {
+          display: flex; flex-wrap: wrap; align-items: center;
+          justify-content: space-between; gap: 0.55rem 0.85rem;
+        }
+        .av-analytics-toolbar-actions {
+          display: inline-flex; align-items: center; gap: 0.45rem; flex-shrink: 0;
+        }
+        .av-analytics-filters-reset {
+          display: inline-flex; align-items: center;
+          padding: 0.4rem 0.65rem; border-radius: 9px;
+          border: 1px solid #ddd6fe; background: #fff; color: #5b21b6;
+          font-size: 0.78rem; font-weight: 700; cursor: pointer;
+        }
         .av-analytics-subtabs {
-          display: flex; flex-wrap: wrap; gap: 0.35rem;
-          margin: 0 0 0.15rem;
+          display: flex; flex-wrap: wrap; gap: 0.4rem;
+          margin: 0; flex: 1 1 auto; min-width: 0;
         }
         .av-analytics-subtab {
           border: 1px solid #ddd6fe; background: #faf5ff; color: #5b21b6;
-          border-radius: 9px; padding: 0.38rem 0.7rem; font-size: 0.78rem;
+          border-radius: 10px; padding: 0.48rem 0.9rem; font-size: 0.875rem;
           font-weight: 750; cursor: pointer; white-space: nowrap;
         }
         .av-analytics-subtab.is-active {
           background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
           color: #fff; border-color: #7c3aed;
+          box-shadow: 0 4px 12px rgba(124, 58, 237, 0.18);
         }
         @media (max-width: 920px) {
-          .av-analytics-subtabs { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+          .av-analytics-analysis-toolbar { flex-direction: column; align-items: stretch; }
+          .av-analytics-toolbar-actions { justify-content: flex-start; }
+          .av-analytics-subtabs {
+            overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch;
+            padding-bottom: 0.1rem;
+          }
         }
       `}</style>
     </div>
@@ -1601,29 +1611,43 @@ function AnalysisSynthesisPanel({ lot2a, funnel }) {
       totalVotes: 0,
       avgResponseRatePct: Number(lot2a?.participationExtremes?.avgRatePct || 0) || 0,
     },
-    observations: lot2a?.participationExtremes?.observations?.slice(0, 3) || [],
+    observations: [],
+    highlights: [],
   };
   const k = synth.kpis || {};
+  const highlights = Array.isArray(synth.highlights)
+    ? synth.highlights
+    : (synth.observations || []).map((text, i) => ({
+        id: `obs-${i}`,
+        icon: "empty",
+        text,
+      }));
   return (
     <div className="av-analytics-stack">
-      <section
-        style={{
-          display: "grid",
-          gap: "0.55rem",
-          gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-        }}
-      >
-        <MiniStat label="Participants uniques" value={Number(k.participantsUnique || 0).toLocaleString("fr-FR")} />
-        <MiniStat label="Questions" value={Number(k.questionsCount || 0).toLocaleString("fr-FR")} />
-        <MiniStat label="Réponses" value={Number(k.totalVotes || 0).toLocaleString("fr-FR")} />
-        <MiniStat
-          label="Taux moyen"
+      <section className="av-analytics-grid-kpi">
+        <Kpi
+          label="Participants uniques"
+          value={Number(k.participantsUnique || 0).toLocaleString("fr-FR")}
+        />
+        <Kpi
+          label="Questions"
+          value={Number(k.questionsCount || 0).toLocaleString("fr-FR")}
+        />
+        <Kpi
+          label="Réponses"
+          value={Number(k.totalVotes || 0).toLocaleString("fr-FR")}
+        />
+        <Kpi
+          label="Participation moyenne"
           value={`${Number(k.avgResponseRatePct || 0).toLocaleString("fr-FR")} %`}
         />
       </section>
       <section className="av-analytics-card av-analytics-card-pad">
-        <h2 className="av-analytics-section-title">Points saillants</h2>
-        <Lot2aObservations lines={synth.observations} />
+        <h2 className="av-analytics-section-title">Les faits marquants</h2>
+        <p className="av-analytics-section-sub">
+          Observations calculées dynamiquement sur le périmètre filtré.
+        </p>
+        <FactsHighlights items={highlights} />
       </section>
     </div>
   );
@@ -1640,28 +1664,53 @@ function AnalysisParticipationPanel({
   const showLow = Array.isArray(lowParticipation) && lowParticipation.length > 0;
   const showHigh = Array.isArray(highParticipation) && highParticipation.length > 0;
   const showSegments = Array.isArray(segments) && segments.length > 0;
+  const showFunnel = Array.isArray(funnel) && funnel.length > 0;
+  const maxRate = Number(extremes?.max?.[0]?.responseRatePct || 0) || 0;
+  const minRate = Number(extremes?.min?.[0]?.responseRatePct || 0) || 0;
+  const equalObs =
+    extremes?.allRatesEqual && Array.isArray(extremes?.observations)
+      ? extremes.observations.slice(0, 1)
+      : [];
   return (
     <div className="av-analytics-stack">
-      <section className="av-analytics-card av-analytics-card-pad">
-        <h2 className="av-analytics-section-title">Participation</h2>
-        <p className="av-analytics-section-sub">
-          Taux moyen {Number(extremes?.avgRatePct || 0).toLocaleString("fr-FR")} %
-          {extremes && !extremes.allRatesEqual
-            ? ` · max ${Number(extremes.max?.[0]?.responseRatePct || 0).toLocaleString("fr-FR")} % · min ${Number(extremes.min?.[0]?.responseRatePct || 0).toLocaleString("fr-FR")} % · écart ${Number(extremes.gapPct || 0).toLocaleString("fr-FR")} pts`
-            : ""}
-        </p>
-        <Lot2aObservations lines={extremes?.observations} />
+      <section className="av-analytics-grid-kpi">
+        <Kpi
+          label="Taux moyen"
+          value={`${Number(extremes?.avgRatePct || 0).toLocaleString("fr-FR")} %`}
+        />
+        <Kpi label="Taux maximal" value={`${maxRate.toLocaleString("fr-FR")} %`} />
+        <Kpi label="Taux minimal" value={`${minRate.toLocaleString("fr-FR")} %`} />
+        <Kpi
+          label="Écart"
+          value={`${Number(extremes?.gapPct || 0).toLocaleString("fr-FR")} pts`}
+        />
       </section>
-      {Array.isArray(funnel) && funnel.length ? (
+      {equalObs.length ? (
         <section className="av-analytics-card av-analytics-card-pad">
-          <h2 className="av-analytics-section-title">Par question</h2>
-          <ParticipationByQuestion rows={funnel} />
+          <Lot2aObservations lines={equalObs} />
+        </section>
+      ) : extremes && !extremes.allRatesEqual ? (
+        <section className="av-analytics-card av-analytics-card-pad">
+          <Lot2aObservations lines={extremes?.observations} />
         </section>
       ) : null}
-      {showSegments ? (
-        <section className="av-analytics-card av-analytics-card-pad">
-          <h2 className="av-analytics-section-title">Par type</h2>
-          <SegmentsList rows={segments} />
+      {showFunnel || showSegments ? (
+        <section className="av-analytics-two">
+          {showFunnel ? (
+            <div className="av-analytics-card av-analytics-card-pad">
+              <h2 className="av-analytics-section-title">Participation par question</h2>
+              <ParticipationByQuestion rows={funnel} />
+            </div>
+          ) : null}
+          {showSegments ? (
+            <div className="av-analytics-card av-analytics-card-pad">
+              <h2 className="av-analytics-section-title">Répartition par type</h2>
+              <p className="av-analytics-section-sub">
+                Pourcentage = moyenne des taux de participation des questions de ce type.
+              </p>
+              <SegmentsList rows={segments} />
+            </div>
+          ) : null}
         </section>
       ) : null}
       {showLow || showHigh ? (
@@ -1734,44 +1783,116 @@ function AnalysisTrendsPanel({ grandTrends }) {
   );
 }
 
+function absoluteBarWidth(pct) {
+  const n = Number(pct) || 0;
+  if (n <= 0) return "0%";
+  return `${Math.min(100, Math.max(0, n))}%`;
+}
+
 function TrendQuestionBars({ rows, mode }) {
   if (!Array.isArray(rows) || !rows.length) {
     return <p className="av-analytics-muted" style={{ margin: 0 }}>Aucune question.</p>;
   }
   return (
-    <div style={{ display: "grid", gap: "0.55rem", marginTop: "0.55rem" }}>
+    <div style={{ display: "grid", gap: "0.85rem", marginTop: "0.7rem" }}>
       {rows.map((r) => {
         const title = `#${Number(r.order || 0) + 1} « ${(r.label || "").trim() || "Question"} »`;
-        const value =
-          mode === "consensus"
-            ? Number(r.topPct || 0)
-            : Number(r.gapPct || 0);
-        const label =
-          mode === "consensus"
-            ? `${value.toLocaleString("fr-FR")} % en tête`
-            : `Écart 1re−2e : ${value.toLocaleString("fr-FR")} pts`;
-        const topName = (r.top || [])
-          .map((o) => (o.label || "").trim())
-          .filter(Boolean)
-          .join(" / ");
+        const respondents = Number(r.voteCount || 0) || 0;
+        const first =
+          Array.isArray(r.top) && r.top.length
+            ? r.top[0]
+            : null;
+        const second =
+          r.tiedForFirst && Array.isArray(r.top) && r.top.length > 1
+            ? r.top[1]
+            : r.second || null;
+
+        if (mode === "consensus") {
+          const topLabel = (first?.label || "").trim() || "—";
+          const votes = Number(first?.voteCount || 0) || 0;
+          const pct = Number(r.topPct || first?.votePct || 0) || 0;
+          const tieNote =
+            r.tiedForFirst && Array.isArray(r.top) && r.top.length > 1
+              ? `Ex æquo : ${(r.top || [])
+                  .map((o) => (o.label || "").trim())
+                  .filter(Boolean)
+                  .join(" / ")}`
+              : null;
+          return (
+            <div key={r.id} style={{ display: "grid", gap: "0.35rem" }}>
+              <strong style={{ color: "#1e1b4b", fontSize: "0.9rem", overflowWrap: "anywhere" }}>
+                {title}
+              </strong>
+              <p style={{ margin: 0, color: "#334155", fontSize: "0.82rem", fontWeight: 700 }}>
+                {topLabel} — {votes.toLocaleString("fr-FR")} vote{votes > 1 ? "s" : ""} —{" "}
+                {pct.toLocaleString("fr-FR")} % — {respondents.toLocaleString("fr-FR")} répondant
+                {respondents > 1 ? "s" : ""}
+              </p>
+              {tieNote ? (
+                <p style={{ margin: 0, color: "#64748b", fontSize: "0.75rem", fontWeight: 650 }}>
+                  {tieNote}
+                </p>
+              ) : null}
+              <div style={{ height: 10, borderRadius: 999, background: "#f5f3ff", overflow: "hidden" }}>
+                <div
+                  style={{
+                    height: "100%",
+                    width: absoluteBarWidth(pct),
+                    background: `linear-gradient(90deg, #a78bfa, ${ACCENT})`,
+                  }}
+                />
+              </div>
+            </div>
+          );
+        }
+
+        const firstLabel = (first?.label || "").trim() || "—";
+        const secondLabel = (second?.label || "").trim() || "—";
+        const firstVotes = Number(first?.voteCount || 0) || 0;
+        const secondVotes = Number(second?.voteCount || 0) || 0;
+        const firstPct = Number(first?.votePct || 0) || 0;
+        const secondPct = Number(second?.votePct || 0) || 0;
+        const gap = Number(r.gapPct || 0) || 0;
         return (
-          <div key={r.id} style={{ display: "grid", gap: "0.28rem" }}>
-            <strong style={{ color: "#1e1b4b", fontSize: "0.82rem", overflowWrap: "anywhere" }}>
+          <div key={r.id} style={{ display: "grid", gap: "0.4rem" }}>
+            <strong style={{ color: "#1e1b4b", fontSize: "0.9rem", overflowWrap: "anywhere" }}>
               {title}
             </strong>
-            <span style={{ color: "#64748b", fontSize: "0.74rem", fontWeight: 650 }}>
-              {topName ? `${topName} · ` : ""}
-              {label}
-            </span>
-            <div style={{ height: 8, borderRadius: 999, background: "#f5f3ff", overflow: "hidden" }}>
+            <p style={{ margin: 0, color: "#334155", fontSize: "0.82rem", fontWeight: 700 }}>
+              {firstLabel} — {firstVotes.toLocaleString("fr-FR")} vote{firstVotes > 1 ? "s" : ""} —{" "}
+              {firstPct.toLocaleString("fr-FR")} %
+            </p>
+            <div style={{ height: 10, borderRadius: 999, background: "#f5f3ff", overflow: "hidden" }}>
               <div
                 style={{
                   height: "100%",
-                  width: `${Math.max(3, Math.min(100, Math.round(mode === "consensus" ? value : Math.max(3, 100 - value))))}%`,
+                  width: absoluteBarWidth(firstPct),
                   background: `linear-gradient(90deg, #a78bfa, ${ACCENT})`,
                 }}
               />
             </div>
+            {second ? (
+              <>
+                <p style={{ margin: 0, color: "#334155", fontSize: "0.82rem", fontWeight: 700 }}>
+                  {secondLabel} — {secondVotes.toLocaleString("fr-FR")} vote
+                  {secondVotes > 1 ? "s" : ""} — {secondPct.toLocaleString("fr-FR")} %
+                </p>
+                <div style={{ height: 10, borderRadius: 999, background: "#f5f3ff", overflow: "hidden" }}>
+                  <div
+                    style={{
+                      height: "100%",
+                      width: absoluteBarWidth(secondPct),
+                      background: "linear-gradient(90deg, #c4b5fd, #8b5cf6)",
+                    }}
+                  />
+                </div>
+              </>
+            ) : null}
+            <p style={{ margin: 0, color: "#64748b", fontSize: "0.78rem", fontWeight: 650 }}>
+              Écart : {gap.toLocaleString("fr-FR")} pts · {respondents.toLocaleString("fr-FR")}{" "}
+              répondant{respondents > 1 ? "s" : ""}
+              {r.tiedForFirst ? " · ex æquo en tête" : ""}
+            </p>
           </div>
         );
       })}
@@ -1792,54 +1913,51 @@ function AnalysisMultiplePanel({ multipleResults }) {
   }
   return (
     <div className="av-analytics-stack">
-      {rows.map((q) => {
-        const maxPct = Math.max(1, ...q.options.map((o) => Number(o.respondentPct || 0)));
-        return (
-          <section key={q.id} className="av-analytics-card av-analytics-card-pad">
-            <h2 className="av-analytics-section-title" style={{ overflowWrap: "anywhere" }}>
-              #{Number(q.order || 0) + 1} « {(q.label || "").trim() || "Question"} »
-            </h2>
-            <p className="av-analytics-section-sub">
-              {Number(q.participants || 0).toLocaleString("fr-FR")} participant
-              {Number(q.participants || 0) > 1 ? "s" : ""} ·{" "}
-              {Number(q.selections || 0).toLocaleString("fr-FR")} sélection
-              {Number(q.selections || 0) > 1 ? "s" : ""} · moy.{" "}
-              {Number(q.avgOptionsPerRespondent || 0).toLocaleString("fr-FR")} option
-              {Number(q.avgOptionsPerRespondent || 0) > 1 ? "s" : ""} / répondant
-            </p>
-            <p style={{ margin: "0 0 0.45rem", color: "#7c3aed", fontSize: "0.72rem", fontWeight: 700 }}>
-              % = part des répondants ayant coché l’option (total possible &gt; 100 %)
-            </p>
-            <div style={{ display: "grid", gap: "0.4rem" }}>
-              {q.options.map((o) => (
+      {rows.map((q) => (
+        <section key={q.id} className="av-analytics-card av-analytics-card-pad">
+          <h2 className="av-analytics-section-title" style={{ overflowWrap: "anywhere" }}>
+            #{Number(q.order || 0) + 1} « {(q.label || "").trim() || "Question"} »
+          </h2>
+          <p className="av-analytics-section-sub">
+            {Number(q.participants || 0).toLocaleString("fr-FR")} participant
+            {Number(q.participants || 0) > 1 ? "s" : ""} ·{" "}
+            {Number(q.selections || 0).toLocaleString("fr-FR")} sélection
+            {Number(q.selections || 0) > 1 ? "s" : ""} · moy.{" "}
+            {Number(q.avgOptionsPerRespondent || 0).toLocaleString("fr-FR")} option
+            {Number(q.avgOptionsPerRespondent || 0) > 1 ? "s" : ""} / répondant
+          </p>
+          <p style={{ margin: "0 0 0.55rem", color: "#64748b", fontSize: "0.78rem", fontWeight: 650 }}>
+            Plusieurs réponses étant possibles, le total des pourcentages peut dépasser 100 %.
+          </p>
+          <div style={{ display: "grid", gap: "0.45rem" }}>
+            {(q.options || []).map((o) => {
+              const pct = Number(o.respondentPct || 0) || 0;
+              return (
                 <div key={o.id} style={{ display: "grid", gap: "0.22rem" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: "0.45rem" }}>
-                    <span style={{ color: "#1e1b4b", fontSize: "0.78rem", fontWeight: 700, overflowWrap: "anywhere" }}>
+                    <span style={{ color: "#1e1b4b", fontSize: "0.82rem", fontWeight: 700, overflowWrap: "anywhere" }}>
                       {o.label}
                     </span>
-                    <span style={{ color: "#5b21b6", fontSize: "0.74rem", fontWeight: 800, whiteSpace: "nowrap" }}>
+                    <span style={{ color: "#5b21b6", fontSize: "0.78rem", fontWeight: 800, whiteSpace: "nowrap" }}>
                       {Number(o.voteCount || 0).toLocaleString("fr-FR")} ·{" "}
-                      {Number(o.respondentPct || 0).toLocaleString("fr-FR")} %
+                      {pct.toLocaleString("fr-FR")} %
                     </span>
                   </div>
-                  <div style={{ height: 8, borderRadius: 999, background: "#f5f3ff", overflow: "hidden" }}>
+                  <div style={{ height: 10, borderRadius: 999, background: "#f5f3ff", overflow: "hidden" }}>
                     <div
                       style={{
                         height: "100%",
-                        width: `${Math.max(
-                          Number(o.respondentPct || 0) > 0 ? 3 : 0,
-                          Math.round((Number(o.respondentPct || 0) / maxPct) * 100),
-                        )}%`,
+                        width: absoluteBarWidth(pct),
                         background: `linear-gradient(90deg, #a78bfa, ${ACCENT})`,
                       }}
                     />
                   </div>
                 </div>
-              ))}
-            </div>
-          </section>
-        );
-      })}
+              );
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
@@ -1847,30 +1965,87 @@ function AnalysisMultiplePanel({ multipleResults }) {
 function Kpi({ label, value }) {
   return (
     <article className="av-analytics-card av-analytics-card-pad">
-      <p
-        style={{
-          margin: "0 0 0.32rem 0",
-          color: "#6d28d9",
-          fontSize: "0.8125rem",
-          fontWeight: 800,
-        }}
-      >
-        {label}
-      </p>
-      <p
-        style={{
-          margin: 0,
-          color: "#1e1b4b",
-          fontSize: "clamp(1.75rem, 2.4vw, 2rem)",
-          lineHeight: 1.15,
-          fontWeight: 800,
-          letterSpacing: "-0.02em",
-        }}
-      >
+      <p className="av-analytics-kpi-label">{label}</p>
+      <p className="av-analytics-kpi-value">
         {typeof value === "number" ? value.toLocaleString("fr-FR") : value}
       </p>
     </article>
   );
+}
+
+function FactsHighlights({ items }) {
+  if (!Array.isArray(items) || !items.length) {
+    return (
+      <p className="av-analytics-muted" style={{ margin: 0 }}>
+        Aucun fait marquant sur le périmètre actuel.
+      </p>
+    );
+  }
+  return (
+    <div style={{ display: "grid", gap: "0.65rem" }}>
+      {items.map((item) => (
+        <div
+          key={item.id || item.text}
+          style={{
+            display: "grid",
+            gridTemplateColumns: "auto 1fr",
+            gap: "0.65rem",
+            alignItems: "flex-start",
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 8,
+              background: "#f5f3ff",
+              border: "1px solid #e9e0ff",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#7c3aed",
+              fontSize: "0.85rem",
+              fontWeight: 800,
+              flexShrink: 0,
+            }}
+          >
+            {highlightIconGlyph(item.icon)}
+          </span>
+          <p
+            style={{
+              margin: 0,
+              color: "#1e1b4b",
+              fontSize: "0.95rem",
+              fontWeight: 700,
+              lineHeight: 1.4,
+            }}
+          >
+            {item.text}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function highlightIconGlyph(icon) {
+  switch (icon) {
+    case "check":
+      return "✓";
+    case "users":
+      return "◎";
+    case "equal":
+      return "=";
+    case "gap":
+      return "↔";
+    case "multi":
+      return "≡";
+    case "quiz":
+      return "?";
+    default:
+      return "·";
+  }
 }
 
 function QuestionsTable({ questions }) {
@@ -2484,6 +2659,10 @@ function QuizResultsPanel({ quizResults }) {
   const totalCorrect = Number(quizResults?.totalCorrect || 0) || 0;
   const totalWrong = Math.max(0, totalEval - totalCorrect);
   const globalPct = Number(quizResults?.globalSuccessRatePct || 0) || 0;
+  const wrongPct =
+    totalEval > 0
+      ? Math.round((totalWrong / totalEval) * 1000) / 10
+      : 0;
   const showRankings = rows.filter((r) => r.successRatePct != null).length > 1;
   const obsLines = showRankings
     ? quizResults?.observations
@@ -2492,52 +2671,77 @@ function QuizResultsPanel({ quizResults }) {
       );
   return (
     <div className="av-analytics-stack">
+      <section className="av-analytics-grid-kpi">
+        <Kpi
+          label="Taux de réussite"
+          value={
+            quizResults?.globalSuccessRatePct == null
+              ? "—"
+              : `${globalPct.toLocaleString("fr-FR")} %`
+          }
+        />
+        <Kpi label="Bonnes réponses" value={totalCorrect.toLocaleString("fr-FR")} />
+        <Kpi label="Réponses incorrectes" value={totalWrong.toLocaleString("fr-FR")} />
+      </section>
       <section className="av-analytics-card av-analytics-card-pad">
-        <h2 className="av-analytics-section-title">Résultats des quiz</h2>
+        <h2 className="av-analytics-section-title">Répartition des réponses évaluables</h2>
         <p className="av-analytics-section-sub">
-          Absences non comptées comme incorrectes — base = réponses évaluables.
+          Les absences de réponse ne sont pas comptabilisées.
         </p>
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-            gap: "0.55rem",
-            marginBottom: "0.75rem",
+            height: 14,
+            borderRadius: 999,
+            background: "#fee2e2",
+            overflow: "hidden",
+            display: "flex",
           }}
+          role="img"
+          aria-label={`${globalPct.toLocaleString("fr-FR")} % de réussite, ${wrongPct.toLocaleString("fr-FR")} % incorrectes`}
         >
-          <MiniStat
-            label="Taux global"
-            value={
-              quizResults?.globalSuccessRatePct == null
-                ? "—"
-                : `${globalPct.toLocaleString("fr-FR")} %`
-            }
-          />
-          <MiniStat
-            label="Bonnes réponses"
-            value={totalCorrect.toLocaleString("fr-FR")}
-          />
-          <MiniStat
-            label="Autres réponses"
-            value={totalWrong.toLocaleString("fr-FR")}
-          />
-        </div>
-        <div style={{ height: 10, borderRadius: 999, background: "#f5f3ff", overflow: "hidden" }}>
           <div
             style={{
               height: "100%",
-              width: `${Math.max(totalEval > 0 ? 3 : 0, Math.min(100, Math.round(globalPct)))}%`,
-              background: `linear-gradient(90deg, #a78bfa, ${ACCENT})`,
+              width: absoluteBarWidth(globalPct),
+              background: "#16a34a",
+            }}
+          />
+          <div
+            style={{
+              height: "100%",
+              width: absoluteBarWidth(wrongPct),
+              background: "#dc2626",
             }}
           />
         </div>
-        <div style={{ marginTop: "0.7rem" }}>
-          <Lot2aObservations
-            lines={obsLines}
-            reliabilityNotes={quizResults?.limitations}
-            reliable={totalEval > 0}
-          />
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.75rem 1.1rem",
+            marginTop: "0.65rem",
+            fontSize: "0.8rem",
+            fontWeight: 700,
+            color: "#334155",
+          }}
+        >
+          <span>
+            <span style={{ color: "#16a34a" }}>●</span> Bonnes réponses{" "}
+            {globalPct.toLocaleString("fr-FR")} %
+          </span>
+          <span>
+            <span style={{ color: "#dc2626" }}>●</span> Réponses incorrectes{" "}
+            {wrongPct.toLocaleString("fr-FR")} %
+          </span>
+          <span style={{ color: "#64748b", fontWeight: 650 }}>
+            {totalEval.toLocaleString("fr-FR")} évaluable{totalEval > 1 ? "s" : ""}
+          </span>
         </div>
+        {showRankings && Array.isArray(obsLines) && obsLines.length ? (
+          <div style={{ marginTop: "0.85rem" }}>
+            <Lot2aObservations lines={obsLines} />
+          </div>
+        ) : null}
       </section>
       {rows.map((r) => {
         const rate =
@@ -2546,8 +2750,12 @@ function QuizResultsPanel({ quizResults }) {
               ? "Correction indisponible"
               : "Sans réponse"
             : `${Number(r.successRatePct).toLocaleString("fr-FR")} %`;
-        const bar =
-          r.successRatePct == null ? 0 : Math.min(100, Math.round(Number(r.successRatePct)));
+        const success = Number(r.successRatePct || 0) || 0;
+        const wrong = r.successRatePct == null ? 0 : Math.max(0, 100 - success);
+        const incorrectCount =
+          r.correctCount != null
+            ? Math.max(0, Number(r.respondents || 0) - Number(r.correctCount || 0))
+            : null;
         return (
           <section key={r.id} className="av-analytics-card av-analytics-card-pad">
             <h2 className="av-analytics-section-title" style={{ overflowWrap: "anywhere" }}>
@@ -2559,17 +2767,34 @@ function QuizResultsPanel({ quizResults }) {
               {r.correctCount != null
                 ? ` · ${Number(r.correctCount).toLocaleString("fr-FR")} bonne${
                     Number(r.correctCount) > 1 ? "s" : ""
-                  } réponse${Number(r.correctCount) > 1 ? "s" : ""}`
+                  } · ${Number(incorrectCount || 0).toLocaleString("fr-FR")} incorrecte${
+                    Number(incorrectCount || 0) > 1 ? "s" : ""
+                  }`
                 : ""}{" "}
               · {rate}
             </p>
             {r.successRatePct != null ? (
-              <div style={{ height: 8, borderRadius: 999, background: "#f5f3ff", overflow: "hidden" }}>
+              <div
+                style={{
+                  height: 10,
+                  borderRadius: 999,
+                  background: "#fee2e2",
+                  overflow: "hidden",
+                  display: "flex",
+                }}
+              >
                 <div
                   style={{
                     height: "100%",
-                    width: `${Math.max(3, bar)}%`,
-                    background: `linear-gradient(90deg, #a78bfa, ${ACCENT})`,
+                    width: absoluteBarWidth(success),
+                    background: "#16a34a",
+                  }}
+                />
+                <div
+                  style={{
+                    height: "100%",
+                    width: absoluteBarWidth(wrong),
+                    background: "#dc2626",
                   }}
                 />
               </div>

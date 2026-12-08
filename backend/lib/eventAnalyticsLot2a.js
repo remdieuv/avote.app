@@ -765,6 +765,7 @@ function buildAnalysisSynthesis(input = {}) {
         avgResponseRatePct: 0,
       },
       observations: [],
+      highlights: [],
     };
   }
   const questions = Array.isArray(input.questions) ? input.questions : [];
@@ -790,14 +791,86 @@ function buildAnalysisSynthesis(input = {}) {
         ) / 10
       : 0;
 
-  /** @type {string[]} */
-  const observations = [];
-  const rawObs = Array.isArray(extremes.observations) ? extremes.observations : [];
-  for (const line of rawObs.slice(0, 3)) {
-    if (typeof line === "string" && line.trim()) observations.push(line.trim());
+  const engagement = input.engagement || {};
+  const proposedCount = Math.max(
+    0,
+    Math.floor(Number(engagement.proposedCount || questions.length) || 0),
+  );
+  const completePct = Number(engagement.completeParticipationRatePct || 0) || 0;
+
+  /** @type {Array<{ id: string; icon: string; text: string }>} */
+  const highlights = [];
+
+  if (participantsUnique > 0 && proposedCount > 0 && completePct >= 99.95) {
+    highlights.push({
+      id: "complete",
+      icon: "check",
+      text: `Les ${participantsUnique.toLocaleString("fr-FR")} participants ont répondu aux ${proposedCount.toLocaleString("fr-FR")} question${proposedCount > 1 ? "s" : ""}.`,
+    });
+  } else if (participantsUnique > 0 && completePct > 0 && completePct < 99.95) {
+    highlights.push({
+      id: "complete-partial",
+      icon: "users",
+      text: `Participation complète : ${completePct.toLocaleString("fr-FR")} % des participants ont répondu à toutes les questions proposées.`,
+    });
   }
-  if (!observations.length && participantsUnique === 0 && totalVotes === 0) {
-    observations.push("Aucune participation sur le périmètre filtré.");
+
+  if (questions.length > 1 && extremes.allRatesEqual) {
+    const rate = Number(
+      extremes.max?.[0]?.responseRatePct ?? avgResponseRatePct,
+    );
+    highlights.push({
+      id: "homogeneous",
+      icon: "equal",
+      text: `Toutes les questions affichent un taux de participation de ${Number(rate || 0).toLocaleString("fr-FR")} %.`,
+    });
+  } else if (questions.length > 1 && Number(extremes.gapPct || 0) >= 10) {
+    highlights.push({
+      id: "spread",
+      icon: "gap",
+      text: `Écart de participation de ${Number(extremes.gapPct).toLocaleString("fr-FR")} points entre les questions les plus et les moins suivies.`,
+    });
+  }
+
+  const multiQs = Array.isArray(input.multipleResults?.questions)
+    ? input.multipleResults.questions
+    : [];
+  if (input.multipleResults?.present && multiQs.length) {
+    const selections = multiQs.reduce(
+      (a, q) => a + (Number(q?.selections || 0) || 0),
+      0,
+    );
+    if (selections > 0) {
+      highlights.push({
+        id: "multi",
+        icon: "multi",
+        text: `${selections.toLocaleString("fr-FR")} sélection${selections > 1 ? "s" : ""} enregistrée${selections > 1 ? "s" : ""} sur ${multiQs.length === 1 ? "la question" : `les ${multiQs.length.toLocaleString("fr-FR")} questions`} à choix multiples.`,
+      });
+    }
+  }
+
+  const quiz = input.quizResults || {};
+  if (
+    quiz.present &&
+    Number(quiz.totalEvaluable || 0) > 0 &&
+    quiz.globalSuccessRatePct != null
+  ) {
+    const correct = Number(quiz.totalCorrect || 0) || 0;
+    const evaluable = Number(quiz.totalEvaluable || 0) || 0;
+    const pct = Number(quiz.globalSuccessRatePct || 0) || 0;
+    highlights.push({
+      id: "quiz",
+      icon: "quiz",
+      text: `${correct.toLocaleString("fr-FR")} bonne${correct > 1 ? "s" : ""} réponse${correct > 1 ? "s" : ""} sur ${evaluable.toLocaleString("fr-FR")}, soit ${pct.toLocaleString("fr-FR")} % de réussite au quiz.`,
+    });
+  }
+
+  if (!highlights.length && participantsUnique === 0 && totalVotes === 0) {
+    highlights.push({
+      id: "empty",
+      icon: "empty",
+      text: "Aucune participation sur le périmètre filtré.",
+    });
   }
 
   return {
@@ -807,7 +880,8 @@ function buildAnalysisSynthesis(input = {}) {
       totalVotes,
       avgResponseRatePct,
     },
-    observations,
+    observations: highlights.map((h) => h.text),
+    highlights,
   };
 }
 
@@ -899,6 +973,9 @@ function buildLot2aAnalyticsPayload(args = {}) {
         : args.participantsUnique,
     questions: questionRows,
     participationExtremes,
+    engagement,
+    multipleResults,
+    quizResults,
   });
 
   return {
