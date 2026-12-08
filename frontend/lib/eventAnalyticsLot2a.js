@@ -419,11 +419,14 @@ export function buildGrandTrends(questions = [], opts = {}) {
     );
     return {
       reliable,
-      reliabilityNotes: [...reliabilityNotes, ...skippedNotes.slice(0, 6)],
+      reliabilityNotes: reliabilityNotes.slice(0, 2),
+      methodologyTip:
+        `Classement sur les choix uniques d’opinion (≥ ${minVotes} votes). Consensus = part de la réponse dominante ; résultat le plus partagé = plus faible écart entre 1re et 2e option.`,
       strongestConsensus: [],
       mostShared: [],
+      scored: [],
       observations: [
-        "Grandes tendances indisponibles sur le périmètre actuel (choix uniques, votes ou options insuffisants).",
+        "Aucune tendance à afficher sur le périmètre actuel.",
       ],
       minVotes,
       minVotesIsRepresentativenessGuarantee: false,
@@ -437,14 +440,12 @@ export function buildGrandTrends(questions = [], opts = {}) {
       "Une seule question classable : comparaison de tendances limitée.",
     );
   }
-  reliabilityNotes.push(
-    `Seuil de classement : ${minVotes} votes minimum (technique — ne garantit pas la représentativité).`,
-  );
 
-  const maxGap = Math.max(...scored.map((s) => s.gapPct));
+  // Consensus = proportion de la réponse dominante (topPct), pas l’écart.
+  const maxTopPct = Math.max(...scored.map((s) => s.topPct));
   const minGap = Math.min(...scored.map((s) => s.gapPct));
   const strongestConsensus = scored
-    .filter((s) => Math.abs(s.gapPct - maxGap) < 0.05)
+    .filter((s) => Math.abs(s.topPct - maxTopPct) < 0.05)
     .sort((a, b) => a.order - b.order);
   const mostShared = scored
     .filter((s) => Math.abs(s.gapPct - minGap) < 0.05)
@@ -454,8 +455,7 @@ export function buildGrandTrends(questions = [], opts = {}) {
     const n = q.order + 1;
     const label = (q.label || "").trim();
     if (!label) return `Question #${n}`;
-    const clipped = label.length > 56 ? `${label.slice(0, 53)}…` : label;
-    return `#${n} « ${clipped} »`;
+    return `#${n} « ${label} »`;
   };
   const topLabels = (q) =>
     (q.top || [])
@@ -468,16 +468,16 @@ export function buildGrandTrends(questions = [], opts = {}) {
     const c = strongestConsensus[0];
     if (c.tiedForFirst) {
       observations.push(
-        `Consensus le plus marqué : ${titleOf(c)} — égalité en tête ${topLabels(c)} (écart 0 pt).`,
+        `Consensus le plus marqué : ${titleOf(c)} — égalité en tête ${topLabels(c)} (${c.topPct.toLocaleString("fr-FR")} % chacun).`,
       );
     } else {
       observations.push(
-        `Consensus le plus marqué : ${titleOf(c)} — ${topLabels(c)} en tête avec ${c.gapPct.toLocaleString("fr-FR")} pts d’écart (${c.topPct.toLocaleString("fr-FR")} %).`,
+        `Consensus le plus marqué : ${titleOf(c)} — ${topLabels(c)} à ${c.topPct.toLocaleString("fr-FR")} %.`,
       );
     }
   } else {
     observations.push(
-      `Consensus le plus marqué ex æquo : ${strongestConsensus.map(titleOf).join(" · ")} (écart ${maxGap.toLocaleString("fr-FR")} pts).`,
+      `Consensus le plus marqué ex æquo : ${strongestConsensus.map(titleOf).join(" · ")} (${maxTopPct.toLocaleString("fr-FR")} %).`,
     );
   }
 
@@ -489,7 +489,7 @@ export function buildGrandTrends(questions = [], opts = {}) {
       );
     } else {
       observations.push(
-        `Résultat le plus partagé : ${titleOf(s)} — écart minimal ${s.gapPct.toLocaleString("fr-FR")} pts entre 1re et 2e option.`,
+        `Résultat le plus partagé : ${titleOf(s)} — écart 1re−2e : ${s.gapPct.toLocaleString("fr-FR")} pts.`,
       );
     }
   } else {
@@ -498,23 +498,24 @@ export function buildGrandTrends(questions = [], opts = {}) {
     );
   }
 
-  // Si consensus = partagé (tous écarts égaux) → une seule obs. synthétique.
-  if (
-    scored.length > 1 &&
-    Math.abs(maxGap - minGap) < 0.05 &&
-    strongestConsensus.length === scored.length
-  ) {
+  // Tous les topPct égaux et tous les gaps égaux → une obs. synthétique.
+  const allTopEqual = scored.every((s) => Math.abs(s.topPct - maxTopPct) < 0.05);
+  const allGapEqual = scored.every((s) => Math.abs(s.gapPct - minGap) < 0.05);
+  if (scored.length > 1 && allTopEqual && allGapEqual) {
     observations.length = 0;
     observations.push(
-      `Toutes les questions classables présentent le même écart de résultat (${maxGap.toLocaleString("fr-FR")} pts) — pas de tendance dominante distincte.`,
+      `Les ${scored.length.toLocaleString("fr-FR")} questions classables présentent le même profil de résultat (${maxTopPct.toLocaleString("fr-FR")} % en tête, écart ${minGap.toLocaleString("fr-FR")} pts).`,
     );
   }
 
   return {
     reliable,
-    reliabilityNotes: [...reliabilityNotes, ...skippedNotes.slice(0, 4)],
+    reliabilityNotes: reliabilityNotes.slice(0, 2),
+    methodologyTip:
+      `Classement sur les choix uniques d’opinion (≥ ${minVotes} votes). Consensus = part de la réponse dominante ; résultat le plus partagé = plus faible écart entre 1re et 2e option. Le seuil de votes est technique et ne garantit pas la représentativité.`,
     strongestConsensus,
     mostShared,
+    scored: scored.sort((a, b) => b.topPct - a.topPct || a.order - b.order),
     observations,
     minVotes,
     minVotesIsRepresentativenessGuarantee: false,
@@ -690,6 +691,168 @@ export function buildQuizResults(questions = []) {
 }
 
 /**
+ * Détail choix multiples — % = part des répondants ayant coché l’option (peut > 100 %).
+ * @param {Array<{
+ *   id?: string; label?: string; order?: number; type?: string;
+ *   voteCount?: number; participants?: number; participantsQuestion?: number;
+ *   options?: Array<{ id?: string; label?: string; order?: number; voteCount?: number }>;
+ * }>} questions
+ */
+export function buildMultipleChoiceDetails(questions = []) {
+  const list = (Array.isArray(questions) ? questions : []).filter(
+    (q) => normalizeAnalyticsQuestionType(q?.type) === "multiple",
+  );
+  if (!list.length) {
+    return { present: false, questions: [] };
+  }
+
+  const rows = list.map((q, i) => {
+    const order = Number.isFinite(Number(q?.order)) ? Number(q.order) : i;
+    const participants =
+      Number(q?.participants ?? q?.participantsQuestion ?? 0) || 0;
+    const selections = Number(q?.voteCount || 0) || 0;
+    const avgOptionsPerRespondent =
+      participants > 0 ? Math.round((selections / participants) * 100) / 100 : 0;
+    const options = (Array.isArray(q?.options) ? q.options : [])
+      .map((o, oi) => {
+        const voteCount = Number(o?.voteCount || 0) || 0;
+        const respondentPct =
+          participants > 0
+            ? Math.round((voteCount / participants) * 1000) / 10
+            : 0;
+        return {
+          id: o?.id != null ? String(o.id) : `opt-${oi}`,
+          label: typeof o?.label === "string" ? o.label : `Option ${oi + 1}`,
+          order: Number.isFinite(Number(o?.order)) ? Number(o.order) : oi,
+          voteCount,
+          respondentPct,
+        };
+      })
+      .sort((a, b) => {
+        const dv = b.voteCount - a.voteCount;
+        if (dv !== 0) return dv;
+        return a.order - b.order;
+      });
+
+    return {
+      id: q?.id != null ? String(q.id) : `multi-${i}`,
+      label: typeof q?.label === "string" ? q.label : "",
+      order,
+      participants,
+      selections,
+      avgOptionsPerRespondent,
+      options,
+      percentMayExceed100: true,
+    };
+  });
+
+  return {
+    present: true,
+    questions: rows.sort((a, b) => a.order - b.order),
+  };
+}
+
+/**
+ * Synthèse Analyse — KPI périmètre + quelques observations factuelles.
+ * @param {{
+ *   participantsUnique?: number;
+ *   questions?: Array<{ voteCount?: number; responseRatePct?: number }>;
+ *   participationExtremes?: { observations?: string[]; avgRatePct?: number; gapPct?: number; allRatesEqual?: boolean };
+ *   emptySelection?: boolean;
+ * }} input
+ */
+export function buildAnalysisSynthesis(input = {}) {
+  if (input.emptySelection) {
+    return {
+      kpis: {
+        participantsUnique: 0,
+        questionsCount: 0,
+        totalVotes: 0,
+        avgResponseRatePct: 0,
+      },
+      observations: [],
+    };
+  }
+  const questions = Array.isArray(input.questions) ? input.questions : [];
+  const participantsUnique = Math.max(
+    0,
+    Math.floor(Number(input.participantsUnique) || 0),
+  );
+  const totalVotes = questions.reduce(
+    (a, q) => a + (Number(q?.voteCount || 0) || 0),
+    0,
+  );
+  const extremes = input.participationExtremes || {};
+  const avgResponseRatePct =
+    Number.isFinite(Number(extremes.avgRatePct))
+      ? Number(extremes.avgRatePct)
+      : questions.length
+        ? Math.round(
+            (questions.reduce(
+              (a, q) => a + (Number(q?.responseRatePct || 0) || 0),
+              0,
+            ) /
+              questions.length) *
+              10,
+          ) / 10
+        : 0;
+
+  /** @type {string[]} */
+  const observations = [];
+  const rawObs = Array.isArray(extremes.observations) ? extremes.observations : [];
+  // Quelques obs factuelles seulement — pas de listes / pics / jargon.
+  for (const line of rawObs.slice(0, 3)) {
+    if (typeof line === "string" && line.trim()) observations.push(line.trim());
+  }
+  if (!observations.length && participantsUnique === 0 && totalVotes === 0) {
+    observations.push("Aucune participation sur le périmètre filtré.");
+  }
+
+  return {
+    kpis: {
+      participantsUnique,
+      questionsCount: questions.length,
+      totalVotes,
+      avgResponseRatePct,
+    },
+    observations,
+  };
+}
+
+/**
+ * Sous-onglets Analyse disponibles selon le périmètre.
+ * @param {{
+ *   emptySelection?: boolean;
+ *   hasFunnel?: boolean;
+ *   grandTrends?: { scored?: unknown[]; strongestConsensus?: unknown[] };
+ *   multipleResults?: { present?: boolean };
+ *   quizResults?: { present?: boolean };
+ * }} input
+ */
+export function listAnalysisSubTabs(input = {}) {
+  if (input.emptySelection) {
+    return [{ id: "synthesis", label: "Synthèse" }];
+  }
+  /** @type {Array<{ id: string; label: string }>} */
+  const tabs = [
+    { id: "synthesis", label: "Synthèse" },
+    { id: "participation", label: "Participation" },
+  ];
+  const scored = Array.isArray(input.grandTrends?.scored)
+    ? input.grandTrends.scored
+    : Array.isArray(input.grandTrends?.strongestConsensus)
+      ? input.grandTrends.strongestConsensus
+      : [];
+  if (scored.length > 0) tabs.push({ id: "trends", label: "Tendances" });
+  if (input.multipleResults?.present) {
+    tabs.push({ id: "multiple", label: "Choix multiples" });
+  }
+  if (input.quizResults?.present) tabs.push({ id: "quiz", label: "Quiz" });
+  tabs.push({ id: "chronology", label: "Chronologie" });
+  return tabs;
+}
+
+/**
  * Filtre les segments aux types pertinents (présents seulement).
  * @param {Array<{ type?: string; questions?: number }>} segments
  */
@@ -729,6 +892,8 @@ export function buildLot2aAnalyticsPayload(input = {}) {
       participationExtremes: buildParticipationExtremes([]),
       grandTrends: buildGrandTrends([]),
       quizResults: buildQuizResults([]),
+      multipleResults: buildMultipleChoiceDetails([]),
+      synthesis: buildAnalysisSynthesis({ emptySelection: true }),
       notes: [
         "Sélection vide : aucun indicateur recalculé sur ce périmètre. Elargissez les filtres.",
       ],
@@ -743,6 +908,15 @@ export function buildLot2aAnalyticsPayload(input = {}) {
   const participationExtremes = buildParticipationExtremes(questions);
   const grandTrends = buildGrandTrends(questionsWithOptions);
   const quizResults = buildQuizResults(questionsWithOptions);
+  const multipleResults = buildMultipleChoiceDetails(questionsWithOptions);
+  const synthesis = buildAnalysisSynthesis({
+    participantsUnique:
+      input.synthesisParticipantsUnique != null
+        ? input.synthesisParticipantsUnique
+        : input.participantsUnique,
+    questions,
+    participationExtremes,
+  });
 
   return {
     emptySelection: false,
@@ -750,6 +924,8 @@ export function buildLot2aAnalyticsPayload(input = {}) {
     participationExtremes,
     grandTrends,
     quizResults,
+    multipleResults,
+    synthesis,
     notes: [],
   };
 }
