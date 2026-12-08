@@ -37,7 +37,8 @@ import {
  *   options: { id: string; label: string; answers: number; percent: number; isCorrect?: boolean }[];
  *   accent: string;
  *   percentMayExceed100?: boolean;
- *   variant?: "default" | "article";
+ *   variant?: "default" | "article" | "dashboard";
+ *   percentBaseLabel?: string | null;
  * }} props
  */
 export function ResultBarsChart({
@@ -47,6 +48,7 @@ export function ResultBarsChart({
   variant = "default",
   isQuiz = false,
   quizRevealed = false,
+  percentBaseLabel = null,
 }) {
   const rows = Array.isArray(options) ? options : [];
   const maxPct = Math.max(
@@ -61,7 +63,12 @@ export function ResultBarsChart({
   );
   const resultsLeadIsTie = lead.tiedCount > 1;
   const isArticle = variant === "article";
-  const rootClass = isArticle ? "ms-r-bars ms-r-bars--article" : "ms-r-bars";
+  const isDashboard = variant === "dashboard";
+  const rootClass = isArticle
+    ? "ms-r-bars ms-r-bars--article"
+    : isDashboard
+      ? "ms-r-bars ms-r-bars--dashboard"
+      : "ms-r-bars";
   return (
     <div className={rootClass} aria-label="Graphique des résultats">
       {rows.map((opt) => {
@@ -137,7 +144,9 @@ export function ResultBarsChart({
           </div>
         );
       })}
-      {percentMayExceed100 ? (
+      {percentBaseLabel ? (
+        <p className="ms-r-note">{percentBaseLabel}</p>
+      ) : percentMayExceed100 ? (
         <p className="ms-r-note">
           Choix multiple : le total des pourcentages peut dépasser 100&nbsp;%
           (base = répondants).
@@ -157,6 +166,9 @@ export function ResultBarsChart({
         .ms-r-bars--article { gap: 0.45rem; }
         .ms-r-bars--article .ms-r-bar-label { font-size: 0.8125rem; margin-bottom: 0.15rem; }
         .ms-r-bars--article .ms-r-bar-track { height: 8px; }
+        .ms-r-bars--dashboard { gap: 0.48rem; }
+        .ms-r-bars--dashboard .ms-r-bar-label { font-size: 0.875rem; margin-bottom: 0.18rem; }
+        .ms-r-bars--dashboard .ms-r-bar-track { height: 11px; }
         .ms-r-bar-label > span:first-child {
           font-weight: 600; color: #0f172a; min-width: 0; flex: 1 1 auto;
           display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem;
@@ -179,6 +191,7 @@ export function ResultBarsChart({
         }
         .ms-r-note { margin: 0.65rem 0 0; font-size: 0.8rem; color: #64748b; line-height: 1.4; }
         .ms-r-bars--article .ms-r-note { margin-top: 0.5rem; font-size: 0.75rem; }
+        .ms-r-bars--dashboard .ms-r-note { margin-top: 0.55rem; font-size: 0.78rem; }
       `}</style>
     </div>
   );
@@ -274,6 +287,7 @@ export function VolumeHistoryChart({
  * Courbe temporelle mono-série (ex. votes admin analytics).
  * Réutilise la grille temporelle, l’échelle X proportionnelle et le remplissage
  * des périodes sans activité déjà validés pour le mini-site.
+ * `layout="dashboard"` : hauteur fixe (params privés dashboard, sans changer le mini-site).
  * @param {{
  *   points: { bucketStart?: string; value?: number; voteCount?: number }[];
  *   accent: string;
@@ -281,6 +295,8 @@ export function VolumeHistoryChart({
  *   title?: string;
  *   seriesLabel?: string;
  *   emptyLabel?: string;
+ *   mode?: "period" | "cumulative";
+ *   layout?: "default" | "dashboard";
  * }} props
  */
 export function CountHistoryChart({
@@ -290,22 +306,33 @@ export function CountHistoryChart({
   title = "Évolution des votes",
   seriesLabel = "Votes",
   emptyLabel = "Aucune donnée sur la période.",
+  mode = "period",
+  layout = "default",
 }) {
   const rawPoints = useMemo(() => {
     const list = Array.isArray(rawPointsIn) ? rawPointsIn : [];
-    return list.map((p) => ({
-      bucketStart: p?.bucketStart,
-      value: Number(p?.value ?? p?.voteCount ?? 0) || 0,
-    }));
-  }, [rawPointsIn]);
+    const mapped = list
+      .map((p) => ({
+        bucketStart: p?.bucketStart,
+        value: Number(p?.value ?? p?.voteCount ?? 0) || 0,
+      }))
+      .filter((p) => typeof p.bucketStart === "string" && p.bucketStart);
+    mapped.sort((a, b) => String(a.bucketStart).localeCompare(String(b.bucketStart)));
+    if (mode !== "cumulative") return mapped;
+    let run = 0;
+    return mapped.map((p) => {
+      run += Number(p.value) || 0;
+      return { bucketStart: p.bucketStart, value: run };
+    });
+  }, [rawPointsIn, mode]);
   const g = normalizeHistoryGranularity(granularity);
   const points = useMemo(
     () =>
       expandHistoryPointsToTimeGrid(rawPoints, g, {
-        mode: "period",
+        mode: mode === "cumulative" ? "cumulative" : "period",
         valueKeys: ["value"],
       }),
-    [rawPoints, g],
+    [rawPoints, g, mode],
   );
 
   if (points.length === 0) {
@@ -318,6 +345,12 @@ export function CountHistoryChart({
 
   const values = points.map((p) => Number(p.value) || 0);
   const yMax = niceCeil(Math.max(1, ...values));
+  const label =
+    mode === "cumulative"
+      ? seriesLabel.includes("cumul")
+        ? seriesLabel
+        : `${seriesLabel} (cumulé)`
+      : seriesLabel;
 
   return (
     <HistoryLineChart
@@ -326,16 +359,17 @@ export function CountHistoryChart({
       series={[
         {
           id: "count",
-          label: seriesLabel,
+          label: label,
           color: accent,
           dash: null,
           values,
         },
       ]}
       yMax={yMax}
-      yTickFormat={(v) => String(v)}
+      yTickFormat={(v) => String(Math.round(Number(v) || 0))}
       unitLabel=""
       granularity={g}
+      layout={layout}
     />
   );
 }
@@ -418,6 +452,7 @@ export function ProportionsHistoryChart({
  *   footNote?: string | null;
  *   overlapNote?: string | null;
  *   offsetIdenticalSeries?: boolean;
+ *   layout?: "default" | "dashboard";
  * }} props
  */
 function HistoryLineChart({
@@ -432,8 +467,10 @@ function HistoryLineChart({
   footNote = null,
   overlapNote = null,
   offsetIdenticalSeries = false,
+  layout = "default",
 }) {
   const g = normalizeHistoryGranularity(granularity);
+  const isDashboard = layout === "dashboard";
   const uid = useId();
   const wrapRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [active, setActive] = useState(
@@ -475,12 +512,18 @@ function HistoryLineChart({
   /**
    * ViewBox mobile plus large → les polices CSS SVG restent lisibles
    * (sinon 14px viewBox ≈ 6px réels sur 320px de large).
+   * Dashboard : hauteur fixe (desktop ~300 / mobile ~240), pleine largeur,
+   * sans aspect-ratio qui grossit avec la largeur du viewport.
    */
-  const w = narrow ? 420 : 720;
-  const h = narrow ? 360 : 300;
-  const pad = narrow
-    ? { t: 16, r: 14, b: 78, l: 42 }
-    : { t: 16, r: 14, b: 56, l: 48 };
+  const w = isDashboard ? (narrow ? 390 : 720) : narrow ? 420 : 720;
+  const h = isDashboard ? (narrow ? 240 : 300) : narrow ? 360 : 300;
+  const pad = isDashboard
+    ? narrow
+      ? { t: 14, r: 12, b: 52, l: 36 }
+      : { t: 14, r: 12, b: 44, l: 42 }
+    : narrow
+      ? { t: 16, r: 14, b: 78, l: 42 }
+      : { t: 16, r: 14, b: 56, l: 48 };
   const innerW = w - pad.l - pad.r;
   const innerH = h - pad.t - pad.b;
   const yTicks = buildYTicks(yMax, unitLabel);
@@ -488,15 +531,20 @@ function HistoryLineChart({
     chartWidthPx,
     narrow,
   });
-  /** Taille visuelle cible ~11–12px : fontSvg ≈ cible * (viewBoxW / largeurCSS). */
-  const tickFontPx = Math.max(
-    narrow ? 12 : 12.5,
-    Math.round(12 * (w / Math.max(220, chartWidthPx))),
-  );
-  const tickXFontPx = Math.max(
-    narrow ? 11 : 12.5,
-    Math.round(11.5 * (w / Math.max(220, chartWidthPx))),
-  );
+  /** Graduations : dashboard 11–13px ; mini-site inchangé. */
+  const tickFontPx = isDashboard
+    ? Math.min(13, Math.max(11, Math.round(12 * (w / Math.max(280, chartWidthPx)))))
+    : Math.max(
+        narrow ? 12 : 12.5,
+        Math.round(12 * (w / Math.max(220, chartWidthPx))),
+      );
+  const tickXFontPx = isDashboard
+    ? Math.min(13, Math.max(11, Math.round(11.5 * (w / Math.max(280, chartWidthPx)))))
+    : Math.max(
+        narrow ? 11 : 12.5,
+        Math.round(11.5 * (w / Math.max(220, chartWidthPx))),
+      );
+  const frameHeightPx = isDashboard ? (narrow ? 240 : 300) : null;
 
   const xAt = useCallback(
     (i) =>
@@ -555,14 +603,22 @@ function HistoryLineChart({
     activePct <= 32 ? "start" : activePct >= 68 ? "end" : "center";
 
   return (
-    <div className="ms-r-chart" aria-label={title}>
+    <div
+      className={`ms-r-chart${isDashboard ? " ms-r-chart--dashboard" : ""}`}
+      aria-label={title}
+    >
       <p className="ms-r-chart-title">{title}</p>
       {leadNote ? <p className="ms-r-note">{leadNote}</p> : null}
       {overlapNote ? <p className="ms-r-note">{overlapNote}</p> : null}
 
       <div
         ref={wrapRef}
-        className="ms-r-chart-frame"
+        className={`ms-r-chart-frame${isDashboard ? " ms-r-chart-frame--dashboard" : ""}`}
+        style={
+          frameHeightPx
+            ? { height: `${frameHeightPx}px`, width: "100%" }
+            : undefined
+        }
         onPointerMove={onPointer}
         onPointerDown={onPointer}
         onPointerLeave={() => setActive(null)}
@@ -571,7 +627,7 @@ function HistoryLineChart({
       >
         <svg
           viewBox={`0 0 ${w} ${h}`}
-          className="ms-r-svg"
+          className={`ms-r-svg${isDashboard ? " ms-r-svg--dashboard" : ""}`}
           preserveAspectRatio="xMidYMid meet"
         >
           {/* Grille + axe Y */}
@@ -791,6 +847,18 @@ function HistoryLineChart({
           background: #fff;
           border-radius: 10px;
           border: 1px solid #e2e8f0;
+        }
+        .ms-r-chart--dashboard { width: 100%; max-width: 100%; }
+        .ms-r-chart-frame--dashboard {
+          width: 100%;
+          max-width: 100%;
+          overflow: hidden;
+        }
+        .ms-r-svg--dashboard {
+          width: 100%;
+          height: 100%;
+          max-width: 100%;
+          /* Hauteur pilotée par le frame — pas d’aspect-ratio qui grossit en large. */
         }
         .ms-r-tick {
           font-size: 13px;
