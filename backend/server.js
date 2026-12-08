@@ -12901,6 +12901,63 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
   }
 });
 
+/**
+ * Lot 1 ter #06 — détail question privé organisateur (indépendant publication mini-site).
+ * Réutilise buildMinisiteResultDetail(+history) avec organizerAccess.
+ */
+app.get(
+  "/events/:eventId/analytics/questions/:pollId/detail",
+  requireAuth,
+  async (req, res) => {
+    const eventId = String(req.params.eventId || "").trim();
+    const pollId = String(req.params.pollId || "").trim();
+    try {
+      const owned = await assertEventOwnedBy(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      if (!pollId) {
+        return res.status(400).json({ error: "Question invalide." });
+      }
+      const event = await prisma.event.findUnique({
+        where: { id: eventId },
+        select: {
+          id: true,
+          slug: true,
+          isLiveConsumed: true,
+          visibility: true,
+          landingEnabled: true,
+          miniSiteTabResults: true,
+        },
+      });
+      if (!event) {
+        return res.status(404).json({ error: "Événement introuvable." });
+      }
+      const includeHistory =
+        req.query.history === "1" ||
+        req.query.history === "true" ||
+        req.query.includeHistory === "1" ||
+        req.query.history == null;
+      const built = await buildMinisiteResultDetail(prisma, event, pollId, {
+        slug: event.slug || "",
+        includeHistory,
+        organizerAccess: true,
+      });
+      if (!built.ok) {
+        return res.status(built.status || 404).json({
+          error: built.message || "Détail indisponible pour cette question.",
+          code: built.code || "NOT_FOUND",
+        });
+      }
+      res.setHeader("Cache-Control", "no-store");
+      return res.json(built.payload);
+    } catch (e) {
+      console.error("events/:eventId/analytics/questions/:pollId/detail", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
 app.get("/events/:eventId/analytics/v2/export.csv", requireAuth, async (req, res) => {
   const eventId = String(req.params.eventId || "").trim();
   try {
@@ -13040,61 +13097,86 @@ app.get("/events/:eventId/analytics/v2/export.csv", requireAuth, async (req, res
     }
     const timeline = [...timelineMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 
+    // Lot 1 ter #07 : chaque champ passé par escapeCsv (y compris `extra`
+    // qui contient des `;` internes → sinon 10 colonnes au parse).
     const escapeCsv = (v) => {
       const s = String(v ?? "");
-      if (/[;"\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+      if (/[;"\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
       return s;
     };
+    const csvRow = (cols) => cols.map(escapeCsv).join(";");
     const lines = [];
-    lines.push("section;event_title;question_order;question;type;status;metric;value;extra");
+    lines.push(
+      csvRow([
+        "section",
+        "event_title",
+        "question_order",
+        "question",
+        "type",
+        "status",
+        "metric",
+        "value",
+        "extra",
+      ]),
+    );
     timeline.forEach(([iso, c]) => {
       lines.push(
-        ["timeline", escapeCsv(event.title), "", "", "", "", escapeCsv(iso), String(c), `bucket=${bucketMin}m`].join(";"),
+        csvRow([
+          "timeline",
+          event.title,
+          "",
+          "",
+          "",
+          "",
+          iso,
+          String(c),
+          `bucket=${bucketMin}m`,
+        ]),
       );
     });
     funnel.forEach((q) => {
       lines.push(
-        [
+        csvRow([
           "funnel",
-          escapeCsv(event.title),
+          event.title,
           String(Number(q.order) + 1),
-          escapeCsv(q.label),
-          escapeCsv(q.type),
-          escapeCsv(q.status),
+          q.label,
+          q.type,
+          q.status,
           "participants",
           String(q.participants),
           `dropOffPct=${q.dropOffPct};ratePct=${q.responseRatePct}`,
-        ].join(";"),
+        ]),
       );
     });
     under.forEach((q) => {
       lines.push(
-        [
+        csvRow([
           "insight_under",
-          escapeCsv(event.title),
+          event.title,
           String(Number(q.order) + 1),
-          escapeCsv(q.label),
-          escapeCsv(q.type),
-          escapeCsv(q.status),
+          q.label,
+          q.type,
+          q.status,
           "responseRatePct",
           String(q.responseRatePct),
           `threshold<=${underThresholdPct}`,
-        ].join(";"),
+        ]),
       );
     });
     top.forEach((q) => {
       lines.push(
-        [
+        csvRow([
           "insight_top",
-          escapeCsv(event.title),
+          event.title,
           String(Number(q.order) + 1),
-          escapeCsv(q.label),
-          escapeCsv(q.type),
-          escapeCsv(q.status),
+          q.label,
+          q.type,
+          q.status,
           "responseRatePct",
           String(q.responseRatePct),
           `threshold>=${topThresholdPct}`,
-        ].join(";"),
+        ]),
       );
     });
     const filename = `avote-analytics-v2-${eventId}.csv`;
@@ -13632,14 +13714,15 @@ app.get("/events/:eventId/analytics/export.csv", requireAuth, async (req, res) =
 
     const escapeCsv = (v) => {
       const s = String(v ?? "");
-      if (/[;"\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+      if (/[;"\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
       return s;
     };
+    const csvRow = (cols) => cols.map(escapeCsv).join(";");
 
     /** @type {string[]} */
     const rows = [];
     rows.push(
-      [
+      csvRow([
         "event_title",
         "question_order",
         "question",
@@ -13648,7 +13731,7 @@ app.get("/events/:eventId/analytics/export.csv", requireAuth, async (req, res) =
         "option",
         "votes",
         "pct",
-      ].join(";"),
+      ]),
     );
     event.polls.forEach((p, i) => {
       const qLabel =
@@ -13658,16 +13741,16 @@ app.get("/events/:eventId/analytics/export.csv", requireAuth, async (req, res) =
       const totalVotes = p._count?.votes ?? 0;
       if (!Array.isArray(p.options) || p.options.length === 0) {
         rows.push(
-          [
-            escapeCsv(event.title),
+          csvRow([
+            event.title,
             String((typeof p.order === "number" ? p.order : i) + 1),
-            escapeCsv(qLabel),
-            escapeCsv(p.status),
+            qLabel,
+            p.status,
             "",
             "",
             "0",
             "0",
-          ].join(";"),
+          ]),
         );
         return;
       }
@@ -13675,16 +13758,16 @@ app.get("/events/:eventId/analytics/export.csv", requireAuth, async (req, res) =
         const votes = o._count?.votes ?? 0;
         const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 1000) / 10 : 0;
         rows.push(
-          [
-            escapeCsv(event.title),
+          csvRow([
+            event.title,
             String((typeof p.order === "number" ? p.order : i) + 1),
-            escapeCsv(qLabel),
-            escapeCsv(p.status),
+            qLabel,
+            p.status,
             String((typeof o.order === "number" ? o.order : oi) + 1),
-            escapeCsv(o.label),
+            o.label,
             String(votes),
             String(pct),
-          ].join(";"),
+          ]),
         );
       });
     });

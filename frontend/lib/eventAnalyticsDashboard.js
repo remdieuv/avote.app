@@ -1,5 +1,5 @@
 /**
- * Helpers purs — dashboard stats événement (Lot 1 bis).
+ * Helpers purs — dashboard stats événement (Lot 1 bis / Lot 1 ter).
  * Aucune dépendance React ; utilisable en tests Node.
  */
 
@@ -90,7 +90,21 @@ export function formatPeakLines(series) {
 }
 
 /**
- * Synthèse factuelle événement (pas de recommandation).
+ * Libellé court question (intitulé réel si utile).
+ * @param {{ label?: string; order?: number }} q
+ * @param {number} fallbackIndex
+ */
+export function questionTitleShort(q, fallbackIndex = 0) {
+  const label = typeof q?.label === "string" ? q.label.trim() : "";
+  const n = Number(q?.order ?? fallbackIndex) + 1;
+  if (!label) return `Question #${n}`;
+  const clipped = label.length > 72 ? `${label.slice(0, 69)}…` : label;
+  return `#${n} « ${clipped} »`;
+}
+
+/**
+ * Synthèse factuelle événement (Lot 1 ter) — pas de recommandation,
+ * pas de répétition KPI, pas de « plus suivie #1 » si 1 Q ou taux égaux.
  * @param {{
  *   summary?: { participantsUnique?: number; totalVotes?: number; questionsCount?: number; avgResponseRatePct?: number };
  *   questions?: Array<{ responseRatePct?: number; voteCount?: number; label?: string; order?: number }>;
@@ -112,40 +126,54 @@ export function buildEventSynthesis(input = {}) {
     ];
   }
 
-  lines.push(
-    `${participants.toLocaleString("fr-FR")} participant${participants > 1 ? "s" : ""} unique${participants > 1 ? "s" : ""} · ${votes.toLocaleString("fr-FR")} vote${votes > 1 ? "s" : ""} · ${qCount.toLocaleString("fr-FR")} question${qCount > 1 ? "s" : ""}.`,
-  );
+  // Pas de ligne qui répète les KPI déjà affichés au-dessus.
 
-  if (qCount > 0 && Number.isFinite(Number(summary.avgResponseRatePct))) {
+  if (questions.length) {
+    const rates = questions.map((q) => Number(q.responseRatePct || 0) || 0);
+    const allEqual =
+      rates.length > 0 && rates.every((r) => Math.abs(r - rates[0]) < 0.05);
+    if (questions.length === 1) {
+      const q = questions[0];
+      const rate = rates[0];
+      lines.push(
+        `${questionTitleShort(q, 0)} : taux de participation ${rate.toLocaleString("fr-FR")} %.`,
+      );
+    } else if (allEqual) {
+      lines.push(
+        `Les ${questions.length.toLocaleString("fr-FR")} questions ont obtenu un taux de ${rates[0].toLocaleString("fr-FR")} %.`,
+      );
+    } else {
+      const ranked = [...questions].sort(
+        (a, b) => (b.responseRatePct || 0) - (a.responseRatePct || 0),
+      );
+      const top = ranked[0];
+      const low = ranked[ranked.length - 1];
+      if (top && Number(top.responseRatePct || 0) > 0) {
+        lines.push(
+          `Question la plus suivie : ${questionTitleShort(top)} (${Number(top.responseRatePct || 0).toLocaleString("fr-FR")} %).`,
+        );
+      }
+      if (
+        low &&
+        Number(low.responseRatePct || 0) < Number(top?.responseRatePct || 0)
+      ) {
+        lines.push(
+          `Question la moins suivie : ${questionTitleShort(low)} (${Number(low.responseRatePct || 0).toLocaleString("fr-FR")} %).`,
+        );
+      }
+    }
+  } else if (qCount > 0 && Number.isFinite(Number(summary.avgResponseRatePct))) {
     lines.push(
       `Taux moyen de participation mesuré : ${Number(summary.avgResponseRatePct).toLocaleString("fr-FR")} %.`,
     );
   }
 
-  if (questions.length) {
-    const ranked = [...questions].sort(
-      (a, b) => (b.responseRatePct || 0) - (a.responseRatePct || 0),
-    );
-    const top = ranked[0];
-    const low = ranked[ranked.length - 1];
-    if (top && Number(top.responseRatePct || 0) > 0) {
-      lines.push(
-        `Question la plus suivie : #${Number(top.order ?? 0) + 1} (${Number(top.responseRatePct || 0).toLocaleString("fr-FR")} %).`,
-      );
-    }
-    if (
-      low &&
-      ranked.length > 1 &&
-      Number(low.responseRatePct || 0) < Number(top?.responseRatePct || 0)
-    ) {
-      lines.push(
-        `Question la moins suivie : #${Number(low.order ?? 0) + 1} (${Number(low.responseRatePct || 0).toLocaleString("fr-FR")} %).`,
-      );
-    }
-  }
-
   const peaks = formatPeakLines(timeline);
   for (const p of peaks) lines.push(p);
+
+  if (!lines.length) {
+    return ["Données de participation présentes, sans écart notable à signaler."];
+  }
 
   return lines;
 }
@@ -209,4 +237,59 @@ export function sortResultOptions(options) {
     if (dv !== 0) return dv;
     return (a.order || 0) - (b.order || 0);
   });
+}
+
+/**
+ * Échappe un champ CSV délimité par `;` (Lot 1 ter #07).
+ * Protège quotes, `;` et retours ligne.
+ * @param {unknown} v
+ */
+export function escapeAnalyticsCsvField(v) {
+  const s = String(v ?? "");
+  if (/[;"\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+/**
+ * @param {unknown[]} cols
+ */
+export function joinAnalyticsCsvRow(cols) {
+  return (Array.isArray(cols) ? cols : []).map(escapeAnalyticsCsvField).join(";");
+}
+
+/**
+ * Parse une ligne CSV `;` en respectant les guillemets.
+ * @param {string} line
+ * @returns {string[]}
+ */
+export function parseAnalyticsCsvRow(line) {
+  const raw = String(line ?? "");
+  /** @type {string[]} */
+  const out = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (raw[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ";") {
+      out.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
 }
