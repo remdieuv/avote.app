@@ -622,7 +622,7 @@ function OverviewTab({
               padding: "0.35rem 0.65rem",
               fontSize: "0.78rem",
               fontWeight: 700,
-              cursor: pointer,
+              cursor: "pointer",
             }}
           >
             Voir tous les résultats
