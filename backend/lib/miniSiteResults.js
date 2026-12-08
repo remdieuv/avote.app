@@ -447,21 +447,34 @@ async function buildMinisiteResultDetail(db, event, pollId, ctx) {
   if (!poll || poll.eventId !== event.id) {
     return { ok: false, status: 404 };
   }
-  if (
-    !isPollPubliclyExposable({
-      event,
-      poll,
-      surface: PUBLIC_POLL_SURFACE.SHARE_RESULT,
-    }) ||
-    !isMinisiteResultsSupportedType(poll.type)
-  ) {
-    return { ok: false, status: 404 };
+  const organizerAccess = ctx.organizerAccess === true;
+  // Accès organisateur (dashboard analytics) : indépendant de la publication mini-site.
+  if (!organizerAccess) {
+    if (
+      !isPollPubliclyExposable({
+        event,
+        poll,
+        surface: PUBLIC_POLL_SURFACE.SHARE_RESULT,
+      }) ||
+      !isMinisiteResultsSupportedType(poll.type)
+    ) {
+      return { ok: false, status: 404 };
+    }
+  } else if (!isMinisiteResultsSupportedType(poll.type)) {
+    return {
+      ok: false,
+      status: 404,
+      code: "UNSUPPORTED_TYPE",
+      message: "Type de question non restitutable en détail graphique.",
+    };
   }
 
   const isTestMode = event.isLiveConsumed === false;
   const agg = await fetchPollVoteAggregates(db, poll.id);
   const result = buildPublicResultPayload(poll, agg, { isTestMode });
-  result.sharePath = `/e/${encodeURIComponent(ctx.slug)}/resultats/${encodeURIComponent(poll.id)}`;
+  result.sharePath = organizerAccess
+    ? null
+    : `/e/${encodeURIComponent(ctx.slug)}/resultats/${encodeURIComponent(poll.id)}`;
 
   let history = null;
   if (ctx.includeHistory === true) {
@@ -475,8 +488,9 @@ async function buildMinisiteResultDetail(db, event, pollId, ctx) {
     ok: true,
     payload: {
       enabled: true,
-      slug: ctx.slug,
+      slug: ctx.slug || null,
       isTestMode,
+      privateOrganizer: organizerAccess,
       result,
       history,
     },

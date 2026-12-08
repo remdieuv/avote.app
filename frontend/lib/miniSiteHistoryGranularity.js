@@ -48,6 +48,14 @@ export function historyGranularityLabelFr(raw) {
 }
 
 /**
+ * Libellé dashboard : « Intervalle de mesure : … » (Lot 1 ter).
+ * @param {unknown} raw
+ */
+export function historyMeasureIntervalLabelFr(raw) {
+  return `Intervalle de mesure : ${historyGranularityLabelFr(raw)}`;
+}
+
+/**
  * @param {string | null | undefined} iso
  */
 function parseBucketDate(iso) {
@@ -147,6 +155,23 @@ export function formatHistoryBucketTooltip(iso, granularity) {
     minute: "2-digit",
     ...(g === "10s" ? { second: "2-digit" } : null),
   });
+}
+
+/**
+ * Plafond Y serré pour le dashboard analytics (pas le mini-site).
+ * Ex. max 2 → 2 (pas 5) ; 1008 → ~1250 (pas 2000) ; 3008 → ~3250 (pas 5000).
+ * @param {number} max
+ * @returns {number}
+ */
+export function niceCeilDashboardCounts(max) {
+  const raw = Number(max);
+  if (!Number.isFinite(raw) || raw <= 0) return 1;
+  const ceil = Math.max(1, Math.ceil(raw));
+  if (ceil <= 12) return ceil;
+  const target = Math.ceil(ceil * 1.06);
+  const mag = 10 ** Math.floor(Math.log10(target));
+  const step = mag >= 100 ? mag / 4 : mag >= 10 ? mag / 2 : 1;
+  return Math.ceil(target / step) * step;
 }
 
 /**

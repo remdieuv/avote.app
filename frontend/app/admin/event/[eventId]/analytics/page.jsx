@@ -5,7 +5,9 @@ import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CountHistoryChart,
+  ProportionsHistoryChart,
   ResultBarsChart,
+  VolumeHistoryChart,
 } from "@/components/minisite/MiniSiteResultsCharts";
 import { ADMIN_CONTENT_PADDING } from "@/lib/adminLayout";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
@@ -17,7 +19,7 @@ import {
   sortResultOptions,
 } from "@/lib/eventAnalyticsDashboard";
 import { getEventUxState } from "@/lib/eventUxState";
-import { historyGranularityLabelFr } from "@/lib/miniSiteHistoryGranularity";
+import { historyMeasureIntervalLabelFr } from "@/lib/miniSiteHistoryGranularity";
 
 const ACCENT = "#7c3aed";
 
@@ -520,7 +522,7 @@ export default function EventAnalyticsPage() {
             />
           ) : null}
           {tab === "results" ? (
-            <ResultsTab questions={questions} isMobile={isMobile} />
+            <ResultsTab eventId={eventId} questions={questions} isMobile={isMobile} />
           ) : null}
           {tab === "analysis" ? (
             <AnalysisTab
@@ -734,9 +736,6 @@ function OverviewTab({
 
       <section className="av-analytics-card av-analytics-card-pad">
         <h2 className="av-analytics-section-title">Synthèse de l’événement</h2>
-        <p className="av-analytics-section-sub">
-          Lecture factuelle des indicateurs — sans recommandation.
-        </p>
         <div style={{ display: "grid", gap: "0.4rem" }}>
           {synthesis.map((line, idx) => (
             <p key={idx} className="av-analytics-body" style={{ margin: 0 }}>
@@ -749,7 +748,7 @@ function OverviewTab({
       <section className="av-analytics-card av-analytics-card-pad">
         <h2 className="av-analytics-section-title">Activité dans le temps</h2>
         <p className="av-analytics-section-sub">
-          Granularité automatique : {historyGranularityLabelFr(timelineGranularity)}
+          {historyMeasureIntervalLabelFr(timelineGranularity)}
         </p>
         {analysisLoading && timelineSeries.length === 0 ? (
           <p className="av-analytics-muted">Chargement du graphique…</p>
@@ -829,8 +828,7 @@ function ParticipationTab({
       <section className="av-analytics-card av-analytics-card-pad">
         <h2 className="av-analytics-section-title">Courbe de participation</h2>
         <p className="av-analytics-section-sub">
-          Granularité automatique : {historyGranularityLabelFr(timelineGranularity)} · zéros
-          visibles en période · plateau en cumulé
+          {historyMeasureIntervalLabelFr(timelineGranularity)}
         </p>
         <div className="av-analytics-mode-switch" role="group" aria-label="Mode de courbe">
           <button
@@ -921,7 +919,7 @@ function mapQuestionOptionsForBars(q) {
   };
 }
 
-function ResultsTab({ questions, isMobile }) {
+function ResultsTab({ eventId, questions, isMobile }) {
   const [openDetailId, setOpenDetailId] = useState(null);
 
   if (!questions.length) {
@@ -1030,62 +1028,237 @@ function ResultsTab({ questions, isMobile }) {
               </p>
             )}
             {detailOpen ? (
-              <div
-                style={{
-                  marginTop: "0.85rem",
-                  paddingTop: "0.75rem",
-                  borderTop: "1px solid #ede9fe",
-                  display: "grid",
-                  gap: "0.45rem",
-                }}
-              >
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: "0.8125rem",
-                    fontWeight: 700,
-                    color: "#5b21b6",
-                  }}
-                >
-                  Détail organisateur (privé)
-                </p>
-                {!hasVotes || !hasOptions ? (
-                  <p className="av-analytics-muted" style={{ margin: 0 }}>
-                    Données absentes pour cette question — aucun vote ou aucune option
-                    enregistrée.
-                  </p>
-                ) : (
-                  <div style={{ display: "grid", gap: "0.35rem" }}>
-                    {options.map((o) => (
-                      <div
-                        key={o.id}
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "minmax(0, 1fr) auto auto",
-                          gap: "0.55rem",
-                          alignItems: "center",
-                          fontSize: "0.875rem",
-                          color: "#334155",
-                        }}
-                      >
-                        <span style={{ fontWeight: 650, minWidth: 0 }}>{o.label}</span>
-                        <span style={{ fontWeight: 700, color: "#1e1b4b" }}>
-                          {o.answers}{" "}
-                          {isMulti ? "réponse(s)" : "vote(s)"}
-                        </span>
-                        <span style={{ fontWeight: 800, color: "#5b21b6" }}>
-                          {Number(o.percent).toLocaleString("fr-FR")} %
-                          {isMulti ? " des participants" : ""}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <OrganizerQuestionDetail
+                eventId={eventId}
+                pollId={q.id}
+                fallbackOptions={options}
+                isMulti={isMulti}
+                hasVotes={hasVotes}
+                hasOptions={hasOptions}
+              />
             ) : null}
           </article>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Détail privé organisateur — réutilise VolumeHistoryChart / ProportionsHistoryChart
+ * + API auth `/analytics/questions/:pollId/detail` (indépendant publication mini-site).
+ */
+function OrganizerQuestionDetail({
+  eventId,
+  pollId,
+  fallbackOptions,
+  isMulti,
+  hasVotes,
+  hasOptions,
+}) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(/** @type {string | null} */ (null));
+  const [payload, setPayload] = useState(/** @type {any} */ (null));
+  const [volumeMode, setVolumeMode] = useState(
+    /** @type {"cumulative" | "period"} */ ("cumulative"),
+  );
+
+  useEffect(() => {
+    if (!eventId || !pollId) {
+      setLoading(false);
+      setError("Identifiant de question manquant.");
+      return undefined;
+    }
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/questions/${encodeURIComponent(pollId)}/detail?history=1`,
+        );
+        const body = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok) {
+          throw new Error(
+            typeof body?.error === "string"
+              ? body.error
+              : `Erreur ${res.status}`,
+          );
+        }
+        setPayload(body);
+      } catch (e) {
+        if (cancelled) return;
+        setPayload(null);
+        setError(e?.message || "Détail indisponible.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, pollId]);
+
+  const result = payload?.result || null;
+  const history = payload?.history || null;
+  const historyPoints = Array.isArray(history?.volume) ? history.volume : [];
+  const hasHistoryVotes = historyPoints.some(
+    (p) =>
+      (Number(p.cumulativeAnswers) || 0) > 0 ||
+      (Number(p.cumulativeRespondents) || 0) > 0,
+  );
+  const showHistoryCharts = hasHistoryVotes && historyPoints.length >= 2;
+  const singlePointOnly = hasHistoryVotes && historyPoints.length === 1;
+  const detailOptions = Array.isArray(result?.options)
+    ? result.options.map((o) => ({
+        id: o.id,
+        label: o.label,
+        answers: Number(o.answers) || 0,
+        percent: Number(o.percent) || 0,
+        isCorrect: Boolean(o.isCorrect),
+      }))
+    : fallbackOptions;
+
+  return (
+    <div
+      style={{
+        marginTop: "0.85rem",
+        paddingTop: "0.75rem",
+        borderTop: "1px solid #ede9fe",
+        display: "grid",
+        gap: "0.85rem",
+      }}
+    >
+      <p style={{ margin: 0, fontSize: "0.8125rem", fontWeight: 700, color: "#5b21b6" }}>
+        Détail organisateur (privé)
+      </p>
+      {loading ? <p className="av-analytics-muted" style={{ margin: 0 }}>Chargement du détail…</p> : null}
+      {error ? (
+        <p className="av-analytics-error" style={{ margin: 0 }}>
+          {error}
+          {!hasVotes || !hasOptions
+            ? " — données absentes pour cette question."
+            : ""}
+        </p>
+      ) : null}
+      {!loading && !error ? (
+        <>
+          <div>
+            <h3 className="av-analytics-section-title" style={{ fontSize: "0.95rem" }}>
+              Résultats par réponse
+            </h3>
+            {detailOptions.length ? (
+              <ResultBarsChart
+                options={detailOptions}
+                accent={ACCENT}
+                variant="dashboard"
+                percentMayExceed100={Boolean(result?.percentMayExceed100) || isMulti}
+                percentBaseLabel={
+                  result?.percentMayExceed100 || isMulti
+                    ? "Choix multiple : % = part des participants (base = répondants)."
+                    : null
+                }
+                isQuiz={String(result?.type || "").toUpperCase() === "QUIZ"}
+                quizRevealed={Boolean(result?.quizRevealed)}
+              />
+            ) : (
+              <p className="av-analytics-muted" style={{ margin: 0 }}>
+                Données absentes — aucune option enregistrée.
+              </p>
+            )}
+          </div>
+
+          {showHistoryCharts ? (
+            <>
+              <div>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "0.55rem",
+                    flexWrap: "wrap",
+                    marginBottom: "0.45rem",
+                  }}
+                >
+                  <h3 className="av-analytics-section-title" style={{ margin: 0, fontSize: "0.95rem" }}>
+                    Évolution des votes
+                  </h3>
+                  <div className="av-analytics-mode-switch" role="group" aria-label="Mode détail">
+                    <button
+                      type="button"
+                      className={volumeMode === "period" ? "is-active" : ""}
+                      onClick={() => setVolumeMode("period")}
+                    >
+                      Par période
+                    </button>
+                    <button
+                      type="button"
+                      className={volumeMode === "cumulative" ? "is-active" : ""}
+                      onClick={() => setVolumeMode("cumulative")}
+                    >
+                      Cumulé
+                    </button>
+                  </div>
+                </div>
+                <p className="av-analytics-section-sub">
+                  {historyMeasureIntervalLabelFr(history?.granularity)}
+                </p>
+                <VolumeHistoryChart
+                  volume={history.volume}
+                  accent={ACCENT}
+                  mode={volumeMode}
+                  granularity={
+                    typeof history.granularity === "string"
+                      ? history.granularity
+                      : undefined
+                  }
+                  layout="dashboard"
+                />
+              </div>
+              <div>
+                <h3 className="av-analytics-section-title" style={{ fontSize: "0.95rem" }}>
+                  Proportions dans le temps
+                </h3>
+                <ProportionsHistoryChart
+                  series={history.options || []}
+                  options={(result?.options || detailOptions).map((o) => ({
+                    id: o.id,
+                    label: o.label,
+                  }))}
+                  accent={ACCENT}
+                  granularity={
+                    typeof history.granularity === "string"
+                      ? history.granularity
+                      : undefined
+                  }
+                  disclaimer={
+                    typeof history.disclaimer === "string"
+                      ? history.disclaimer
+                      : undefined
+                  }
+                  percentMayExceed100={Boolean(history.percentMayExceed100)}
+                  layout="dashboard"
+                />
+              </div>
+            </>
+          ) : null}
+
+          {singlePointOnly ? (
+            <p className="av-analytics-muted" style={{ margin: 0 }}>
+              Un seul point temporel disponible — courbe d’évolution non affichée (règle
+              mini-site conservée).
+            </p>
+          ) : null}
+
+          {!showHistoryCharts && !singlePointOnly && hasVotes ? (
+            <p className="av-analytics-muted" style={{ margin: 0 }}>
+              Historique temporel insuffisant pour cette question.
+            </p>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 }
@@ -1300,7 +1473,7 @@ function AnalysisTab({
           <section className="av-analytics-card av-analytics-card-pad">
             <h2 className="av-analytics-section-title">Activité filtrée</h2>
             <p className="av-analytics-section-sub">
-              Granularité automatique : {historyGranularityLabelFr(timelineGranularity)}
+              {historyMeasureIntervalLabelFr(timelineGranularity)}
             </p>
             <CountHistoryChart
               points={timelineSeries}
@@ -1642,53 +1815,73 @@ function ParticipationByQuestion({ rows }) {
   const max = Math.max(1, ...rows.map((r) => Number(r?.participants || 0)));
   return (
     <div style={{ display: "grid", gap: "0.45rem" }}>
-      {rows.map((r, idx) => (
-        <div
-          key={r?.questionId || idx}
-          style={{
-            display: "grid",
-            gap: "0.32rem",
-            padding: "0.38rem 0.44rem",
-            border: "1px solid #e9e0ff",
-            borderRadius: "9px",
-            background: "#fff",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-            <span style={{ fontSize: "0.75rem", color: "#7c3aed", fontWeight: 700 }}>
-              #{Number(r?.order ?? idx) + 1}
-            </span>
-            <strong style={{ fontSize: "0.8rem", color: "#1e1b4b", flex: 1 }}>
-              {r?.label || `Question ${idx + 1}`}
-            </strong>
-            <span style={{ fontSize: "0.75rem", color: "#475569", fontWeight: 700 }}>
-              {r?.participants || 0}
-            </span>
-          </div>
+      {rows.map((r, idx) => {
+        const n = Number(r?.participants || 0) || 0;
+        const rate = Number(r?.responseRatePct || 0) || 0;
+        return (
           <div
+            key={r?.questionId || r?.id || idx}
             style={{
-              height: "8px",
-              borderRadius: "999px",
-              background: "#f5f3ff",
-              overflow: "hidden",
+              display: "grid",
+              gap: "0.32rem",
+              padding: "0.38rem 0.44rem",
+              border: "1px solid #e9e0ff",
+              borderRadius: "9px",
+              background: "#fff",
             }}
           >
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+              <span style={{ fontSize: "0.75rem", color: "#7c3aed", fontWeight: 700 }}>
+                #{Number(r?.order ?? idx) + 1}
+              </span>
+              <strong
+                style={{
+                  fontSize: "0.8rem",
+                  color: "#1e1b4b",
+                  flex: 1,
+                  minWidth: 0,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {r?.label || `Question ${idx + 1}`}
+              </strong>
+              <span
+                style={{
+                  fontSize: "0.75rem",
+                  color: "#5b21b6",
+                  fontWeight: 800,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {n.toLocaleString("fr-FR")} participant{n > 1 ? "s" : ""} ·{" "}
+                {rate.toLocaleString("fr-FR")} %
+              </span>
+            </div>
             <div
               style={{
-                height: "100%",
-                width: `${Math.max(3, Math.round(((r?.participants || 0) / max) * 100))}%`,
-                background: `linear-gradient(90deg, #a78bfa, ${ACCENT})`,
+                height: "8px",
+                borderRadius: "999px",
+                background: "#f5f3ff",
+                overflow: "hidden",
               }}
-            />
+            >
+              <div
+                style={{
+                  height: "100%",
+                  width: `${Math.max(3, Math.round((n / max) * 100))}%`,
+                  background: `linear-gradient(90deg, #a78bfa, ${ACCENT})`,
+                }}
+              />
+            </div>
+            {idx > 0 && Number(r?.dropOffPct || 0) > 0 ? (
+              <span style={{ fontSize: "0.72rem", color: "#be123c", fontWeight: 700 }}>
+                Baisse vs question précédente :{" "}
+                {Number(r?.dropOffPct || 0).toLocaleString("fr-FR")} %
+              </span>
+            ) : null}
           </div>
-          {idx > 0 && Number(r?.dropOffPct || 0) > 0 ? (
-            <span style={{ fontSize: "0.72rem", color: "#be123c", fontWeight: 700 }}>
-              Baisse vs question précédente :{" "}
-              {Number(r?.dropOffPct || 0).toLocaleString("fr-FR")} %
-            </span>
-          ) : null}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

@@ -129,7 +129,8 @@
     "test:event-analytics-lot1": "node scripts/test-event-analytics-dashboard-lot1.mjs",
     "test:event-analytics-pointer": "node scripts/test-event-analytics-pointer-crash.mjs",
     "test:event-analytics-lot1-bis": "node scripts/test-event-analytics-lot1-bis.mjs",
-    "test:event-analytics-lot1-bis-charts": "node scripts/test-event-analytics-lot1-bis-charts.mjs"
+    "test:event-analytics-lot1-bis-charts": "node scripts/test-event-analytics-lot1-bis-charts.mjs",
+    "test:event-analytics-lot1-ter": "node scripts/test-event-analytics-lot1-ter.mjs"
   },
   "dependencies": {
     "@tiptap/extension-link": "^2.27.3",

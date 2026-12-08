@@ -16,6 +16,7 @@ import {
   formatHistoryBucketTooltip,
   historyBucketsShareSameDay,
   historyTimeScaleRatio,
+  niceCeilDashboardCounts,
   normalizeHistoryGranularity,
   pickHistoryXTickIndexes,
 } from "@/lib/miniSiteHistoryGranularity";
@@ -204,6 +205,7 @@ export function ResultBarsChart({
  *   accent: string;
  *   mode?: "cumulative" | "period";
  *   granularity?: string;
+ *   layout?: "default" | "dashboard";
  * }} props
  */
 export function VolumeHistoryChart({
@@ -211,6 +213,7 @@ export function VolumeHistoryChart({
   accent,
   mode = "cumulative",
   granularity,
+  layout = "default",
 }) {
   const rawPoints = Array.isArray(volume) ? volume : [];
   const g = normalizeHistoryGranularity(granularity);
@@ -252,9 +255,9 @@ export function VolumeHistoryChart({
 
   if (points.length === 0) return null;
 
-  const yMax = niceCeil(
-    Math.max(1, ...series.flatMap((s) => s.values)),
-  );
+  const peak = Math.max(1, ...series.flatMap((s) => s.values));
+  const yMax =
+    layout === "dashboard" ? niceCeilDashboardCounts(peak) : niceCeil(peak);
   const overlapIdentical =
     series[0].values.length > 0 &&
     series[0].values.every((v, i) => v === series[1].values[i]);
@@ -270,9 +273,10 @@ export function VolumeHistoryChart({
       buckets={points.map((p) => p.bucketStart)}
       series={series}
       yMax={yMax}
-      yTickFormat={(v) => String(v)}
+      yTickFormat={(v) => String(Math.round(Number(v) || 0))}
       unitLabel=""
       granularity={g}
+      layout={layout}
       overlapNote={
         overlapIdentical
           ? "Les courbes se superposent : répondants et réponses sont identiques à chaque date."
@@ -344,7 +348,9 @@ export function CountHistoryChart({
   }
 
   const values = points.map((p) => Number(p.value) || 0);
-  const yMax = niceCeil(Math.max(1, ...values));
+  const peak = Math.max(1, ...values);
+  const yMax =
+    layout === "dashboard" ? niceCeilDashboardCounts(peak) : niceCeil(peak);
   const label =
     mode === "cumulative"
       ? seriesLabel.includes("cumul")
@@ -383,6 +389,7 @@ export function CountHistoryChart({
  *   disclaimer?: string;
  *   percentMayExceed100?: boolean;
  *   granularity?: string;
+ *   layout?: "default" | "dashboard";
  * }} props
  */
 export function ProportionsHistoryChart({
@@ -392,6 +399,7 @@ export function ProportionsHistoryChart({
   disclaimer,
   percentMayExceed100,
   granularity,
+  layout = "default",
 }) {
   const rawPoints = Array.isArray(series) ? series : [];
   const opts = Array.isArray(options) ? options : [];
@@ -429,6 +437,7 @@ export function ProportionsHistoryChart({
       yTickFormat={(v) => `${v}\u00A0%`}
       unitLabel="%"
       granularity={g}
+      layout={layout}
       leadNote={disclaimer || null}
       footNote={
         percentMayExceed100
@@ -512,10 +521,16 @@ function HistoryLineChart({
   /**
    * ViewBox mobile plus large → les polices CSS SVG restent lisibles
    * (sinon 14px viewBox ≈ 6px réels sur 320px de large).
-   * Dashboard : hauteur fixe (desktop ~300 / mobile ~240), pleine largeur,
-   * sans aspect-ratio qui grossit avec la largeur du viewport.
+   * Dashboard : hauteur fixe (desktop ~300 / mobile ~240) ; largeur viewBox =
+   * largeur réelle du conteneur (ResizeObserver) pour remplir la surface
+   * sans étirer le SVG ni laisser de bandes vides (Lot 1 ter #01).
+   * Un seul point : xAt centre via historyTimeScaleRatio — conservé.
    */
-  const w = isDashboard ? (narrow ? 390 : 720) : narrow ? 420 : 720;
+  const w = isDashboard
+    ? Math.max(narrow ? 280 : 320, Math.round(chartWidthPx) || (narrow ? 390 : 720))
+    : narrow
+      ? 420
+      : 720;
   const h = isDashboard ? (narrow ? 240 : 300) : narrow ? 360 : 300;
   const pad = isDashboard
     ? narrow
