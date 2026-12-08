@@ -12974,8 +12974,11 @@ app.get("/events/:eventId/analytics/v2/export.csv", requireAuth, async (req, res
       return true;
     });
     const pollIds = polls.map((p) => p.id);
-    const { participantsUnique, byPoll: pollAgg } =
-      await fetchAnalyticsParticipantsByPoll(prisma, pollIds, { from, to });
+    // pollIds vide : pas de crash — timeline/agrégats vides (export CSV minimal).
+    const [{ participantsUnique, byPoll: pollAgg }, minuteBuckets] = await Promise.all([
+      fetchAnalyticsParticipantsByPoll(prisma, pollIds, { from, to }),
+      fetchAnalyticsVoteTimelineMinutes(prisma, pollIds, { from, to }),
+    ]);
     const rowsByQuestion = polls.map((p, i) => {
       const agg = pollAgg.get(p.id);
       const participants = agg?.participants ?? 0;
@@ -13010,8 +13013,13 @@ app.get("/events/:eventId/analytics/v2/export.csv", requireAuth, async (req, res
       .filter((q) => q.responseRatePct >= topThresholdPct)
       .slice(0, 5);
 
-    const firstVoteAt = votes[0]?.createdAt ? new Date(votes[0].createdAt) : null;
-    const lastVoteAt = votes[votes.length - 1]?.createdAt ? new Date(votes[votes.length - 1].createdAt) : null;
+    // Avant : variable `votes` non définie → ReferenceError → {"error":"Erreur serveur."}
+    // Aligné sur GET /analytics/v2 : buckets minute puis agrégation.
+    const firstVoteAt = minuteBuckets[0]?.bucketStart ?? null;
+    const lastVoteAt =
+      minuteBuckets.length > 0
+        ? minuteBuckets[minuteBuckets.length - 1].bucketStart
+        : null;
     let bucketMin = 1;
     if (firstVoteAt && lastVoteAt) {
       const mins = Math.max(1, Math.ceil((lastVoteAt.getTime() - firstVoteAt.getTime()) / 60000));
@@ -13026,9 +13034,9 @@ app.get("/events/:eventId/analytics/v2/export.csv", requireAuth, async (req, res
       d.setMinutes(Math.floor(d.getMinutes() / bucketMin) * bucketMin);
       return d.toISOString();
     };
-    for (const v of votes) {
-      const k = bucketStartIso(v.createdAt);
-      timelineMap.set(k, (timelineMap.get(k) || 0) + 1);
+    for (const row of minuteBuckets) {
+      const k = bucketStartIso(row.bucketStart);
+      timelineMap.set(k, (timelineMap.get(k) || 0) + (row.voteCount || 0));
     }
     const timeline = [...timelineMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 
