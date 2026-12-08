@@ -1580,7 +1580,8 @@ function AnalysisTab({
           <section className="av-analytics-card av-analytics-card-pad">
             <h2 className="av-analytics-section-title">Grandes tendances</h2>
             <p className="av-analytics-section-sub">
-              Consensus et résultat le plus partagé — types à base % votes uniquement (multi exclu).
+              Consensus et résultat le plus partagé — choix uniques d’opinion seulement (quiz,
+              formulaires, concours et multi exclus).
             </p>
             <Lot2aObservations
               lines={lot2a?.grandTrends?.observations}
@@ -1588,6 +1589,10 @@ function AnalysisTab({
               reliable={lot2a?.grandTrends?.reliable !== false}
             />
           </section>
+
+          {lot2a?.quizResults?.present ? (
+            <QuizResultsPanel quizResults={lot2a.quizResults} />
+          ) : null}
         </>
       ) : null}
     </div>
@@ -2214,6 +2219,87 @@ function MiniStat({ label, value }) {
         {value}
       </p>
     </div>
+  );
+}
+
+/** Lot 2A correction 02 — Résultats des quiz (périmètre Analyse). */
+function QuizResultsPanel({ quizResults }) {
+  const rows = Array.isArray(quizResults?.questions) ? quizResults.questions : [];
+  const global =
+    quizResults?.globalSuccessRatePct == null
+      ? "—"
+      : `${Number(quizResults.globalSuccessRatePct).toLocaleString("fr-FR")} %`;
+  return (
+    <section className="av-analytics-card av-analytics-card-pad">
+      <h2 className="av-analytics-section-title">Résultats des quiz</h2>
+      <p className="av-analytics-section-sub">
+        Correction AVOTE réelle · taux = bonnes réponses / réponses évaluables (absences ≠
+        incorrectes)
+      </p>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+          gap: "0.55rem",
+          marginBottom: "0.75rem",
+        }}
+      >
+        <MiniStat label="Taux global" value={global} />
+        <MiniStat
+          label="Bonnes / évaluables"
+          value={`${Number(quizResults?.totalCorrect || 0).toLocaleString("fr-FR")} / ${Number(
+            quizResults?.totalEvaluable || 0,
+          ).toLocaleString("fr-FR")}`}
+        />
+      </div>
+      <Lot2aObservations
+        lines={quizResults?.observations}
+        reliabilityNotes={quizResults?.limitations}
+        reliable={quizResults?.totalEvaluable > 0}
+      />
+      <div style={{ marginTop: "0.75rem", display: "grid", gap: "0.42rem" }}>
+        {rows.map((r) => {
+          const rate =
+            r.successRatePct == null
+              ? r.correctionAvailable === false
+                ? "Correction indisponible"
+                : "Sans réponse"
+              : `${Number(r.successRatePct).toLocaleString("fr-FR")} %`;
+          return (
+            <div
+              key={r.id}
+              style={{
+                border: "1px solid #e9e0ff",
+                borderRadius: "9px",
+                padding: "0.45rem 0.55rem",
+                background: "#fff",
+              }}
+            >
+              <p
+                style={{
+                  margin: "0 0 0.22rem",
+                  color: "#1e1b4b",
+                  fontWeight: 750,
+                  fontSize: "0.8rem",
+                }}
+              >
+                #{Number(r.order || 0) + 1} — {r.label || "Quiz"}
+              </p>
+              <p style={{ margin: 0, color: "#64748b", fontSize: "0.74rem", fontWeight: 700 }}>
+                {Number(r.respondents || 0).toLocaleString("fr-FR")} répondant
+                {Number(r.respondents || 0) > 1 ? "s" : ""}
+                {r.correctCount != null
+                  ? ` · ${Number(r.correctCount).toLocaleString("fr-FR")} bonne${
+                      Number(r.correctCount) > 1 ? "s" : ""
+                    } réponse${Number(r.correctCount) > 1 ? "s" : ""}`
+                  : ""}{" "}
+                · {rate}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

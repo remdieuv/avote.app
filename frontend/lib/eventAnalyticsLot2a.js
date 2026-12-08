@@ -10,13 +10,11 @@ export const LOT2A_MIN_PARTICIPANTS_RELIABLE = 3;
 /** Cap métier participants uniques (dénominateur). */
 export const LOT2A_MAX_PARTICIPANTS = 1000;
 
-/** Types à % base = votes (comparables entre eux). */
-export const LOT2A_CONSENSUS_COMPATIBLE_TYPES = new Set([
-  "single",
-  "quiz",
-  "lead",
-  "contest",
-]);
+/**
+ * Types éligibles aux « Grandes tendances » (consensus / résultat le plus partagé).
+ * Choix uniques d’opinion seulement — quiz ≠ opinion ; lead/contest/multi exclus.
+ */
+export const LOT2A_CONSENSUS_COMPATIBLE_TYPES = new Set(["single"]);
 
 /**
  * Statuts considérés comme « question effectivement proposée » aux participants.
@@ -348,7 +346,7 @@ export function computeOptionLeadGap(options, totalVotes) {
 
 /**
  * Grandes tendances — consensus le plus marqué + résultat le plus partagé.
- * Types compatibles only (même base %). Multi exclu de la comparaison croisée.
+ * Réservé aux choix uniques (`single`) — quiz / lead / contest / multiple exclus.
  *
  * @param {Array<{
  *   id?: string; label?: string; order?: number; type?: string;
@@ -370,9 +368,17 @@ export function buildGrandTrends(questions = [], opts = {}) {
     const q = questions[i];
     const type = normalizeAnalyticsQuestionType(q?.type);
     if (!LOT2A_CONSENSUS_COMPATIBLE_TYPES.has(type)) {
-      if (type === "multiple") {
+      if (type === "quiz") {
         skippedNotes.push(
-          `Question #${Number(q?.order ?? i) + 1} (choix multiple) exclue : base % = participants, non comparable.`,
+          `Question #${Number(q?.order ?? i) + 1} (quiz) exclue des tendances : un quiz n’est pas une opinion.`,
+        );
+      } else if (type === "lead" || type === "contest") {
+        skippedNotes.push(
+          `Question #${Number(q?.order ?? i) + 1} (${type}) exclue des tendances (hors choix unique d’opinion).`,
+        );
+      } else if (type === "multiple") {
+        skippedNotes.push(
+          `Question #${Number(q?.order ?? i) + 1} (choix multiple) exclue des tendances.`,
         );
       }
       continue;
@@ -381,7 +387,7 @@ export function buildGrandTrends(questions = [], opts = {}) {
     const options = Array.isArray(q?.options) ? q.options : [];
     if (voteCount < minVotes) {
       skippedNotes.push(
-        `Question #${Number(q?.order ?? i) + 1} : moins de ${minVotes} votes — tendance non classée.`,
+        `Question #${Number(q?.order ?? i) + 1} : moins de ${minVotes} votes — non classée (seuil technique, pas une garantie de représentativité).`,
       );
       continue;
     }
@@ -409,7 +415,7 @@ export function buildGrandTrends(questions = [], opts = {}) {
   if (!scored.length) {
     reliable = false;
     reliabilityNotes.push(
-      "Aucune question compatible avec seuil de fiabilité pour les grandes tendances.",
+      "Aucune question en choix unique éligible pour les grandes tendances (quiz, formulaires, concours et multi exclus).",
     );
     return {
       reliable,
@@ -417,9 +423,11 @@ export function buildGrandTrends(questions = [], opts = {}) {
       strongestConsensus: [],
       mostShared: [],
       observations: [
-        "Grandes tendances indisponibles sur le périmètre actuel (types, votes ou options insuffisants).",
+        "Grandes tendances indisponibles sur le périmètre actuel (choix uniques, votes ou options insuffisants).",
       ],
       minVotes,
+      minVotesIsRepresentativenessGuarantee: false,
+      eligibleTypes: ["single"],
       percentBase: "votes",
     };
   }
@@ -429,6 +437,9 @@ export function buildGrandTrends(questions = [], opts = {}) {
       "Une seule question classable : comparaison de tendances limitée.",
     );
   }
+  reliabilityNotes.push(
+    `Seuil de classement : ${minVotes} votes minimum (technique — ne garantit pas la représentativité).`,
+  );
 
   const maxGap = Math.max(...scored.map((s) => s.gapPct));
   const minGap = Math.min(...scored.map((s) => s.gapPct));
@@ -506,7 +517,175 @@ export function buildGrandTrends(questions = [], opts = {}) {
     mostShared,
     observations,
     minVotes,
+    minVotesIsRepresentativenessGuarantee: false,
+    eligibleTypes: ["single"],
     percentBase: "votes",
+  };
+}
+
+/**
+ * Résultats des quiz (périmètre filtré) — correction AVOTE via `option.isCorrect`.
+ * Taux Q = réponses correctes / réponses évaluables (répondants).
+ * Global = Σ correctes / Σ évaluables. Absences ≠ incorrectes.
+ *
+ * @param {Array<{
+ *   id?: string; label?: string; order?: number; type?: string;
+ *   voteCount?: number; participants?: number; participantsQuestion?: number;
+ *   options?: Array<{ id?: string; label?: string; order?: number; voteCount?: number; isCorrect?: boolean }>;
+ * }>} questions
+ */
+export function buildQuizResults(questions = []) {
+  const list = (Array.isArray(questions) ? questions : []).filter(
+    (q) => normalizeAnalyticsQuestionType(q?.type) === "quiz",
+  );
+
+  if (!list.length) {
+    return {
+      present: false,
+      questions: [],
+      globalSuccessRatePct: null,
+      totalCorrect: 0,
+      totalEvaluable: 0,
+      best: [],
+      worst: [],
+      observations: [],
+      limitations: [],
+    };
+  }
+
+  /** @type {string[]} */
+  const limitations = [];
+  /** @type {Array<any>} */
+  const rows = [];
+
+  for (let i = 0; i < list.length; i += 1) {
+    const q = list[i];
+    const order = Number.isFinite(Number(q?.order)) ? Number(q.order) : i;
+    const label = typeof q?.label === "string" ? q.label : "";
+    const options = Array.isArray(q?.options) ? q.options : [];
+    const correctOpts = options.filter((o) => Boolean(o?.isCorrect));
+    const respondents =
+      Number(q?.participants ?? q?.participantsQuestion ?? 0) || 0;
+    // Quiz AVOTE = choix unique : 1 réponse évaluable = 1 répondant.
+    const evaluable = respondents;
+    const correctCount = correctOpts.reduce(
+      (a, o) => a + (Number(o?.voteCount || 0) || 0),
+      0,
+    );
+
+    let correctionAvailable = correctOpts.length > 0;
+    if (!correctionAvailable) {
+      limitations.push(
+        `#${order + 1} : correction indisponible (aucune bonne réponse définie).`,
+      );
+    }
+    if (evaluable <= 0) {
+      limitations.push(`#${order + 1} : aucune réponse évaluable.`);
+    }
+
+    const successRatePct =
+      correctionAvailable && evaluable > 0
+        ? Math.round((correctCount / evaluable) * 1000) / 10
+        : null;
+
+    rows.push({
+      id: q?.id != null ? String(q.id) : `quiz-${i}`,
+      label,
+      order,
+      respondents: evaluable,
+      correctCount: correctionAvailable ? correctCount : null,
+      successRatePct,
+      correctionAvailable,
+      noAnswers: evaluable <= 0,
+    });
+  }
+
+  const evaluableRows = rows.filter(
+    (r) => r.correctionAvailable && !r.noAnswers && r.successRatePct != null,
+  );
+  const totalCorrect = evaluableRows.reduce((a, r) => a + (r.correctCount || 0), 0);
+  const totalEvaluable = evaluableRows.reduce((a, r) => a + r.respondents, 0);
+  const globalSuccessRatePct =
+    totalEvaluable > 0
+      ? Math.round((totalCorrect / totalEvaluable) * 1000) / 10
+      : null;
+
+  /** @type {string[]} */
+  const observations = [];
+  /** @type {Array<any>} */
+  let best = [];
+  /** @type {Array<any>} */
+  let worst = [];
+
+  if (evaluableRows.length === 0) {
+    observations.push(
+      "Aucun quiz évaluable sur le périmètre (sans réponse ou correction indisponible).",
+    );
+  } else {
+    observations.push(
+      `Taux global de bonnes réponses : ${Number(globalSuccessRatePct).toLocaleString("fr-FR")} % (${totalCorrect.toLocaleString("fr-FR")} / ${totalEvaluable.toLocaleString("fr-FR")} réponses évaluables).`,
+    );
+    const maxRate = Math.max(...evaluableRows.map((r) => r.successRatePct));
+    const minRate = Math.min(...evaluableRows.map((r) => r.successRatePct));
+    best = evaluableRows
+      .filter((r) => Math.abs(r.successRatePct - maxRate) < 0.05)
+      .sort((a, b) => a.order - b.order);
+    worst = evaluableRows
+      .filter((r) => Math.abs(r.successRatePct - minRate) < 0.05)
+      .sort((a, b) => a.order - b.order);
+
+    const titleOf = (r) => {
+      const n = r.order + 1;
+      const lab = (r.label || "").trim();
+      if (!lab) return `Question #${n}`;
+      const clipped = lab.length > 56 ? `${lab.slice(0, 53)}…` : lab;
+      return `#${n} « ${clipped} »`;
+    };
+
+    if (evaluableRows.length === 1) {
+      observations.push(
+        `${titleOf(evaluableRows[0])} : ${evaluableRows[0].successRatePct.toLocaleString("fr-FR")} % de réussite.`,
+      );
+    } else if (Math.abs(maxRate - minRate) < 0.05) {
+      observations.push(
+        `Les ${evaluableRows.length.toLocaleString("fr-FR")} quiz évaluables ont le même taux de réussite (${maxRate.toLocaleString("fr-FR")} %).`,
+      );
+    } else {
+      if (best.length === 1) {
+        observations.push(
+          `Mieux réussie : ${titleOf(best[0])} (${maxRate.toLocaleString("fr-FR")} %).`,
+        );
+      } else {
+        observations.push(
+          `Mieux réussies ex æquo : ${best.map(titleOf).join(" · ")} (${maxRate.toLocaleString("fr-FR")} %).`,
+        );
+      }
+      if (worst.length === 1) {
+        observations.push(
+          `Moins réussie : ${titleOf(worst[0])} (${minRate.toLocaleString("fr-FR")} %).`,
+        );
+      } else {
+        observations.push(
+          `Moins réussies ex æquo : ${worst.map(titleOf).join(" · ")} (${minRate.toLocaleString("fr-FR")} %).`,
+        );
+      }
+    }
+  }
+
+  limitations.push(
+    "Les absences (non-réponses) ne sont pas comptées comme incorrectes — dénominateur = réponses évaluables uniquement.",
+  );
+
+  return {
+    present: true,
+    questions: rows.sort((a, b) => a.order - b.order),
+    globalSuccessRatePct,
+    totalCorrect,
+    totalEvaluable,
+    best,
+    worst,
+    observations,
+    limitations,
   };
 }
 
@@ -549,6 +728,7 @@ export function buildLot2aAnalyticsPayload(input = {}) {
       }),
       participationExtremes: buildParticipationExtremes([]),
       grandTrends: buildGrandTrends([]),
+      quizResults: buildQuizResults([]),
       notes: [
         "Sélection vide : aucun indicateur recalculé sur ce périmètre. Elargissez les filtres.",
       ],
@@ -562,12 +742,14 @@ export function buildLot2aAnalyticsPayload(input = {}) {
   });
   const participationExtremes = buildParticipationExtremes(questions);
   const grandTrends = buildGrandTrends(questionsWithOptions);
+  const quizResults = buildQuizResults(questionsWithOptions);
 
   return {
     emptySelection: false,
     engagement,
     participationExtremes,
     grandTrends,
+    quizResults,
     notes: [],
   };
 }
