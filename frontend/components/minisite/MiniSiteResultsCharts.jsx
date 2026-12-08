@@ -271,6 +271,76 @@ export function VolumeHistoryChart({
 }
 
 /**
+ * Courbe temporelle mono-série (ex. votes admin analytics).
+ * Réutilise la grille temporelle, l’échelle X proportionnelle et le remplissage
+ * des périodes sans activité déjà validés pour le mini-site.
+ * @param {{
+ *   points: { bucketStart?: string; value?: number; voteCount?: number }[];
+ *   accent: string;
+ *   granularity?: string;
+ *   title?: string;
+ *   seriesLabel?: string;
+ *   emptyLabel?: string;
+ * }} props
+ */
+export function CountHistoryChart({
+  points: rawPointsIn,
+  accent,
+  granularity,
+  title = "Évolution des votes",
+  seriesLabel = "Votes",
+  emptyLabel = "Aucune donnée sur la période.",
+}) {
+  const rawPoints = useMemo(() => {
+    const list = Array.isArray(rawPointsIn) ? rawPointsIn : [];
+    return list.map((p) => ({
+      bucketStart: p?.bucketStart,
+      value: Number(p?.value ?? p?.voteCount ?? 0) || 0,
+    }));
+  }, [rawPointsIn]);
+  const g = normalizeHistoryGranularity(granularity);
+  const points = useMemo(
+    () =>
+      expandHistoryPointsToTimeGrid(rawPoints, g, {
+        mode: "period",
+        valueKeys: ["value"],
+      }),
+    [rawPoints, g],
+  );
+
+  if (points.length === 0) {
+    return (
+      <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}>
+        {emptyLabel}
+      </p>
+    );
+  }
+
+  const values = points.map((p) => Number(p.value) || 0);
+  const yMax = niceCeil(Math.max(1, ...values));
+
+  return (
+    <HistoryLineChart
+      title={title}
+      buckets={points.map((p) => p.bucketStart)}
+      series={[
+        {
+          id: "count",
+          label: seriesLabel,
+          color: accent,
+          dash: null,
+          values,
+        },
+      ]}
+      yMax={yMax}
+      yTickFormat={(v) => String(v)}
+      unitLabel=""
+      granularity={g}
+    />
+  );
+}
+
+/**
  * Évolution des proportions cumulées par choix.
  * @param {{
  *   series: { bucketStart: string; options: { optionId: string; cumulativePercent: number }[] }[];
