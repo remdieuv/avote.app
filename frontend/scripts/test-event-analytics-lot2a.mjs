@@ -194,14 +194,12 @@ await test("03 — grandes tendances : single only + seuil non-représentativit�
   assert.equal(trends.minVotesIsRepresentativenessGuarantee, false);
   assert.equal(trends.strongestConsensus[0]?.id, "s1");
   assert.equal(trends.mostShared[0]?.id, "s2");
-  assert.ok(trends.reliabilityNotes.some((n) => /quiz/i.test(n)));
-  assert.ok(trends.reliabilityNotes.some((n) => /lead|contest|multiple/i.test(n)));
-  assert.ok(trends.reliabilityNotes.some((n) => /représentativité/i.test(n)));
+  assert.match(trends.methodologyTip || "", /représentativité|dominante/i);
+  assert.ok(Array.isArray(trends.scored));
   assert.ok(
     !trends.strongestConsensus.some((q) => q.id === "s3") &&
       !trends.mostShared.some((q) => q.id === "s3"),
   );
-  // Seuil technique explicite (pas une garantie de représentativité)
   const lowOnly = buildGrandTrends(
     [
       mk("low", 0, "single", 2, [
@@ -211,8 +209,8 @@ await test("03 — grandes tendances : single only + seuil non-représentativit�
     ],
     { minVotes: LOT2A_MIN_VOTES_TREND },
   );
-  assert.ok(lowOnly.reliabilityNotes.some((n) => /moins de 5 votes/i.test(n)));
-  assert.ok(lowOnly.reliabilityNotes.some((n) => /représentativité/i.test(n)));
+  assert.equal(lowOnly.scored.length, 0);
+  assert.match(lowOnly.methodologyTip || "", /votes/);
   assert.doesNotMatch(trends.observations.join(" "), /recommand/);
 });
 
@@ -353,10 +351,10 @@ await test("05 — sélection vide + payload lot2a", () => {
   assert.match(page, /eventV2Data/);
   assert.match(page, /Sélection vide/);
   assert.match(page, /Engagement des participants/);
-  assert.match(page, /Grandes tendances/);
+  assert.match(page, /AnalysisTrendsPanel|Consensus le plus marqué/);
   assert.match(page, /QuizResultsPanel/);
   assert.match(page, /Résultats des quiz/);
-  assert.match(page, /choix uniques d’opinion seulement|choix uniques d'opinion seulement/);
+  assert.match(page, /listAnalysisSubTabs|av-analytics-subtabs/);
   // Participation / overview restent sur eventV2 (pas analysisData filtré)
   assert.match(page, /timelineSeries=\{eventTimelineSeries\}/);
   assert.match(page, /lot2a=\{eventLot2a\}/);
@@ -391,9 +389,13 @@ await test("06 — présentation compacte violette + factuel (source)", () => {
     }).abandonmentClaimed,
     false,
   );
-  // Autorisé : mention explicite « pas d’abandon sans preuve » ; interdit : allégation d’abandon.
-  assert.match(page, /Pas d’abandon sans preuve|pas d'abandon sans preuve/i);
+  // Pas d’allégation d’abandon (Lot 2A / 2A bis).
   assert.doesNotMatch(page, /taux d[’']abandon|participants ont abandonné/i);
+  assert.equal(
+    (helpersFe.includes("abandonmentClaimed: false") ||
+      helpersFe.includes("abandonmentClaimed:false")),
+    true,
+  );
 });
 
 await test("07 — calculs centralisés FE+BE, CSV inchangé", () => {

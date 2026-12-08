@@ -12895,6 +12895,7 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
       polls: filteredPolls,
       questionRows,
       participantsUnique: engagementParticipantsUnique,
+      synthesisParticipantsUnique: participantsUnique,
       answeredHistogram,
       optionCountsByPoll,
       emptySelection: false,
