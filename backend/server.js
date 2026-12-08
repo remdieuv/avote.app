@@ -272,6 +272,12 @@ const {
   resolveVoteCountsFromPoll,
 } = require("./lib/voteAggregates");
 const {
+  fetchAnsweredQuestionsHistogram,
+  fetchOptionVoteCountsByPoll,
+  buildLot2aAnalyticsPayload,
+  isProposedQuestion,
+} = require("./lib/eventAnalyticsLot2a");
+const {
   lockParticipantSession,
   claimParticipantSlot,
   releaseParticipantSlot,
@@ -12676,6 +12682,10 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
             status: true,
             leadEnabled: true,
             _count: { select: { votes: true } },
+            options: {
+              orderBy: { order: "asc" },
+              select: { id: true, label: true, order: true, isCorrect: true },
+            },
           },
         },
       },
@@ -12693,28 +12703,31 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
       return "single";
     };
 
+    const availableFiltersPayload = {
+      liveState: String(event.liveState || "").toUpperCase(),
+      questions: event.polls.map((p, i) => ({
+        id: p.id,
+        order: typeof p.order === "number" ? p.order : i,
+        label:
+          (typeof p.question === "string" && p.question.trim()) ||
+          (typeof p.title === "string" && p.title.trim()) ||
+          `Question ${i + 1}`,
+        type: normalizeQuestionType(p),
+        status: String(p.status || "").toUpperCase(),
+      })),
+    };
+
     const liveStateNow = String(event.liveState || "").toUpperCase();
     if (liveStateFilter && liveStateFilter !== "ALL" && liveStateFilter !== liveStateNow) {
       return res.json({
         event: { id: event.id, title: event.title, liveState: liveStateNow },
         filters: { from: fromRaw || null, to: toRaw || null, pollId: pollId || null, type: typeFilter || null, status: statusFilter || null, liveState: liveStateFilter || null },
-        availableFilters: {
-          liveState: liveStateNow,
-          questions: event.polls.map((p, i) => ({
-            id: p.id,
-            order: typeof p.order === "number" ? p.order : i,
-            label:
-              (typeof p.question === "string" && p.question.trim()) ||
-              (typeof p.title === "string" && p.title.trim()) ||
-              `Question ${i + 1}`,
-            type: normalizeQuestionType(p),
-            status: String(p.status || "").toUpperCase(),
-          })),
-        },
+        availableFilters: availableFiltersPayload,
         timeline: [],
         funnel: [],
         segments: [],
         insights: { underperforming: [], topEngagement: [] },
+        lot2a: buildLot2aAnalyticsPayload({ emptySelection: true }),
       });
     }
 
@@ -12732,32 +12745,51 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
       return res.json({
         event: { id: event.id, title: event.title, liveState: liveStateNow },
         filters: { from: fromRaw || null, to: toRaw || null, pollId: pollId || null, type: typeFilter || null, status: statusFilter || null, liveState: liveStateFilter || null },
-        availableFilters: {
-          liveState: liveStateNow,
-          questions: event.polls.map((p, i) => ({
-            id: p.id,
-            order: typeof p.order === "number" ? p.order : i,
-            label:
-              (typeof p.question === "string" && p.question.trim()) ||
-              (typeof p.title === "string" && p.title.trim()) ||
-              `Question ${i + 1}`,
-            type: normalizeQuestionType(p),
-            status: String(p.status || "").toUpperCase(),
-          })),
-        },
+        availableFilters: availableFiltersPayload,
         timeline: [],
         funnel: [],
         segments: [],
         insights: { underperforming: [], topEngagement: [] },
+        lot2a: buildLot2aAnalyticsPayload({ emptySelection: true }),
       });
     }
 
     const range = { from, to };
-    const [{ participantsUnique, byPoll: pollAgg }, minuteBuckets] =
-      await Promise.all([
-        fetchAnalyticsParticipantsByPoll(prisma, filteredPollIds, range),
-        fetchAnalyticsVoteTimelineMinutes(prisma, filteredPollIds, range),
-      ]);
+    const [
+      { participantsUnique, byPoll: pollAgg },
+      minuteBuckets,
+      optionCountsByPoll,
+    ] = await Promise.all([
+      fetchAnalyticsParticipantsByPoll(prisma, filteredPollIds, range),
+      fetchAnalyticsVoteTimelineMinutes(prisma, filteredPollIds, range),
+      fetchOptionVoteCountsByPoll(prisma, filteredPollIds, range),
+    ]);
+
+    // Engagement : uniquement questions effectivement proposées (multi = 1 Q via DISTINCT pollId).
+    const proposedPollIds = filteredPolls
+      .filter((p) => {
+        const agg = pollAgg.get(p.id);
+        return isProposedQuestion({
+          status: p.status,
+          voteCount: agg?.voteCount || 0,
+          participants: agg?.participants || 0,
+        });
+      })
+      .map((p) => p.id);
+
+    const needProposedParticipants =
+      proposedPollIds.length > 0 &&
+      proposedPollIds.length !== filteredPollIds.length;
+    const [answeredHistogram, proposedParticipantsAgg] = await Promise.all([
+      fetchAnsweredQuestionsHistogram(prisma, proposedPollIds, range),
+      needProposedParticipants
+        ? fetchAnalyticsParticipantsByPoll(prisma, proposedPollIds, range)
+        : Promise.resolve({ participantsUnique, byPoll: pollAgg }),
+    ]);
+    const engagementParticipantsUnique =
+      proposedPollIds.length === 0
+        ? 0
+        : (proposedParticipantsAgg?.participantsUnique ?? participantsUnique);
 
     const firstVoteAt = minuteBuckets[0]?.bucketStart ?? null;
     const lastVoteAt =
@@ -12859,6 +12891,15 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
       .filter((q) => q.responseRatePct >= topThresholdPct)
       .slice(0, 5);
 
+    const lot2a = buildLot2aAnalyticsPayload({
+      polls: filteredPolls,
+      questionRows,
+      participantsUnique: engagementParticipantsUnique,
+      answeredHistogram,
+      optionCountsByPoll,
+      emptySelection: false,
+    });
+
     return res.json({
       event: { id: event.id, title: event.title, liveState: liveStateNow },
       filters: {
@@ -12871,19 +12912,7 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
         underThresholdPct,
         topThresholdPct,
       },
-      availableFilters: {
-        liveState: liveStateNow,
-        questions: event.polls.map((p, i) => ({
-          id: p.id,
-          order: typeof p.order === "number" ? p.order : i,
-          label:
-            (typeof p.question === "string" && p.question.trim()) ||
-            (typeof p.title === "string" && p.title.trim()) ||
-            `Question ${i + 1}`,
-          type: normalizeQuestionType(p),
-          status: String(p.status || "").toUpperCase(),
-        })),
-      },
+      availableFilters: availableFiltersPayload,
       timeline: {
         bucketMinutes: bucketMin,
         series: timeline,
@@ -12894,6 +12923,7 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
         underperforming,
         topEngagement,
       },
+      lot2a,
     });
   } catch (e) {
     console.error("events/:eventId/analytics/v2", e);

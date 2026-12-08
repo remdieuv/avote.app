@@ -18,6 +18,7 @@ import {
   formatPeakLines,
   sortResultOptions,
 } from "@/lib/eventAnalyticsDashboard";
+import { filterRelevantSegments } from "@/lib/eventAnalyticsLot2a";
 import { getEventUxState } from "@/lib/eventUxState";
 import { historyMeasureIntervalLabelFr } from "@/lib/miniSiteHistoryGranularity";
 
@@ -112,7 +113,10 @@ export default function EventAnalyticsPage() {
   const [isMobile, setIsMobile] = useState(false);
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);
+  /** Analyse filtrée (onglet Analyse uniquement). */
   const [analysisData, setAnalysisData] = useState(null);
+  /** V2 événementiel non filtré — Vue d’ensemble + Participation (Lot 2A #05). */
+  const [eventV2Data, setEventV2Data] = useState(null);
   const [filterFrom, setFilterFrom] = useState("");
   const [filterTo, setFilterTo] = useState("");
   const [filterPollId, setFilterPollId] = useState("ALL");
@@ -189,9 +193,11 @@ export default function EventAnalyticsPage() {
         setData(body1);
         if (!res2.ok) {
           setAnalysisData(null);
+          setEventV2Data(null);
           setAnalysisError(mapApiError(body2, res2.status));
         } else {
           setAnalysisData(body2);
+          setEventV2Data(body2);
         }
       } catch (e) {
         if (cancelled) return;
@@ -230,7 +236,11 @@ export default function EventAnalyticsPage() {
       (!filterLiveState || filterLiveState === "ALL") &&
       (underThresholdPct === "30" || underThresholdPct === "") &&
       (topThresholdPct === "60" || topThresholdPct === "");
-    if (filtersIdle) return undefined;
+    // Retour aux filtres par défaut → republier le snapshot événementiel (sans refetch).
+    if (filtersIdle) {
+      if (eventV2Data) setAnalysisData(eventV2Data);
+      return undefined;
+    }
 
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -260,6 +270,7 @@ export default function EventAnalyticsPage() {
     };
   }, [
     eventId,
+    eventV2Data,
     filterFrom,
     filterLiveState,
     filterPollId,
@@ -280,8 +291,24 @@ export default function EventAnalyticsPage() {
     : [];
 
   const liveState =
-    analysisData?.event?.liveState || data?.event?.liveState || null;
+    eventV2Data?.event?.liveState ||
+    analysisData?.event?.liveState ||
+    data?.event?.liveState ||
+    null;
   const ux = getEventUxState({ liveState: liveState || "WAITING" });
+
+  /** Timeline / funnel événementiels (hors filtres Analyse). */
+  const eventTimelineSeries = Array.isArray(eventV2Data?.timeline?.series)
+    ? eventV2Data.timeline.series
+    : [];
+  const eventTimelineGranularity = bucketMinutesToGranularity(
+    eventV2Data?.timeline?.bucketMinutes,
+  );
+  const eventFunnel = Array.isArray(eventV2Data?.funnel) ? eventV2Data.funnel : [];
+  const eventSegments = filterRelevantSegments(
+    Array.isArray(eventV2Data?.segments) ? eventV2Data.segments : [],
+  );
+  const eventLot2a = eventV2Data?.lot2a || null;
 
   const timelineSeries = Array.isArray(analysisData?.timeline?.series)
     ? analysisData.timeline.series
@@ -290,13 +317,16 @@ export default function EventAnalyticsPage() {
     analysisData?.timeline?.bucketMinutes,
   );
   const funnel = Array.isArray(analysisData?.funnel) ? analysisData.funnel : [];
-  const segments = Array.isArray(analysisData?.segments) ? analysisData.segments : [];
+  const segments = filterRelevantSegments(
+    Array.isArray(analysisData?.segments) ? analysisData.segments : [],
+  );
   const lowParticipation = Array.isArray(analysisData?.insights?.underperforming)
     ? analysisData.insights.underperforming
     : [];
   const highParticipation = Array.isArray(analysisData?.insights?.topEngagement)
     ? analysisData.insights.topEngagement
     : [];
+  const analysisLot2a = analysisData?.lot2a || null;
 
   const analysisFiltersActive = countActiveAnalysisFilters({
     filterFrom,
@@ -502,21 +532,22 @@ export default function EventAnalyticsPage() {
             <OverviewTab
               summary={summary}
               questions={questions}
-              timelineSeries={timelineSeries}
-              timelineGranularity={timelineGranularity}
-              analysisLoading={analysisLoading}
+              timelineSeries={eventTimelineSeries}
+              timelineGranularity={eventTimelineGranularity}
+              analysisLoading={loading}
               isMobile={isMobile}
               onOpenResults={() => setTab("results")}
             />
           ) : null}
           {tab === "participation" ? (
             <ParticipationTab
-              timelineSeries={timelineSeries}
-              timelineGranularity={timelineGranularity}
-              funnel={funnel}
-              segments={segments}
-              analysisLoading={analysisLoading}
-              analysisError={analysisError}
+              timelineSeries={eventTimelineSeries}
+              timelineGranularity={eventTimelineGranularity}
+              funnel={eventFunnel}
+              segments={eventSegments}
+              lot2a={eventLot2a}
+              analysisLoading={loading}
+              analysisError={null}
               participationMode={participationMode}
               setParticipationMode={setParticipationMode}
             />
@@ -555,6 +586,7 @@ export default function EventAnalyticsPage() {
               segments={segments}
               lowParticipation={lowParticipation}
               highParticipation={highParticipation}
+              lot2a={analysisLot2a}
             />
           ) : null}
         </>
@@ -817,6 +849,7 @@ function ParticipationTab({
   timelineGranularity,
   funnel,
   segments,
+  lot2a,
   analysisLoading,
   analysisError,
   participationMode,
@@ -825,6 +858,7 @@ function ParticipationTab({
   return (
     <div className="av-analytics-stack">
       {analysisError ? <p className="av-analytics-error">{analysisError}</p> : null}
+      <EngagementPanel engagement={lot2a?.engagement} loading={analysisLoading} />
       <section className="av-analytics-card av-analytics-card-pad">
         <h2 className="av-analytics-section-title">Courbe de participation</h2>
         <p className="av-analytics-section-sub">
@@ -878,7 +912,7 @@ function ParticipationTab({
         <div className="av-analytics-card av-analytics-card-pad">
           <h2 className="av-analytics-section-title">Répartition par type</h2>
           <p className="av-analytics-section-sub">
-            Moyenne de participation selon le type de question
+            Types AVOTE présents (unique, multi, quiz, autres pertinents)
           </p>
           <SegmentsList rows={segments} />
         </div>
@@ -1293,7 +1327,9 @@ function AnalysisTab({
   segments,
   lowParticipation,
   highParticipation,
+  lot2a,
 }) {
+  const emptySelection = Boolean(lot2a?.emptySelection);
   return (
     <div className="av-analytics-stack">
       <section className="av-analytics-card av-analytics-card-pad">
@@ -1468,7 +1504,17 @@ function AnalysisTab({
         </p>
       ) : null}
 
-      {!analysisLoading ? (
+      {!analysisLoading && emptySelection ? (
+        <section className="av-analytics-card av-analytics-card-pad">
+          <h2 className="av-analytics-section-title">Sélection vide</h2>
+          <p className="av-analytics-body" style={{ margin: 0, fontWeight: 600 }}>
+            {(Array.isArray(lot2a?.notes) && lot2a.notes[0]) ||
+              "Aucune question dans le périmètre filtré. Élargissez ou réinitialisez les filtres."}
+          </p>
+        </section>
+      ) : null}
+
+      {!analysisLoading && !emptySelection ? (
         <>
           <section className="av-analytics-card av-analytics-card-pad">
             <h2 className="av-analytics-section-title">Activité filtrée</h2>
@@ -1516,11 +1562,30 @@ function AnalysisTab({
 
           <section className="av-analytics-card av-analytics-card-pad">
             <h2 className="av-analytics-section-title">Lecture factuelle</h2>
-            <ObservationPanel
-              timeline={timelineSeries}
-              funnel={funnel}
-              low={lowParticipation}
-              high={highParticipation}
+            <p className="av-analytics-section-sub">
+              Max / min / écart / moyenne — intitulés réels, ex æquo gérés. Pas d’abandon sans preuve.
+            </p>
+            <Lot2aObservations
+              lines={[
+                ...formatPeakLines(timelineSeries),
+                ...(Array.isArray(lot2a?.participationExtremes?.observations)
+                  ? lot2a.participationExtremes.observations
+                  : []),
+              ]}
+              reliabilityNotes={null}
+              reliable={true}
+            />
+          </section>
+
+          <section className="av-analytics-card av-analytics-card-pad">
+            <h2 className="av-analytics-section-title">Grandes tendances</h2>
+            <p className="av-analytics-section-sub">
+              Consensus et résultat le plus partagé — types à base % votes uniquement (multi exclu).
+            </p>
+            <Lot2aObservations
+              lines={lot2a?.grandTrends?.observations}
+              reliabilityNotes={lot2a?.grandTrends?.reliabilityNotes}
+              reliable={lot2a?.grandTrends?.reliable !== false}
             />
           </section>
         </>
@@ -1964,68 +2029,190 @@ function InsightsList({ rows, empty }) {
   );
 }
 
-/** Observations factuelles uniquement — pas de recommandations inventées. */
-function ObservationPanel({ timeline, funnel, low, high }) {
-  const worstDrop =
-    Array.isArray(funnel) && funnel.length > 1
-      ? [...funnel]
-          .slice(1)
-          .sort((a, b) => Number(b?.dropOffPct || 0) - Number(a?.dropOffPct || 0))[0]
-      : null;
-  const lines = [];
-  const hasSignal =
-    (Array.isArray(timeline) && timeline.some((p) => Number(p?.voteCount || 0) > 0)) ||
-    (Array.isArray(funnel) && funnel.some((r) => Number(r?.participants || 0) > 0));
-
-  if (!hasSignal) {
+/** Lot 2A — observations factuelles compactes (pas d’IA / reco). */
+function Lot2aObservations({ lines, reliabilityNotes, reliable }) {
+  const obs = Array.isArray(lines) ? lines : [];
+  const notes = Array.isArray(reliabilityNotes) ? reliabilityNotes : [];
+  if (!obs.length && !notes.length) {
     return (
       <p style={{ margin: 0, color: "#64748b", fontSize: "0.875rem", fontWeight: 600 }}>
-        Données insuffisantes sur la sélection actuelle pour formuler une lecture. Élargissez la
-        période ou retirez des filtres.
-      </p>
-    );
-  }
-
-  for (const peakLine of formatPeakLines(timeline)) {
-    lines.push(peakLine);
-  }
-  if (worstDrop && Number(worstDrop.dropOffPct || 0) > 0) {
-    lines.push(
-      `Plus forte baisse à la question #${Number(worstDrop.order || 0) + 1} (${Number(
-        worstDrop.dropOffPct || 0,
-      ).toLocaleString("fr-FR")} %).`,
-    );
-  }
-  if (Array.isArray(low) && low.length) {
-    lines.push(
-      `Sous le seuil de participation : ${low
-        .slice(0, 3)
-        .map((q) => `#${Number(q.order || 0) + 1}`)
-        .join(", ")}.`,
-    );
-  }
-  if (Array.isArray(high) && high.length) {
-    lines.push(
-      `Au-dessus du seuil de participation : ${high
-        .slice(0, 3)
-        .map((q) => `#${Number(q.order || 0) + 1}`)
-        .join(", ")}.`,
-    );
-  }
-  if (!lines.length) {
-    return (
-      <p style={{ margin: 0, color: "#64748b", fontSize: "0.875rem", fontWeight: 600 }}>
-        Les filtres renvoient des données, sans écart notable à signaler.
+        Données insuffisantes sur le périmètre actuel.
       </p>
     );
   }
   return (
-    <div style={{ display: "grid", gap: "0.45rem" }}>
-      {lines.map((line, idx) => (
-        <p key={idx} className="av-analytics-body" style={{ margin: 0, fontWeight: 600 }}>
+    <div style={{ display: "grid", gap: "0.4rem" }}>
+      {reliable === false ? (
+        <p
+          style={{
+            margin: 0,
+            color: "#9a3412",
+            fontSize: "0.78rem",
+            fontWeight: 700,
+            background: "#fff7ed",
+            border: "1px solid #fed7aa",
+            borderRadius: "8px",
+            padding: "0.4rem 0.55rem",
+          }}
+        >
+          Indicateur non fiable — voir précisions ci-dessous.
+        </p>
+      ) : null}
+      {obs.map((line, idx) => (
+        <p key={`o-${idx}`} className="av-analytics-body" style={{ margin: 0, fontWeight: 600 }}>
           — {line}
         </p>
       ))}
+      {notes.map((line, idx) => (
+        <p
+          key={`n-${idx}`}
+          style={{ margin: 0, color: "#9a3412", fontSize: "0.78rem", fontWeight: 650 }}
+        >
+          Note : {line}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** Lot 2A #01 — Engagement des participants (événementiel). */
+function EngagementPanel({ engagement, loading }) {
+  if (loading && !engagement) {
+    return (
+      <section className="av-analytics-card av-analytics-card-pad">
+        <h2 className="av-analytics-section-title">Engagement des participants</h2>
+        <p className="av-analytics-muted">Chargement…</p>
+      </section>
+    );
+  }
+  if (!engagement) return null;
+  const cats = Array.isArray(engagement.categories) ? engagement.categories : [];
+  const maxPct = Math.max(1, ...cats.map((c) => Number(c?.pct || 0)));
+  return (
+    <section className="av-analytics-card av-analytics-card-pad">
+      <h2 className="av-analytics-section-title">Engagement des participants</h2>
+      <p className="av-analytics-section-sub">
+        Sur {Number(engagement.proposedCount || 0).toLocaleString("fr-FR")} question
+        {Number(engagement.proposedCount || 0) > 1 ? "s" : ""} effectivement proposée
+        {Number(engagement.proposedCount || 0) > 1 ? "s" : ""} · multi = 1 question · IDs /
+        réponses réels (agrégés)
+      </p>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+          gap: "0.55rem",
+          marginBottom: "0.75rem",
+        }}
+      >
+        <MiniStat
+          label="Moy. Q répondues / part."
+          value={Number(engagement.avgQuestionsAnswered || 0).toLocaleString("fr-FR")}
+        />
+        <MiniStat
+          label="Participation complète"
+          value={`${Number(engagement.completeParticipationRatePct || 0).toLocaleString("fr-FR")} %`}
+        />
+        <MiniStat
+          label="Participants"
+          value={Number(engagement.participantsUnique || 0).toLocaleString("fr-FR")}
+        />
+      </div>
+      {engagement.reliable === false ? (
+        <p
+          style={{
+            margin: "0 0 0.65rem",
+            color: "#9a3412",
+            fontSize: "0.78rem",
+            fontWeight: 700,
+            background: "#fff7ed",
+            border: "1px solid #fed7aa",
+            borderRadius: "8px",
+            padding: "0.4rem 0.55rem",
+          }}
+        >
+          Engagement signalé comme non fiable.
+        </p>
+      ) : null}
+      <div style={{ display: "grid", gap: "0.42rem" }}>
+        {cats.map((c) => {
+          const pct = Number(c?.pct || 0) || 0;
+          const n = Number(c?.participants || 0) || 0;
+          return (
+            <div key={c.id || c.label} style={{ display: "grid", gap: "0.28rem" }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: "0.5rem",
+                  alignItems: "baseline",
+                }}
+              >
+                <strong style={{ color: "#1e1b4b", fontSize: "0.8rem" }}>{c.label}</strong>
+                <span style={{ color: "#5b21b6", fontSize: "0.75rem", fontWeight: 800 }}>
+                  {n.toLocaleString("fr-FR")} · {pct.toLocaleString("fr-FR")} %
+                </span>
+              </div>
+              <div
+                style={{
+                  height: "8px",
+                  borderRadius: "999px",
+                  background: "#f5f3ff",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    height: "100%",
+                    width: `${Math.max(pct > 0 ? 3 : 0, Math.round((pct / maxPct) * 100))}%`,
+                    background: `linear-gradient(90deg, #a78bfa, ${ACCENT})`,
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {Array.isArray(engagement.reliabilityNotes) && engagement.reliabilityNotes.length ? (
+        <div style={{ marginTop: "0.65rem", display: "grid", gap: "0.28rem" }}>
+          {engagement.reliabilityNotes.map((note, idx) => (
+            <p
+              key={idx}
+              style={{ margin: 0, color: "#9a3412", fontSize: "0.74rem", fontWeight: 650 }}
+            >
+              Note : {note}
+            </p>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function MiniStat({ label, value }) {
+  return (
+    <div
+      style={{
+        border: "1px solid #e9e0ff",
+        borderRadius: "10px",
+        background: "#faf5ff",
+        padding: "0.48rem 0.55rem",
+      }}
+    >
+      <p style={{ margin: "0 0 0.2rem", color: "#6d28d9", fontSize: "0.7rem", fontWeight: 750 }}>
+        {label}
+      </p>
+      <p
+        style={{
+          margin: 0,
+          color: "#1e1b4b",
+          fontSize: "1.05rem",
+          fontWeight: 800,
+          letterSpacing: "-0.02em",
+        }}
+      >
+        {value}
+      </p>
     </div>
   );
 }
