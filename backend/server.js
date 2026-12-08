@@ -12523,6 +12523,7 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
       select: {
         id: true,
         title: true,
+        liveState: true,
         polls: {
           orderBy: { order: "asc" },
           include: {
@@ -12538,6 +12539,15 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
     if (!event) {
       return res.status(404).json({ error: "Événement introuvable." });
     }
+
+    const normalizeQuestionType = (poll) => {
+      const t = String(poll?.type || "").toUpperCase();
+      if (t === "CONTEST_ENTRY") return "contest";
+      if (t === "QUIZ") return "quiz";
+      if (Boolean(poll?.leadEnabled)) return "lead";
+      if (t === "MULTIPLE_CHOICE") return "multiple";
+      return "single";
+    };
 
     const pollIds = Array.isArray(event.polls) ? event.polls.map((p) => p.id) : [];
     const { participantsUnique, byPoll: participantsByPollAgg } =
@@ -12555,6 +12565,7 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
         (typeof p.question === "string" && p.question.trim()) ||
         (typeof p.title === "string" && p.title.trim()) ||
         `Question ${i + 1}`;
+      const qType = normalizeQuestionType(p);
       const options = Array.isArray(p.options)
         ? p.options.map((o) => {
             const votes = o._count?.votes ?? 0;
@@ -12572,6 +12583,7 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
         id: p.id,
         order: typeof p.order === "number" ? p.order : i,
         label,
+        type: qType,
         status: p.status,
         voteCount: totalVotes,
         participantsQuestion,
@@ -12593,6 +12605,7 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
       event: {
         id: event.id,
         title: event.title,
+        liveState: event.liveState || null,
       },
       summary: {
         questionsCount: questions.length,

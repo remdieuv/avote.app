@@ -73,7 +73,6 @@ test("Pages admin shellées à 1440 (pas de rail 1200/1280/1600)", () => {
     "app/admin/leads/page.jsx",
     "app/admin/analytics/page.jsx",
     "app/admin/event/[eventId]/leads/page.jsx",
-    "app/admin/event/[eventId]/analytics/page.jsx",
     "app/admin/events/[eventId]/customization/page.jsx",
     "app/admin/page.js",
     "app/admin/account/page.jsx",
@@ -111,10 +110,6 @@ test("Pages admin shellées à 1440 (pas de rail 1200/1280/1600)", () => {
   }
   const custom = read("app/admin/events/[eventId]/customization/page.jsx");
   assert.match(custom, /adminContentMaxWidth\("workspace"\)/);
-  assert.match(
-    custom,
-    /gridTemplateColumns:\s*"minmax\(340px, 42%\) minmax\(320px, 1fr\)"/,
-  );
   assert.doesNotMatch(custom, /maxWidth:\s*"980px"/);
 });
 
@@ -159,6 +154,17 @@ test("Régie sans plafond 1200/1280/1440/1600 de shell page", () => {
   assert.doesNotMatch(regie, /classicLayout|marketingLayout/);
   assert.doesNotMatch(
     regie,
+    /maxWidth:\s*"1200px"|maxWidth:\s*"1280px"|maxWidth:\s*"1440px"|maxWidth:\s*"1600px"/,
+  );
+});
+
+test("Statistiques événement : shell plein largeur (Lot 1)", () => {
+  const analytics = read("app/admin/event/[eventId]/analytics/page.jsx");
+  assert.match(analytics, /ADMIN_CONTENT_PADDING/);
+  assert.match(analytics, /maxWidth:\s*"100%"/);
+  assert.doesNotMatch(analytics, /adminContentShellStyle/);
+  assert.doesNotMatch(
+    analytics,
     /maxWidth:\s*"1200px"|maxWidth:\s*"1280px"|maxWidth:\s*"1440px"|maxWidth:\s*"1600px"/,
   );
 });

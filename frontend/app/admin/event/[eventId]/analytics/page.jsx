@@ -2,10 +2,59 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
-import { adminContentShellStyle } from "@/lib/adminLayout";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  CountHistoryChart,
+  ResultBarsChart,
+} from "@/components/minisite/MiniSiteResultsCharts";
+import { ADMIN_CONTENT_PADDING } from "@/lib/adminLayout";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import { getEventUxState } from "@/lib/eventUxState";
+import { historyGranularityLabelFr } from "@/lib/miniSiteHistoryGranularity";
+
+const ACCENT = "#7c3aed";
+
+const TABS = [
+  { id: "overview", label: "Vue d'ensemble" },
+  { id: "participation", label: "Participation" },
+  { id: "results", label: "Résultats" },
+  { id: "analysis", label: "Analyse" },
+];
+
+const TYPE_OPTIONS = [
+  { value: "ALL", label: "Tous les types" },
+  { value: "SINGLE", label: "Choix unique" },
+  { value: "MULTIPLE", label: "Choix multiple" },
+  { value: "LEAD", label: "Formulaire contact" },
+  { value: "CONTEST", label: "Concours" },
+  { value: "QUIZ", label: "Quiz" },
+];
+
+const STATUS_OPTIONS = [
+  { value: "ALL", label: "Tous les états" },
+  { value: "DRAFT", label: "Brouillon" },
+  { value: "SCHEDULED", label: "Planifié" },
+  { value: "ACTIVE", label: "Actif" },
+  { value: "CLOSED", label: "Clôturé" },
+  { value: "ARCHIVED", label: "Archivé" },
+];
+
+const LIVE_OPTIONS = [
+  { value: "ALL", label: "Tous les états live" },
+  { value: "WAITING", label: "En attente" },
+  { value: "VOTING", label: "Vote ouvert" },
+  { value: "RESULTS", label: "Résultats" },
+  { value: "PAUSED", label: "Pause" },
+  { value: "FINISHED", label: "Terminé" },
+];
+
+const TYPE_LABELS = {
+  single: "Choix unique",
+  multiple: "Choix multiple",
+  lead: "Formulaire contact",
+  contest: "Concours",
+  quiz: "Quiz",
+};
 
 function mapApiError(body, status) {
   const code = String(body?.error || "").trim();
@@ -16,43 +65,22 @@ function mapApiError(body, status) {
   return message || code || `Erreur ${status}`;
 }
 
-const CARD = {
-  background: "#fff",
-  border: "1px solid #e2e8f0",
-  borderRadius: "16px",
-  boxShadow: "0 10px 28px rgba(15, 23, 42, 0.06)",
-};
+function bucketMinutesToGranularity(bucketMinutes) {
+  const n = Number(bucketMinutes) || 1;
+  if (n >= 60) return "1h";
+  if (n >= 15) return "15m";
+  if (n >= 5) return "5m";
+  return "1m";
+}
 
-const TYPE_OPTIONS = [
-  { value: "ALL", label: "Tous types" },
-  { value: "SINGLE", label: "Single" },
-  { value: "MULTIPLE", label: "Multiple" },
-  { value: "LEAD", label: "Lead" },
-  { value: "CONTEST", label: "Contest" },
-  { value: "QUIZ", label: "Quiz" },
-];
-
-const STATUS_OPTIONS = [
-  { value: "ALL", label: "Tous états" },
-  { value: "DRAFT", label: "Brouillon" },
-  { value: "SCHEDULED", label: "Planifié" },
-  { value: "ACTIVE", label: "Actif" },
-  { value: "CLOSED", label: "Clôturé" },
-  { value: "ARCHIVED", label: "Archivé" },
-];
-
-const LIVE_OPTIONS = [
-  { value: "ALL", label: "Tous live" },
-  { value: "WAITING", label: "Attente" },
-  { value: "VOTING", label: "Vote" },
-  { value: "RESULTS", label: "Résultats" },
-  { value: "PAUSED", label: "Pause" },
-  { value: "FINISHED", label: "Terminé" },
-];
+function typeLabel(raw) {
+  const key = String(raw || "").toLowerCase();
+  return TYPE_LABELS[key] || (raw ? String(raw) : "Question");
+}
 
 const inputStyle = {
   width: "100%",
-  border: "1px solid #cbd5e1",
+  border: "1px solid #ddd6fe",
   background: "#fff",
   borderRadius: "10px",
   minHeight: "42px",
@@ -63,25 +91,19 @@ const inputStyle = {
   outline: "none",
 };
 
-const sectionTitleStyle = {
-  margin: "0 0 0.65rem 0",
-  color: "#0f172a",
-  fontSize: "0.93rem",
-  fontWeight: 800,
-};
-
 export default function EventAnalyticsPage() {
   const params = useParams();
   const raw = params?.eventId;
   const eventId = typeof raw === "string" ? raw : Array.isArray(raw) ? raw[0] : null;
 
+  const [tab, setTab] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [data, setData] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
-  const [v2Loading, setV2Loading] = useState(false);
-  const [v2Error, setV2Error] = useState(null);
-  const [v2Data, setV2Data] = useState(null);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState(null);
+  const [analysisData, setAnalysisData] = useState(null);
   const [filterFrom, setFilterFrom] = useState("");
   const [filterTo, setFilterTo] = useState("");
   const [filterPollId, setFilterPollId] = useState("ALL");
@@ -90,6 +112,8 @@ export default function EventAnalyticsPage() {
   const [filterLiveState, setFilterLiveState] = useState("ALL");
   const [underThresholdPct, setUnderThresholdPct] = useState("30");
   const [topThresholdPct, setTopThresholdPct] = useState("60");
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportRef = useRef(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -100,15 +124,30 @@ export default function EventAnalyticsPage() {
     return () => m.removeEventListener("change", apply);
   }, []);
 
-  /** Mount : V1 + V2 en parallèle (1 round-trip parallèle, plus de double séquentiel). */
+  useEffect(() => {
+    if (!exportOpen) return undefined;
+    const onDoc = (e) => {
+      if (!exportRef.current?.contains(e.target)) setExportOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") setExportOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [exportOpen]);
+
   useEffect(() => {
     if (!eventId) return;
     let cancelled = false;
     (async () => {
       setLoading(true);
-      setV2Loading(true);
+      setAnalysisLoading(true);
       setError(null);
-      setV2Error(null);
+      setAnalysisError(null);
       try {
         const [res1, res2] = await Promise.all([
           adminFetch(`${apiBaseBrowser()}/events/${eventId}/analytics`),
@@ -122,10 +161,10 @@ export default function EventAnalyticsPage() {
         if (!res1.ok) throw new Error(mapApiError(body1, res1.status));
         setData(body1);
         if (!res2.ok) {
-          setV2Data(null);
-          setV2Error(mapApiError(body2, res2.status));
+          setAnalysisData(null);
+          setAnalysisError(mapApiError(body2, res2.status));
         } else {
-          setV2Data(body2);
+          setAnalysisData(body2);
         }
       } catch (e) {
         if (cancelled) return;
@@ -134,7 +173,7 @@ export default function EventAnalyticsPage() {
       } finally {
         if (!cancelled) {
           setLoading(false);
-          setV2Loading(false);
+          setAnalysisLoading(false);
         }
       }
     })();
@@ -143,20 +182,18 @@ export default function EventAnalyticsPage() {
     };
   }, [eventId]);
 
-  /** Filtres : uniquement V2, debounce pour éviter rafales API. */
   useEffect(() => {
     if (!eventId) return;
-    const params = new URLSearchParams();
-    if (filterFrom) params.set("from", `${filterFrom}T00:00:00.000Z`);
-    if (filterTo) params.set("to", `${filterTo}T23:59:59.999Z`);
-    if (filterPollId && filterPollId !== "ALL") params.set("pollId", filterPollId);
-    if (filterType && filterType !== "ALL") params.set("type", filterType);
-    if (filterStatus && filterStatus !== "ALL") params.set("status", filterStatus);
-    if (filterLiveState && filterLiveState !== "ALL") params.set("liveState", filterLiveState);
-    if (underThresholdPct) params.set("underThresholdPct", underThresholdPct);
-    if (topThresholdPct) params.set("topThresholdPct", topThresholdPct);
-    const qs = params.toString();
-    // Skip le refetch V2 initial (déjà chargé au mount sans filtres).
+    const paramsQs = new URLSearchParams();
+    if (filterFrom) paramsQs.set("from", `${filterFrom}T00:00:00.000Z`);
+    if (filterTo) paramsQs.set("to", `${filterTo}T23:59:59.999Z`);
+    if (filterPollId && filterPollId !== "ALL") paramsQs.set("pollId", filterPollId);
+    if (filterType && filterType !== "ALL") paramsQs.set("type", filterType);
+    if (filterStatus && filterStatus !== "ALL") paramsQs.set("status", filterStatus);
+    if (filterLiveState && filterLiveState !== "ALL") paramsQs.set("liveState", filterLiveState);
+    if (underThresholdPct) paramsQs.set("underThresholdPct", underThresholdPct);
+    if (topThresholdPct) paramsQs.set("topThresholdPct", topThresholdPct);
+    const qs = paramsQs.toString();
     const filtersIdle =
       !filterFrom &&
       !filterTo &&
@@ -171,8 +208,8 @@ export default function EventAnalyticsPage() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       (async () => {
-        setV2Loading(true);
-        setV2Error(null);
+        setAnalysisLoading(true);
+        setAnalysisError(null);
         try {
           const res = await adminFetch(
             `${apiBaseBrowser()}/events/${eventId}/analytics/v2${qs ? `?${qs}` : ""}`,
@@ -180,13 +217,13 @@ export default function EventAnalyticsPage() {
           const body = await res.json().catch(() => ({}));
           if (cancelled) return;
           if (!res.ok) throw new Error(mapApiError(body, res.status));
-          setV2Data(body);
+          setAnalysisData(body);
         } catch (e) {
           if (cancelled) return;
-          setV2Data(null);
-          setV2Error(e.message || "Chargement V2 impossible.");
+          setAnalysisData(null);
+          setAnalysisError(e.message || "Chargement de l’analyse impossible.");
         } finally {
-          if (!cancelled) setV2Loading(false);
+          if (!cancelled) setAnalysisLoading(false);
         }
       })();
     }, 280);
@@ -194,372 +231,772 @@ export default function EventAnalyticsPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [eventId, filterFrom, filterLiveState, filterPollId, filterStatus, filterTo, filterType, topThresholdPct, underThresholdPct]);
+  }, [
+    eventId,
+    filterFrom,
+    filterLiveState,
+    filterPollId,
+    filterStatus,
+    filterTo,
+    filterType,
+    topThresholdPct,
+    underThresholdPct,
+  ]);
 
   const summary = data?.summary ?? {};
-  const questions = useMemo(() => (Array.isArray(data?.questions) ? data.questions : []), [data]);
-  const v2Questions = Array.isArray(v2Data?.availableFilters?.questions)
-    ? v2Data.availableFilters.questions
+  const questions = useMemo(
+    () => (Array.isArray(data?.questions) ? data.questions : []),
+    [data],
+  );
+  const analysisQuestions = Array.isArray(analysisData?.availableFilters?.questions)
+    ? analysisData.availableFilters.questions
     : [];
+
+  const liveState =
+    analysisData?.event?.liveState || data?.event?.liveState || null;
+  const ux = getEventUxState({ liveState: liveState || "WAITING" });
+
+  const timelineSeries = Array.isArray(analysisData?.timeline?.series)
+    ? analysisData.timeline.series
+    : [];
+  const timelineGranularity = bucketMinutesToGranularity(
+    analysisData?.timeline?.bucketMinutes,
+  );
+  const funnel = Array.isArray(analysisData?.funnel) ? analysisData.funnel : [];
+  const segments = Array.isArray(analysisData?.segments) ? analysisData.segments : [];
+  const lowParticipation = Array.isArray(analysisData?.insights?.underperforming)
+    ? analysisData.insights.underperforming
+    : [];
+  const highParticipation = Array.isArray(analysisData?.insights?.topEngagement)
+    ? analysisData.insights.topEngagement
+    : [];
+
+  const exportResultsHref = eventId
+    ? `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/export.csv`
+    : "#";
+  const exportAnalysisHref = eventId
+    ? `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/v2/export.csv?${new URLSearchParams(
+        {
+          ...(filterFrom ? { from: `${filterFrom}T00:00:00.000Z` } : {}),
+          ...(filterTo ? { to: `${filterTo}T23:59:59.999Z` } : {}),
+          ...(filterPollId !== "ALL" ? { pollId: filterPollId } : {}),
+          ...(filterType !== "ALL" ? { type: filterType } : {}),
+          ...(filterStatus !== "ALL" ? { status: filterStatus } : {}),
+          ...(filterLiveState !== "ALL" ? { liveState: filterLiveState } : {}),
+          ...(underThresholdPct ? { underThresholdPct } : {}),
+          ...(topThresholdPct ? { topThresholdPct } : {}),
+        },
+      ).toString()}`
+    : "#";
+
+  const resetFilters = () => {
+    setFilterFrom("");
+    setFilterTo("");
+    setFilterPollId("ALL");
+    setFilterType("ALL");
+    setFilterStatus("ALL");
+    setFilterLiveState("ALL");
+    setUnderThresholdPct("30");
+    setTopThresholdPct("60");
+  };
 
   return (
     <div
-      style={adminContentShellStyle("workspace", {
-        fontFamily: 'system-ui, "Segoe UI", sans-serif',
-      })}
+      className="av-analytics"
+      style={{
+        width: "100%",
+        maxWidth: "100%",
+        margin: 0,
+        padding: ADMIN_CONTENT_PADDING,
+        boxSizing: "border-box",
+        fontFamily: '"Segoe UI", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif',
+        background:
+          "radial-gradient(1200px 480px at 8% -10%, rgba(124, 58, 237, 0.10), transparent 60%), radial-gradient(900px 420px at 100% 0%, rgba(139, 92, 246, 0.08), transparent 55%), linear-gradient(180deg, #faf8ff 0%, #f8fafc 42%, #f1f5f9 100%)",
+        minHeight: "100%",
+      }}
     >
-      <AdminPageHeader
-        eyebrow={data?.event?.title || "Événement"}
-        title="Statistiques de l’événement"
-        subtitle="Vue globale des participations et performances par question."
-        breadcrumbs={
-          <>
-            <Link
-              href={`/admin/event/${encodeURIComponent(eventId || "")}`}
-              style={{ fontSize: "0.86rem", fontWeight: 600, color: "#64748b", textDecoration: "none" }}
+      <header className="av-analytics-header">
+        <div className="av-analytics-header-top">
+          <Link
+            href={`/admin/event/${encodeURIComponent(eventId || "")}`}
+            className="av-analytics-back"
+          >
+            ← Administration de l’événement
+          </Link>
+          <div className="av-analytics-header-actions" ref={exportRef}>
+            <button
+              type="button"
+              className="av-analytics-export"
+              aria-expanded={exportOpen}
+              aria-haspopup="menu"
+              onClick={() => setExportOpen((v) => !v)}
+              disabled={!eventId}
             >
-              ← Régie
-            </Link>
-            <span style={{ color: "#e2e8f0" }}>|</span>
-            <Link
-              href={`/admin/event/${encodeURIComponent(eventId || "")}/leads`}
-              style={{ fontSize: "0.86rem", fontWeight: 600, color: "#16a34a", textDecoration: "none" }}
-            >
-              Leads
-            </Link>
-          </>
-        }
-        actions={
-          eventId ? (
-            <a
-              href={`${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/export.csv`}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "0.45rem",
-                minHeight: "40px",
-                padding: "0.52rem 0.78rem",
-                borderRadius: "10px",
-                border: "1px solid #cbd5e1",
-                background: "#fff",
-                color: "#334155",
-                fontWeight: 700,
-                fontSize: "0.82rem",
-                textDecoration: "none",
-              }}
-            >
-              Export CSV des résultats
-            </a>
-          ) : null
-        }
-      />
+              Exporter
+              <span aria-hidden style={{ marginLeft: "0.35rem" }}>
+                ▾
+              </span>
+            </button>
+            {exportOpen ? (
+              <div className="av-analytics-export-menu" role="menu">
+                <a
+                  role="menuitem"
+                  href={exportResultsHref}
+                  onClick={() => setExportOpen(false)}
+                >
+                  Résultats (CSV)
+                </a>
+                <a
+                  role="menuitem"
+                  href={exportAnalysisHref}
+                  onClick={() => setExportOpen(false)}
+                >
+                  Analyse filtrée (CSV)
+                </a>
+              </div>
+            ) : null}
+          </div>
+        </div>
 
-      {loading ? <p style={{ color: "#64748b" }}>Chargement…</p> : null}
+        <div className="av-analytics-title-row">
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <p className="av-analytics-kicker">Statistiques</p>
+            <h1 className="av-analytics-title">
+              {data?.event?.title || "Événement"}
+            </h1>
+          </div>
+          <span
+            className="av-analytics-status"
+            style={{
+              background: ux.color.bg,
+              color: ux.color.color,
+              borderColor: ux.color.border,
+            }}
+          >
+            {ux.label}
+          </span>
+        </div>
+
+        <nav className="av-analytics-tabs" aria-label="Sections statistiques">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`av-analytics-tab${tab === t.id ? " is-active" : ""}`}
+              aria-current={tab === t.id ? "page" : undefined}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      {loading ? <p className="av-analytics-muted">Chargement…</p> : null}
       {error ? (
-        <p role="alert" style={{ color: "#b91c1c", fontWeight: 600 }}>
+        <p role="alert" className="av-analytics-error">
           {error}
         </p>
       ) : null}
 
       {!loading && !error ? (
         <>
-          <section
+          {tab === "overview" ? (
+            <OverviewTab
+              summary={summary}
+              questions={questions}
+              timelineSeries={timelineSeries}
+              timelineGranularity={timelineGranularity}
+              analysisLoading={analysisLoading}
+              isMobile={isMobile}
+              onOpenResults={() => setTab("results")}
+            />
+          ) : null}
+          {tab === "participation" ? (
+            <ParticipationTab
+              timelineSeries={timelineSeries}
+              timelineGranularity={timelineGranularity}
+              funnel={funnel}
+              segments={segments}
+              analysisLoading={analysisLoading}
+              analysisError={analysisError}
+            />
+          ) : null}
+          {tab === "results" ? (
+            <ResultsTab questions={questions} isMobile={isMobile} />
+          ) : null}
+          {tab === "analysis" ? (
+            <AnalysisTab
+              analysisLoading={analysisLoading}
+              analysisError={analysisError}
+              analysisQuestions={analysisQuestions}
+              filterFrom={filterFrom}
+              setFilterFrom={setFilterFrom}
+              filterTo={filterTo}
+              setFilterTo={setFilterTo}
+              filterPollId={filterPollId}
+              setFilterPollId={setFilterPollId}
+              filterType={filterType}
+              setFilterType={setFilterType}
+              filterStatus={filterStatus}
+              setFilterStatus={setFilterStatus}
+              filterLiveState={filterLiveState}
+              setFilterLiveState={setFilterLiveState}
+              underThresholdPct={underThresholdPct}
+              setUnderThresholdPct={setUnderThresholdPct}
+              topThresholdPct={topThresholdPct}
+              setTopThresholdPct={setTopThresholdPct}
+              resetFilters={resetFilters}
+              timelineSeries={timelineSeries}
+              timelineGranularity={timelineGranularity}
+              funnel={funnel}
+              segments={segments}
+              lowParticipation={lowParticipation}
+              highParticipation={highParticipation}
+            />
+          ) : null}
+        </>
+      ) : null}
+
+      <style>{`
+        .av-analytics-header { margin-bottom: 1.15rem; }
+        .av-analytics-header-top {
+          display: flex; align-items: center; justify-content: space-between;
+          gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;
+        }
+        .av-analytics-back {
+          font-size: 0.86rem; font-weight: 650; color: #64748b; text-decoration: none;
+        }
+        .av-analytics-back:hover { color: ${ACCENT}; }
+        .av-analytics-header-actions { position: relative; }
+        .av-analytics-export {
+          display: inline-flex; align-items: center; justify-content: center;
+          min-height: 40px; padding: 0.5rem 0.95rem; border-radius: 10px;
+          border: 1px solid #c4b5fd; background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+          color: #fff; font-weight: 700; font-size: 0.84rem; cursor: pointer;
+          box-shadow: 0 8px 18px rgba(124, 58, 237, 0.22);
+        }
+        .av-analytics-export:disabled { opacity: 0.55; cursor: not-allowed; }
+        .av-analytics-export-menu {
+          position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
+          min-width: 220px; padding: 0.35rem; border-radius: 12px;
+          border: 1px solid #e9e0ff; background: #fff;
+          box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
+          display: grid; gap: 0.15rem;
+        }
+        .av-analytics-export-menu a {
+          display: block; padding: 0.55rem 0.65rem; border-radius: 8px;
+          color: #1e1b4b; font-size: 0.82rem; font-weight: 650; text-decoration: none;
+        }
+        .av-analytics-export-menu a:hover { background: #f5f3ff; color: ${ACCENT}; }
+        .av-analytics-title-row {
+          display: flex; align-items: flex-start; justify-content: space-between;
+          gap: 0.85rem; flex-wrap: wrap; margin-bottom: 1rem;
+        }
+        .av-analytics-kicker {
+          margin: 0 0 0.28rem; font-size: 0.72rem; font-weight: 800;
+          letter-spacing: 0.08em; text-transform: uppercase; color: #7c3aed;
+        }
+        .av-analytics-title {
+          margin: 0; font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1.15;
+          font-weight: 800; letter-spacing: -0.03em; color: #1e1b4b;
+          overflow-wrap: anywhere;
+        }
+        .av-analytics-status {
+          display: inline-flex; align-items: center; min-height: 32px;
+          padding: 0.28rem 0.72rem; border-radius: 999px; border: 1px solid;
+          font-size: 0.78rem; font-weight: 750; white-space: nowrap;
+        }
+        .av-analytics-tabs {
+          display: flex; gap: 0.35rem; flex-wrap: wrap;
+          padding: 0.28rem; border-radius: 14px; background: rgba(255,255,255,0.78);
+          border: 1px solid #e9e0ff; width: fit-content; max-width: 100%;
+        }
+        .av-analytics-tab {
+          border: 0; background: transparent; color: #64748b; cursor: pointer;
+          min-height: 38px; padding: 0.45rem 0.9rem; border-radius: 10px;
+          font-size: 0.84rem; font-weight: 700;
+        }
+        .av-analytics-tab:hover { color: #4c1d95; background: #f5f3ff; }
+        .av-analytics-tab.is-active {
+          color: #fff; background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+          box-shadow: 0 6px 14px rgba(124, 58, 237, 0.2);
+        }
+        .av-analytics-muted { color: #64748b; font-weight: 600; }
+        .av-analytics-error { color: #b91c1c; font-weight: 700; }
+        .av-analytics-grid-kpi {
+          display: grid; gap: 0.85rem;
+          grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+          margin-bottom: 1rem;
+        }
+        .av-analytics-card {
+          background: #fff; border: 1px solid #e9e0ff; border-radius: 16px;
+          box-shadow: 0 10px 28px rgba(76, 29, 149, 0.05);
+        }
+        .av-analytics-card-pad { padding: 0.95rem 1.05rem; }
+        .av-analytics-section-title {
+          margin: 0 0 0.7rem; color: #1e1b4b; font-size: 0.95rem; font-weight: 800;
+        }
+        .av-analytics-section-sub {
+          margin: -0.35rem 0 0.75rem; color: #64748b; font-size: 0.8rem; font-weight: 600;
+        }
+        .av-analytics-stack { display: grid; gap: 0.95rem; }
+        .av-analytics-two {
+          display: grid; gap: 0.9rem;
+          grid-template-columns: ${isMobile ? "1fr" : "1.2fr 1fr"};
+        }
+        @media (max-width: 920px) {
+          .av-analytics-tabs { width: 100%; }
+          .av-analytics-tab { flex: 1 1 auto; text-align: center; }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+function OverviewTab({
+  summary,
+  questions,
+  timelineSeries,
+  timelineGranularity,
+  analysisLoading,
+  isMobile,
+  onOpenResults,
+}) {
+  const topQuestions = [...questions]
+    .sort((a, b) => (b.responseRatePct || 0) - (a.responseRatePct || 0))
+    .slice(0, 5);
+
+  return (
+    <div className="av-analytics-stack">
+      <section className="av-analytics-grid-kpi">
+        <Kpi label="Participants uniques" value={summary.participantsUnique ?? 0} />
+        <Kpi label="Votes totaux" value={summary.totalVotes ?? 0} />
+        <Kpi label="Questions" value={summary.questionsCount ?? 0} />
+        <Kpi
+          label="Taux moyen de participation"
+          value={`${Number(summary.avgResponseRatePct ?? 0).toLocaleString("fr-FR")} %`}
+        />
+      </section>
+
+      <section className="av-analytics-card av-analytics-card-pad">
+        <h2 className="av-analytics-section-title">Activité dans le temps</h2>
+        <p className="av-analytics-section-sub">
+          Granularité automatique : {historyGranularityLabelFr(timelineGranularity)}
+        </p>
+        {analysisLoading && timelineSeries.length === 0 ? (
+          <p className="av-analytics-muted">Chargement du graphique…</p>
+        ) : (
+          <CountHistoryChart
+            points={timelineSeries}
+            accent={ACCENT}
+            granularity={timelineGranularity}
+            title="Votes par période"
+            seriesLabel="Votes"
+          />
+        )}
+      </section>
+
+      <section className="av-analytics-card av-analytics-card-pad">
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.6rem",
+            flexWrap: "wrap",
+            marginBottom: "0.55rem",
+          }}
+        >
+          <h2 className="av-analytics-section-title" style={{ margin: 0 }}>
+            Aperçu des questions
+          </h2>
+          <button
+            type="button"
+            onClick={onOpenResults}
             style={{
-              display: "grid",
-              gap: "0.9rem",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              marginBottom: "1.05rem",
+              border: "1px solid #ddd6fe",
+              background: "#f5f3ff",
+              color: "#5b21b6",
+              borderRadius: "9px",
+              padding: "0.35rem 0.65rem",
+              fontSize: "0.78rem",
+              fontWeight: 700,
+              cursor: pointer,
             }}
           >
-            <Kpi label="Participants uniques" value={summary.participantsUnique ?? 0} />
-            <Kpi label="Votes totaux" value={summary.totalVotes ?? 0} />
-            <Kpi label="Questions" value={summary.questionsCount ?? 0} />
-            <Kpi
-              label="Taux moyen de participation"
-              value={`${Number(summary.avgResponseRatePct ?? 0).toLocaleString("fr-FR")} %`}
+            Voir tous les résultats
+          </button>
+        </div>
+        {isMobile ? (
+          <MobileQuestions questions={topQuestions.length ? topQuestions : questions} compact />
+        ) : (
+          <QuestionsTable questions={topQuestions.length ? topQuestions : questions} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+function ParticipationTab({
+  timelineSeries,
+  timelineGranularity,
+  funnel,
+  segments,
+  analysisLoading,
+  analysisError,
+}) {
+  return (
+    <div className="av-analytics-stack">
+      {analysisError ? <p className="av-analytics-error">{analysisError}</p> : null}
+      <section className="av-analytics-card av-analytics-card-pad">
+        <h2 className="av-analytics-section-title">Courbe de participation</h2>
+        <p className="av-analytics-section-sub">
+          Granularité automatique : {historyGranularityLabelFr(timelineGranularity)} · les
+          périodes sans vote restent visibles
+        </p>
+        {analysisLoading && timelineSeries.length === 0 ? (
+          <p className="av-analytics-muted">Chargement…</p>
+        ) : (
+          <CountHistoryChart
+            points={timelineSeries}
+            accent={ACCENT}
+            granularity={timelineGranularity}
+            title="Votes dans le temps"
+            seriesLabel="Votes"
+          />
+        )}
+      </section>
+
+      <section className="av-analytics-two">
+        <div className="av-analytics-card av-analytics-card-pad">
+          <h2 className="av-analytics-section-title">Participation par question</h2>
+          <p className="av-analytics-section-sub">
+            Nombre de participants distincts ayant répondu à chaque question
+          </p>
+          <ParticipationByQuestion rows={funnel} />
+        </div>
+        <div className="av-analytics-card av-analytics-card-pad">
+          <h2 className="av-analytics-section-title">Répartition par type</h2>
+          <p className="av-analytics-section-sub">
+            Moyenne de participation selon le type de question
+          </p>
+          <SegmentsList rows={segments} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ResultsTab({ questions, isMobile }) {
+  if (!questions.length) {
+    return (
+      <section className="av-analytics-card av-analytics-card-pad">
+        <p className="av-analytics-muted" style={{ margin: 0, textAlign: "center" }}>
+          Aucune donnée de vote disponible pour cet événement.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <div className="av-analytics-stack">
+      {questions.map((q, idx) => {
+        const options = Array.isArray(q.options)
+          ? q.options.map((o) => ({
+              id: o.id,
+              label: o.label,
+              answers: o.voteCount ?? 0,
+              percent: o.votePct ?? 0,
+            }))
+          : [];
+        return (
+          <article key={q.id || idx} className="av-analytics-card av-analytics-card-pad">
+            <div
+              style={{
+                display: "flex",
+                gap: "0.55rem",
+                alignItems: "flex-start",
+                flexWrap: "wrap",
+                marginBottom: "0.7rem",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "0.75rem",
+                  fontWeight: 800,
+                  color: "#7c3aed",
+                  background: "#f5f3ff",
+                  border: "1px solid #ddd6fe",
+                  borderRadius: "999px",
+                  padding: "0.2rem 0.55rem",
+                }}
+              >
+                #{(q.order ?? idx) + 1}
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h2
+                  style={{
+                    margin: 0,
+                    color: "#1e1b4b",
+                    fontSize: isMobile ? "0.95rem" : "1.02rem",
+                    fontWeight: 800,
+                    lineHeight: 1.3,
+                  }}
+                >
+                  {q.label || `Question ${idx + 1}`}
+                </h2>
+                <p
+                  style={{
+                    margin: "0.28rem 0 0",
+                    color: "#64748b",
+                    fontSize: "0.78rem",
+                    fontWeight: 650,
+                  }}
+                >
+                  {typeLabel(q.type)} · {q.voteCount ?? 0} vote
+                  {(q.voteCount ?? 0) > 1 ? "s" : ""} ·{" "}
+                  {Number(q.responseRatePct ?? 0).toLocaleString("fr-FR")} % de participation
+                </p>
+              </div>
+            </div>
+            {options.length ? (
+              <ResultBarsChart
+                options={options}
+                accent={ACCENT}
+                percentMayExceed100={false}
+                isQuiz={String(q.type || "").toLowerCase() === "quiz"}
+              />
+            ) : (
+              <p className="av-analytics-muted" style={{ margin: 0 }}>
+                Pas d’options à afficher pour cette question.
+              </p>
+            )}
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function AnalysisTab({
+  analysisLoading,
+  analysisError,
+  analysisQuestions,
+  filterFrom,
+  setFilterFrom,
+  filterTo,
+  setFilterTo,
+  filterPollId,
+  setFilterPollId,
+  filterType,
+  setFilterType,
+  filterStatus,
+  setFilterStatus,
+  filterLiveState,
+  setFilterLiveState,
+  underThresholdPct,
+  setUnderThresholdPct,
+  topThresholdPct,
+  setTopThresholdPct,
+  resetFilters,
+  timelineSeries,
+  timelineGranularity,
+  funnel,
+  segments,
+  lowParticipation,
+  highParticipation,
+}) {
+  return (
+    <div className="av-analytics-stack">
+      <section className="av-analytics-card av-analytics-card-pad">
+        <h2 className="av-analytics-section-title">Filtres</h2>
+        <p className="av-analytics-section-sub">
+          Affinez la période, la question ou le type pour relire les indicateurs existants.
+        </p>
+        <div
+          style={{
+            display: "grid",
+            gap: "0.62rem",
+            gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))",
+          }}
+        >
+          <FilterField label="Période (début)">
+            <input
+              type="date"
+              value={filterFrom}
+              onChange={(e) => setFilterFrom(e.target.value)}
+              style={inputStyle}
+            />
+          </FilterField>
+          <FilterField label="Période (fin)">
+            <input
+              type="date"
+              value={filterTo}
+              onChange={(e) => setFilterTo(e.target.value)}
+              style={inputStyle}
+            />
+          </FilterField>
+          <FilterField label="Question">
+            <select
+              value={filterPollId}
+              onChange={(e) => setFilterPollId(e.target.value)}
+              style={inputStyle}
+            >
+              <option value="ALL">Toutes</option>
+              {analysisQuestions.map((q) => (
+                <option key={q.id} value={q.id}>
+                  #{Number(q.order ?? 0) + 1} — {q.label}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+          <FilterField label="Type de question">
+            <select
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              style={inputStyle}
+            >
+              {TYPE_OPTIONS.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+          <FilterField label="État de la question">
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              style={inputStyle}
+            >
+              {STATUS_OPTIONS.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+          <FilterField label="État live de l’événement">
+            <select
+              value={filterLiveState}
+              onChange={(e) => setFilterLiveState(e.target.value)}
+              style={inputStyle}
+            >
+              {LIVE_OPTIONS.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+          <FilterField label="Participation faible sous (%)">
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={underThresholdPct}
+              onChange={(e) => setUnderThresholdPct(e.target.value)}
+              style={inputStyle}
+            />
+          </FilterField>
+          <FilterField label="Participation élevée à partir de (%)">
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={topThresholdPct}
+              onChange={(e) => setTopThresholdPct(e.target.value)}
+              style={inputStyle}
+            />
+          </FilterField>
+        </div>
+        <div style={{ marginTop: "0.78rem" }}>
+          <button
+            type="button"
+            onClick={resetFilters}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              padding: "0.45rem 0.72rem",
+              borderRadius: "9px",
+              border: "1px solid #ddd6fe",
+              background: "#fff",
+              color: "#5b21b6",
+              fontSize: "0.79rem",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            Réinitialiser les filtres
+          </button>
+        </div>
+        {analysisError ? (
+          <p style={{ margin: "0.65rem 0 0", color: "#b91c1c", fontWeight: 700 }}>
+            {analysisError}
+          </p>
+        ) : null}
+      </section>
+
+      {analysisLoading ? (
+        <p className="av-analytics-muted" style={{ margin: 0 }}>
+          Mise à jour de l’analyse…
+        </p>
+      ) : null}
+
+      {!analysisLoading ? (
+        <>
+          <section className="av-analytics-card av-analytics-card-pad">
+            <h2 className="av-analytics-section-title">Activité filtrée</h2>
+            <p className="av-analytics-section-sub">
+              Granularité automatique : {historyGranularityLabelFr(timelineGranularity)}
+            </p>
+            <CountHistoryChart
+              points={timelineSeries}
+              accent={ACCENT}
+              granularity={timelineGranularity}
+              title="Votes sur la sélection"
+              seriesLabel="Votes"
             />
           </section>
 
-          <section
-            style={{
-              ...CARD,
-              padding: "1rem",
-              marginBottom: "1rem",
-              border: "1px solid #dbe6f5",
-              background: "linear-gradient(180deg, #ffffff, #f8fbff)",
-            }}
-          >
-            <p style={{ margin: "0 0 0.75rem 0", fontWeight: 800, color: "#0f172a", fontSize: "0.95rem" }}>
-              V2 - Analyse avancée
-            </p>
-            <div
-              style={{
-                display: "grid",
-                gap: "0.62rem",
-                gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))",
-              }}
-            >
-              <FilterField label="Période (de)">
-                <input type="date" value={filterFrom} onChange={(e) => setFilterFrom(e.target.value)} style={inputStyle} />
-              </FilterField>
-              <FilterField label="Période (à)">
-                <input type="date" value={filterTo} onChange={(e) => setFilterTo(e.target.value)} style={inputStyle} />
-              </FilterField>
-              <FilterField label="Question">
-                <select value={filterPollId} onChange={(e) => setFilterPollId(e.target.value)} style={inputStyle}>
-                  <option value="ALL">Toutes</option>
-                  {v2Questions.map((q) => (
-                    <option key={q.id} value={q.id}>
-                      #{Number(q.order ?? 0) + 1} - {q.label}
-                    </option>
-                  ))}
-                </select>
-              </FilterField>
-              <FilterField label="Type">
-                <select value={filterType} onChange={(e) => setFilterType(e.target.value)} style={inputStyle}>
-                  {TYPE_OPTIONS.map((x) => (
-                    <option key={x.value} value={x.value}>
-                      {x.label}
-                    </option>
-                  ))}
-                </select>
-              </FilterField>
-              <FilterField label="État question">
-                <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={inputStyle}>
-                  {STATUS_OPTIONS.map((x) => (
-                    <option key={x.value} value={x.value}>
-                      {x.label}
-                    </option>
-                  ))}
-                </select>
-              </FilterField>
-              <FilterField label="État live">
-                <select value={filterLiveState} onChange={(e) => setFilterLiveState(e.target.value)} style={inputStyle}>
-                  {LIVE_OPTIONS.map((x) => (
-                    <option key={x.value} value={x.value}>
-                      {x.label}
-                    </option>
-                  ))}
-                </select>
-              </FilterField>
-              <FilterField label="Seuil sous-perf (%)">
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={underThresholdPct}
-                  onChange={(e) => setUnderThresholdPct(e.target.value)}
-                  style={inputStyle}
-                />
-              </FilterField>
-              <FilterField label="Seuil top (%)">
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={topThresholdPct}
-                  onChange={(e) => setTopThresholdPct(e.target.value)}
-                  style={inputStyle}
-                />
-              </FilterField>
+          <section className="av-analytics-two">
+            <div className="av-analytics-card av-analytics-card-pad">
+              <h2 className="av-analytics-section-title">Participation par question</h2>
+              <ParticipationByQuestion rows={funnel} />
             </div>
-            <div
-              style={{
-                marginTop: "0.78rem",
-                display: "flex",
-                gap: "0.5rem",
-                alignItems: "center",
-                flexWrap: "wrap",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterFrom("");
-                  setFilterTo("");
-                  setFilterPollId("ALL");
-                  setFilterType("ALL");
-                  setFilterStatus("ALL");
-                  setFilterLiveState("ALL");
-                  setUnderThresholdPct("30");
-                  setTopThresholdPct("60");
-                }}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  padding: "0.45rem 0.72rem",
-                  borderRadius: "9px",
-                  border: "1px solid #cbd5e1",
-                  background: "#fff",
-                  color: "#334155",
-                  fontSize: "0.79rem",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
-                Réinitialiser les filtres
-              </button>
-              {eventId ? (
-                <a
-                  href={`${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/v2/export.csv?${new URLSearchParams({
-                    ...(filterFrom ? { from: `${filterFrom}T00:00:00.000Z` } : {}),
-                    ...(filterTo ? { to: `${filterTo}T23:59:59.999Z` } : {}),
-                    ...(filterPollId !== "ALL" ? { pollId: filterPollId } : {}),
-                    ...(filterType !== "ALL" ? { type: filterType } : {}),
-                    ...(filterStatus !== "ALL" ? { status: filterStatus } : {}),
-                    ...(underThresholdPct ? { underThresholdPct } : {}),
-                    ...(topThresholdPct ? { topThresholdPct } : {}),
-                  }).toString()}`}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    padding: "0.45rem 0.72rem",
-                    borderRadius: "9px",
-                    border: "1px solid #cbd5e1",
-                    background: "#fff",
-                    color: "#334155",
-                    fontSize: "0.79rem",
-                    fontWeight: 700,
-                    textDecoration: "none",
-                  }}
-                >
-                  Export CSV V2 (timeline + funnel + insights)
-                </a>
-              ) : null}
+            <div className="av-analytics-card av-analytics-card-pad">
+              <h2 className="av-analytics-section-title">Répartition par type</h2>
+              <SegmentsList rows={segments} />
             </div>
-            {v2Error ? (
-              <p style={{ margin: "0.65rem 0 0 0", color: "#b91c1c", fontWeight: 700 }}>{v2Error}</p>
-            ) : null}
           </section>
 
-          {v2Loading ? <p style={{ color: "#64748b", margin: "0 0 1rem 0" }}>Chargement analyse avancée…</p> : null}
-          {!v2Loading && v2Data ? (
-            <>
-              <section style={{ ...CARD, padding: "0.95rem", marginBottom: "0.95rem", border: "1px solid #dbe6f5" }}>
-                <h3 style={sectionTitleStyle}>Courbe temporelle ({v2Data?.timeline?.bucketMinutes || 1} min)</h3>
-                <TimelineBars points={Array.isArray(v2Data?.timeline?.series) ? v2Data.timeline.series : []} />
-              </section>
-
-              <section
-                style={{
-                  display: "grid",
-                  gap: "0.9rem",
-                  gridTemplateColumns: isMobile ? "1fr" : "1.25fr 1fr",
-                  marginBottom: "1rem",
-                }}
-              >
-                <div style={{ ...CARD, padding: "0.95rem", border: "1px solid #dbe6f5" }}>
-                  <h3 style={sectionTitleStyle}>Funnel de participation</h3>
-                  <FunnelList rows={Array.isArray(v2Data?.funnel) ? v2Data.funnel : []} />
-                </div>
-                <div style={{ ...CARD, padding: "0.95rem", border: "1px solid #dbe6f5" }}>
-                  <h3 style={sectionTitleStyle}>Segmentation par type</h3>
-                  <SegmentsList rows={Array.isArray(v2Data?.segments) ? v2Data.segments : []} />
-                </div>
-              </section>
-
-              <section
-                style={{
-                  display: "grid",
-                  gap: "0.9rem",
-                  gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr",
-                  marginBottom: "1rem",
-                }}
-              >
-                <div style={{ ...CARD, padding: "0.95rem", border: "1px solid #dbe6f5" }}>
-                  <h3 style={sectionTitleStyle}>Questions sous-performantes</h3>
-                  <InsightsList rows={Array.isArray(v2Data?.insights?.underperforming) ? v2Data.insights.underperforming : []} />
-                </div>
-                <div style={{ ...CARD, padding: "0.95rem", border: "1px solid #dbe6f5" }}>
-                  <h3 style={sectionTitleStyle}>Top engagement</h3>
-                  <InsightsList rows={Array.isArray(v2Data?.insights?.topEngagement) ? v2Data.insights.topEngagement : []} />
-                </div>
-              </section>
-              <section style={{ ...CARD, padding: "0.95rem", marginBottom: "1rem", border: "1px solid #dbe6f5" }}>
-                <h3 style={sectionTitleStyle}>Lecture rapide & recommandations</h3>
-                <InterpretationPanel
-                  timeline={Array.isArray(v2Data?.timeline?.series) ? v2Data.timeline.series : []}
-                  funnel={Array.isArray(v2Data?.funnel) ? v2Data.funnel : []}
-                  under={Array.isArray(v2Data?.insights?.underperforming) ? v2Data.insights.underperforming : []}
-                  top={Array.isArray(v2Data?.insights?.topEngagement) ? v2Data.insights.topEngagement : []}
-                />
-              </section>
-              <section style={{ ...CARD, padding: "0.95rem", marginBottom: "1rem", border: "1px solid #dbe6f5" }}>
-                <h3 style={sectionTitleStyle}>Actions recommandées prêtes à copier</h3>
-                <RecommendationsPanel
-                  timeline={Array.isArray(v2Data?.timeline?.series) ? v2Data.timeline.series : []}
-                  funnel={Array.isArray(v2Data?.funnel) ? v2Data.funnel : []}
-                  under={Array.isArray(v2Data?.insights?.underperforming) ? v2Data.insights.underperforming : []}
-                  top={Array.isArray(v2Data?.insights?.topEngagement) ? v2Data.insights.topEngagement : []}
-                />
-              </section>
-            </>
-          ) : null}
-
-          {!isMobile ? (
-            <div style={{ ...CARD, overflow: "hidden" }}>
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, minWidth: "1020px" }}>
-                <thead>
-                  <tr style={{ background: "#f8fafc" }}>
-                    <Th>#</Th>
-                    <Th>Question</Th>
-                    <Th>Votes</Th>
-                    <Th>Taux participation</Th>
-                    <Th>Option gagnante</Th>
-                    <Th>Détail options</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {questions.map((q, idx) => {
-                    const winner = Array.isArray(q.options)
-                      ? [...q.options].sort((a, b) => (b.voteCount || 0) - (a.voteCount || 0))[0]
-                      : null;
-                    return (
-                      <tr key={q.id || `${idx}`} style={{ background: idx % 2 === 0 ? "#ffffff" : "#fcfdff" }}>
-                        <Td>{(q.order ?? idx) + 1}</Td>
-                        <Td title={q.label}>
-                          <strong style={{ color: "#0f172a", fontWeight: 700 }}>
-                            {q.label || `Question ${idx + 1}`}
-                          </strong>
-                        </Td>
-                        <Td>
-                          <strong>{q.voteCount ?? 0}</strong>
-                        </Td>
-                        <Td>
-                          <StatPill tone={(q.responseRatePct ?? 0) >= 60 ? "good" : (q.responseRatePct ?? 0) >= 30 ? "mid" : "low"}>
-                            {Number(q.responseRatePct ?? 0).toLocaleString("fr-FR")} %
-                          </StatPill>
-                        </Td>
-                        <Td>
-                          {winner?.label ? (
-                            <span style={{ color: "#0f172a", fontWeight: 700 }}>
-                              {winner.label} ({winner.voteCount ?? 0})
-                            </span>
-                          ) : (
-                            "—"
-                          )}
-                        </Td>
-                        <Td>
-                          <OptionsCell options={q.options} compact />
-                        </Td>
-                      </tr>
-                    );
-                  })}
-                  {questions.length === 0 ? (
-                    <tr>
-                      <Td colSpan={6} subtle>
-                        Aucune donnée de vote disponible pour cet événement.
-                      </Td>
-                    </tr>
-                  ) : null}
-                </tbody>
-                </table>
-              </div>
+          <section className="av-analytics-two">
+            <div className="av-analytics-card av-analytics-card-pad">
+              <h2 className="av-analytics-section-title">Questions à faible participation</h2>
+              <InsightsList
+                rows={lowParticipation}
+                empty="Aucune question sous le seuil choisi."
+              />
             </div>
-          ) : (
-            <MobileQuestions questions={questions} />
-          )}
+            <div className="av-analytics-card av-analytics-card-pad">
+              <h2 className="av-analytics-section-title">Questions les plus suivies</h2>
+              <InsightsList
+                rows={highParticipation}
+                empty="Aucune question au-dessus du seuil choisi."
+              />
+            </div>
+          </section>
+
+          <section className="av-analytics-card av-analytics-card-pad">
+            <h2 className="av-analytics-section-title">Lecture factuelle</h2>
+            <ObservationPanel
+              timeline={timelineSeries}
+              funnel={funnel}
+              low={lowParticipation}
+              high={highParticipation}
+            />
+          </section>
         </>
       ) : null}
     </div>
@@ -568,20 +1005,21 @@ export default function EventAnalyticsPage() {
 
 function Kpi({ label, value }) {
   return (
-    <article
-      style={{
-        ...CARD,
-        padding: "0.95rem 1.05rem",
-        background: "linear-gradient(180deg, #ffffff, #f8fafc)",
-      }}
-    >
-      <p style={{ margin: "0 0 0.32rem 0", color: "#64748b", fontSize: "0.8rem", fontWeight: 800 }}>
+    <article className="av-analytics-card av-analytics-card-pad">
+      <p
+        style={{
+          margin: "0 0 0.32rem 0",
+          color: "#6d28d9",
+          fontSize: "0.78rem",
+          fontWeight: 800,
+        }}
+      >
         {label}
       </p>
       <p
         style={{
           margin: 0,
-          color: "#0f172a",
+          color: "#1e1b4b",
           fontSize: "1.48rem",
           lineHeight: 1.2,
           fontWeight: 800,
@@ -594,6 +1032,83 @@ function Kpi({ label, value }) {
   );
 }
 
+function QuestionsTable({ questions }) {
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table
+        style={{
+          width: "100%",
+          borderCollapse: "separate",
+          borderSpacing: 0,
+          minWidth: "720px",
+        }}
+      >
+        <thead>
+          <tr style={{ background: "#faf5ff" }}>
+            <Th>#</Th>
+            <Th>Question</Th>
+            <Th>Votes</Th>
+            <Th>Participation</Th>
+            <Th>Option en tête</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {questions.map((q, idx) => {
+            const winner = Array.isArray(q.options)
+              ? [...q.options].sort((a, b) => (b.voteCount || 0) - (a.voteCount || 0))[0]
+              : null;
+            return (
+              <tr
+                key={q.id || `${idx}`}
+                style={{ background: idx % 2 === 0 ? "#ffffff" : "#fcfbff" }}
+              >
+                <Td>{(q.order ?? idx) + 1}</Td>
+                <Td title={q.label}>
+                  <strong style={{ color: "#1e1b4b", fontWeight: 700 }}>
+                    {q.label || `Question ${idx + 1}`}
+                  </strong>
+                </Td>
+                <Td>
+                  <strong>{q.voteCount ?? 0}</strong>
+                </Td>
+                <Td>
+                  <StatPill
+                    tone={
+                      (q.responseRatePct ?? 0) >= 60
+                        ? "good"
+                        : (q.responseRatePct ?? 0) >= 30
+                          ? "mid"
+                          : "low"
+                    }
+                  >
+                    {Number(q.responseRatePct ?? 0).toLocaleString("fr-FR")} %
+                  </StatPill>
+                </Td>
+                <Td>
+                  {winner?.label ? (
+                    <span style={{ color: "#1e1b4b", fontWeight: 700 }}>
+                      {winner.label} ({winner.voteCount ?? 0})
+                    </span>
+                  ) : (
+                    "—"
+                  )}
+                </Td>
+              </tr>
+            );
+          })}
+          {questions.length === 0 ? (
+            <tr>
+              <Td colSpan={5} subtle>
+                Aucune donnée de vote disponible pour cet événement.
+              </Td>
+            </tr>
+          ) : null}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Th({ children }) {
   return (
     <th
@@ -602,14 +1117,11 @@ function Th({ children }) {
         padding: "0.75rem 0.9rem",
         fontSize: "0.71rem",
         fontWeight: 800,
-        color: "#475569",
+        color: "#6d28d9",
         letterSpacing: "0.05em",
         textTransform: "uppercase",
-        borderBottom: "1px solid #e2e8f0",
-        position: "sticky",
-        top: 0,
-        zIndex: 1,
-        background: "#f8fafc",
+        borderBottom: "1px solid #e9e0ff",
+        background: "#faf5ff",
       }}
     >
       {children}
@@ -626,7 +1138,7 @@ function Td({ children, colSpan, subtle, title: titleAttr }) {
         padding: "0.75rem 0.9rem",
         fontSize: "0.87rem",
         color: subtle ? "#64748b" : "#0f172a",
-        borderBottom: "1px solid #f1f5f9",
+        borderBottom: "1px solid #f3e8ff",
         maxWidth: titleAttr ? "360px" : undefined,
         overflow: titleAttr ? "hidden" : undefined,
         textOverflow: titleAttr ? "ellipsis" : undefined,
@@ -668,62 +1180,7 @@ function StatPill({ children, tone = "mid" }) {
   );
 }
 
-function OptionsCell({ options, compact = false }) {
-  if (!Array.isArray(options) || options.length === 0) return "—";
-  const sorted = [...options].sort((a, b) => (b.voteCount || 0) - (a.voteCount || 0));
-  const top = sorted[0]?.id;
-  const shown = compact ? sorted.slice(0, 3) : sorted;
-  const hiddenCount = compact ? Math.max(0, sorted.length - shown.length) : 0;
-  return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.32rem" }}>
-      {shown.map((o, i) => (
-        <span
-          key={o?.id || i}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.25rem",
-            padding: "0.23rem 0.4rem",
-            borderRadius: "7px",
-            border: `1px solid ${o?.id === top ? "#bfdbfe" : "#e2e8f0"}`,
-            background: o?.id === top ? "#eff6ff" : "#f8fafc",
-            color: "#334155",
-            fontSize: "0.74rem",
-            lineHeight: 1.2,
-            fontWeight: o?.id === top ? 700 : 600,
-          }}
-          title={`${o?.label || "Option"}: ${o?.voteCount ?? 0} vote(s)`}
-        >
-          <span style={{ maxWidth: compact ? "120px" : "190px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {o?.label || "Option"}
-          </span>
-          <span style={{ color: "#64748b", fontWeight: 700 }}>
-            {o?.voteCount ?? 0} ({Number(o?.votePct ?? 0).toLocaleString("fr-FR")} %)
-          </span>
-        </span>
-      ))}
-      {hiddenCount > 0 ? (
-        <span
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            padding: "0.23rem 0.4rem",
-            borderRadius: "7px",
-            border: "1px dashed #cbd5e1",
-            background: "#fff",
-            color: "#64748b",
-            fontSize: "0.72rem",
-            fontWeight: 700,
-          }}
-        >
-          +{hiddenCount}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-function MobileQuestions({ questions }) {
+function MobileQuestions({ questions, compact = false }) {
   const [openId, setOpenId] = useState(null);
   return (
     <section style={{ display: "grid", gap: "0.65rem" }}>
@@ -734,7 +1191,15 @@ function MobileQuestions({ questions }) {
           : null;
         const isOpen = openId === id;
         return (
-          <article key={id} style={{ ...CARD, padding: "0.72rem 0.78rem" }}>
+          <article
+            key={id}
+            style={{
+              border: "1px solid #e9e0ff",
+              borderRadius: "12px",
+              padding: "0.72rem 0.78rem",
+              background: "#fff",
+            }}
+          >
             <button
               type="button"
               onClick={() => setOpenId((prev) => (prev === id ? null : id))}
@@ -747,12 +1212,12 @@ function MobileQuestions({ questions }) {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                <span style={{ fontSize: "0.73rem", color: "#64748b", fontWeight: 700 }}>
+                <span style={{ fontSize: "0.73rem", color: "#7c3aed", fontWeight: 700 }}>
                   #{(q.order ?? idx) + 1}
                 </span>
                 <strong
                   style={{
-                    color: "#0f172a",
+                    color: "#1e1b4b",
                     fontSize: "0.87rem",
                     lineHeight: 1.25,
                     flex: 1,
@@ -764,60 +1229,45 @@ function MobileQuestions({ questions }) {
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
                 <MiniPill>{q.voteCount ?? 0} votes</MiniPill>
-                <StatPill tone={(q.responseRatePct ?? 0) >= 60 ? "good" : (q.responseRatePct ?? 0) >= 30 ? "mid" : "low"}>
+                <StatPill
+                  tone={
+                    (q.responseRatePct ?? 0) >= 60
+                      ? "good"
+                      : (q.responseRatePct ?? 0) >= 30
+                        ? "mid"
+                        : "low"
+                  }
+                >
                   {Number(q.responseRatePct ?? 0).toLocaleString("fr-FR")} %
                 </StatPill>
-                <span
-                  style={{
-                    marginLeft: "auto",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.28rem",
-                    fontSize: "0.74rem",
-                    color: "#64748b",
-                    fontWeight: 700,
-                  }}
-                >
-                  {isOpen ? "Masquer détail" : "Voir détail"}
+                {!compact ? (
                   <span
-                    aria-hidden
                     style={{
-                      display: "inline-block",
-                      fontSize: "0.82rem",
-                      lineHeight: 1,
-                      transform: isOpen ? "rotate(90deg)" : "rotate(0deg)",
-                      transition: "transform 180ms ease",
+                      marginLeft: "auto",
+                      fontSize: "0.74rem",
+                      color: "#64748b",
+                      fontWeight: 700,
                     }}
                   >
-                    ▸
+                    {isOpen ? "Masquer" : "Détail"}
                   </span>
-                </span>
+                ) : null}
               </div>
             </button>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateRows: isOpen ? "1fr" : "0fr",
-                opacity: isOpen ? 1 : 0,
-                transition: "grid-template-rows 220ms ease, opacity 180ms ease",
-              }}
-            >
-              <div style={{ overflow: "hidden" }}>
-                <div style={{ marginTop: "0.55rem", display: "grid", gap: "0.45rem" }}>
+            {!compact && isOpen ? (
+              <div style={{ marginTop: "0.55rem", display: "grid", gap: "0.35rem" }}>
                 <p style={{ margin: 0, fontSize: "0.79rem", color: "#334155", fontWeight: 700 }}>
-                  Gagnante: {winner?.label ? `${winner.label} (${winner.voteCount ?? 0})` : "—"}
+                  En tête : {winner?.label ? `${winner.label} (${winner.voteCount ?? 0})` : "—"}
                 </p>
-                <OptionsCell options={q.options} />
-                </div>
               </div>
-            </div>
+            ) : null}
           </article>
         );
       })}
       {questions.length === 0 ? (
-        <article style={{ ...CARD, padding: "0.85rem", color: "#64748b", textAlign: "center" }}>
+        <p className="av-analytics-muted" style={{ margin: 0, textAlign: "center" }}>
           Aucune donnée de vote disponible pour cet événement.
-        </article>
+        </p>
       ) : null}
     </section>
   );
@@ -826,41 +1276,15 @@ function MobileQuestions({ questions }) {
 function FilterField({ label, children }) {
   return (
     <label style={{ display: "grid", gap: "0.3rem" }}>
-      <span style={{ color: "#64748b", fontWeight: 700, fontSize: "0.73rem" }}>{label}</span>
+      <span style={{ color: "#6d28d9", fontWeight: 700, fontSize: "0.73rem" }}>{label}</span>
       {children}
     </label>
   );
 }
 
-function TimelineBars({ points }) {
-  const max = Math.max(1, ...points.map((p) => Number(p?.voteCount || 0)));
-  if (!Array.isArray(points) || points.length === 0) {
-    return <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}>Aucune donnée sur la période.</p>;
-  }
-  return (
-    <div style={{ display: "grid", gap: "0.45rem" }}>
-      {points.slice(-24).map((p, i) => {
-        const val = Number(p?.voteCount || 0);
-        const pct = Math.max(3, Math.round((val / max) * 100));
-        return (
-          <div key={`${p?.bucketStart || i}`} style={{ display: "grid", gridTemplateColumns: "88px 1fr 42px", alignItems: "center", gap: "0.5rem" }}>
-            <span style={{ fontSize: "0.74rem", color: "#64748b", fontWeight: 700 }}>
-              {p?.bucketStart ? new Date(p.bucketStart).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "--:--"}
-            </span>
-            <div style={{ height: "9px", borderRadius: "999px", background: "#eef2ff", overflow: "hidden" }}>
-              <div style={{ height: "100%", width: `${pct}%`, background: "linear-gradient(90deg, #3b82f6, #1d4ed8)" }} />
-            </div>
-            <strong style={{ fontSize: "0.76rem", color: "#1e293b", textAlign: "right" }}>{val}</strong>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function FunnelList({ rows }) {
+function ParticipationByQuestion({ rows }) {
   if (!Array.isArray(rows) || rows.length === 0) {
-    return <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}>Aucune question à analyser.</p>;
+    return <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}>Aucune question à afficher.</p>;
   }
   const max = Math.max(1, ...rows.map((r) => Number(r?.participants || 0)));
   return (
@@ -872,22 +1296,42 @@ function FunnelList({ rows }) {
             display: "grid",
             gap: "0.32rem",
             padding: "0.38rem 0.44rem",
-            border: "1px solid #e2e8f0",
+            border: "1px solid #e9e0ff",
             borderRadius: "9px",
             background: "#fff",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-            <span style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 700 }}>#{Number(r?.order ?? idx) + 1}</span>
-            <strong style={{ fontSize: "0.8rem", color: "#0f172a", flex: 1 }}>{r?.label || `Question ${idx + 1}`}</strong>
-            <span style={{ fontSize: "0.75rem", color: "#475569", fontWeight: 700 }}>{r?.participants || 0}</span>
+            <span style={{ fontSize: "0.75rem", color: "#7c3aed", fontWeight: 700 }}>
+              #{Number(r?.order ?? idx) + 1}
+            </span>
+            <strong style={{ fontSize: "0.8rem", color: "#1e1b4b", flex: 1 }}>
+              {r?.label || `Question ${idx + 1}`}
+            </strong>
+            <span style={{ fontSize: "0.75rem", color: "#475569", fontWeight: 700 }}>
+              {r?.participants || 0}
+            </span>
           </div>
-          <div style={{ height: "8px", borderRadius: "999px", background: "#f1f5f9", overflow: "hidden" }}>
-            <div style={{ height: "100%", width: `${Math.max(3, Math.round(((r?.participants || 0) / max) * 100))}%`, background: "#0ea5e9" }} />
+          <div
+            style={{
+              height: "8px",
+              borderRadius: "999px",
+              background: "#f5f3ff",
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                height: "100%",
+                width: `${Math.max(3, Math.round(((r?.participants || 0) / max) * 100))}%`,
+                background: `linear-gradient(90deg, #a78bfa, ${ACCENT})`,
+              }}
+            />
           </div>
-          {idx > 0 ? (
+          {idx > 0 && Number(r?.dropOffPct || 0) > 0 ? (
             <span style={{ fontSize: "0.72rem", color: "#be123c", fontWeight: 700 }}>
-              Drop-off: {Number(r?.dropOffPct || 0).toLocaleString("fr-FR")} %
+              Baisse vs question précédente :{" "}
+              {Number(r?.dropOffPct || 0).toLocaleString("fr-FR")} %
             </span>
           ) : null}
         </div>
@@ -898,15 +1342,45 @@ function FunnelList({ rows }) {
 
 function SegmentsList({ rows }) {
   if (!Array.isArray(rows) || rows.length === 0) {
-    return <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}>Aucune segmentation disponible.</p>;
+    return (
+      <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}>
+        Aucune répartition disponible.
+      </p>
+    );
   }
   return (
     <div style={{ display: "grid", gap: "0.5rem" }}>
       {rows.map((r, idx) => (
-        <div key={`${r?.type || idx}`} style={{ display: "grid", gridTemplateColumns: "1fr auto auto", alignItems: "center", gap: "0.45rem", padding: "0.5rem 0.56rem", border: "1px solid #dbe6f5", borderRadius: "10px", background: "#f9fbff" }}>
-          <strong style={{ color: "#0f172a", fontSize: "0.8rem", textTransform: "capitalize" }}>{r?.type || "type"}</strong>
-          <span style={{ color: "#334155", fontSize: "0.75rem", fontWeight: 700 }}>{r?.questions || 0} q.</span>
-          <span style={{ color: "#0f766e", fontSize: "0.75rem", fontWeight: 800, background: "#ecfdf5", border: "1px solid #86efac", padding: "0.14rem 0.38rem", borderRadius: "999px" }}>
+        <div
+          key={`${r?.type || idx}`}
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr auto auto",
+            alignItems: "center",
+            gap: "0.45rem",
+            padding: "0.5rem 0.56rem",
+            border: "1px solid #e9e0ff",
+            borderRadius: "10px",
+            background: "#faf5ff",
+          }}
+        >
+          <strong style={{ color: "#1e1b4b", fontSize: "0.8rem" }}>
+            {typeLabel(r?.type)}
+          </strong>
+          <span style={{ color: "#334155", fontSize: "0.75rem", fontWeight: 700 }}>
+            {r?.questions || 0} q.
+          </span>
+          <span
+            style={{
+              color: "#5b21b6",
+              fontSize: "0.75rem",
+              fontWeight: 800,
+              background: "#ede9fe",
+              border: "1px solid #c4b5fd",
+              padding: "0.14rem 0.38rem",
+              borderRadius: "999px",
+            }}
+          >
             {Number(r?.avgResponseRatePct || 0).toLocaleString("fr-FR")} %
           </span>
         </div>
@@ -915,16 +1389,24 @@ function SegmentsList({ rows }) {
   );
 }
 
-function InsightsList({ rows }) {
+function InsightsList({ rows, empty }) {
   if (!Array.isArray(rows) || rows.length === 0) {
-    return <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}>Aucun insight pour ce filtre.</p>;
+    return <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}>{empty}</p>;
   }
   return (
     <div style={{ display: "grid", gap: "0.5rem" }}>
       {rows.map((r, idx) => (
-        <div key={r?.id || idx} style={{ border: "1px solid #e2e8f0", borderRadius: "10px", padding: "0.48rem 0.55rem", background: "#fff" }}>
-          <p style={{ margin: "0 0 0.25rem 0", color: "#0f172a", fontWeight: 700, fontSize: "0.8rem" }}>
-            #{Number(r?.order ?? idx) + 1} - {r?.label || "Question"}
+        <div
+          key={r?.id || idx}
+          style={{
+            border: "1px solid #e9e0ff",
+            borderRadius: "10px",
+            padding: "0.48rem 0.55rem",
+            background: "#fff",
+          }}
+        >
+          <p style={{ margin: "0 0 0.25rem 0", color: "#1e1b4b", fontWeight: 700, fontSize: "0.8rem" }}>
+            #{Number(r?.order ?? idx) + 1} — {r?.label || "Question"}
           </p>
           <p style={{ margin: 0, color: "#64748b", fontSize: "0.74rem", fontWeight: 700 }}>
             {r?.voteCount || 0} votes · {r?.participants || 0} participants ·{" "}
@@ -936,179 +1418,79 @@ function InsightsList({ rows }) {
   );
 }
 
-function InterpretationPanel({ timeline, funnel, under, top }) {
-  const peak = Array.isArray(timeline) && timeline.length
-    ? [...timeline].sort((a, b) => Number(b?.voteCount || 0) - Number(a?.voteCount || 0))[0]
-    : null;
-  const worstDrop = Array.isArray(funnel) && funnel.length > 1
-    ? [...funnel].slice(1).sort((a, b) => Number(b?.dropOffPct || 0) - Number(a?.dropOffPct || 0))[0]
-    : null;
+/** Observations factuelles uniquement — pas de recommandations inventées. */
+function ObservationPanel({ timeline, funnel, low, high }) {
+  const peak =
+    Array.isArray(timeline) && timeline.length
+      ? [...timeline].sort((a, b) => Number(b?.voteCount || 0) - Number(a?.voteCount || 0))[0]
+      : null;
+  const worstDrop =
+    Array.isArray(funnel) && funnel.length > 1
+      ? [...funnel]
+          .slice(1)
+          .sort((a, b) => Number(b?.dropOffPct || 0) - Number(a?.dropOffPct || 0))[0]
+      : null;
   const lines = [];
-  if (peak) {
+  const hasSignal =
+    (Array.isArray(timeline) && timeline.some((p) => Number(p?.voteCount || 0) > 0)) ||
+    (Array.isArray(funnel) && funnel.some((r) => Number(r?.participants || 0) > 0));
+
+  if (!hasSignal) {
+    return (
+      <p style={{ margin: 0, color: "#64748b", fontSize: "0.85rem", fontWeight: 600 }}>
+        Données insuffisantes sur la sélection actuelle pour formuler une lecture. Élargissez la
+        période ou retirez des filtres.
+      </p>
+    );
+  }
+
+  if (peak && Number(peak.voteCount || 0) > 0) {
     lines.push(
-      `Pic de participation vers ${new Date(peak.bucketStart).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} (${peak.voteCount} votes).`,
+      `Pic observé vers ${new Date(peak.bucketStart).toLocaleTimeString("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })} (${peak.voteCount} votes).`,
     );
   }
   if (worstDrop && Number(worstDrop.dropOffPct || 0) > 0) {
     lines.push(
-      `Plus forte chute à la question #${Number(worstDrop.order || 0) + 1} (${Number(worstDrop.dropOffPct || 0).toLocaleString("fr-FR")} %).`,
+      `Plus forte baisse à la question #${Number(worstDrop.order || 0) + 1} (${Number(
+        worstDrop.dropOffPct || 0,
+      ).toLocaleString("fr-FR")} %).`,
     );
   }
-  if (Array.isArray(under) && under.length) {
-    lines.push(`À optimiser : ${under.slice(0, 2).map((q) => `#${Number(q.order || 0) + 1}`).join(", ")}.`);
+  if (Array.isArray(low) && low.length) {
+    lines.push(
+      `Sous le seuil de participation : ${low
+        .slice(0, 3)
+        .map((q) => `#${Number(q.order || 0) + 1}`)
+        .join(", ")}.`,
+    );
   }
-  if (Array.isArray(top) && top.length) {
-    lines.push(`Format performant : ${top.slice(0, 2).map((q) => `${q.type}`).join(" / ")}.`);
+  if (Array.isArray(high) && high.length) {
+    lines.push(
+      `Au-dessus du seuil de participation : ${high
+        .slice(0, 3)
+        .map((q) => `#${Number(q.order || 0) + 1}`)
+        .join(", ")}.`,
+    );
   }
   if (!lines.length) {
-    lines.push("Pas assez de signal sur la période filtrée. Élargissez la période ou retirez des filtres.");
+    return (
+      <p style={{ margin: 0, color: "#64748b", fontSize: "0.85rem", fontWeight: 600 }}>
+        Les filtres renvoient des données, sans écart notable à signaler.
+      </p>
+    );
   }
   return (
     <div style={{ display: "grid", gap: "0.45rem" }}>
       {lines.map((line, idx) => (
         <p key={idx} style={{ margin: 0, color: "#334155", fontSize: "0.82rem", fontWeight: 600 }}>
-          - {line}
+          — {line}
         </p>
       ))}
     </div>
   );
-}
-
-function RecommendationsPanel({ timeline, funnel, under, top }) {
-  const [copiedIdx, setCopiedIdx] = useState(null);
-  const items = buildRecommendations({ timeline, funnel, under, top });
-
-  const copyText = async (text, idx) => {
-    try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        throw new Error("Clipboard indisponible");
-      }
-      setCopiedIdx(idx);
-      window.setTimeout(() => setCopiedIdx((prev) => (prev === idx ? null : prev)), 1300);
-    } catch {
-      setCopiedIdx(null);
-    }
-  };
-
-  return (
-    <div style={{ display: "grid", gap: "0.55rem" }}>
-      {items.map((item, idx) => (
-        <article
-          key={idx}
-          style={{
-            border: "1px solid #e2e8f0",
-            borderRadius: "11px",
-            background: "#fff",
-            padding: "0.6rem 0.65rem",
-            display: "grid",
-            gap: "0.35rem",
-          }}
-        >
-          <p style={{ margin: 0, color: "#0f172a", fontSize: "0.82rem", fontWeight: 800 }}>
-            {item.action}
-          </p>
-          <p style={{ margin: 0, color: "#64748b", fontSize: "0.75rem", fontWeight: 600 }}>
-            Pourquoi : {item.why}
-          </p>
-          <div style={{ display: "flex", gap: "0.45rem", alignItems: "center", flexWrap: "wrap" }}>
-            <span
-              style={{
-                fontSize: "0.72rem",
-                fontWeight: 700,
-                color: item.priority === "Haute" ? "#b91c1c" : item.priority === "Moyenne" ? "#92400e" : "#166534",
-                background:
-                  item.priority === "Haute" ? "#fff1f2" : item.priority === "Moyenne" ? "#fffbeb" : "#ecfdf5",
-                border:
-                  item.priority === "Haute" ? "1px solid #fecdd3" : item.priority === "Moyenne" ? "1px solid #fde68a" : "1px solid #86efac",
-                borderRadius: "999px",
-                padding: "0.2rem 0.52rem",
-                letterSpacing: "0.01em",
-              }}
-            >
-              Priorité {item.priority}
-            </span>
-            <span style={{ fontSize: "0.72rem", color: "#334155", fontWeight: 700 }}>
-              Impact attendu: {item.impact}
-            </span>
-            <button
-              type="button"
-              onClick={() => copyText(item.action, idx)}
-              style={{
-                marginLeft: "auto",
-                border: "1px solid #cbd5e1",
-                background: "#fff",
-                color: copiedIdx === idx ? "#166534" : "#334155",
-                borderRadius: "8px",
-                fontSize: "0.72rem",
-                fontWeight: 700,
-                padding: "0.28rem 0.55rem",
-                cursor: "pointer",
-              }}
-            >
-              {copiedIdx === idx ? "Copié" : "Copier"}
-            </button>
-          </div>
-        </article>
-      ))}
-    </div>
-  );
-}
-
-function buildRecommendations({ timeline, funnel, under, top }) {
-  const recos = [];
-  const peak = Array.isArray(timeline) && timeline.length
-    ? [...timeline].sort((a, b) => Number(b?.voteCount || 0) - Number(a?.voteCount || 0))[0]
-    : null;
-  const worstDrop = Array.isArray(funnel) && funnel.length > 1
-    ? [...funnel].slice(1).sort((a, b) => Number(b?.dropOffPct || 0) - Number(a?.dropOffPct || 0))[0]
-    : null;
-  const weak = Array.isArray(under) && under.length ? under[0] : null;
-  const strong = Array.isArray(top) && top.length ? top[0] : null;
-
-  if (worstDrop && Number(worstDrop.dropOffPct || 0) >= 20) {
-    recos.push({
-      action: `Q${Number(worstDrop.order || 0) + 1}: simplifier l’intitulé (moins de 120 caractères) et limiter à 4 options maximum.`,
-      why: `drop-off détecté à ${Number(worstDrop.dropOffPct || 0).toLocaleString("fr-FR")}%.`,
-      impact: "+8 à +15 pts de participation",
-      priority: "Haute",
-    });
-  }
-  if (weak) {
-    recos.push({
-      action: `Repositionner Q${Number(weak.order || 0) + 1} après une question engageante, puis reformuler en version plus directe.`,
-      why: `taux mesuré à ${Number(weak.responseRatePct || 0).toLocaleString("fr-FR")}%, inférieur au reste.`,
-      impact: "+5 à +12 pts sur cette question",
-      priority: "Moyenne",
-    });
-  }
-  if (strong) {
-    recos.push({
-      action: `Dupliquer le pattern de Q${Number(strong.order || 0) + 1} (type ${String(strong.type || "question")}) sur 1 autre question faible.`,
-      why: `cette question atteint ${Number(strong.responseRatePct || 0).toLocaleString("fr-FR")}%.`,
-      impact: "hausse globale d’engagement",
-      priority: "Moyenne",
-    });
-  }
-  if (peak?.bucketStart) {
-    const t = new Date(peak.bucketStart).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-    recos.push({
-      action: `Planifier les questions clés autour de ${t} (fenêtre de forte attention).`,
-      why: `pic temporel observé (${peak.voteCount} votes sur ce créneau).`,
-      impact: "meilleure conversion des questions stratégiques",
-      priority: "Basse",
-    });
-  }
-  if (!recos.length) {
-    recos.push({
-      action: "Élargir la période de filtre et relancer l’analyse pour obtenir des recommandations exploitables.",
-      why: "signaux insuffisants sur l’échantillon actuel.",
-      impact: "diagnostic plus fiable",
-      priority: "Basse",
-    });
-  }
-  return recos.slice(0, 5);
 }
 
 function MiniPill({ children }) {
@@ -1119,9 +1501,9 @@ function MiniPill({ children }) {
         alignItems: "center",
         padding: "0.21rem 0.43rem",
         borderRadius: "999px",
-        border: "1px solid #e2e8f0",
-        background: "#f8fafc",
-        color: "#334155",
+        border: "1px solid #e9e0ff",
+        background: "#faf5ff",
+        color: "#5b21b6",
         fontSize: "0.73rem",
         fontWeight: 700,
       }}
