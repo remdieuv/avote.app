@@ -177,20 +177,20 @@ await test("04 — tendances consensus détaillé + barres absolues", () => {
   assert.ok(s.second);
   assert.match(page, /répondant/);
   assert.match(page, /absoluteBarWidth/);
-  assert.match(page, /Écart :/);
+  assert.match(page, /Consensus les plus marqués/);
+  assert.match(page, /Résultats les plus serrés/);
 });
 
-await test("05 — résultat partagé : 2 réponses + écart + 2 barres 0–100", () => {
+await test("05 — résultats serrés : 2 réponses + écart + 2 barres 0–100", () => {
   const analysisSlice = page.slice(
-    page.indexOf("function TrendQuestionBars"),
-    page.indexOf("function AnalysisMultiplePanel"),
+    page.indexOf("function TrendTightCard"),
+    page.indexOf("function TrendOptionRow"),
   );
-  assert.match(analysisSlice, /mode === "consensus"/);
   assert.match(analysisSlice, /firstPct/);
   assert.match(analysisSlice, /secondPct/);
-  assert.match(analysisSlice, /absoluteBarWidth\(firstPct\)/);
-  assert.match(analysisSlice, /absoluteBarWidth\(secondPct\)/);
-  assert.doesNotMatch(analysisSlice, /100 - value/);
+  assert.match(page, /absoluteBarWidth\(pct\)/);
+  assert.match(page, /av-analytics-trend-cards/);
+  assert.doesNotMatch(page, /100 - value/);
 });
 
 await test("06 — MCQ barres échelle absolue 0–100", () => {

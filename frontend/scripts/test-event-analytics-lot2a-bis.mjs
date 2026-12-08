@@ -137,8 +137,8 @@ await test("04 — tendances : consensus = topPct, partagé = gap min", () => {
   assert.equal(trends.mostShared[0]?.id, "c");
   assert.match(trends.methodologyTip || "", /réponse dominante/);
   assert.match(page, /AnalysisTrendsPanel/);
-  assert.match(page, /Consensus le plus marqué/);
-  assert.match(page, /Résultat le plus partagé/);
+  assert.match(page, /Consensus les plus marqués/);
+  assert.match(page, /Résultats les plus serrés/);
   assert.match(page, /methodologyTip/);
   assert.doesNotMatch(page, /Grandes tendances/);
 });
