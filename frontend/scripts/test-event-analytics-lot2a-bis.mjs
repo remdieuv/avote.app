@@ -63,7 +63,7 @@ await test("01 — sous-onglets dynamiques + défaut Synthèse", () => {
   assert.match(page, /analysisSubTab/);
 });
 
-await test("02 — synthèse KPI + obs limitées", () => {
+await test("02 — synthèse KPI + faits marquants dynamiques", () => {
   const s = buildAnalysisSynthesis({
     participantsUnique: 12,
     questions: [
@@ -72,16 +72,22 @@ await test("02 — synthèse KPI + obs limitées", () => {
     ],
     participationExtremes: {
       avgRatePct: 50,
+      gapPct: 20,
+      allRatesEqual: false,
       observations: ["A", "B", "C", "D"],
+    },
+    engagement: {
+      proposedCount: 2,
+      completeParticipationRatePct: 25,
     },
   });
   assert.equal(s.kpis.participantsUnique, 12);
   assert.equal(s.kpis.questionsCount, 2);
   assert.equal(s.kpis.totalVotes, 12);
   assert.equal(s.kpis.avgResponseRatePct, 50);
-  assert.equal(s.observations.length, 3);
+  assert.ok(Array.isArray(s.highlights) && s.highlights.length >= 1);
   assert.match(page, /AnalysisSynthesisPanel/);
-  assert.match(page, /Points saillants/);
+  assert.match(page, /Les faits marquants/);
 });
 
 await test("03 — participation regroupée (pas cartes vides)", () => {
@@ -160,7 +166,7 @@ await test("05 — multi détail + % répondants", () => {
   assert.equal(multi.questions[0].options[0].respondentPct, 100);
   assert.equal(buildMultipleChoiceDetails([{ type: "single" }]).present, false);
   assert.match(page, /AnalysisMultiplePanel/);
-  assert.match(page, /total possible/);
+  assert.match(page, /peut dépasser 100/);
 });
 
 await test("06 — quiz visuel + 1 quiz sans doublon classements", () => {
@@ -180,7 +186,7 @@ await test("06 — quiz visuel + 1 quiz sans doublon classements", () => {
   assert.equal(one.present, true);
   assert.match(page, /showRankings/);
   assert.match(page, /Bonnes réponses/);
-  assert.match(page, /Autres réponses/);
+  assert.match(page, /Réponses incorrectes/);
 });
 
 await test("07 — chronologie déplacée + intervalle Lot 1 ter", () => {

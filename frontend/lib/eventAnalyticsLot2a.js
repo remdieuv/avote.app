@@ -753,11 +753,15 @@ export function buildMultipleChoiceDetails(questions = []) {
 }
 
 /**
- * Synthèse Analyse — KPI périmètre + quelques observations factuelles.
+ * Synthèse Analyse — KPI périmètre + faits marquants dynamiques.
+ * Participation complète = engagement (pas la moyenne des taux par Q).
  * @param {{
  *   participantsUnique?: number;
  *   questions?: Array<{ voteCount?: number; responseRatePct?: number }>;
- *   participationExtremes?: { observations?: string[]; avgRatePct?: number; gapPct?: number; allRatesEqual?: boolean };
+ *   participationExtremes?: { observations?: string[]; avgRatePct?: number; gapPct?: number; allRatesEqual?: boolean; max?: any[]; min?: any[] };
+ *   engagement?: { proposedCount?: number; completeParticipationRatePct?: number; participantsUnique?: number };
+ *   multipleResults?: { present?: boolean; questions?: Array<{ selections?: number }> };
+ *   quizResults?: { present?: boolean; totalCorrect?: number; totalEvaluable?: number; globalSuccessRatePct?: number | null };
  *   emptySelection?: boolean;
  * }} input
  */
@@ -771,6 +775,7 @@ export function buildAnalysisSynthesis(input = {}) {
         avgResponseRatePct: 0,
       },
       observations: [],
+      highlights: [],
     };
   }
   const questions = Array.isArray(input.questions) ? input.questions : [];
@@ -797,15 +802,93 @@ export function buildAnalysisSynthesis(input = {}) {
           ) / 10
         : 0;
 
-  /** @type {string[]} */
-  const observations = [];
-  const rawObs = Array.isArray(extremes.observations) ? extremes.observations : [];
-  // Quelques obs factuelles seulement — pas de listes / pics / jargon.
-  for (const line of rawObs.slice(0, 3)) {
-    if (typeof line === "string" && line.trim()) observations.push(line.trim());
+  const engagement = input.engagement || {};
+  const proposedCount = Math.max(
+    0,
+    Math.floor(Number(engagement.proposedCount || questions.length) || 0),
+  );
+  const completePct = Number(engagement.completeParticipationRatePct || 0) || 0;
+
+  /** @type {Array<{ id: string; icon: string; text: string }>} */
+  const highlights = [];
+
+  // Participation complète — basée sur l’engagement, pas la moyenne des taux.
+  if (participantsUnique > 0 && proposedCount > 0 && completePct >= 99.95) {
+    highlights.push({
+      id: "complete",
+      icon: "check",
+      text: `Les ${participantsUnique.toLocaleString("fr-FR")} participants ont répondu aux ${proposedCount.toLocaleString("fr-FR")} question${proposedCount > 1 ? "s" : ""}.`,
+    });
+  } else if (participantsUnique > 0 && completePct > 0 && completePct < 99.95) {
+    highlights.push({
+      id: "complete-partial",
+      icon: "users",
+      text: `Participation complète : ${completePct.toLocaleString("fr-FR")} % des participants ont répondu à toutes les questions proposées.`,
+    });
   }
-  if (!observations.length && participantsUnique === 0 && totalVotes === 0) {
-    observations.push("Aucune participation sur le périmètre filtré.");
+
+  // Homogène / écarts (taux par question).
+  if (questions.length > 1 && extremes.allRatesEqual) {
+    const rate = Number(
+      extremes.max?.[0]?.responseRatePct ?? avgResponseRatePct,
+    );
+    highlights.push({
+      id: "homogeneous",
+      icon: "equal",
+      text: `Toutes les questions affichent un taux de participation de ${Number(rate || 0).toLocaleString("fr-FR")} %.`,
+    });
+  } else if (
+    questions.length > 1 &&
+    Number(extremes.gapPct || 0) >= 10
+  ) {
+    highlights.push({
+      id: "spread",
+      icon: "gap",
+      text: `Écart de participation de ${Number(extremes.gapPct).toLocaleString("fr-FR")} points entre les questions les plus et les moins suivies.`,
+    });
+  }
+
+  // Choix multiples — sélections.
+  const multiQs = Array.isArray(input.multipleResults?.questions)
+    ? input.multipleResults.questions
+    : [];
+  if (input.multipleResults?.present && multiQs.length) {
+    const selections = multiQs.reduce(
+      (a, q) => a + (Number(q?.selections || 0) || 0),
+      0,
+    );
+    if (selections > 0) {
+      highlights.push({
+        id: "multi",
+        icon: "multi",
+        text: `${selections.toLocaleString("fr-FR")} sélection${selections > 1 ? "s" : ""} enregistrée${selections > 1 ? "s" : ""} sur ${multiQs.length === 1 ? "la question" : `les ${multiQs.length.toLocaleString("fr-FR")} questions`} à choix multiples.`,
+      });
+    }
+  }
+
+  // Quiz — réussite globale.
+  const quiz = input.quizResults || {};
+  if (
+    quiz.present &&
+    Number(quiz.totalEvaluable || 0) > 0 &&
+    quiz.globalSuccessRatePct != null
+  ) {
+    const correct = Number(quiz.totalCorrect || 0) || 0;
+    const evaluable = Number(quiz.totalEvaluable || 0) || 0;
+    const pct = Number(quiz.globalSuccessRatePct || 0) || 0;
+    highlights.push({
+      id: "quiz",
+      icon: "quiz",
+      text: `${correct.toLocaleString("fr-FR")} bonne${correct > 1 ? "s" : ""} réponse${correct > 1 ? "s" : ""} sur ${evaluable.toLocaleString("fr-FR")}, soit ${pct.toLocaleString("fr-FR")} % de réussite au quiz.`,
+    });
+  }
+
+  if (!highlights.length && participantsUnique === 0 && totalVotes === 0) {
+    highlights.push({
+      id: "empty",
+      icon: "empty",
+      text: "Aucune participation sur le périmètre filtré.",
+    });
   }
 
   return {
@@ -815,7 +898,47 @@ export function buildAnalysisSynthesis(input = {}) {
       totalVotes,
       avgResponseRatePct,
     },
-    observations,
+    observations: highlights.map((h) => h.text),
+    highlights,
+  };
+}
+
+/**
+ * Jeu de test participation partielle (4 Q × 4 part.) — formules Lot 2A.
+ * A:4 B:3 C:2 D:1 → moy 2,5 ; complet 25 % ; cat. 1/1/2 ; taux moy Q 62,5 %.
+ */
+export function expectedPartialParticipationFixture() {
+  const proposedCount = 4;
+  const answeredHistogram = [
+    { answered: 4, participants: 1 },
+    { answered: 3, participants: 1 },
+    { answered: 2, participants: 1 },
+    { answered: 1, participants: 1 },
+  ];
+  const engagement = buildParticipantEngagement({
+    proposedCount,
+    participantsUnique: 4,
+    answeredHistogram,
+  });
+  // Taux par Q si A répond aux 4, B aux 3 premières, C aux 2, D à 1 →
+  // Q1:4/4=100, Q2:3/4=75, Q3:2/4=50, Q4:1/4=25 → moyenne 62,5
+  const questionRates = [100, 75, 50, 25];
+  const avgQuestionRate =
+    Math.round(
+      (questionRates.reduce((a, r) => a + r, 0) / questionRates.length) * 10,
+    ) / 10;
+  return {
+    engagement,
+    avgQuestionRate,
+    expected: {
+      participantsUnique: 4,
+      avgQuestionsAnswered: 2.5,
+      completeParticipationRatePct: 25,
+      all: 1,
+      overHalf: 1,
+      halfOrLess: 2,
+      avgQuestionRate: 62.5,
+    },
   };
 }
 
@@ -916,6 +1039,9 @@ export function buildLot2aAnalyticsPayload(input = {}) {
         : input.participantsUnique,
     questions,
     participationExtremes,
+    engagement,
+    multipleResults,
+    quizResults,
   });
 
   return {
