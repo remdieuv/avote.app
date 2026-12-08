@@ -66,7 +66,7 @@ import {
   shouldPollApplyParentPollSnapshot,
   shouldPollFetchEventMetaBranding,
   shouldPollOpenOwnSocket,
-  shouldPollRenderOfflineBanner,
+  shouldShowPollOfflineBanner,
   shouldPollShowStandaloneArchiveResults,
   shouldRevealQuizAnswerToParticipant,
   shouldShowActiveVotingInstruction,
@@ -969,7 +969,7 @@ export function PollExperience({
    * En Salle (`embedded`), Join possède le seul `io()` ; Poll se sync via parentLiveRevision + GET /p.
    */
   useEffect(() => {
-    if (!shouldPollOpenOwnSocket({ embedded })) {
+    if (!shouldPollOpenOwnSocket({ embedded, archiveLookup })) {
       setSocketOnline(
         typeof parentSocketOnline === "boolean" ? parentSocketOnline : null,
       );
@@ -1183,10 +1183,11 @@ export function PollExperience({
 
     socket.on("connect", rejoindreSalles);
     socket.on("disconnect", onDisconnect);
+    socket.on("connect_error", onDisconnect);
+    // AV-232 / Join : ne pas forcer false à la création (flash « Connexion interrompue »).
+    // null = pas encore de verdict ; false seulement après disconnect / connect_error.
     if (socket.connected) {
       rejoindreSalles();
-    } else {
-      setSocketOnline(false);
     }
 
     socket.on("event_live_updated", onEventLiveUpdated);
@@ -1202,6 +1203,7 @@ export function PollExperience({
       }
       socket.off("connect", rejoindreSalles);
       socket.off("disconnect", onDisconnect);
+      socket.off("connect_error", onDisconnect);
       socket.off("event_live_updated", onEventLiveUpdated);
       socket.off("event:customization_updated", onCustomizationUpdated);
       socket.off("poll_updated", onPollUpdated);
@@ -1481,11 +1483,13 @@ export function PollExperience({
     errorCode: roomFullLocal ? "LIMIT_REACHED" : null,
     uxState: liveScene,
   });
-  const isOffline = embedded
-    ? parentSocketOnline === false
-    : socketOnline === false;
-  const showOfflineBanner =
-    shouldPollRenderOfflineBanner({ embedded }) && isOffline && !loading;
+  const showOfflineBanner = shouldShowPollOfflineBanner({
+    embedded,
+    archiveLookup,
+    socketOnline,
+    parentSocketOnline,
+    loading,
+  });
 
   useEffect(() => {
     if (suppressResults) {

@@ -46,6 +46,7 @@ import {
   shouldPollFetchEventMetaBranding,
   shouldPollOpenOwnSocket,
   shouldPollRenderOfflineBanner,
+  shouldShowPollOfflineBanner,
   shouldShowJoinOfflineBanner,
   shouldShowActiveVotingInstruction,
   shouldPollShowStandaloneArchiveResults,
@@ -1243,6 +1244,58 @@ test("/p standalone : socket + OFFLINE + meta branding autonomes", () => {
   assert.equal(shouldPollOpenOwnSocket({}), true);
   assert.equal(shouldPollRenderOfflineBanner({ embedded: false }), true);
   assert.equal(shouldPollFetchEventMetaBranding({}), true);
+  // Offline réel toujours affiché en /p live
+  assert.equal(
+    shouldShowPollOfflineBanner({
+      embedded: false,
+      archiveLookup: false,
+      socketOnline: false,
+      loading: false,
+    }),
+    true,
+  );
+});
+
+test("AV-232 : fiche archive /p?poll= — pas de socket ni bandeau Connexion interrompue", () => {
+  assert.equal(
+    shouldPollOpenOwnSocket({ embedded: false, archiveLookup: true }),
+    false,
+  );
+  assert.equal(
+    shouldPollRenderOfflineBanner({ embedded: false, archiveLookup: true }),
+    false,
+  );
+  assert.equal(
+    shouldShowPollOfflineBanner({
+      embedded: false,
+      archiveLookup: true,
+      socketOnline: false,
+      loading: false,
+    }),
+    false,
+  );
+  // Init null : jamais de bandeau (même en /p live)
+  assert.equal(
+    shouldShowPollOfflineBanner({
+      embedded: false,
+      archiveLookup: false,
+      socketOnline: null,
+      loading: false,
+    }),
+    false,
+  );
+  const here = dirname(fileURLToPath(import.meta.url));
+  const src = readFileSync(
+    join(here, "../components/PollExperience.jsx"),
+    "utf8",
+  );
+  assert.match(src, /shouldShowPollOfflineBanner/);
+  assert.match(src, /shouldPollOpenOwnSocket\(\{\s*embedded,\s*archiveLookup\s*\}\)/);
+  // Plus de setSocketOnline(false) immédiat quand !socket.connected à la création
+  assert.doesNotMatch(
+    src,
+    /if\s*\(\s*socket\.connected\s*\)\s*\{[\s\S]*?\}\s*else\s*\{\s*setSocketOnline\(false\)/,
+  );
 });
 
 test("G15+/p : archive résultats standalone — pas de fuite CLOSED live", () => {

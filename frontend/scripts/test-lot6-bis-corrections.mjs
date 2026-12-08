@@ -240,9 +240,14 @@ test("09 — Journal : cover restauré (pas contain)", () => {
   assert.doesNotMatch(newsDetail, /objectFit:\s*"contain"/);
 });
 
-test("10 — Flash archive : chargement neutre + pas de pause", () => {
+test("10 — Flash archive : chargement neutre + pas de pause + pas d’offline socket", () => {
   assert.match(pollExp, /poll-archive-neutral-loading/);
   assert.match(pollExp, /archiveLookup && showPollLoading/);
+  assert.match(pollExp, /shouldShowPollOfflineBanner/);
+  assert.match(
+    pollExp,
+    /shouldPollOpenOwnSocket\(\{\s*embedded,\s*archiveLookup\s*\}\)/,
+  );
   assert.equal(
     shouldAwaitPinnedArchivePoll({
       archiveLookup: true,

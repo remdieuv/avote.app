@@ -168,11 +168,14 @@ export function shouldAutoNavigateJoinToPollPath() {
 
 /**
  * En Salle (`embedded`), PollExperience réutilise le socket Join — pas de 2ᵉ `io()`.
- * En standalone `/p`, Poll ouvre sa propre connexion.
- * @param {{ embedded?: boolean }} input
+ * Fiche archive `/p?poll=` : résultats via GET HTTP — pas de socket temps réel.
+ * En standalone `/p` live, Poll ouvre sa propre connexion.
+ * @param {{ embedded?: boolean; archiveLookup?: boolean }} input
  */
 export function shouldPollOpenOwnSocket(input = {}) {
-  return input.embedded !== true;
+  if (input.embedded === true) return false;
+  if (input.archiveLookup === true) return false;
+  return true;
 }
 
 /**
@@ -303,11 +306,36 @@ export function shouldJoinApplySocketLiveAxesImmediately() {
 }
 
 /**
- * Un seul bandeau OFFLINE : celui de Join en Salle ; Poll le gère seulement en `/p`.
- * @param {{ embedded?: boolean }} input
+ * Un seul bandeau OFFLINE : celui de Join en Salle ; Poll le gère en `/p` live.
+ * Fiche archive `/p?poll=` : jamais — les résultats archivés ne dépendent pas du socket.
+ * @param {{ embedded?: boolean; archiveLookup?: boolean }} input
  */
 export function shouldPollRenderOfflineBanner(input = {}) {
-  return input.embedded !== true;
+  if (input.embedded === true) return false;
+  if (input.archiveLookup === true) return false;
+  return true;
+}
+
+/**
+ * AV-232 — cause du flash « Connexion interrompue » sur `/p?poll=` :
+ * à la création du client Socket.IO, `socket.connected` est encore false et
+ * l’ancien code posait `socketOnline=false` → bandeau offline jusqu’au `connect`.
+ * Sur fiche archive, le GET suffit ; le bandeau ne doit jamais s’afficher.
+ *
+ * @param {{
+ *   embedded?: boolean;
+ *   archiveLookup?: boolean;
+ *   socketOnline?: boolean | null;
+ *   parentSocketOnline?: boolean | null;
+ *   loading?: boolean;
+ * }} input
+ */
+export function shouldShowPollOfflineBanner(input = {}) {
+  if (!shouldPollRenderOfflineBanner(input)) return false;
+  if (input.loading === true) return false;
+  const online =
+    input.embedded === true ? input.parentSocketOnline : input.socketOnline;
+  return online === false;
 }
 
 /**
