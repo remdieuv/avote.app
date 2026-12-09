@@ -68,6 +68,7 @@
     "test:forms-l4": "node scripts/test-forms-l4-soft-lock.mjs",
     "test:forms-l5": "node scripts/test-forms-l5-rgpd.mjs",
     "test:event-analytics-lot2b": "node scripts/test-event-analytics-lot2b-exports.mjs",
+    "test:event-analytics-lot2b-bis": "node scripts/test-event-analytics-lot2b-bis.mjs",
     "postinstall": "prisma generate"
   },
   "keywords": [],
