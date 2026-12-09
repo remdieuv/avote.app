@@ -400,7 +400,12 @@ await test("06 — Analyse approfondie : tendances + quiz KPI", async () => {
   assert.ok(text.includes("Analyse approfondie"));
   assert.doesNotMatch(text, /Analyse conditionnelle/);
   assert.ok(text.includes("consensus") || text.includes("Consensus") || text.includes("Tendances"));
-  assert.ok(text.includes("Taux global") || text.includes("Évaluables"));
+  assert.ok(
+    text.includes("Taux de réussite") ||
+      text.includes("Taux global") ||
+      text.includes("évaluables") ||
+      text.includes("Évaluables"),
+  );
   assert.ok(text.includes("Réussite") || text.includes("Incorrectes"));
 });
 

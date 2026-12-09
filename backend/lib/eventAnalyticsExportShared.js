@@ -314,7 +314,88 @@ function describeExportScope(filters, opts = {}) {
 }
 
 /**
+ * Aligne un instant sur le début de bucket (même logique export dataset).
+ * @param {string|Date} value
+ * @param {number} bucketMinutes
+ */
+function alignBucketStartIso(value, bucketMinutes) {
+  const mins = Math.max(1, Number(bucketMinutes) || 1);
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  d.setSeconds(0, 0);
+  const m = d.getMinutes();
+  d.setMinutes(Math.floor(m / mins) * mins);
+  return d.toISOString();
+}
+
+/**
+ * Libellé court axe temporel (Europe/Paris).
+ * @param {string|Date} value
+ */
+function formatExportAxisLabelFr(value) {
+  if (value == null || value === "") return "";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString("fr-FR", {
+    timeZone: EXPORT_DISPLAY_TZ,
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/**
+ * Insère les buckets à 0 votes entre le premier et le dernier point.
+ * Cause Lot 3 final : le dataset n’émet que les buckets ayant des votes
+ * (Map agrégée) — les creux disparaissent avant le graphe PDF.
+ * À n’utiliser que pour le PDF (Excel/CSV inchangés).
+ *
+ * @param {Array<{ bucketStart?: string; voteCount?: number }>} series
+ * @param {number} bucketMinutes
+ * @returns {Array<{ bucketStart: string; voteCount: number }>}
+ */
+function fillTimelineGapBuckets(series, bucketMinutes) {
+  const mins = Math.max(1, Number(bucketMinutes) || 1);
+  const stepMs = mins * 60 * 1000;
+  const cleaned = (Array.isArray(series) ? series : [])
+    .map((p) => {
+      const raw =
+        typeof p?.bucketStart === "string" ? p.bucketStart : "";
+      const bucketStart = raw ? alignBucketStartIso(raw, mins) : "";
+      return {
+        bucketStart,
+        voteCount: Number(p?.voteCount || 0) || 0,
+      };
+    })
+    .filter(
+      (p) =>
+        p.bucketStart && !Number.isNaN(new Date(p.bucketStart).getTime()),
+    )
+    .sort((a, b) => a.bucketStart.localeCompare(b.bucketStart));
+
+  if (cleaned.length <= 1) return cleaned;
+
+  /** @type {Map<string, number>} */
+  const map = new Map();
+  for (const p of cleaned) {
+    map.set(p.bucketStart, (map.get(p.bucketStart) || 0) + p.voteCount);
+  }
+
+  const firstMs = new Date(cleaned[0].bucketStart).getTime();
+  const lastMs = new Date(cleaned[cleaned.length - 1].bucketStart).getTime();
+  /** @type {Array<{ bucketStart: string; voteCount: number }>} */
+  const out = [];
+  for (let t = firstMs; t <= lastMs; t += stepMs) {
+    const iso = new Date(t).toISOString();
+    out.push({ bucketStart: iso, voteCount: map.get(iso) || 0 });
+  }
+  return out;
+}
+
+/**
  * Chronologie enrichie (cumul, pics) — timestamps réels uniquement.
+ * Conserves les voteCount 0 s’ils sont présents dans `series`.
  * @param {Array<{ bucketStart?: string; voteCount?: number }>} series
  * @param {number} bucketMinutes
  */
@@ -333,6 +414,7 @@ function buildChronologyRows(series, bucketMinutes) {
     return {
       bucketStart: p.bucketStart,
       bucketLabel: formatExportDateTimeFr(p.bucketStart),
+      axisLabel: formatExportAxisLabelFr(p.bucketStart),
       voteCount: p.voteCount,
       cumulative,
       bucketMinutes: Number(bucketMinutes) || 1,
@@ -366,5 +448,8 @@ module.exports = {
   liveStateLabelFr,
   parseThresholdPct,
   describeExportScope,
+  alignBucketStartIso,
+  formatExportAxisLabelFr,
+  fillTimelineGapBuckets,
   buildChronologyRows,
 };
