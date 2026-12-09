@@ -222,6 +222,15 @@ const {
   definitionAllowsContestRules,
 } = require("./lib/forms/formCapture");
 const {
+  parseLeadsListQuery,
+  buildLeadsWhere,
+  computeLeadsKpis,
+  mapLeadRow,
+  LEAD_POLL_SELECT,
+  EXPORT_MAX,
+  DEFAULT_PAGE_SIZE,
+} = require("./lib/organizerLeadsQuery");
+const {
   setScreenBIndependentDisplay,
   getScreenBIndependentDisplay,
   clearScreenBIndependentDisplay,
@@ -12255,52 +12264,16 @@ app.post(
 );
 
 /**
- * Leads agrégés : tous les événements du compte connecté (filtres query).
+ * Contacts organisateur — Lot 1 : pagination, KPI filtrés, garde TEST.
+ * Routes internes conservent le path /leads (terminologie UI = Contacts).
  */
-function parseQueryDateStart(raw) {
-  if (!raw || typeof raw !== "string") return null;
-  const t = raw.trim();
-  if (!t) return null;
-  const d =
-    t.length === 10 ? new Date(`${t}T00:00:00.000Z`) : new Date(t);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-function parseQueryDateEnd(raw) {
-  if (!raw || typeof raw !== "string") return null;
-  const t = raw.trim();
-  if (!t) return null;
-  const d =
-    t.length === 10 ? new Date(`${t}T23:59:59.999Z`) : new Date(t);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
 app.get("/me/leads", requireAuth, async (req, res) => {
   try {
     const userId = req.userId;
-    const eventIdFilter =
-      typeof req.query.eventId === "string" && req.query.eventId.trim()
-        ? req.query.eventId.trim()
-        : null;
-    const sourceFilterRaw =
-      typeof req.query.source === "string" ? req.query.source.trim().toLowerCase() : "";
-    const sourceFilter =
-      sourceFilterRaw === "lead" || sourceFilterRaw === "contest" ? sourceFilterRaw : null;
-    const qRaw = typeof req.query.q === "string" ? req.query.q.trim() : "";
-    const limitRaw = Number(req.query.limit ?? 500);
-    const limit = Math.min(
-      1000,
-      Math.max(1, Number.isFinite(limitRaw) ? Math.floor(limitRaw) : 500),
-    );
-    const fromDate = parseQueryDateStart(
-      typeof req.query.from === "string" ? req.query.from : "",
-    );
-    const toDate = parseQueryDateEnd(
-      typeof req.query.to === "string" ? req.query.to : "",
-    );
+    const parsed = parseLeadsListQuery(req.query);
 
-    if (eventIdFilter) {
-      const owned = await assertEventOwnedBy(eventIdFilter, userId);
+    if (parsed.eventIdFilter) {
+      const owned = await assertEventOwnedBy(parsed.eventIdFilter, userId);
       if (!owned.ok) {
         return res
           .status(owned.status)
@@ -12308,104 +12281,73 @@ app.get("/me/leads", requireAuth, async (req, res) => {
       }
     }
 
-    /** @type {import("@prisma/client").Prisma.LeadCaptureWhereInput} */
-    const where = {
-      event: {
-        userId,
-        ...(eventIdFilter ? { id: eventIdFilter } : {}),
-      },
+    const whereOpts = {
+      userId,
+      eventIdFilter: parsed.eventIdFilter,
+      excludeTestEvents: true,
+      sourceFilter: parsed.sourceFilter,
+      consentFilter: parsed.consentFilter,
+      qRaw: parsed.qRaw,
+      questionId: parsed.questionId,
+      fromDate: parsed.fromDate,
+      toDate: parsed.toDate,
     };
+    const where = buildLeadsWhere(whereOpts);
+    const testWhere = buildLeadsWhere({
+      ...whereOpts,
+      excludeTestEvents: false,
+      onlyTestEvents: true,
+    });
 
-    const andParts =
-      /** @type {import("@prisma/client").Prisma.LeadCaptureWhereInput[]} */ ([]);
-    if (qRaw) {
-      andParts.push({
-        OR: [
-          { firstName: { contains: qRaw, mode: "insensitive" } },
-          { phone: { contains: qRaw, mode: "insensitive" } },
-          { email: { contains: qRaw, mode: "insensitive" } },
-        ],
-      });
-    }
-    if (fromDate || toDate) {
-      andParts.push({
-        createdAt: {
-          ...(fromDate ? { gte: fromDate } : {}),
-          ...(toDate ? { lte: toDate } : {}),
-        },
-      });
-    }
-    if (sourceFilter === "lead") {
-      andParts.push({
-        poll: {
-          NOT: { type: "CONTEST_ENTRY" },
-        },
-      });
-    } else if (sourceFilter === "contest") {
-      andParts.push({
-        poll: { type: "CONTEST_ENTRY" },
-      });
-    }
-    if (andParts.length) {
-      where.AND = andParts;
-    }
+    const unpaged = parsed.exportMode || parsed.allMode;
+    const take = unpaged ? EXPORT_MAX : parsed.limit;
+    const skip = unpaged ? 0 : (parsed.page - 1) * parsed.limit;
 
-    const [events, leads, total] = await prisma.$transaction([
+    const [events, leads, total, excludedTestCount, kpis] = await Promise.all([
       prisma.event.findMany({
         where: { userId },
-        select: { id: true, title: true },
+        select: { id: true, title: true, isLiveConsumed: true },
         orderBy: { createdAt: "desc" },
       }),
       prisma.leadCapture.findMany({
         where,
         orderBy: { createdAt: "desc" },
-        take: limit,
+        take,
+        skip,
         include: {
-          poll: {
-            select: {
-              id: true,
-              question: true,
-              order: true,
-              type: true,
-              leadEnabled: true,
-              formDefinition: true,
-              formTemplateKey: true,
-            },
-          },
+          poll: { select: LEAD_POLL_SELECT },
           event: { select: { id: true, title: true } },
         },
       }),
       prisma.leadCapture.count({ where }),
+      prisma.leadCapture.count({ where: testWhere }),
+      computeLeadsKpis(prisma, where, "global"),
     ]);
 
+    const pageSize = unpaged ? Math.max(leads.length, 1) : parsed.limit;
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+
     return res.json({
-      leads: leads.map((x) => {
-        const formDefinition = resolvePollFormDefinition(x.poll);
-        const answers = x.answers ?? null;
-        return {
-          id: x.id,
-          eventId: x.eventId,
-          eventTitle: x.event?.title ?? "",
-          pollId: x.pollId,
-          pollOrder: x.poll?.order ?? null,
-          pollQuestion: x.poll?.question ?? "",
-          pollType: x.poll?.type ?? null,
-          firstName: x.firstName,
-          lastName: x.lastName ?? null,
-          phone: x.phone,
-          email: x.email,
-          answers,
-          answersDisplay: resolveAnswersForDisplay(formDefinition, answers),
-          formDefinition,
-          formTemplateKey: x.poll?.formTemplateKey ?? formDefinition?.templateKey ?? null,
-          schemaVersion: x.schemaVersion ?? null,
-          consents: x.consents ?? null,
-          createdAt: x.createdAt.toISOString(),
-        };
-      }),
-      events,
+      leads: leads.map((x) =>
+        mapLeadRow(x, resolvePollFormDefinition, resolveAnswersForDisplay, {
+          includeEvent: true,
+        }),
+      ),
+      events: events.map((ev) => ({
+        id: ev.id,
+        title: ev.title,
+        isLiveConsumed: Boolean(ev.isLiveConsumed),
+        isTestMode: ev.isLiveConsumed === false,
+      })),
       total,
-      limit,
+      page: unpaged ? 1 : parsed.page,
+      limit: unpaged ? leads.length : parsed.limit,
+      pageCount: unpaged ? 1 : pageCount,
+      exportMode: parsed.exportMode,
+      exportAllowed: true,
+      excludedTestCount,
+      kpis,
+      defaultLimit: DEFAULT_PAGE_SIZE,
     });
   } catch (e) {
     console.error("me/leads", e);
@@ -12421,108 +12363,93 @@ app.get("/events/:eventId/leads", requireAuth, async (req, res) => {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
 
-    const sourceFilterRaw =
-      typeof req.query.source === "string" ? req.query.source.trim().toLowerCase() : "";
-    const sourceFilter =
-      sourceFilterRaw === "lead" || sourceFilterRaw === "contest" ? sourceFilterRaw : null;
-
-    const qRaw = typeof req.query.q === "string" ? req.query.q.trim() : "";
-    const questionId =
-      typeof req.query.questionId === "string" && req.query.questionId.trim()
-        ? req.query.questionId.trim()
-        : null;
-
-    const fromDate = parseQueryDateStart(
-      typeof req.query.from === "string" ? req.query.from : "",
-    );
-    const toDate = parseQueryDateEnd(
-      typeof req.query.to === "string" ? req.query.to : "",
-    );
-
-    /** @type {import("@prisma/client").Prisma.LeadCaptureWhereInput} */
-    const where = { eventId };
-
-    /** @type {import("@prisma/client").Prisma.LeadCaptureWhereInput[]} */
-    const andParts = [];
-
-    if (qRaw) {
-      andParts.push({
-        OR: [
-          { firstName: { contains: qRaw, mode: "insensitive" } },
-          { phone: { contains: qRaw, mode: "insensitive" } },
-          { email: { contains: qRaw, mode: "insensitive" } },
-          { poll: { question: { contains: qRaw, mode: "insensitive" } } },
-        ],
-      });
-    }
-
-    if (fromDate || toDate) {
-      andParts.push({
-        createdAt: {
-          ...(fromDate ? { gte: fromDate } : {}),
-          ...(toDate ? { lte: toDate } : {}),
-        },
-      });
-    }
-
-    if (sourceFilter === "lead") {
-      andParts.push({ poll: { NOT: { type: "CONTEST_ENTRY" } } });
-    } else if (sourceFilter === "contest") {
-      andParts.push({ poll: { type: "CONTEST_ENTRY" } });
-    }
-
-    if (questionId) {
-      andParts.push({ pollId: questionId });
-    }
-
-    if (andParts.length) {
-      where.AND = andParts;
-    }
-
-    const leads = await prisma.leadCapture.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      include: {
-        poll: {
-          select: {
-            id: true,
-            question: true,
-            order: true,
-            type: true,
-            leadEnabled: true,
-            formDefinition: true,
-            formTemplateKey: true,
-          },
-        },
+    const eventMode = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: {
+        id: true,
+        title: true,
+        isLiveConsumed: true,
       },
     });
-    return res.json(
-      leads.map((x) => {
-        const formDefinition = resolvePollFormDefinition(x.poll);
-        const answers = x.answers ?? null;
-        return {
-          id: x.id,
-          pollId: x.pollId,
-          pollOrder: x.poll?.order ?? null,
-          pollQuestion: x.poll?.question ?? "",
-          pollType: x.poll?.type ?? null,
-          firstName: x.firstName,
-          lastName: x.lastName ?? null,
-          phone: x.phone,
-          email: x.email,
-          answers,
-          answersDisplay: resolveAnswersForDisplay(formDefinition, answers),
-          formDefinition,
-          formTemplateKey:
-            x.poll?.formTemplateKey ?? formDefinition?.templateKey ?? null,
-          schemaVersion: x.schemaVersion ?? null,
-          consents: x.consents ?? null,
-          createdAt: x.createdAt.toISOString(),
-        };
+    const isLiveConsumed = eventMode?.isLiveConsumed === true;
+    const exportAllowed = isLiveConsumed;
+    const parsed = parseLeadsListQuery(req.query);
+
+    if (parsed.exportMode && !exportAllowed) {
+      return res.status(403).json({
+        error: "Export disponible uniquement en mode réel",
+        code: "EXPORT_BLOCKED_TEST_MODE",
+        exportAllowed: false,
+      });
+    }
+
+    const where = buildLeadsWhere({
+      eventId,
+      sourceFilter: parsed.sourceFilter,
+      consentFilter: parsed.consentFilter,
+      qRaw: parsed.qRaw,
+      questionId: parsed.questionId,
+      fromDate: parsed.fromDate,
+      toDate: parsed.toDate,
+    });
+
+    const unpaged = parsed.exportMode || parsed.allMode;
+    const take = unpaged ? EXPORT_MAX : parsed.limit;
+    const skip = unpaged ? 0 : (parsed.page - 1) * parsed.limit;
+
+    const [leads, total, kpis, questions] = await Promise.all([
+      prisma.leadCapture.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        take,
+        skip,
+        include: {
+          poll: { select: LEAD_POLL_SELECT },
+        },
       }),
-    );
+      prisma.leadCapture.count({ where }),
+      computeLeadsKpis(prisma, where, "event"),
+      prisma.poll.findMany({
+        where: {
+          eventId,
+          OR: [{ leadEnabled: true }, { type: "CONTEST_ENTRY" }],
+        },
+        select: { id: true, question: true, order: true, type: true },
+        orderBy: { order: "asc" },
+      }),
+    ]);
+
+    const pageSize = unpaged ? Math.max(leads.length, 1) : parsed.limit;
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+
+    return res.json({
+      leads: leads.map((x) =>
+        mapLeadRow(x, resolvePollFormDefinition, resolveAnswersForDisplay, {
+          includeEvent: false,
+        }),
+      ),
+      total,
+      page: unpaged ? 1 : parsed.page,
+      limit: unpaged ? leads.length : parsed.limit,
+      pageCount: unpaged ? 1 : pageCount,
+      exportMode: parsed.exportMode,
+      exportAllowed,
+      isLiveConsumed,
+      isTestMode: !isLiveConsumed,
+      eventId,
+      eventTitle: eventMode?.title ?? "",
+      excludedTestCount: 0,
+      kpis,
+      questions: questions.map((q) => ({
+        id: q.id,
+        label: q.question || `Question ${Number(q.order ?? 0) + 1}`,
+        order: q.order,
+        type: q.type,
+      })),
+      defaultLimit: DEFAULT_PAGE_SIZE,
+    });
   } catch (e) {
-    console.error(e);
+    console.error("events/:eventId/leads", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });

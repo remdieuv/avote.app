@@ -50,7 +50,7 @@ test("siteNavItems connecté = public + perso", () => {
       "Les événements",
       "Tarifs",
       "Mes événements",
-      "Mes leads",
+      "Mes contacts",
       "Analytics",
       "Créer",
     ],

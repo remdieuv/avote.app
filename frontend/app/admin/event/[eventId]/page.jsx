@@ -5631,9 +5631,14 @@ export default function RegieEventPage() {
         const seenRaw = window.localStorage.getItem(seenKey);
         const seenMs = Number(seenRaw || "0");
         const res = await adminFetch(`${apiBaseBrowser()}/events/${eventId}/leads`);
-        const body = await res.json().catch(() => []);
-        if (!res.ok || !Array.isArray(body) || cancelled) return;
-        const count = body.filter((x) => {
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || cancelled) return;
+        const rows = Array.isArray(body)
+          ? body
+          : Array.isArray(body?.leads)
+            ? body.leads
+            : [];
+        const count = rows.filter((x) => {
           const ts = Date.parse(String(x?.createdAt || ""));
           return Number.isFinite(ts) && ts > seenMs;
         }).length;
@@ -6125,11 +6130,15 @@ export default function RegieEventPage() {
           void (async () => {
             try {
               const res = await adminFetch(
-                `${apiBaseBrowser()}/events/${encodeURIComponent(eid)}/leads`,
+                `${apiBaseBrowser()}/events/${encodeURIComponent(eid)}/leads?all=1`,
               );
-              const body = await res.json().catch(() => []);
+              const body = await res.json().catch(() => ({}));
               if (!res.ok) return;
-              const rows = Array.isArray(body) ? body : [];
+              const rows = Array.isArray(body)
+                ? body
+                : Array.isArray(body?.leads)
+                  ? body.leads
+                  : [];
               const usage = collectUsedFormIdsFromLeadRows(rows, pollId);
               setEditUsedFieldIds(usage.usedFieldIds);
               setEditUsedOptionIdsByField(usage.usedOptionIdsByField);

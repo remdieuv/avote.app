@@ -715,7 +715,7 @@ function LiveLeadCapturePreviewCard() {
       <p style={{ margin: "0.65rem 0 0", fontSize: "0.76rem", color: "#64748b", textAlign: "center", lineHeight: 1.45 }}>
         Les contacts sont retrouvables dans votre espace{' '}
         <Link href="/admin/leads" style={{ color: "#7c3aed", fontWeight: 700 }}>
-          Mes leads
+          Mes contacts
         </Link>
         {' '}une fois connecté.
       </p>

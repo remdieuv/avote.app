@@ -83,6 +83,14 @@ export {
 } from "./leadsCrm.js";
 
 export {
+  CONTACTS_PAGE_SIZES,
+  CONTACTS_DEFAULT_PAGE_SIZE,
+  contactSourceLabel,
+  normalizeLeadsListResponse,
+  leadsRowsFromResponse,
+} from "./contactsList.js";
+
+export {
   consentDefaultsNeverPrechecked,
   normalizeConsentsProof,
   consentsProofDetailRows,
