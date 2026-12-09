@@ -51,7 +51,7 @@ const ANALYSIS_CSV_HEADERS = [
 function buildResultsCsv(dataset) {
   const eventTitle = dataset?.event?.title || "";
   const scope = dataset?.scope?.scope || "complet";
-  const filtersSummary = dataset?.scope?.filtersSummary || "aucun filtre";
+  const filtersSummary = dataset?.scope?.filtersSummary || "Aucun";
   const lines = [joinCsvRow(RESULTS_CSV_HEADERS)];
 
   const questions = Array.isArray(dataset?.questionsDetailed)
@@ -150,7 +150,7 @@ function buildResultsCsv(dataset) {
 function buildAnalysisCsv(dataset) {
   const eventTitle = dataset?.event?.title || "";
   const scope = dataset?.scope?.scope || "complet";
-  const filtersSummary = dataset?.scope?.filtersSummary || "aucun filtre";
+  const filtersSummary = dataset?.scope?.filtersSummary || "Aucun";
   const generatedAt =
     dataset?.generatedAt instanceof Date
       ? dataset.generatedAt.toISOString()

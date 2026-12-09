@@ -191,7 +191,7 @@ function fixtureDataset(overrides = {}) {
     scope: {
       scope: "complet",
       scopeLabel: "Événement complet",
-      filtersSummary: "aucun filtre",
+      filtersSummary: "Aucun",
       hasActiveFilters: false,
     },
     filters: {
@@ -300,12 +300,16 @@ await test("05 — Excel : 7 feuilles conditionnelles + formats", async () => {
   ]);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(xlsx.buffer);
-  assert.equal(wb.getWorksheet("Synthèse").getCell("B2").value, "AVOTE");
+  assert.equal(wb.getWorksheet("Synthèse").getCell("B4").value, "AVOTE");
   const part = wb.getWorksheet("Participation");
-  assert.equal(part.getCell("G2").numFmt || part.getCell("G3").numFmt, "0.0%");
-  // Ligne données participation
-  const rateCell = part.getCell("G3");
-  assert.ok(typeof rateCell.value === "number");
+  let rateCell = null;
+  part.eachRow((row) => {
+    const v = row.getCell(7).value;
+    if (typeof v === "number" && row.getCell(7).numFmt === "0.0%") {
+      rateCell = row.getCell(7);
+    }
+  });
+  assert.ok(rateCell, "taux % participation introuvable");
   assert.ok(rateCell.value <= 1);
   const results = wb.getWorksheet("Résultats");
   assert.ok(results.autoFilter);
@@ -464,7 +468,8 @@ await test("11 — scope filtré identifiable + filename", () => {
     underThresholdPct: 20,
   });
   assert.equal(scope.scope, "selection");
-  assert.match(scope.filtersSummary, /type=QUIZ/);
+  assert.match(scope.filtersSummary, /Type de question : Quiz/);
+  assert.match(scope.filtersSummary, /Seuil participation faible : 20 %/);
   const name = buildExportFilename({
     eventTitle: "Événement Été!",
     kind: "excel",

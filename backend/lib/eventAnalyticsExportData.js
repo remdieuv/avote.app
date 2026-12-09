@@ -18,6 +18,7 @@ const {
   pctSelections,
   describeExportScope,
   buildChronologyRows,
+  parseThresholdPct,
 } = require("./eventAnalyticsExportShared");
 
 function normalizeQuestionType(poll) {
@@ -45,20 +46,10 @@ function parseAnalyticsExportFilters(query = {}) {
     typeof query.liveState === "string"
       ? query.liveState.trim().toUpperCase()
       : "";
-  const underThresholdRaw =
-    typeof query.underThresholdPct === "string"
-      ? query.underThresholdPct.trim()
-      : "";
-  const topThresholdRaw =
-    typeof query.topThresholdPct === "string"
-      ? query.topThresholdPct.trim()
-      : "";
-  const underThresholdPct = Number.isFinite(Number(underThresholdRaw))
-    ? Math.min(100, Math.max(0, Number(underThresholdRaw)))
-    : 30;
-  const topThresholdPct = Number.isFinite(Number(topThresholdRaw))
-    ? Math.min(100, Math.max(0, Number(topThresholdRaw)))
-    : 60;
+  // Lot 2B bis : Number("") === 0 faisait passer les seuils à 0
+  // → faux « Sélection actuelle » (underThresholdPct=0|topThresholdPct=0).
+  const underThresholdPct = parseThresholdPct(query.underThresholdPct, 30);
+  const topThresholdPct = parseThresholdPct(query.topThresholdPct, 60);
   const from = fromRaw ? new Date(fromRaw) : null;
   const to = toRaw ? new Date(toRaw) : null;
   return {
@@ -137,6 +128,16 @@ async function loadEventAnalyticsExportDataset(prisma, eventId, query = {}, opts
   }
 
   const liveStateNow = String(event.liveState || "").toUpperCase();
+  /** @type {Record<string, string>} */
+  const questionLabelById = {};
+  for (let i = 0; i < event.polls.length; i += 1) {
+    const p = event.polls[i];
+    const label =
+      (typeof p.question === "string" && p.question.trim()) ||
+      (typeof p.title === "string" && p.title.trim()) ||
+      `Question ${i + 1}`;
+    questionLabelById[p.id] = label;
+  }
   const filtersPayload = {
     from: parsed.fromRaw || null,
     to: parsed.toRaw || null,
@@ -147,7 +148,7 @@ async function loadEventAnalyticsExportDataset(prisma, eventId, query = {}, opts
     underThresholdPct: parsed.underThresholdPct,
     topThresholdPct: parsed.topThresholdPct,
   };
-  const scopeInfo = describeExportScope(filtersPayload);
+  const scopeInfo = describeExportScope(filtersPayload, { questionLabelById });
 
   const emptyPayload = (extra = {}) => ({
     event: {

@@ -23,15 +23,21 @@ function xmlEscape(s) {
  *   categoriesSheet: string;
  *   categoriesRange: string;
  *   series: Array<{ name: string; valuesSheet: string; valuesRange: string }>;
+ *   valueAxis?: { min?: number; max?: number; numFmt?: string };
  * }} spec
  */
 function buildChartXml(spec) {
-  const chartType = spec.type === "line" ? "lineChart" : spec.type === "bar" ? "barChart" : "barChart";
+  const chartType = spec.type === "line" ? "lineChart" : "barChart";
   const grouping =
     spec.type === "line"
       ? ""
       : `<c:grouping val="clustered"/><c:overlap val="0"/>`;
-  const barDir = spec.type === "bar" ? `<c:barDir val="bar"/>` : spec.type === "col" || spec.type !== "line" ? `<c:barDir val="col"/>` : "";
+  const barDir =
+    spec.type === "bar"
+      ? `<c:barDir val="bar"/>`
+      : spec.type === "line"
+        ? ""
+        : `<c:barDir val="col"/>`;
 
   const cats = `
           <c:cat>
@@ -76,6 +82,16 @@ function buildChartXml(spec) {
           <c:axId val="20"/>
         </c:${chartType}>`;
 
+  const axis = spec.valueAxis || {};
+  const hasMin = Number.isFinite(Number(axis.min));
+  const hasMax = Number.isFinite(Number(axis.max));
+  const scalingParts = [`<c:orientation val="minMax"/>`];
+  if (hasMax) scalingParts.push(`<c:max val="${Number(axis.max)}"/>`);
+  if (hasMin) scalingParts.push(`<c:min val="${Number(axis.min)}"/>`);
+  const numFmtXml = axis.numFmt
+    ? `<c:numFmt formatCode="${xmlEscape(axis.numFmt)}" sourceLinked="0"/>`
+    : "";
+
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"
   xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -113,9 +129,10 @@ function buildChartXml(spec) {
       </c:catAx>
       <c:valAx>
         <c:axId val="20"/>
-        <c:scaling><c:orientation val="minMax"/></c:scaling>
+        <c:scaling>${scalingParts.join("")}</c:scaling>
         <c:axPos val="l"/>
         <c:majorGridlines/>
+        ${numFmtXml}
         <c:tickLblPos val="nextTo"/>
         <c:crossAx val="10"/>
       </c:valAx>
@@ -244,6 +261,7 @@ async function injectNativeCharts(xlsxBuffer, charts = []) {
         valuesSheet: chart.sheetName,
         valuesRange: s.valuesRange,
       })),
+      valueAxis: chart.valueAxis,
     });
     zip.file(chartPath, chartXml);
 

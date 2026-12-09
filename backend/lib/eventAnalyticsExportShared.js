@@ -1,5 +1,5 @@
 /**
- * Lot 2B — helpers partagés exports stats (CSV + Excel).
+ * Lot 2B / 2B bis — helpers partagés exports stats (CSV + Excel).
  * Aucune PII ; protection injection formules ; % sans NaN/Inf.
  */
 
@@ -7,6 +7,9 @@ const AVOTE_PURPLE = "7C3AED";
 const AVOTE_PURPLE_DARK = "5B21B6";
 const AVOTE_HEADER_FG = "FFFFFF";
 const AVOTE_ZEBRA = "F5F3FF";
+
+/** Fuseau d’affichage exports — aligné dashboard FR (navigateur orga). */
+const EXPORT_DISPLAY_TZ = "Europe/Paris";
 
 /**
  * Protège les cellules texte contre l’injection de formules Excel/CSV
@@ -24,7 +27,6 @@ function sanitizeExportCell(value) {
   if (value instanceof Date) return value;
   const s = String(value);
   if (s === "") return "";
-  // Nombres légitimes (y compris négatifs / décimaux FR non — on garde point)
   if (/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(s.trim())) {
     const n = Number(s);
     return Number.isFinite(n) ? n : 0;
@@ -78,7 +80,7 @@ function escapeCsvField(v) {
     typeof sanitized === "number" || typeof sanitized === "boolean"
       ? String(sanitized)
       : sanitized instanceof Date
-        ? sanitized.toISOString()
+        ? formatExportDateTimeFr(sanitized)
         : String(sanitized ?? "");
   if (/[;"\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
@@ -157,33 +159,155 @@ function buildExportFilename(opts = {}) {
 }
 
 /**
- * Résume les filtres actifs pour traçabilité dans les fichiers.
- * @param {Record<string, unknown>|null|undefined} filters
+ * Date/heure lisible Europe/Paris (dashboard FR).
+ * Cause du décalage ~1h Lot 2B : cellules Excel Date en UTC affichées
+ * hors fuseau orga ; on formate explicitement en Europe/Paris.
+ * @param {string|Date|null|undefined} value
+ * @param {{ dateOnly?: boolean }} [opts]
  */
-function describeExportScope(filters) {
+function formatExportDateTimeFr(value, opts = {}) {
+  if (value == null || value === "") return "";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  if (opts.dateOnly) {
+    return d.toLocaleDateString("fr-FR", {
+      timeZone: EXPORT_DISPLAY_TZ,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  }
+  return d.toLocaleString("fr-FR", {
+    timeZone: EXPORT_DISPLAY_TZ,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function questionTypeLabelFr(type) {
+  const t = String(type || "").toLowerCase();
+  const map = {
+    single: "Choix unique",
+    multiple: "Choix multiples",
+    quiz: "Quiz",
+    lead: "Formulaire",
+    contest: "Concours",
+  };
+  if (map[t]) return map[t];
+  const u = String(type || "").toUpperCase();
+  if (u === "SINGLE_CHOICE" || u === "YES_NO" || u === "SINGLE") return "Choix unique";
+  if (u === "MULTIPLE_CHOICE" || u === "MULTIPLE") return "Choix multiples";
+  if (u === "QUIZ") return "Quiz";
+  if (u === "LEAD" || u === "CONTEST_ENTRY" || u === "CONTEST") {
+    return u.startsWith("LEAD") ? "Formulaire" : "Concours";
+  }
+  return String(type || "—");
+}
+
+function questionStatusLabelFr(status) {
+  const s = String(status || "").toUpperCase();
+  const map = {
+    DRAFT: "Brouillon",
+    SCHEDULED: "Planifiée",
+    ACTIVE: "Ouverte",
+    CLOSED: "Clôturée",
+    ARCHIVED: "Archivée",
+  };
+  return map[s] || s || "—";
+}
+
+function liveStateLabelFr(state) {
+  const s = String(state || "").toUpperCase();
+  const map = {
+    WAITING: "En attente",
+    LIVE: "En cours",
+    PAUSED: "En pause",
+    FINISHED: "Terminé",
+  };
+  return map[s] || s || "—";
+}
+
+/**
+ * Parse seuil % : chaîne vide / absente → défaut (évite Number("") === 0).
+ * @param {unknown} raw
+ * @param {number} fallback
+ */
+function parseThresholdPct(raw, fallback) {
+  if (raw == null) return fallback;
+  const s = String(raw).trim();
+  if (s === "") return fallback;
+  const n = Number(s);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(100, Math.max(0, n));
+}
+
+/**
+ * Résume les filtres réellement actifs (seuils par défaut exclus).
+ * @param {Record<string, unknown>|null|undefined} filters
+ * @param {{ questionLabelById?: Record<string, string> }} [opts]
+ */
+function describeExportScope(filters, opts = {}) {
   const f = filters && typeof filters === "object" ? filters : {};
+  /** @type {string[]} */
   const parts = [];
-  if (f.from) parts.push(`from=${f.from}`);
-  if (f.to) parts.push(`to=${f.to}`);
-  if (f.pollId) parts.push(`pollId=${f.pollId}`);
-  if (f.type && String(f.type).toUpperCase() !== "ALL") parts.push(`type=${f.type}`);
+
+  const from = f.from ? String(f.from) : "";
+  const to = f.to ? String(f.to) : "";
+  if (from || to) {
+    const fromFr = from ? formatExportDateTimeFr(from) : "…";
+    const toFr = to ? formatExportDateTimeFr(to) : "…";
+    if (from && to) parts.push(`Période : du ${fromFr} au ${toFr}`);
+    else if (from) parts.push(`Période : à partir du ${fromFr}`);
+    else parts.push(`Période : jusqu’au ${toFr}`);
+  }
+
+  if (f.pollId) {
+    const labels = opts.questionLabelById || {};
+    const qLabel = labels[String(f.pollId)];
+    parts.push(
+      qLabel
+        ? `Question : ${qLabel}`
+        : `Question : ${String(f.pollId)}`,
+    );
+  }
+
+  if (f.type && String(f.type).toUpperCase() !== "ALL") {
+    parts.push(`Type de question : ${questionTypeLabelFr(f.type)}`);
+  }
   if (f.status && String(f.status).toUpperCase() !== "ALL") {
-    parts.push(`status=${f.status}`);
+    parts.push(`État : ${questionStatusLabelFr(f.status)}`);
   }
   if (f.liveState && String(f.liveState).toUpperCase() !== "ALL") {
-    parts.push(`liveState=${f.liveState}`);
+    parts.push(`État live : ${liveStateLabelFr(f.liveState)}`);
   }
-  if (f.underThresholdPct != null && Number(f.underThresholdPct) !== 30) {
-    parts.push(`underThresholdPct=${f.underThresholdPct}`);
+
+  if (
+    f.underThresholdPct != null &&
+    String(f.underThresholdPct).trim() !== "" &&
+    Number(f.underThresholdPct) !== 30
+  ) {
+    parts.push(
+      `Seuil participation faible : ${Number(f.underThresholdPct)} %`,
+    );
   }
-  if (f.topThresholdPct != null && Number(f.topThresholdPct) !== 60) {
-    parts.push(`topThresholdPct=${f.topThresholdPct}`);
+  if (
+    f.topThresholdPct != null &&
+    String(f.topThresholdPct).trim() !== "" &&
+    Number(f.topThresholdPct) !== 60
+  ) {
+    parts.push(
+      `Seuil forte participation : ${Number(f.topThresholdPct)} %`,
+    );
   }
+
   const scope = parts.length ? "selection" : "complet";
   return {
     scope,
     scopeLabel: scope === "complet" ? "Événement complet" : "Sélection actuelle",
-    filtersSummary: parts.length ? parts.join(" | ") : "aucun filtre",
+    filtersSummary: parts.length ? parts.join(" · ") : "Aucun",
     hasActiveFilters: parts.length > 0,
   };
 }
@@ -207,6 +331,7 @@ function buildChronologyRows(series, bucketMinutes) {
     cumulative += p.voteCount;
     return {
       bucketStart: p.bucketStart,
+      bucketLabel: formatExportDateTimeFr(p.bucketStart),
       voteCount: p.voteCount,
       cumulative,
       bucketMinutes: Number(bucketMinutes) || 1,
@@ -224,6 +349,7 @@ module.exports = {
   AVOTE_PURPLE_DARK,
   AVOTE_HEADER_FG,
   AVOTE_ZEBRA,
+  EXPORT_DISPLAY_TZ,
   sanitizeExportCell,
   pctRespondents,
   pctSelections,
@@ -233,6 +359,11 @@ module.exports = {
   parseCsvRow,
   slugifyFilenamePart,
   buildExportFilename,
+  formatExportDateTimeFr,
+  questionTypeLabelFr,
+  questionStatusLabelFr,
+  liveStateLabelFr,
+  parseThresholdPct,
   describeExportScope,
   buildChronologyRows,
 };
