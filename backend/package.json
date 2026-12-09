@@ -71,6 +71,7 @@
     "test:event-analytics-lot2b-bis": "node scripts/test-event-analytics-lot2b-bis.mjs",
     "test:event-analytics-lot3-pdf": "node scripts/test-event-analytics-lot3-pdf.mjs",
     "test:event-analytics-lot3-bis-pdf": "node scripts/test-event-analytics-lot3-bis-pdf.mjs",
+    "test:event-analytics-lot3-final-pdf": "node scripts/test-event-analytics-lot3-final-pdf.mjs",
     "postinstall": "prisma generate"
   },
   "keywords": [],

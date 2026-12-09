@@ -18,11 +18,14 @@ const {
   EXPORT_DISPLAY_TZ,
   buildExportFilename,
   formatExportDateTimeFr,
+  formatExportAxisLabelFr,
   questionTypeLabelFr,
   questionStatusLabelFr,
   liveStateLabelFr,
   pctRespondents,
   pctSelections,
+  fillTimelineGapBuckets,
+  buildChronologyRows,
 } = require("./eventAnalyticsExportShared");
 const {
   resolveDeliverableMediaUrl,
@@ -349,19 +352,77 @@ async function buildPdfReport(dataset, opts = {}) {
   function kvRow(label, value) {
     const lab = safeText(label);
     const val = safeText(value) || "—";
-    ensureSpace(16);
+    const labelW = 150;
+    doc.font("Avote-Bold").fontSize(9);
+    const labH = doc.heightOfString(lab, { width: labelW, lineGap: 1 });
+    doc.font("Avote").fontSize(10);
+    const valH = doc.heightOfString(val, {
+      width: CONTENT_W - labelW - 4,
+      lineGap: 1,
+    });
+    const rowH = Math.max(16, labH, valH) + 4;
+    ensureSpace(rowH);
     const y0 = ctx.y;
     doc
       .font("Avote-Bold")
       .fontSize(9)
       .fillColor(MUTED)
-      .text(lab, MARGIN_X, y0, { width: 140, continued: false });
+      .text(lab, MARGIN_X, y0, { width: labelW, lineGap: 1 });
     doc
       .font("Avote")
       .fontSize(10)
       .fillColor(INK)
-      .text(val, MARGIN_X + 140, y0, { width: CONTENT_W - 140 });
-    ctx.y = Math.max(doc.y, y0 + 14) + 2;
+      .text(val, MARGIN_X + labelW + 4, y0, {
+        width: CONTENT_W - labelW - 4,
+        lineGap: 1,
+      });
+    ctx.y = y0 + rowH;
+  }
+
+  /**
+   * Libellé tendance : votes de la réponse dominante + répondants.
+   * @param {object} s scored trend
+   * @param {object|undefined} q question détail
+   */
+  function formatTrendDominantLine(s, q) {
+    const respondents = Number(q?.participants) || 0;
+    const top = Array.isArray(s?.top) ? s.top : [];
+    if (!top.length) {
+      return `Aucune option dominante · ${fmtNum(respondents)} répondants`;
+    }
+    if (s.tiedForFirst && top.length > 1) {
+      const parts = top.map(
+        (o) =>
+          `« ${safeText(o.label)} » : ${fmtNum(o.voteCount)} votes (${fmtPct(o.votePct)})`,
+      );
+      return `Ex æquo — ${parts.join(" · ")} sur ${fmtNum(respondents)} répondants`;
+    }
+    const o = top[0];
+    return `« ${safeText(o.label)} » : ${fmtNum(o.voteCount)} votes sur ${fmtNum(respondents)} répondants — ${fmtPct(s.topPct ?? o.votePct)}`;
+  }
+
+  /**
+   * Écart 1re / 2e avec votes, %, écart pts et votes.
+   * @param {object} s
+   */
+  function formatTrendGapLine(s) {
+    const top = Array.isArray(s?.top) ? s.top : [];
+    if (!top.length) return "Écart : n/d";
+    if (s.tiedForFirst || !s.second) {
+      const labels = top.map((o) => safeText(o.label)).join(" / ");
+      return `Écart 1re−2e : ex æquo (${labels}) — 0 pt · 0 vote`;
+    }
+    const first = top[0];
+    const second = s.second;
+    const gapVotes = Math.max(
+      0,
+      (Number(first.voteCount) || 0) - (Number(second.voteCount) || 0),
+    );
+    return (
+      `1re « ${safeText(first.label)} » ${fmtNum(first.voteCount)} votes (${fmtPct(first.votePct)})` +
+      ` · 2e « ${safeText(second.label)} » ${fmtNum(second.voteCount)} votes (${fmtPct(second.votePct)})` +
+      ` · écart ${fmtNum(s.gapPct)} pts · ${fmtNum(gapVotes)} votes`
+    );
   }
 
   function kpiBox(x, y, w, h, label, value) {
@@ -433,29 +494,35 @@ async function buildPdfReport(dataset, opts = {}) {
     ctx.y += 4;
   }
 
-  /** Barre quiz réussite (vert) / reste évaluable (rouge). */
-  function drawQuizSuccessBar(successPct) {
+  /** Barre quiz réussite (vert) / incorrectes évaluables (rouge). */
+  function drawQuizSuccessBar(successPct, optsQ = {}) {
     if (successPct == null || !Number.isFinite(Number(successPct))) {
       paragraph("Taux de réussite : n/d", { size: 9, color: MUTED, after: 6 });
       return;
     }
     const pct = Math.max(0, Math.min(100, Number(successPct)));
-    ensureSpace(28);
+    const blockH = 36;
+    ensureSpace(blockH);
     const barW = CONTENT_W;
     const barH = 12;
     const y0 = ctx.y;
-    doc.rect(MARGIN_X, y0, barW, barH).fill("#fecaca");
     const gw = (barW * pct) / 100;
     if (gw > 0) doc.rect(MARGIN_X, y0, gw, barH).fill(GREEN);
     if (pct < 100) {
       doc.rect(MARGIN_X + gw, y0, barW - gw, barH).fill(RED);
+    } else {
+      doc.rect(MARGIN_X, y0, barW, barH).fill(GREEN);
     }
+    const incorrectLabel =
+      optsQ.incorrectCount != null
+        ? `Incorrectes ${fmtNum(optsQ.incorrectCount)} (${fmtPct(100 - pct)})`
+        : `Incorrectes ${fmtPct(100 - pct)}`;
     doc
       .font("Avote")
       .fontSize(8)
       .fillColor(INK)
       .text(
-        `Réussite ${fmtPct(pct)}  ·  Incorrectes ${fmtPct(100 - pct)} (évaluables)`,
+        `Réussite ${fmtPct(pct)}  ·  ${incorrectLabel} — absences exclues`,
         MARGIN_X,
         y0 + barH + 3,
         { width: CONTENT_W },
@@ -464,8 +531,8 @@ async function buildPdfReport(dataset, opts = {}) {
   }
 
   /**
-   * Chronologie : barres (votes période) + courbe cumul (vectorielle).
-   * Pas de points inventés ; zéros/plateaux/point unique OK.
+   * Chronologie : barres (période) + courbe cumul, axes datés, baseline 0.
+   * pts déjà enrichis (y compris buckets 0 entre premier et dernier).
    */
   function drawChronologyCharts(rows) {
     const pts = (Array.isArray(rows) ? rows : []).filter(
@@ -476,80 +543,146 @@ async function buildPdfReport(dataset, opts = {}) {
       return;
     }
 
-    const chartH = 78;
-    const chartW = CONTENT_W;
+    const chartH = 86;
+    const axisH = 16;
+    const titleH = 18;
+    const captionH = 18;
+    const blockH = titleH + chartH + axisH + captionH;
+    const chartW = CONTENT_W - 28;
+    const plotX = MARGIN_X + 28;
     const bucketMin = Number(dataset?.timeline?.bucketMinutes) || 1;
 
     // —— Votes par période (barres) ——
-    paragraph("Votes par période", {
-      bold: true,
-      size: 10,
-      color: PURPLE_DARK,
-      after: 4,
-    });
-    ensureSpace(chartH + 28);
+    ensureSpace(blockH);
+    doc
+      .fillColor(PURPLE_DARK)
+      .font("Avote-Bold")
+      .fontSize(10)
+      .text("Votes par période", MARGIN_X, ctx.y, { width: CONTENT_W });
+    ctx.y = doc.y + 4;
     {
       const maxV = Math.max(1, ...pts.map((p) => Number(p.voteCount) || 0));
-      const gap = pts.length === 1 ? chartW * 0.35 : Math.min(3, 40 / pts.length);
+      const topY = ctx.y;
+      const baseY = topY + chartH;
+      // Axes baseline 0
+      doc.strokeColor(RULE).lineWidth(0.6);
+      doc.moveTo(plotX, baseY).lineTo(plotX + chartW, baseY).stroke();
+      doc.moveTo(plotX, topY).lineTo(plotX, baseY).stroke();
+      doc.font("Avote").fontSize(6.5).fillColor(MUTED);
+      doc.text(fmtNum(maxV), MARGIN_X, topY - 1, { width: 26, align: "right" });
+      doc.text("0", MARGIN_X, baseY - 6, { width: 26, align: "right" });
+
+      const gap =
+        pts.length === 1 ? chartW * 0.35 : Math.min(3, 40 / pts.length);
       const barW =
         pts.length === 1
           ? Math.min(36, chartW * 0.18)
           : Math.max(1.2, (chartW - gap * (pts.length - 1)) / pts.length);
-      const baseY = ctx.y + chartH;
-      doc.strokeColor(RULE).lineWidth(0.5);
-      doc.moveTo(MARGIN_X, baseY).lineTo(MARGIN_X + chartW, baseY).stroke();
-      let x = MARGIN_X + (pts.length === 1 ? (chartW - barW) / 2 : 0);
+      let x = plotX + (pts.length === 1 ? (chartW - barW) / 2 : 0);
       for (const p of pts) {
         const v = Number(p.voteCount) || 0;
         const h = (v / maxV) * (chartH - 4);
         if (h > 0) doc.rect(x, baseY - h, barW, h).fill(PURPLE);
         x += barW + (pts.length === 1 ? 0 : gap);
       }
-      ctx.y = baseY + 6;
+      // Réutilise plotX comme origine pour labels (même largeur)
+      const labelPts = pts;
+      const n = labelPts.length;
+      const step = n <= 1 ? 0 : chartW / (n - 1);
+      doc.font("Avote").fontSize(6.5).fillColor(MUTED);
+      const maxLabels = Math.min(6, n);
+      const idxs =
+        n === 1
+          ? [0]
+          : [...new Set(
+              Array.from({ length: maxLabels }, (_, i) =>
+                Math.round((i * (n - 1)) / (maxLabels - 1)),
+              ),
+            )];
+      for (const i of idxs) {
+        const lx = n === 1 ? plotX + chartW / 2 : plotX + i * step;
+        const label =
+          labelPts[i].axisLabel ||
+          formatExportAxisLabelFr(labelPts[i].bucketStart) ||
+          "";
+        doc.text(label, lx - 26, baseY + 3, {
+          width: 52,
+          align: "center",
+          lineBreak: false,
+          height: 10,
+        });
+      }
+      ctx.y = baseY + axisH + 2;
       paragraph(
-        `Granularité ${bucketMin} min · ${pts.length} point${pts.length > 1 ? "s" : ""} · max ${fmtNum(maxV)}`,
+        `Granularité ${bucketMin} min · ${pts.length} période${pts.length > 1 ? "s" : ""} (creux à 0 conservés) · max ${fmtNum(maxV)}`,
         { size: 8, color: MUTED, after: 8 },
       );
     }
 
-    // —— Cumul (courbe vectorielle) ——
-    paragraph("Cumul des votes", {
-      bold: true,
-      size: 10,
-      color: PURPLE_DARK,
-      after: 4,
-    });
-    ensureSpace(chartH + 28);
+    // —— Cumul (courbe) ——
+    ensureSpace(blockH);
+    doc
+      .fillColor(PURPLE_DARK)
+      .font("Avote-Bold")
+      .fontSize(10)
+      .text("Cumul des votes", MARGIN_X, ctx.y, { width: CONTENT_W });
+    ctx.y = doc.y + 4;
     {
       const cumuls = pts.map((p) => Number(p.cumulative) || 0);
       const maxC = Math.max(1, ...cumuls);
-      const baseY = ctx.y + chartH;
-      doc.strokeColor(RULE).lineWidth(0.5);
-      doc.moveTo(MARGIN_X, baseY).lineTo(MARGIN_X + chartW, baseY).stroke();
-      doc
-        .moveTo(MARGIN_X, baseY)
-        .lineTo(MARGIN_X, ctx.y)
-        .stroke();
+      const topY = ctx.y;
+      const baseY = topY + chartH;
+      doc.strokeColor(RULE).lineWidth(0.6);
+      doc.moveTo(plotX, baseY).lineTo(plotX + chartW, baseY).stroke();
+      doc.moveTo(plotX, topY).lineTo(plotX, baseY).stroke();
+      doc.font("Avote").fontSize(6.5).fillColor(MUTED);
+      doc.text(fmtNum(maxC), MARGIN_X, topY - 1, { width: 26, align: "right" });
+      doc.text("0", MARGIN_X, baseY - 6, { width: 26, align: "right" });
 
       const n = pts.length;
       const step = n <= 1 ? 0 : chartW / (n - 1);
       doc.strokeColor(PURPLE_DARK).lineWidth(1.4);
       for (let i = 0; i < n; i += 1) {
-        const x = n === 1 ? MARGIN_X + chartW / 2 : MARGIN_X + i * step;
+        const x = n === 1 ? plotX + chartW / 2 : plotX + i * step;
         const y = baseY - (cumuls[i] / maxC) * (chartH - 4);
         if (i === 0) doc.moveTo(x, y);
         else doc.lineTo(x, y);
       }
       doc.stroke();
-      // Points (réels uniquement)
       for (let i = 0; i < n; i += 1) {
-        const x = n === 1 ? MARGIN_X + chartW / 2 : MARGIN_X + i * step;
+        const x = n === 1 ? plotX + chartW / 2 : plotX + i * step;
         const y = baseY - (cumuls[i] / maxC) * (chartH - 4);
         doc.circle(x, y, n === 1 ? 3.5 : 2).fill(PURPLE_DARK);
       }
-      ctx.y = baseY + 6;
+      // Labels axe X alignés sur plotX
+      {
+        const maxLabels = Math.min(6, n);
+        const idxs =
+          n === 1
+            ? [0]
+            : [...new Set(
+                Array.from({ length: maxLabels }, (_, i) =>
+                  Math.round((i * (n - 1)) / (maxLabels - 1)),
+                ),
+              )];
+        doc.font("Avote").fontSize(6.5).fillColor(MUTED);
+        for (const i of idxs) {
+          const lx = n === 1 ? plotX + chartW / 2 : plotX + i * step;
+          const label =
+            pts[i].axisLabel ||
+            formatExportAxisLabelFr(pts[i].bucketStart) ||
+            "";
+          doc.text(label, lx - 26, baseY + 3, {
+            width: 52,
+            align: "center",
+            lineBreak: false,
+            height: 10,
+          });
+        }
+      }
+      ctx.y = baseY + axisH + 2;
       paragraph(
-        `Cumul final ${fmtNum(cumuls[cumuls.length - 1] || 0)} · ${n} point${n > 1 ? "s" : ""} (aucune donnée interpolée)`,
+        `Cumul final ${fmtNum(cumuls[cumuls.length - 1] || 0)} · ${n} période${n > 1 ? "s" : ""} · plateaux sur creux à 0 (pas d’interpolation)`,
         { size: 8, color: MUTED, after: 6 },
       );
     }
@@ -785,7 +918,25 @@ async function buildPdfReport(dataset, opts = {}) {
       color: PURPLE_DARK,
       after: 4,
     });
-    drawChronologyCharts(chronology.rows || []);
+    // Cause creux absents : dataset n’émet que buckets avec votes.
+    // Remplissage PDF-only (Excel/CSV inchangés).
+    const bucketMin = Number(dataset?.timeline?.bucketMinutes) || 1;
+    const rawSeries = Array.isArray(dataset?.timeline?.series)
+      ? dataset.timeline.series
+      : (chronology.rows || []).map((r) => ({
+          bucketStart: r.bucketStart,
+          voteCount: r.voteCount,
+        }));
+    const filledSeries = fillTimelineGapBuckets(rawSeries, bucketMin);
+    const chronoFilled = buildChronologyRows(filledSeries, bucketMin);
+    // Remplace temporairement peaks pour légende (mêmes pics, indices alignés)
+    const prevPeaks = chronology.peaks;
+    const prevMax = chronology.maxVotes;
+    chronology.peaks = chronoFilled.peaks;
+    chronology.maxVotes = chronoFilled.maxVotes;
+    drawChronologyCharts(chronoFilled.rows || []);
+    chronology.peaks = prevPeaks;
+    chronology.maxVotes = prevMax;
   }
 
   // ═══════════════════════════════════════════════
@@ -806,25 +957,33 @@ async function buildPdfReport(dataset, opts = {}) {
       const isQuiz = type === "quiz";
       const isAggOnly =
         Boolean(q.aggregateOnly) || type === "lead" || type === "contest";
+      const qNum = Number(q.order) + 1;
+      const qTitle = `Q${qNum} — ${safeText(q.label)}`;
 
       const titleH = Math.min(
         48,
         doc
           .font("Avote-Bold")
           .fontSize(11)
-          .heightOfString(`Q${Number(q.order) + 1} — ${safeText(q.label)}`, {
-            width: CONTENT_W,
-          }),
+          .heightOfString(qTitle, { width: CONTENT_W }),
       );
-      ensureSpace(titleH + 40);
+      // Keep-together : titre + méta + au moins 2 options (ou bloc court)
+      const keepH =
+        titleH +
+        28 +
+        (isAggOnly || !opts.length || Number(q.participants) === 0
+          ? 24
+          : Math.min(opts.length, 3) * 20);
+      const pageBroke = ensureSpace(keepH);
+      if (pageBroke && ctx.y > MARGIN_TOP + HEADER_H + 10) {
+        // déjà en haut après saut — ok
+      }
 
       doc
         .fillColor(PURPLE_DARK)
         .font("Avote-Bold")
         .fontSize(11)
-        .text(`Q${Number(q.order) + 1} — ${safeText(q.label)}`, MARGIN_X, ctx.y, {
-          width: CONTENT_W,
-        });
+        .text(qTitle, MARGIN_X, ctx.y, { width: CONTENT_W });
       ctx.y = doc.y + 4;
 
       paragraph(
@@ -892,6 +1051,17 @@ async function buildPdfReport(dataset, opts = {}) {
         };
       });
 
+      // Si le graphique est coupé après le titre : rappel de question
+      const barsNeed = Math.max(40, opts.length * 18 + 8);
+      if (ctx.y + Math.min(barsNeed, 80) > contentBottom()) {
+        ensureSpace(barsNeed);
+        paragraph(`(suite) ${qTitle}`, {
+          bold: true,
+          size: 9,
+          color: PURPLE_DARK,
+          after: 4,
+        });
+      }
       drawHBars(barItems);
 
       if (isMulti) {
@@ -958,11 +1128,14 @@ async function buildPdfReport(dataset, opts = {}) {
           });
           for (const s of consensus) {
             const q = questions.find((qq) => String(qq.id) === String(s.id));
-            const topLabels = (s.top || []).map((o) => o.label).join(" / ");
-            paragraph(
-              `Q${Number(s.order) + 1} — ${safeText(s.label)} · tête « ${topLabels} » ${fmtPct(s.topPct)} · ${fmtNum(s.voteCount)} votes · ${fmtNum(q?.participants ?? "")} répondants · écart 1–2 : ${fmtNum(s.gapPct)} pts${s.tiedForFirst ? " · Ex æquo" : ""}`,
-              { size: 9, after: 4 },
-            );
+            ensureSpace(40);
+            paragraph(`Q${Number(s.order) + 1} — ${safeText(s.label)}`, {
+              bold: true,
+              size: 9.5,
+              after: 2,
+            });
+            paragraph(formatTrendDominantLine(s, q), { size: 9, after: 2 });
+            paragraph(formatTrendGapLine(s), { size: 8.5, after: 5 });
           }
         }
         if (shared.length) {
@@ -974,27 +1147,27 @@ async function buildPdfReport(dataset, opts = {}) {
           });
           for (const s of shared) {
             const q = questions.find((qq) => String(qq.id) === String(s.id));
-            const topLabels = (s.top || []).map((o) => o.label).join(" / ");
-            paragraph(
-              `Q${Number(s.order) + 1} — ${safeText(s.label)} · ${topLabels || "—"} ${fmtPct(s.topPct)} · ${fmtNum(s.voteCount)} votes · ${fmtNum(q?.participants ?? "")} répondants · écart ${fmtNum(s.gapPct)} pts${s.tiedForFirst ? " · Ex æquo" : ""}`,
-              { size: 9, after: 4 },
-            );
+            ensureSpace(40);
+            paragraph(`Q${Number(s.order) + 1} — ${safeText(s.label)}`, {
+              bold: true,
+              size: 9.5,
+              after: 2,
+            });
+            paragraph(formatTrendDominantLine(s, q), { size: 9, after: 2 });
+            paragraph(formatTrendGapLine(s), { size: 8.5, after: 5 });
           }
         }
 
         for (const s of trends.scored) {
-          ensureSpace(32);
+          ensureSpace(44);
           const q = questions.find((qq) => String(qq.id) === String(s.id));
-          const topLabels = (s.top || []).map((o) => o.label).join(" / ");
           paragraph(`Q${Number(s.order) + 1} — ${safeText(s.label)}`, {
             bold: true,
             size: 9.5,
             after: 2,
           });
-          paragraph(
-            `Tête : ${topLabels || "—"} (${fmtPct(s.topPct)}) · ${fmtNum(s.voteCount)} votes · ${fmtNum(q?.participants ?? "")} répondants · écart 1–2 : ${fmtNum(s.gapPct)} pts${s.tiedForFirst ? " · Ex æquo" : ""}`,
-            { size: 8.5, after: 5 },
-          );
+          paragraph(formatTrendDominantLine(s, q), { size: 9, after: 2 });
+          paragraph(formatTrendGapLine(s), { size: 8.5, after: 5 });
         }
         for (const obs of trends.observations || []) {
           paragraph(`• ${safeText(obs)}`, { size: 9, after: 3 });
@@ -1031,14 +1204,17 @@ async function buildPdfReport(dataset, opts = {}) {
         });
         const boxW = (CONTENT_W - 16) / 3;
         const boxH = 52;
-        ensureSpace(boxH + 12);
+        const totalEval = Number(quiz.totalEvaluable) || 0;
+        const totalCorrect = Number(quiz.totalCorrect) || 0;
+        const totalIncorrect = Math.max(0, totalEval - totalCorrect);
+        ensureSpace(boxH + 28);
         const qy = ctx.y;
         kpiBox(
           MARGIN_X,
           qy,
           boxW,
           boxH,
-          "Taux global",
+          "Taux de réussite",
           quiz.globalSuccessRatePct == null
             ? "n/d"
             : fmtPct(quiz.globalSuccessRatePct),
@@ -1048,31 +1224,45 @@ async function buildPdfReport(dataset, opts = {}) {
           qy,
           boxW,
           boxH,
-          "Bonnes réponses",
-          fmtNum(quiz.totalCorrect || 0),
+          "Bonnes",
+          fmtNum(totalCorrect),
         );
         kpiBox(
           MARGIN_X + 2 * (boxW + 8),
           qy,
           boxW,
           boxH,
-          "Évaluables",
-          fmtNum(quiz.totalEvaluable || 0),
+          "Incorrectes",
+          fmtNum(totalIncorrect),
         );
-        ctx.y = qy + boxH + 12;
+        ctx.y = qy + boxH + 6;
+        paragraph(`${fmtNum(totalEval)} réponses évaluables`, {
+          size: 9,
+          color: MUTED,
+          after: 8,
+        });
 
         for (const q of quiz.questions) {
-          ensureSpace(48);
+          ensureSpace(56);
+          const evaluable = Number(q.respondents) || 0;
+          const correct =
+            q.correctCount == null ? null : Number(q.correctCount) || 0;
+          const incorrect =
+            correct == null || !q.correctionAvailable
+              ? null
+              : Math.max(0, evaluable - correct);
           paragraph(`Q${Number(q.order) + 1} — ${safeText(q.label)}`, {
             bold: true,
             size: 9.5,
             after: 2,
           });
           paragraph(
-            `${fmtNum(q.respondents)} évaluables${q.correctionAvailable ? "" : " · correction indisponible"}`,
+            `${fmtNum(evaluable)} évaluables${q.correctionAvailable ? "" : " · correction indisponible"}`,
             { size: 8, color: MUTED, after: 3 },
           );
-          drawQuizSuccessBar(q.successRatePct);
+          drawQuizSuccessBar(q.successRatePct, {
+            incorrectCount: incorrect,
+          });
         }
         paragraph(
           "Les absences ne sont pas comptées comme incorrectes.",
