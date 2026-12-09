@@ -511,7 +511,7 @@ await test("13 — UI menu export Lot 2B + anti double-clic", () => {
   assert.match(page, /exportBusy/);
   assert.match(page, /Événement complet/);
   assert.match(page, /Sélection actuelle/);
-  assert.doesNotMatch(page, /PDF|\.pdf/);
+  assert.match(page, /Rapport événementiel \(\.pdf\)/);
   assert.match(page, /analysisFiltersActive > 0/);
 });
 
