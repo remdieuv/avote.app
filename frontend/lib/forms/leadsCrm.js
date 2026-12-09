@@ -109,7 +109,7 @@ export function buildLeadsCsv(rows, opts = {}) {
       columnPrefix: prefix,
     });
     const source =
-      leadSourceFromPollType(r.pollType) === "contest" ? "Concours" : "Lead";
+      leadSourceFromPollType(r.pollType) === "contest" ? "Concours" : "Formulaire";
     const dateStr =
       r.createdAt != null
         ? new Date(/** @type {string|number|Date} */ (r.createdAt)).toLocaleString(

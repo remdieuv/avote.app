@@ -846,7 +846,7 @@ export function EventDashboardCard({
                   textAlign: "center",
                 }}
               >
-                Leads
+                Contacts
                 {newLeadCount > 0 ? (
                   <span
                     style={{
@@ -865,8 +865,8 @@ export function EventDashboardCard({
                       fontWeight: 800,
                       lineHeight: 1,
                     }}
-                    aria-label={`${newLeadCount} nouveaux leads`}
-                    title={`${newLeadCount} nouveaux leads`}
+                    aria-label={`${newLeadCount} nouveaux contacts`}
+                    title={`${newLeadCount} nouveaux contacts`}
                   >
                     {newLeadCount > 99 ? "99+" : newLeadCount}
                   </span>

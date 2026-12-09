@@ -147,20 +147,23 @@ test("Soft lock D4 — helpers inchangés", () => {
   );
 });
 
-test("UI Mes leads / event leads branchés CSV + Détail", () => {
+test("UI Mes contacts / event contacts branchés CSV + Détail", () => {
   const mes = readFileSync(join(root, "app/admin/leads/page.jsx"), "utf8");
   const ev = readFileSync(
     join(root, "app/admin/event/[eventId]/leads/page.jsx"),
     "utf8",
   );
-  assert.ok(mes.includes("buildLeadsCsv"));
-  assert.ok(mes.includes("LeadAnswersDetail"));
-  assert.ok(mes.includes("setDetailLead"));
-  assert.ok(ev.includes("buildLeadsCsv"));
-  assert.ok(ev.includes("LeadAnswersDetail"));
-  // Liste simple conservée
-  assert.ok(mes.includes("Mes leads"));
-  assert.ok(mes.includes("<Th>Prénom</Th>"));
+  const workspace = readFileSync(
+    join(root, "components/admin/contacts/ContactsWorkspace.jsx"),
+    "utf8",
+  );
+  assert.ok(mes.includes("ContactsWorkspace"));
+  assert.ok(ev.includes("ContactsWorkspace"));
+  assert.ok(workspace.includes("buildLeadsCsv"));
+  assert.ok(workspace.includes("LeadAnswersDetail"));
+  assert.ok(workspace.includes("setDetailLead"));
+  assert.ok(workspace.includes("Mes contacts"));
+  assert.ok(workspace.includes(">Prénom</"));
 });
 
 test("FormBuilderPanel soft lock D4 props", () => {

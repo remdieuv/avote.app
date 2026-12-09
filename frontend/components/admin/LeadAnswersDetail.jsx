@@ -24,7 +24,7 @@ export function LeadAnswersDetail({
   const rows = leadDetailRows(lead);
   const consentRows = consentsProofDetailRows(lead.consents);
   const source =
-    leadSourceFromPollType(lead.pollType) === "contest" ? "Concours" : "Lead";
+    leadSourceFromPollType(lead.pollType) === "contest" ? "Concours" : "Formulaire";
   const when =
     lead.createdAt != null
       ? new Date(/** @type {string|number|Date} */ (lead.createdAt)).toLocaleString(
@@ -32,6 +32,10 @@ export function LeadAnswersDetail({
           { dateStyle: "short", timeStyle: "short" },
         )
       : "—";
+  const fullName = [lead.firstName, lead.lastName]
+    .map((x) => String(x || "").trim())
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div
@@ -47,9 +51,9 @@ export function LeadAnswersDetail({
       >
         <div className="lead-detail-head">
           <div>
-            <p className="lead-detail-eyebrow">Détail des réponses</p>
+            <p className="lead-detail-eyebrow">Fiche contact</p>
             <h2 id="lead-detail-title" className="lead-detail-title">
-              {String(lead.firstName || "").trim() || "Participant"}
+              {fullName || "Participant"}
             </h2>
           </div>
           <button

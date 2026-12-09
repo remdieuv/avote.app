@@ -309,9 +309,14 @@ function AdminEventsPageInner() {
           );
           const seenMs = Number(seenRaw || "0");
           const res = await adminFetch(`${apiBaseBrowser()}/events/${eventId}/leads`);
-          const body = await res.json().catch(() => []);
-          if (!res.ok || !Array.isArray(body)) continue;
-          next[eventId] = body.filter((x) => {
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) continue;
+          const rows = Array.isArray(body)
+            ? body
+            : Array.isArray(body?.leads)
+              ? body.leads
+              : [];
+          next[eventId] = rows.filter((x) => {
             const ts = Date.parse(String(x?.createdAt || ""));
             return Number.isFinite(ts) && ts > seenMs;
           }).length;
