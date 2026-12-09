@@ -369,6 +369,7 @@ await test("02 — PDF valide + texte sélectionnable + accents", async () => {
   assert.ok(parsed.text.includes("3. Participation"));
   assert.ok(parsed.text.includes("4. Résultats"));
   assert.ok(parsed.text.includes("6. Méthodologie"));
+  assert.ok(parsed.text.includes("Participation moyenne"));
   assert.ok(parsed.text.includes("Europe/Paris") || parsed.text.includes("Fuseau"));
 });
 
@@ -417,10 +418,11 @@ await test("05 — sans vote + formulaire sans PII + image absente", async () =>
   assert.doesNotMatch(text, /@gmail\.com|06\s?\d{8}/i);
 });
 
-await test("06 — analyse conditionnelle présente ; page absente si vide", async () => {
+await test("06 — analyse approfondie présente ; page absente si vide", async () => {
   const withCond = await buildPdfReport(fixtureDataset(), { skipCoverFetch: true });
   const t1 = (await pdfParse(withCond.buffer)).text;
-  assert.ok(t1.includes("5. Analyse conditionnelle") || t1.includes("Tendances"));
+  assert.ok(t1.includes("5. Analyse approfondie") || t1.includes("Tendances"));
+  assert.equal(withCond.chromeAddedPages, 0);
 
   const emptyLot2a = buildLot2aAnalyticsPayload({ emptySelection: true });
   const noCond = await buildPdfReport(
@@ -433,7 +435,8 @@ await test("06 — analyse conditionnelle présente ; page absente si vide", asy
     { skipCoverFetch: true },
   );
   const t2 = (await pdfParse(noCond.buffer)).text;
-  assert.equal(t2.includes("5. Analyse conditionnelle"), false);
+  assert.equal(t2.includes("5. Analyse approfondie"), false);
+  assert.equal(t2.includes("Analyse conditionnelle"), false);
 });
 
 await test("07 — chronologie point unique sans fabrication", async () => {
@@ -522,8 +525,10 @@ await test("11 — fixture ~1000 participants : temps / pages / taille", async (
   const ms = performance.now() - t0;
   const kb = Math.round(pdf.bytes / 1024);
   console.log(
-    `   fixture1000 → ${ms.toFixed(0)} ms · ${pdf.pages} pages · ${kb} Ko`,
+    `   fixture1000 → ${ms.toFixed(0)} ms · ${pdf.pages} pages · ${kb} Ko · chrome+${pdf.chromeAddedPages}`,
   );
+  assert.equal(pdf.chromeAddedPages, 0);
+  assert.equal(pdf.pages, pdf.pagesAfterChrome);
   assert.ok(pdf.pages >= 10 && pdf.pages < 200, `pages=${pdf.pages}`);
   assert.ok(pdf.bytes > 50_000 && pdf.bytes < 8_000_000, `bytes=${pdf.bytes}`);
   assert.ok(ms < 15000, `trop lent: ${ms}ms`);
