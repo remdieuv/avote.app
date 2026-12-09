@@ -278,6 +278,14 @@ const {
   isProposedQuestion,
 } = require("./lib/eventAnalyticsLot2a");
 const {
+  loadEventAnalyticsExportDataset,
+} = require("./lib/eventAnalyticsExportData");
+const {
+  buildResultsCsv,
+  buildAnalysisCsv,
+} = require("./lib/eventAnalyticsExportCsv");
+const { buildExcelWorkbook } = require("./lib/eventAnalyticsExportExcel");
+const {
   lockParticipantSession,
   claimParticipantSlot,
   releaseParticipantSlot,
@@ -13005,217 +13013,55 @@ app.get("/events/:eventId/analytics/v2/export.csv", requireAuth, async (req, res
       return res.status(403).json({ error: "Export disponible uniquement en mode réel" });
     }
 
-    const fromRaw = typeof req.query.from === "string" ? req.query.from.trim() : "";
-    const toRaw = typeof req.query.to === "string" ? req.query.to.trim() : "";
-    const pollId = typeof req.query.pollId === "string" ? req.query.pollId.trim() : "";
-    const typeFilter = typeof req.query.type === "string" ? req.query.type.trim().toUpperCase() : "";
-    const statusFilter =
-      typeof req.query.status === "string" ? req.query.status.trim().toUpperCase() : "";
-    const underThresholdRaw =
-      typeof req.query.underThresholdPct === "string" ? req.query.underThresholdPct.trim() : "";
-    const topThresholdRaw =
-      typeof req.query.topThresholdPct === "string" ? req.query.topThresholdPct.trim() : "";
-    const underThresholdPct = Number.isFinite(Number(underThresholdRaw))
-      ? Math.min(100, Math.max(0, Number(underThresholdRaw)))
-      : 30;
-    const topThresholdPct = Number.isFinite(Number(topThresholdRaw))
-      ? Math.min(100, Math.max(0, Number(topThresholdRaw)))
-      : 60;
-    const from = fromRaw ? new Date(fromRaw) : null;
-    const to = toRaw ? new Date(toRaw) : null;
-
-    const event = await prisma.event.findUnique({
-      where: { id: eventId },
-      select: {
-        title: true,
-        polls: {
-          orderBy: { order: "asc" },
-          select: {
-            id: true,
-            order: true,
-            title: true,
-            question: true,
-            type: true,
-            status: true,
-            leadEnabled: true,
-          },
-        },
-      },
+    const forceComplete = String(req.query.scope || "").toLowerCase() === "complet";
+    const dataset = await loadEventAnalyticsExportDataset(prisma, eventId, req.query, {
+      forceComplete,
     });
-    if (!event) {
-      return res.status(404).json({ error: "Événement introuvable." });
-    }
-    const normalizeQuestionType = (poll) => {
-      const t = String(poll?.type || "").toUpperCase();
-      if (t === "CONTEST_ENTRY") return "contest";
-      if (t === "QUIZ") return "quiz";
-      if (Boolean(poll?.leadEnabled)) return "lead";
-      if (t === "MULTIPLE_CHOICE") return "multiple";
-      return "single";
-    };
-    const polls = event.polls.filter((p) => {
-      const normalizedType = normalizeQuestionType(p);
-      const s = String(p.status || "").toUpperCase();
-      if (pollId && p.id !== pollId) return false;
-      if (typeFilter && typeFilter !== "ALL" && normalizedType.toUpperCase() !== typeFilter) return false;
-      if (statusFilter && statusFilter !== "ALL" && s !== statusFilter) return false;
-      return true;
-    });
-    const pollIds = polls.map((p) => p.id);
-    // pollIds vide : pas de crash — timeline/agrégats vides (export CSV minimal).
-    const [{ participantsUnique, byPoll: pollAgg }, minuteBuckets] = await Promise.all([
-      fetchAnalyticsParticipantsByPoll(prisma, pollIds, { from, to }),
-      fetchAnalyticsVoteTimelineMinutes(prisma, pollIds, { from, to }),
-    ]);
-    const rowsByQuestion = polls.map((p, i) => {
-      const agg = pollAgg.get(p.id);
-      const participants = agg?.participants ?? 0;
-      const responseRatePct =
-        participantsUnique > 0 ? Math.round((participants / participantsUnique) * 1000) / 10 : 0;
-      return {
-        id: p.id,
-        order: typeof p.order === "number" ? p.order : i,
-        label:
-          (typeof p.question === "string" && p.question.trim()) ||
-          (typeof p.title === "string" && p.title.trim()) ||
-          `Question ${i + 1}`,
-        type: normalizeQuestionType(p),
-        status: String(p.status || "").toUpperCase(),
-        voteCount: agg?.voteCount || 0,
-        participants,
-        responseRatePct,
-      };
-    });
-    const funnel = [...rowsByQuestion].sort((a, b) => a.order - b.order).map((q, i, arr) => {
-      const prev = i > 0 ? arr[i - 1].participants : q.participants;
-      return {
-        ...q,
-        dropOffPct:
-          i > 0 && prev > 0 ? Math.max(0, Math.round(((prev - q.participants) / prev) * 1000) / 10) : 0,
-      };
-    });
-    const sortedByRate = [...rowsByQuestion].sort((a, b) => a.responseRatePct - b.responseRatePct);
-    const under = sortedByRate.filter((q) => q.responseRatePct <= underThresholdPct).slice(0, 5);
-    const top = [...sortedByRate]
-      .reverse()
-      .filter((q) => q.responseRatePct >= topThresholdPct)
-      .slice(0, 5);
-
-    // Avant : variable `votes` non définie → ReferenceError → {"error":"Erreur serveur."}
-    // Aligné sur GET /analytics/v2 : buckets minute puis agrégation.
-    const firstVoteAt = minuteBuckets[0]?.bucketStart ?? null;
-    const lastVoteAt =
-      minuteBuckets.length > 0
-        ? minuteBuckets[minuteBuckets.length - 1].bucketStart
-        : null;
-    let bucketMin = 1;
-    if (firstVoteAt && lastVoteAt) {
-      const mins = Math.max(1, Math.ceil((lastVoteAt.getTime() - firstVoteAt.getTime()) / 60000));
-      if (mins > 180) bucketMin = 5;
-      if (mins > 600) bucketMin = 15;
-    }
-    /** @type {Map<string, number>} */
-    const timelineMap = new Map();
-    const bucketStartIso = (date) => {
-      const d = new Date(date);
-      d.setSeconds(0, 0);
-      d.setMinutes(Math.floor(d.getMinutes() / bucketMin) * bucketMin);
-      return d.toISOString();
-    };
-    for (const row of minuteBuckets) {
-      const k = bucketStartIso(row.bucketStart);
-      timelineMap.set(k, (timelineMap.get(k) || 0) + (row.voteCount || 0));
-    }
-    const timeline = [...timelineMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-
-    // Lot 1 ter #07 : chaque champ passé par escapeCsv (y compris `extra`
-    // qui contient des `;` internes → sinon 10 colonnes au parse).
-    const escapeCsv = (v) => {
-      const s = String(v ?? "");
-      if (/[;"\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-      return s;
-    };
-    const csvRow = (cols) => cols.map(escapeCsv).join(";");
-    const lines = [];
-    lines.push(
-      csvRow([
-        "section",
-        "event_title",
-        "question_order",
-        "question",
-        "type",
-        "status",
-        "metric",
-        "value",
-        "extra",
-      ]),
-    );
-    timeline.forEach(([iso, c]) => {
-      lines.push(
-        csvRow([
-          "timeline",
-          event.title,
-          "",
-          "",
-          "",
-          "",
-          iso,
-          String(c),
-          `bucket=${bucketMin}m`,
-        ]),
-      );
-    });
-    funnel.forEach((q) => {
-      lines.push(
-        csvRow([
-          "funnel",
-          event.title,
-          String(Number(q.order) + 1),
-          q.label,
-          q.type,
-          q.status,
-          "participants",
-          String(q.participants),
-          `dropOffPct=${q.dropOffPct};ratePct=${q.responseRatePct}`,
-        ]),
-      );
-    });
-    under.forEach((q) => {
-      lines.push(
-        csvRow([
-          "insight_under",
-          event.title,
-          String(Number(q.order) + 1),
-          q.label,
-          q.type,
-          q.status,
-          "responseRatePct",
-          String(q.responseRatePct),
-          `threshold<=${underThresholdPct}`,
-        ]),
-      );
-    });
-    top.forEach((q) => {
-      lines.push(
-        csvRow([
-          "insight_top",
-          event.title,
-          String(Number(q.order) + 1),
-          q.label,
-          q.type,
-          q.status,
-          "responseRatePct",
-          String(q.responseRatePct),
-          `threshold>=${topThresholdPct}`,
-        ]),
-      );
-    });
-    const filename = `avote-analytics-v2-${eventId}.csv`;
+    const csv = buildAnalysisCsv(dataset);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-    return res.send("\ufeff" + lines.join("\n"));
+    res.setHeader("Content-Disposition", `attachment; filename="${csv.filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(csv.body);
   } catch (e) {
     console.error("events/:eventId/analytics/v2/export.csv", e);
+    if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/events/:eventId/analytics/export.xlsx", requireAuth, async (req, res) => {
+  const eventId = String(req.params.eventId || "").trim();
+  try {
+    const owned = await assertEventOwnedBy(eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+
+    const eventMode = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: { isLiveConsumed: true },
+    });
+    if (eventMode?.isLiveConsumed === false) {
+      return res.status(403).json({ error: "Export disponible uniquement en mode réel" });
+    }
+
+    const forceComplete = String(req.query.scope || "").toLowerCase() === "complet";
+    const dataset = await loadEventAnalyticsExportDataset(prisma, eventId, req.query, {
+      forceComplete,
+    });
+    const xlsx = await buildExcelWorkbook(dataset);
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader("Content-Disposition", `attachment; filename="${xlsx.filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Avote-Export-Sheets", xlsx.sheets.join(","));
+    res.setHeader("X-Avote-Export-Charts", xlsx.chartsStatus);
+    return res.send(xlsx.buffer);
+  } catch (e) {
+    console.error("events/:eventId/analytics/export.xlsx", e);
+    if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
@@ -13723,92 +13569,18 @@ app.get("/events/:eventId/analytics/export.csv", requireAuth, async (req, res) =
       return res.status(403).json({ error: "Export disponible uniquement en mode réel" });
     }
 
-    const event = await prisma.event.findUnique({
-      where: { id: eventId },
-      select: {
-        title: true,
-        polls: {
-          orderBy: { order: "asc" },
-          include: {
-            options: {
-              orderBy: { order: "asc" },
-              include: { _count: { select: { votes: true } } },
-            },
-            _count: { select: { votes: true } },
-          },
-        },
-      },
+    const forceComplete = String(req.query.scope || "").toLowerCase() === "complet";
+    const dataset = await loadEventAnalyticsExportDataset(prisma, eventId, req.query, {
+      forceComplete,
     });
-    if (!event) {
-      return res.status(404).json({ error: "Événement introuvable." });
-    }
-
-    const escapeCsv = (v) => {
-      const s = String(v ?? "");
-      if (/[;"\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-      return s;
-    };
-    const csvRow = (cols) => cols.map(escapeCsv).join(";");
-
-    /** @type {string[]} */
-    const rows = [];
-    rows.push(
-      csvRow([
-        "event_title",
-        "question_order",
-        "question",
-        "question_status",
-        "option_order",
-        "option",
-        "votes",
-        "pct",
-      ]),
-    );
-    event.polls.forEach((p, i) => {
-      const qLabel =
-        (typeof p.question === "string" && p.question.trim()) ||
-        (typeof p.title === "string" && p.title.trim()) ||
-        `Question ${i + 1}`;
-      const totalVotes = p._count?.votes ?? 0;
-      if (!Array.isArray(p.options) || p.options.length === 0) {
-        rows.push(
-          csvRow([
-            event.title,
-            String((typeof p.order === "number" ? p.order : i) + 1),
-            qLabel,
-            p.status,
-            "",
-            "",
-            "0",
-            "0",
-          ]),
-        );
-        return;
-      }
-      p.options.forEach((o, oi) => {
-        const votes = o._count?.votes ?? 0;
-        const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 1000) / 10 : 0;
-        rows.push(
-          csvRow([
-            event.title,
-            String((typeof p.order === "number" ? p.order : i) + 1),
-            qLabel,
-            p.status,
-            String((typeof o.order === "number" ? o.order : oi) + 1),
-            o.label,
-            String(votes),
-            String(pct),
-          ]),
-        );
-      });
-    });
-
-    const filename = `avote-analytics-${eventId}.csv`;
+    const csv = buildResultsCsv(dataset);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-    return res.send("\ufeff" + rows.join("\n"));
+    res.setHeader("Content-Disposition", `attachment; filename="${csv.filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(csv.body);
   } catch (e) {
     console.error("events/:eventId/analytics/export.csv", e);
+    if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
