@@ -1,7 +1,11 @@
 /**
- * Lot 3 — Rapport événementiel PDF professionnel (A4 portrait).
+ * Lot 3 / 3 bis — Rapport événementiel PDF professionnel (A4 portrait).
  * PDFKit : Railway-friendly, texte sélectionnable, accents FR (DejaVu),
  * graphiques vectoriels, pagination auto. Pas de headless / service payant.
+ *
+ * Cause pages blanches Lot 3 : paint header/footer via switchToPage + text()
+ * sous la marge bottom (PAGE_H−30 < page.margins.bottom) → PDFKit addPage()
+ * implicite. Correction : marges à 0 pendant le chrome ; count figé.
  */
 
 const fs = require("fs");
@@ -18,6 +22,7 @@ const {
   questionStatusLabelFr,
   liveStateLabelFr,
   pctRespondents,
+  pctSelections,
 } = require("./eventAnalyticsExportShared");
 const {
   resolveDeliverableMediaUrl,
@@ -26,12 +31,12 @@ const {
 
 const PAGE_W = 595.28;
 const PAGE_H = 841.89;
-const MARGIN_X = 48;
-const MARGIN_TOP = 56;
-const MARGIN_BOTTOM = 48;
+const MARGIN_X = 50;
+const MARGIN_TOP = 58;
+const MARGIN_BOTTOM = 50;
 const CONTENT_W = PAGE_W - MARGIN_X * 2;
-const HEADER_H = 28;
-const FOOTER_H = 22;
+const HEADER_H = 26;
+const FOOTER_H = 20;
 
 const PURPLE = `#${AVOTE_PURPLE}`;
 const PURPLE_DARK = `#${AVOTE_PURPLE_DARK}`;
@@ -39,6 +44,8 @@ const ZEBRA = `#${AVOTE_ZEBRA}`;
 const INK = "#1f2937";
 const MUTED = "#64748b";
 const RULE = "#e2e8f0";
+const GREEN = "#15803d";
+const RED = "#b91c1c";
 
 const ASSETS = path.join(__dirname, "..", "assets");
 const FONT_REG = path.join(ASSETS, "fonts", "DejaVuSans.ttf");
@@ -47,8 +54,104 @@ const LOGO_PATH = path.join(ASSETS, "brand", "avote-logo.png");
 const WORDMARK_PATH = path.join(ASSETS, "brand", "avote-wordmark.png");
 
 /**
- * Charge une image couverture via mécanismes sécurisés existants.
- * Échec → null (le PDF continue sans image).
+ * Peint header/footer sur les pages déjà créées SANS en ajouter.
+ * Désactive temporairement les marges PDFKit (cause exacte des pages blanches).
+ * @param {PDFKit.PDFDocument} doc
+ * @param {{ eventTitle: string; pageCount: number; start?: number }} opts
+ * @returns {{ before: number; after: number; added: number }}
+ */
+function paintBufferedPageChrome(doc, opts) {
+  const range = doc.bufferedPageRange();
+  const start = Number.isFinite(opts.start) ? opts.start : range.start;
+  const pageCount = Number(opts.pageCount) || range.count;
+  const before = doc.bufferedPageRange().count;
+  const title = safeText(opts.eventTitle) || "Événement";
+
+  for (let i = 0; i < pageCount; i += 1) {
+    doc.switchToPage(start + i);
+    const pageNo = i + 1;
+
+    const mTop = doc.page.margins.top;
+    const mBottom = doc.page.margins.bottom;
+    const mLeft = doc.page.margins.left;
+    const mRight = doc.page.margins.right;
+    // Empêche tout addPage() implicite pendant le chrome.
+    doc.page.margins.top = 0;
+    doc.page.margins.bottom = 0;
+    doc.page.margins.left = 0;
+    doc.page.margins.right = 0;
+
+    doc.save();
+    doc
+      .fillColor(PURPLE)
+      .font("Avote-Bold")
+      .fontSize(8)
+      .text("AVOTE", MARGIN_X, 22, { lineBreak: false, width: 40 });
+    doc
+      .fillColor(MUTED)
+      .font("Avote")
+      .fontSize(8)
+      .text("Rapport événementiel", MARGIN_X + 44, 22, {
+        width: CONTENT_W - 100,
+        lineBreak: false,
+        ellipsis: true,
+        height: 10,
+      });
+    doc
+      .fillColor(MUTED)
+      .font("Avote")
+      .fontSize(7.5)
+      .text(title, MARGIN_X, 34, {
+        width: CONTENT_W,
+        lineBreak: false,
+        ellipsis: true,
+        height: 10,
+      });
+    doc
+      .strokeColor(PURPLE)
+      .lineWidth(1)
+      .moveTo(MARGIN_X, 46)
+      .lineTo(PAGE_W - MARGIN_X, 46)
+      .stroke();
+
+    doc
+      .strokeColor(RULE)
+      .lineWidth(0.6)
+      .moveTo(MARGIN_X, PAGE_H - 34)
+      .lineTo(PAGE_W - MARGIN_X, PAGE_H - 34)
+      .stroke();
+    doc
+      .fillColor(MUTED)
+      .font("Avote")
+      .fontSize(8)
+      .text("avote.app", MARGIN_X, PAGE_H - 28, {
+        lineBreak: false,
+        width: 120,
+        height: 10,
+      });
+    doc
+      .fillColor(MUTED)
+      .font("Avote")
+      .fontSize(8)
+      .text(`Page ${pageNo} / ${pageCount}`, MARGIN_X, PAGE_H - 28, {
+        width: CONTENT_W,
+        align: "right",
+        lineBreak: false,
+        height: 10,
+      });
+    doc.restore();
+
+    doc.page.margins.top = mTop;
+    doc.page.margins.bottom = mBottom;
+    doc.page.margins.left = mLeft;
+    doc.page.margins.right = mRight;
+  }
+
+  const after = doc.bufferedPageRange().count;
+  return { before, after, added: after - before };
+}
+
+/**
  * @param {{ landingCoverUrl?: string|null; mediaProtectionEnabled?: boolean }} event
  * @param {(url: string|null|undefined) => string|null} absolutize
  * @returns {Promise<Buffer|null>}
@@ -124,7 +227,7 @@ function fmtNum(n) {
 
 /**
  * @param {object} dataset
- * @param {{ coverImageBuffer?: Buffer|null; absolutize?: Function }} [opts]
+ * @param {{ coverImageBuffer?: Buffer|null; absolutize?: Function; skipCoverFetch?: boolean }} [opts]
  */
 async function buildPdfReport(dataset, opts = {}) {
   const event = dataset?.event || {};
@@ -188,9 +291,18 @@ async function buildPdfReport(dataset, opts = {}) {
   }
 
   function ensureSpace(needed) {
-    if (ctx.y + needed <= contentBottom()) return;
+    if (ctx.y + needed <= contentBottom()) return false;
     doc.addPage();
     resetY();
+    return true;
+  }
+
+  /** Nouvelle section : saute de page seulement si place insuffisante. */
+  function beginSection(minNeed = 80) {
+    if (ctx.y > MARGIN_TOP + HEADER_H + 20 && ctx.y + minNeed > contentBottom()) {
+      doc.addPage();
+      resetY();
+    }
   }
 
   function drawRule(y) {
@@ -203,14 +315,14 @@ async function buildPdfReport(dataset, opts = {}) {
   }
 
   function sectionHeading(title, optsH = {}) {
-    const h = optsH.keepWith || 36;
+    const h = optsH.keepWith || 40;
     ensureSpace(h + 8);
     doc
       .fillColor(PURPLE_DARK)
       .font("Avote-Bold")
-      .fontSize(14)
+      .fontSize(13)
       .text(title, MARGIN_X, ctx.y, { width: CONTENT_W });
-    ctx.y = doc.y + 4;
+    ctx.y = doc.y + 3;
     drawRule(ctx.y);
     ctx.y += 10;
     doc.fillColor(INK).font("Avote").fontSize(10);
@@ -220,14 +332,14 @@ async function buildPdfReport(dataset, opts = {}) {
     const t = safeText(text);
     if (!t) return;
     const size = style.size || 10;
-    const leading = style.leading || size + 3;
     doc.font(style.bold ? "Avote-Bold" : "Avote").fontSize(size);
-    const h = doc.heightOfString(t, { width: CONTENT_W, lineGap: 2 });
+    const width = style.width || CONTENT_W;
+    const h = doc.heightOfString(t, { width, lineGap: 2 });
     ensureSpace(h + 4);
     doc
       .fillColor(style.color || INK)
-      .text(t, MARGIN_X, ctx.y, {
-        width: CONTENT_W,
+      .text(t, MARGIN_X + (style.indent || 0), ctx.y, {
+        width: width - (style.indent || 0),
         lineGap: 2,
         align: style.align || "left",
       });
@@ -238,38 +350,37 @@ async function buildPdfReport(dataset, opts = {}) {
     const lab = safeText(label);
     const val = safeText(value) || "—";
     ensureSpace(16);
+    const y0 = ctx.y;
     doc
       .font("Avote-Bold")
       .fontSize(9)
       .fillColor(MUTED)
-      .text(lab, MARGIN_X, ctx.y, { width: 130, continued: false });
+      .text(lab, MARGIN_X, y0, { width: 140, continued: false });
     doc
       .font("Avote")
       .fontSize(10)
       .fillColor(INK)
-      .text(val, MARGIN_X + 130, ctx.y, { width: CONTENT_W - 130 });
-    ctx.y = Math.max(doc.y, ctx.y + 14) + 2;
+      .text(val, MARGIN_X + 140, y0, { width: CONTENT_W - 140 });
+    ctx.y = Math.max(doc.y, y0 + 14) + 2;
   }
 
   function kpiBox(x, y, w, h, label, value) {
-    doc
-      .roundedRect(x, y, w, h, 4)
-      .fillAndStroke(ZEBRA, RULE);
+    doc.roundedRect(x, y, w, h, 5).fillAndStroke(ZEBRA, RULE);
     doc
       .fillColor(MUTED)
       .font("Avote")
-      .fontSize(8)
-      .text(label, x + 8, y + 8, { width: w - 16 });
+      .fontSize(8.5)
+      .text(label, x + 10, y + 10, { width: w - 20 });
     doc
       .fillColor(PURPLE_DARK)
       .font("Avote-Bold")
-      .fontSize(16)
-      .text(value, x + 8, y + 24, { width: w - 16 });
+      .fontSize(18)
+      .text(value, x + 10, y + 28, { width: w - 20 });
   }
 
   /**
-   * Barres horizontales 0–100 % (vectoriel).
-   * @param {Array<{ label: string; pct: number; note?: string }>} items
+   * Barres 0–100 % avec wrap d’intitulé + votes/% à droite.
+   * @param {Array<{ label: string; pct: number; votes?: number|null; rightExtra?: string }>} items
    */
   function drawHBars(items, optsB = {}) {
     const list = Array.isArray(items) ? items : [];
@@ -277,82 +388,172 @@ async function buildPdfReport(dataset, opts = {}) {
       paragraph(optsB.emptyLabel || "Aucune réponse", { color: MUTED, after: 8 });
       return;
     }
-    const labelW = Math.min(180, Math.floor(CONTENT_W * 0.38));
-    const barMax = CONTENT_W - labelW - 48;
-    const rowH = 16;
-    const blockH = list.length * rowH + 8;
-    ensureSpace(Math.min(blockH, 120));
+    const labelW = Math.min(200, Math.floor(CONTENT_W * 0.42));
+    const rightW = 72;
+    const barMax = CONTENT_W - labelW - rightW - 8;
     for (const item of list) {
-      ensureSpace(rowH + 2);
       const pct = Math.max(0, Math.min(100, Number(item.pct) || 0));
       const label = safeText(item.label) || "—";
+      doc.font("Avote").fontSize(8.5);
+      const labelH = Math.max(
+        14,
+        doc.heightOfString(label, { width: labelW - 4, lineGap: 1 }),
+      );
+      const rowH = Math.max(18, labelH + 4);
+      ensureSpace(rowH + 2);
+      const y0 = ctx.y;
       doc
-        .font("Avote")
-        .fontSize(8)
         .fillColor(INK)
-        .text(label, MARGIN_X, ctx.y, {
+        .text(label, MARGIN_X, y0, {
           width: labelW - 4,
-          height: rowH - 2,
-          ellipsis: true,
+          lineGap: 1,
         });
       const bx = MARGIN_X + labelW;
-      const by = ctx.y + 3;
-      doc.rect(bx, by, barMax, 8).fillAndStroke("#f1f5f9", RULE);
+      const by = y0 + Math.max(2, (rowH - 9) / 2);
+      doc.rect(bx, by, barMax, 9).fillAndStroke("#f1f5f9", RULE);
       const bw = (barMax * pct) / 100;
       if (bw > 0) {
-        doc.rect(bx, by, bw, 8).fill(PURPLE);
+        doc.rect(bx, by, bw, 9).fill(optsB.barColor || PURPLE);
       }
+      let right = fmtPct(pct);
+      if (item.votes != null && Number.isFinite(Number(item.votes))) {
+        right = `${fmtNum(item.votes)} · ${fmtPct(pct)}`;
+      }
+      if (item.rightExtra) right = `${right}\n${item.rightExtra}`;
       doc
         .font("Avote")
-        .fontSize(8)
+        .fontSize(7.5)
         .fillColor(MUTED)
-        .text(fmtPct(pct), bx + barMax + 4, ctx.y, { width: 44 });
-      ctx.y += rowH;
+        .text(right, bx + barMax + 4, y0 + 1, {
+          width: rightW - 2,
+          align: "left",
+        });
+      ctx.y = Math.max(y0 + rowH, doc.y) + 2;
     }
-    ctx.y += 6;
+    ctx.y += 4;
+  }
+
+  /** Barre quiz réussite (vert) / reste évaluable (rouge). */
+  function drawQuizSuccessBar(successPct) {
+    if (successPct == null || !Number.isFinite(Number(successPct))) {
+      paragraph("Taux de réussite : n/d", { size: 9, color: MUTED, after: 6 });
+      return;
+    }
+    const pct = Math.max(0, Math.min(100, Number(successPct)));
+    ensureSpace(28);
+    const barW = CONTENT_W;
+    const barH = 12;
+    const y0 = ctx.y;
+    doc.rect(MARGIN_X, y0, barW, barH).fill("#fecaca");
+    const gw = (barW * pct) / 100;
+    if (gw > 0) doc.rect(MARGIN_X, y0, gw, barH).fill(GREEN);
+    if (pct < 100) {
+      doc.rect(MARGIN_X + gw, y0, barW - gw, barH).fill(RED);
+    }
+    doc
+      .font("Avote")
+      .fontSize(8)
+      .fillColor(INK)
+      .text(
+        `Réussite ${fmtPct(pct)}  ·  Incorrectes ${fmtPct(100 - pct)} (évaluables)`,
+        MARGIN_X,
+        y0 + barH + 3,
+        { width: CONTENT_W },
+      );
+    ctx.y = doc.y + 8;
   }
 
   /**
-   * Mini chronologie en barres verticales.
+   * Chronologie : barres (votes période) + courbe cumul (vectorielle).
+   * Pas de points inventés ; zéros/plateaux/point unique OK.
    */
-  function drawTimelineBars(rows) {
+  function drawChronologyCharts(rows) {
     const pts = (Array.isArray(rows) ? rows : []).filter(
-      (r) => Number(r.voteCount) >= 0,
+      (r) => r && r.bucketStart && Number.isFinite(Number(r.voteCount)),
     );
     if (!pts.length) {
       paragraph("Aucun vote sur la période.", { color: MUTED });
       return;
     }
-    const chartH = 90;
+
+    const chartH = 78;
     const chartW = CONTENT_W;
-    ensureSpace(chartH + 36);
-    const maxV = Math.max(1, ...pts.map((p) => Number(p.voteCount) || 0));
-    const gap = pts.length === 1 ? chartW * 0.4 : 2;
-    const barW =
-      pts.length === 1
-        ? Math.min(40, chartW * 0.2)
-        : Math.max(1.5, (chartW - gap * (pts.length - 1)) / pts.length);
-    const baseY = ctx.y + chartH;
-    doc.strokeColor(RULE).lineWidth(0.5);
-    doc
-      .moveTo(MARGIN_X, baseY)
-      .lineTo(MARGIN_X + chartW, baseY)
-      .stroke();
-    let x = MARGIN_X + (pts.length === 1 ? (chartW - barW) / 2 : 0);
-    for (const p of pts) {
-      const v = Number(p.voteCount) || 0;
-      const h = (v / maxV) * (chartH - 4);
-      if (h > 0) {
-        doc.rect(x, baseY - h, barW, h).fill(PURPLE);
-      }
-      x += barW + (pts.length === 1 ? 0 : gap);
-    }
-    ctx.y = baseY + 8;
     const bucketMin = Number(dataset?.timeline?.bucketMinutes) || 1;
-    paragraph(
-      `Granularité : ${bucketMin} min · ${pts.length} point${pts.length > 1 ? "s" : ""} · max ${fmtNum(maxV)} vote(s)`,
-      { size: 8, color: MUTED, after: 4 },
-    );
+
+    // —— Votes par période (barres) ——
+    paragraph("Votes par période", {
+      bold: true,
+      size: 10,
+      color: PURPLE_DARK,
+      after: 4,
+    });
+    ensureSpace(chartH + 28);
+    {
+      const maxV = Math.max(1, ...pts.map((p) => Number(p.voteCount) || 0));
+      const gap = pts.length === 1 ? chartW * 0.35 : Math.min(3, 40 / pts.length);
+      const barW =
+        pts.length === 1
+          ? Math.min(36, chartW * 0.18)
+          : Math.max(1.2, (chartW - gap * (pts.length - 1)) / pts.length);
+      const baseY = ctx.y + chartH;
+      doc.strokeColor(RULE).lineWidth(0.5);
+      doc.moveTo(MARGIN_X, baseY).lineTo(MARGIN_X + chartW, baseY).stroke();
+      let x = MARGIN_X + (pts.length === 1 ? (chartW - barW) / 2 : 0);
+      for (const p of pts) {
+        const v = Number(p.voteCount) || 0;
+        const h = (v / maxV) * (chartH - 4);
+        if (h > 0) doc.rect(x, baseY - h, barW, h).fill(PURPLE);
+        x += barW + (pts.length === 1 ? 0 : gap);
+      }
+      ctx.y = baseY + 6;
+      paragraph(
+        `Granularité ${bucketMin} min · ${pts.length} point${pts.length > 1 ? "s" : ""} · max ${fmtNum(maxV)}`,
+        { size: 8, color: MUTED, after: 8 },
+      );
+    }
+
+    // —— Cumul (courbe vectorielle) ——
+    paragraph("Cumul des votes", {
+      bold: true,
+      size: 10,
+      color: PURPLE_DARK,
+      after: 4,
+    });
+    ensureSpace(chartH + 28);
+    {
+      const cumuls = pts.map((p) => Number(p.cumulative) || 0);
+      const maxC = Math.max(1, ...cumuls);
+      const baseY = ctx.y + chartH;
+      doc.strokeColor(RULE).lineWidth(0.5);
+      doc.moveTo(MARGIN_X, baseY).lineTo(MARGIN_X + chartW, baseY).stroke();
+      doc
+        .moveTo(MARGIN_X, baseY)
+        .lineTo(MARGIN_X, ctx.y)
+        .stroke();
+
+      const n = pts.length;
+      const step = n <= 1 ? 0 : chartW / (n - 1);
+      doc.strokeColor(PURPLE_DARK).lineWidth(1.4);
+      for (let i = 0; i < n; i += 1) {
+        const x = n === 1 ? MARGIN_X + chartW / 2 : MARGIN_X + i * step;
+        const y = baseY - (cumuls[i] / maxC) * (chartH - 4);
+        if (i === 0) doc.moveTo(x, y);
+        else doc.lineTo(x, y);
+      }
+      doc.stroke();
+      // Points (réels uniquement)
+      for (let i = 0; i < n; i += 1) {
+        const x = n === 1 ? MARGIN_X + chartW / 2 : MARGIN_X + i * step;
+        const y = baseY - (cumuls[i] / maxC) * (chartH - 4);
+        doc.circle(x, y, n === 1 ? 3.5 : 2).fill(PURPLE_DARK);
+      }
+      ctx.y = baseY + 6;
+      paragraph(
+        `Cumul final ${fmtNum(cumuls[cumuls.length - 1] || 0)} · ${n} point${n > 1 ? "s" : ""} (aucune donnée interpolée)`,
+        { size: 8, color: MUTED, after: 6 },
+      );
+    }
+
     if (chronology.peaks?.length) {
       if (chronology.peaks.length === 1) {
         const p = chronology.peaks[0];
@@ -379,46 +580,43 @@ async function buildPdfReport(dataset, opts = {}) {
     resetY();
     try {
       if (fs.existsSync(WORDMARK_PATH)) {
-        doc.image(WORDMARK_PATH, MARGIN_X, ctx.y, { height: 28 });
-        ctx.y += 40;
+        doc.image(WORDMARK_PATH, MARGIN_X, ctx.y, {
+          height: 26,
+          fit: [220, 26],
+        });
+        ctx.y += 38;
       } else if (fs.existsSync(LOGO_PATH)) {
-        doc.image(LOGO_PATH, MARGIN_X, ctx.y, { height: 36 });
-        ctx.y += 48;
+        doc.image(LOGO_PATH, MARGIN_X, ctx.y, { height: 34 });
+        ctx.y += 46;
       }
     } catch {
       /* logo optionnel */
     }
-
-    doc
-      .fillColor(PURPLE)
-      .font("Avote-Bold")
-      .fontSize(11)
-      .text("AVOTE", MARGIN_X, ctx.y);
-    ctx.y = doc.y + 10;
+    // Pas de répétition « AVOTE » sous le wordmark/logo.
 
     doc
       .fillColor(PURPLE_DARK)
       .font("Avote-Bold")
-      .fontSize(22)
+      .fontSize(20)
       .text("Rapport événementiel", MARGIN_X, ctx.y, { width: CONTENT_W });
-    ctx.y = doc.y + 8;
+    ctx.y = doc.y + 10;
 
     doc
       .fillColor(INK)
-      .font("Avote-Bold")
-      .fontSize(16)
+      .font("Avote")
+      .fontSize(14)
       .text(ctx.eventTitle, MARGIN_X, ctx.y, { width: CONTENT_W });
-    ctx.y = doc.y + 14;
+    ctx.y = doc.y + 16;
 
     if (coverBuf) {
       try {
-        const maxH = 200;
+        const maxH = 180;
         ensureSpace(maxH + 8);
         doc.image(coverBuf, MARGIN_X, ctx.y, {
           fit: [CONTENT_W, maxH],
           align: "center",
         });
-        ctx.y += maxH + 12;
+        ctx.y += maxH + 14;
       } catch {
         /* image absente / invalide → sobre */
       }
@@ -438,11 +636,15 @@ async function buildPdfReport(dataset, opts = {}) {
   }
 
   // ═══════════════════════════════════════════════
-  // 2. Synthèse
+  // 2. Synthèse (+ évent. début participation si place)
   // ═══════════════════════════════════════════════
   {
-    doc.addPage();
-    resetY();
+    beginSection(200);
+    if (ctx.y > MARGIN_TOP + HEADER_H + 40) {
+      // Couverture a déjà du contenu → nouvelle page pour lisibilité synthèse
+      doc.addPage();
+      resetY();
+    }
     sectionHeading("2. Synthèse");
     const kpis = lot2a?.synthesis?.kpis || {};
     const kpiDefs = [
@@ -455,33 +657,36 @@ async function buildPdfReport(dataset, opts = {}) {
         ),
       ],
       ["Questions", fmtNum(Number(kpis.questionsCount) || questions.length || 0)],
+      ["Votes / sélections", fmtNum(Number(kpis.totalVotes) || 0)],
       [
-        "Votes / sélections",
-        fmtNum(Number(kpis.totalVotes) || 0),
-      ],
-      [
-        "Taux réponse moyen",
+        "Participation moyenne",
         fmtPct(Number(kpis.avgResponseRatePct) || 0),
       ],
     ];
-    const boxW = (CONTENT_W - 18) / 2;
-    const boxH = 52;
-    ensureSpace(boxH * 2 + 20);
+    const boxW = (CONTENT_W - 16) / 2;
+    const boxH = 58;
+    ensureSpace(boxH * 2 + 18);
+    const kpiY = ctx.y;
     for (let i = 0; i < 4; i += 1) {
       const col = i % 2;
       const row = Math.floor(i / 2);
       kpiBox(
-        MARGIN_X + col * (boxW + 18),
-        ctx.y + row * (boxH + 10),
+        MARGIN_X + col * (boxW + 16),
+        kpiY + row * (boxH + 10),
         boxW,
         boxH,
         kpiDefs[i][0],
         kpiDefs[i][1],
       );
     }
-    ctx.y += boxH * 2 + 24;
+    ctx.y = kpiY + boxH * 2 + 22;
 
-    paragraph("Faits marquants", { bold: true, size: 11, color: PURPLE_DARK, after: 6 });
+    paragraph("Faits marquants", {
+      bold: true,
+      size: 11,
+      color: PURPLE_DARK,
+      after: 6,
+    });
     const highlights = Array.isArray(lot2a?.synthesis?.highlights)
       ? lot2a.synthesis.highlights
       : [];
@@ -500,14 +705,13 @@ async function buildPdfReport(dataset, opts = {}) {
   // 3. Participation
   // ═══════════════════════════════════════════════
   {
-    doc.addPage();
-    resetY();
+    beginSection(120);
     sectionHeading("3. Participation");
 
     const eng = lot2a?.engagement;
     const extremes = lot2a?.participationExtremes;
     if (eng) {
-      paragraph("Agrégats d’engagement", {
+      paragraph("Engagement", {
         bold: true,
         size: 11,
         color: PURPLE_DARK,
@@ -529,27 +733,21 @@ async function buildPdfReport(dataset, opts = {}) {
       }
     }
     if (extremes && extremes.kind !== "empty") {
-      ctx.y += 4;
-      paragraph("Extrêmes de participation", {
+      ctx.y += 2;
+      paragraph("Extrêmes", {
         bold: true,
         size: 11,
         color: PURPLE_DARK,
         after: 4,
       });
-      kvRow("Taux moyen", fmtPct(extremes.avgRatePct || 0));
-      kvRow(
-        "Taux max",
-        fmtPct(extremes.max?.[0]?.responseRatePct || 0),
-      );
-      kvRow(
-        "Taux min",
-        fmtPct(extremes.min?.[0]?.responseRatePct || 0),
-      );
+      kvRow("Participation moyenne", fmtPct(extremes.avgRatePct || 0));
+      kvRow("Taux max", fmtPct(extremes.max?.[0]?.responseRatePct || 0));
+      kvRow("Taux min", fmtPct(extremes.min?.[0]?.responseRatePct || 0));
       kvRow("Écart max−min (pts)", fmtNum(extremes.gapPct || 0));
     }
 
     if (segments.length) {
-      ctx.y += 4;
+      ctx.y += 2;
       paragraph("Par type de question", {
         bold: true,
         size: 11,
@@ -559,13 +757,13 @@ async function buildPdfReport(dataset, opts = {}) {
       for (const s of segments) {
         kvRow(
           questionTypeLabelFr(s.type),
-          `${fmtNum(s.questions)} q. · ${fmtNum(s.voteCount)} votes · taux moy. ${fmtPct(s.avgResponseRatePct)}`,
+          `${fmtNum(s.questions)} q. · ${fmtNum(s.voteCount)} votes · moy. ${fmtPct(s.avgResponseRatePct)}`,
         );
       }
     }
 
-    ctx.y += 6;
-    paragraph("Taux de participation par question", {
+    ctx.y += 4;
+    paragraph("Participation par question", {
       bold: true,
       size: 11,
       color: PURPLE_DARK,
@@ -575,26 +773,26 @@ async function buildPdfReport(dataset, opts = {}) {
       questions.map((q) => ({
         label: `Q${Number(q.order) + 1} · ${safeText(q.label)}`,
         pct: Number(q.responseRatePct) || 0,
+        votes: Number(q.participants) || 0,
       })),
       { emptyLabel: "Aucune question dans ce périmètre." },
     );
 
-    ctx.y += 4;
-    paragraph("Chronologie des votes", {
+    ctx.y += 2;
+    paragraph("Chronologie", {
       bold: true,
       size: 11,
       color: PURPLE_DARK,
       after: 4,
     });
-    drawTimelineBars(chronology.rows || []);
+    drawChronologyCharts(chronology.rows || []);
   }
 
   // ═══════════════════════════════════════════════
   // 4. Résultats par question
   // ═══════════════════════════════════════════════
   {
-    doc.addPage();
-    resetY();
+    beginSection(100);
     sectionHeading("4. Résultats par question");
 
     if (!questions.length) {
@@ -606,45 +804,43 @@ async function buildPdfReport(dataset, opts = {}) {
       const type = String(q.type || "");
       const isMulti = type === "multiple";
       const isQuiz = type === "quiz";
-      const isAggOnly = Boolean(q.aggregateOnly) || type === "lead" || type === "contest";
-      const barItems = opts.map((o) => ({
-        label: safeText(o.label),
-        pct: isMulti
-          ? Number(o.pctRespondents) ||
-            pctRespondents(o.selections ?? o.voteCount, q.participants)
-          : Number(o.pctRespondents) ||
-            Number(o.pctSelections) ||
-            Number(o.votePct) ||
-            0,
-      }));
-      const chartH = opts.length ? opts.length * 16 + 20 : 20;
-      const blockNeed = 72 + (isAggOnly || !opts.length ? 20 : chartH);
-      ensureSpace(Math.min(blockNeed, 160));
+      const isAggOnly =
+        Boolean(q.aggregateOnly) || type === "lead" || type === "contest";
+
+      const titleH = Math.min(
+        48,
+        doc
+          .font("Avote-Bold")
+          .fontSize(11)
+          .heightOfString(`Q${Number(q.order) + 1} — ${safeText(q.label)}`, {
+            width: CONTENT_W,
+          }),
+      );
+      ensureSpace(titleH + 40);
 
       doc
         .fillColor(PURPLE_DARK)
         .font("Avote-Bold")
         .fontSize(11)
-        .text(
-          `Q${Number(q.order) + 1} — ${safeText(q.label)}`,
-          MARGIN_X,
-          ctx.y,
-          { width: CONTENT_W },
-        );
+        .text(`Q${Number(q.order) + 1} — ${safeText(q.label)}`, MARGIN_X, ctx.y, {
+          width: CONTENT_W,
+        });
       ctx.y = doc.y + 4;
 
-      const meta = [
-        questionTypeLabelFr(type),
-        questionStatusLabelFr(q.status),
-        `${fmtNum(q.participants)} répondant(s)`,
-        `${fmtNum(q.voteCount)} vote(s) / sélection(s)`,
-      ].join(" · ");
-      paragraph(meta, { size: 8, color: MUTED, after: 4 });
+      paragraph(
+        [
+          questionTypeLabelFr(type),
+          questionStatusLabelFr(q.status),
+          `${fmtNum(q.participants)} répondant(s)`,
+          `${fmtNum(q.voteCount)} vote(s) / sélection(s)`,
+        ].join(" · "),
+        { size: 8, color: MUTED, after: 4 },
+      );
 
       if (isAggOnly) {
         paragraph(
           "Formulaire / concours : agrégats uniquement (aucune donnée personnelle).",
-          { size: 9, color: MUTED, after: 8 },
+          { size: 9, color: MUTED, after: 10 },
         );
         continue;
       }
@@ -654,20 +850,61 @@ async function buildPdfReport(dataset, opts = {}) {
         continue;
       }
 
+      if (isMulti) {
+        const multiMeta = lot2a?.multipleResults?.questions?.find(
+          (mq) => String(mq.id) === String(q.id),
+        );
+        const avg =
+          multiMeta?.avgOptionsPerRespondent != null
+            ? fmtNum(multiMeta.avgOptionsPerRespondent)
+            : q.participants > 0
+              ? fmtNum(
+                  Math.round((Number(q.voteCount) / Number(q.participants)) * 10) /
+                    10,
+                )
+              : "—";
+        paragraph(
+          `Répondants ${fmtNum(q.participants)} · sélections ${fmtNum(q.voteCount)} · moy. ${avg} options / répondant`,
+          { size: 8.5, color: MUTED, after: 4 },
+        );
+      }
+
+      const barItems = opts.map((o) => {
+        const sel = Number(o.selections ?? o.voteCount) || 0;
+        const pctResp =
+          Number(o.pctRespondents) ||
+          pctRespondents(sel, q.participants);
+        const pctSel =
+          Number(o.pctSelections ?? o.votePct) ||
+          pctSelections(sel, q.voteCount);
+        if (isMulti) {
+          return {
+            label: safeText(o.label),
+            pct: pctResp,
+            votes: sel,
+            rightExtra: `% sél. ${fmtPct(pctSel)}`,
+          };
+        }
+        return {
+          label: safeText(o.label),
+          pct: pctResp,
+          votes: sel,
+        };
+      });
+
       drawHBars(barItems);
 
       if (isMulti) {
         paragraph(
-          "Note : pour les choix multiples, le total des % répondants peut dépasser 100 %.",
-          { size: 8, color: MUTED, after: 6 },
+          "Graphique = % répondants. Le total peut dépasser 100 % (plusieurs options possibles).",
+          { size: 8, color: MUTED, after: 8 },
         );
-      }
-      if (isQuiz) {
+      } else if (isQuiz) {
         const correct = opts.filter((o) => o.isCorrect).map((o) => o.label);
         if (correct.length) {
           paragraph(`Bonne(s) réponse(s) : ${correct.join(" · ")}`, {
             size: 9,
-            after: 4,
+            after: 3,
           });
         }
         paragraph(
@@ -681,7 +918,7 @@ async function buildPdfReport(dataset, opts = {}) {
   }
 
   // ═══════════════════════════════════════════════
-  // 5. Analyse conditionnelle
+  // 5. Analyse approfondie (ex « Analyse conditionnelle »)
   // ═══════════════════════════════════════════════
   {
     const trends = lot2a?.grandTrends;
@@ -689,14 +926,15 @@ async function buildPdfReport(dataset, opts = {}) {
     const quiz = lot2a?.quizResults;
     const hasTrends = Array.isArray(trends?.scored) && trends.scored.length > 0;
     const hasMulti =
-      multi?.present && Array.isArray(multi.questions) && multi.questions.length > 0;
+      multi?.present &&
+      Array.isArray(multi.questions) &&
+      multi.questions.length > 0;
     const hasQuiz =
       quiz?.present && Array.isArray(quiz.questions) && quiz.questions.length > 0;
 
     if (hasTrends || hasMulti || hasQuiz) {
-      doc.addPage();
-      resetY();
-      sectionHeading("5. Analyse conditionnelle");
+      beginSection(100);
+      sectionHeading("5. Analyse approfondie");
 
       if (hasTrends) {
         paragraph("Tendances (choix unique)", {
@@ -705,16 +943,57 @@ async function buildPdfReport(dataset, opts = {}) {
           color: PURPLE_DARK,
           after: 4,
         });
+
+        const consensus = Array.isArray(trends.strongestConsensus)
+          ? trends.strongestConsensus
+          : [];
+        const shared = Array.isArray(trends.mostShared) ? trends.mostShared : [];
+
+        if (consensus.length) {
+          paragraph("Plus fort consensus", {
+            bold: true,
+            size: 9.5,
+            color: PURPLE,
+            after: 3,
+          });
+          for (const s of consensus) {
+            const q = questions.find((qq) => String(qq.id) === String(s.id));
+            const topLabels = (s.top || []).map((o) => o.label).join(" / ");
+            paragraph(
+              `Q${Number(s.order) + 1} — ${safeText(s.label)} · tête « ${topLabels} » ${fmtPct(s.topPct)} · ${fmtNum(s.voteCount)} votes · ${fmtNum(q?.participants ?? "")} répondants · écart 1–2 : ${fmtNum(s.gapPct)} pts${s.tiedForFirst ? " · Ex æquo" : ""}`,
+              { size: 9, after: 4 },
+            );
+          }
+        }
+        if (shared.length) {
+          paragraph("Résultats les plus serrés", {
+            bold: true,
+            size: 9.5,
+            color: PURPLE,
+            after: 3,
+          });
+          for (const s of shared) {
+            const q = questions.find((qq) => String(qq.id) === String(s.id));
+            const topLabels = (s.top || []).map((o) => o.label).join(" / ");
+            paragraph(
+              `Q${Number(s.order) + 1} — ${safeText(s.label)} · ${topLabels || "—"} ${fmtPct(s.topPct)} · ${fmtNum(s.voteCount)} votes · ${fmtNum(q?.participants ?? "")} répondants · écart ${fmtNum(s.gapPct)} pts${s.tiedForFirst ? " · Ex æquo" : ""}`,
+              { size: 9, after: 4 },
+            );
+          }
+        }
+
         for (const s of trends.scored) {
-          ensureSpace(36);
-          paragraph(
-            `Q${Number(s.order) + 1} — ${safeText(s.label)}`,
-            { bold: true, size: 10, after: 2 },
-          );
+          ensureSpace(32);
+          const q = questions.find((qq) => String(qq.id) === String(s.id));
           const topLabels = (s.top || []).map((o) => o.label).join(" / ");
+          paragraph(`Q${Number(s.order) + 1} — ${safeText(s.label)}`, {
+            bold: true,
+            size: 9.5,
+            after: 2,
+          });
           paragraph(
-            `Tête : ${topLabels || "—"} (${fmtPct(s.topPct)}) · Écart 1–2 : ${fmtNum(s.gapPct)} pts${s.tiedForFirst ? " · Ex æquo" : ""}`,
-            { size: 9, after: 6 },
+            `Tête : ${topLabels || "—"} (${fmtPct(s.topPct)}) · ${fmtNum(s.voteCount)} votes · ${fmtNum(q?.participants ?? "")} répondants · écart 1–2 : ${fmtNum(s.gapPct)} pts${s.tiedForFirst ? " · Ex æquo" : ""}`,
+            { size: 8.5, after: 5 },
           );
         }
         for (const obs of trends.observations || []) {
@@ -733,8 +1012,8 @@ async function buildPdfReport(dataset, opts = {}) {
         for (const q of multi.questions) {
           ensureSpace(28);
           paragraph(
-            `Q${Number(q.order) + 1} — ${safeText(q.label)} · ${fmtNum(q.participants)} répondants · moy. ${fmtNum(q.avgOptionsPerRespondent)} options / répondant`,
-            { size: 9, after: 6 },
+            `Q${Number(q.order) + 1} — ${safeText(q.label)} · ${fmtNum(q.participants)} répondants · ${fmtNum(q.selections)} sélections · moy. ${fmtNum(q.avgOptionsPerRespondent)} options / répondant`,
+            { size: 9, after: 5 },
           );
         }
         paragraph(
@@ -750,17 +1029,50 @@ async function buildPdfReport(dataset, opts = {}) {
           color: PURPLE_DARK,
           after: 4,
         });
-        if (quiz.globalSuccessRatePct != null) {
-          kvRow("Taux de réussite global", fmtPct(quiz.globalSuccessRatePct));
-        }
+        const boxW = (CONTENT_W - 16) / 3;
+        const boxH = 52;
+        ensureSpace(boxH + 12);
+        const qy = ctx.y;
+        kpiBox(
+          MARGIN_X,
+          qy,
+          boxW,
+          boxH,
+          "Taux global",
+          quiz.globalSuccessRatePct == null
+            ? "n/d"
+            : fmtPct(quiz.globalSuccessRatePct),
+        );
+        kpiBox(
+          MARGIN_X + boxW + 8,
+          qy,
+          boxW,
+          boxH,
+          "Bonnes réponses",
+          fmtNum(quiz.totalCorrect || 0),
+        );
+        kpiBox(
+          MARGIN_X + 2 * (boxW + 8),
+          qy,
+          boxW,
+          boxH,
+          "Évaluables",
+          fmtNum(quiz.totalEvaluable || 0),
+        );
+        ctx.y = qy + boxH + 12;
+
         for (const q of quiz.questions) {
-          ensureSpace(28);
-          const rate =
-            q.successRatePct == null ? "n/d" : fmtPct(q.successRatePct);
+          ensureSpace(48);
+          paragraph(`Q${Number(q.order) + 1} — ${safeText(q.label)}`, {
+            bold: true,
+            size: 9.5,
+            after: 2,
+          });
           paragraph(
-            `Q${Number(q.order) + 1} — ${safeText(q.label)} · ${fmtNum(q.respondents)} évaluables · réussite ${rate}${q.correctionAvailable ? "" : " (correction indisponible)"}`,
-            { size: 9, after: 4 },
+            `${fmtNum(q.respondents)} évaluables${q.correctionAvailable ? "" : " · correction indisponible"}`,
+            { size: 8, color: MUTED, after: 3 },
           );
+          drawQuizSuccessBar(q.successRatePct);
         }
         paragraph(
           "Les absences ne sont pas comptées comme incorrectes.",
@@ -771,11 +1083,10 @@ async function buildPdfReport(dataset, opts = {}) {
   }
 
   // ═══════════════════════════════════════════════
-  // 6. Méthodologie
+  // 6. Méthodologie (pas de page forcée)
   // ═══════════════════════════════════════════════
   {
-    doc.addPage();
-    resetY();
+    beginSection(140);
     sectionHeading("6. Méthodologie");
     kvRow("Périmètre", scope.scopeLabel || "Événement complet");
     kvRow("Filtres appliqués", scope.filtersSummary || "Aucun");
@@ -786,7 +1097,7 @@ async function buildPdfReport(dataset, opts = {}) {
       `${Number(dataset?.timeline?.bucketMinutes) || 1} minute(s)`,
     );
 
-    ctx.y += 6;
+    ctx.y += 4;
     paragraph("Définitions", {
       bold: true,
       size: 11,
@@ -798,6 +1109,10 @@ async function buildPdfReport(dataset, opts = {}) {
       { size: 9, after: 3 },
     );
     paragraph(
+      "• Vote / sélection : une sélection d’option enregistrée (en multi, plusieurs sélections possibles par répondant).",
+      { size: 9, after: 3 },
+    );
+    paragraph(
       "• % répondants (option) : sélections de l’option / répondants distincts de la question.",
       { size: 9, after: 3 },
     );
@@ -806,7 +1121,15 @@ async function buildPdfReport(dataset, opts = {}) {
       { size: 9, after: 3 },
     );
     paragraph(
-      "• Choix multiples : une personne peut sélectionner plusieurs options ; la somme des % répondants peut dépasser 100 %.",
+      "• Participation moyenne : moyenne des taux de réponse des questions du périmètre.",
+      { size: 9, after: 3 },
+    );
+    paragraph(
+      "• Participation complète : part des participants ayant répondu à toutes les questions proposées.",
+      { size: 9, after: 3 },
+    );
+    paragraph(
+      "• Choix multiples : la somme des % répondants peut dépasser 100 %.",
       { size: 9, after: 3 },
     );
     paragraph(
@@ -830,62 +1153,14 @@ async function buildPdfReport(dataset, opts = {}) {
     });
   }
 
-  // En-têtes / pieds de page sur toutes les pages
-  const range = doc.bufferedPageRange();
-  for (let i = 0; i < range.count; i += 1) {
-    doc.switchToPage(range.start + i);
-    const pageNo = i + 1;
-    const total = range.count;
-
-    doc.save();
-    doc
-      .fillColor(PURPLE)
-      .font("Avote-Bold")
-      .fontSize(8)
-      .text("AVOTE", MARGIN_X, 24, { lineBreak: false });
-    doc
-      .fillColor(MUTED)
-      .font("Avote")
-      .fontSize(8)
-      .text("Rapport événementiel", MARGIN_X + 42, 24, {
-        width: CONTENT_W - 120,
-        lineBreak: false,
-        ellipsis: true,
-      });
-    doc
-      .fillColor(MUTED)
-      .font("Avote")
-      .fontSize(8)
-      .text(ctx.eventTitle, MARGIN_X, 36, {
-        width: CONTENT_W,
-        lineBreak: false,
-        ellipsis: true,
-      });
-    doc
-      .strokeColor(PURPLE)
-      .lineWidth(1)
-      .moveTo(MARGIN_X, 48)
-      .lineTo(PAGE_W - MARGIN_X, 48)
-      .stroke();
-
-    doc
-      .strokeColor(RULE)
-      .lineWidth(0.6)
-      .moveTo(MARGIN_X, PAGE_H - 36)
-      .lineTo(PAGE_W - MARGIN_X, PAGE_H - 36)
-      .stroke();
-    doc
-      .fillColor(MUTED)
-      .font("Avote")
-      .fontSize(8)
-      .text("avote.app", MARGIN_X, PAGE_H - 30, { lineBreak: false });
-    doc.text(`Page ${pageNo} / ${total}`, MARGIN_X, PAGE_H - 30, {
-      width: CONTENT_W,
-      align: "right",
-      lineBreak: false,
-    });
-    doc.restore();
-  }
+  // Chrome : numéros sans créer de pages
+  const contentRange = doc.bufferedPageRange();
+  const contentPages = contentRange.count;
+  const chrome = paintBufferedPageChrome(doc, {
+    eventTitle: ctx.eventTitle,
+    pageCount: contentPages,
+    start: contentRange.start,
+  });
 
   doc.end();
   const buffer = await done;
@@ -898,7 +1173,9 @@ async function buildPdfReport(dataset, opts = {}) {
   return {
     buffer,
     filename,
-    pages: range.count,
+    pages: contentPages,
+    pagesAfterChrome: chrome.after,
+    chromeAddedPages: chrome.added,
     bytes: buffer.length,
     hasCoverImage: Boolean(coverBuf),
   };
@@ -907,6 +1184,7 @@ async function buildPdfReport(dataset, opts = {}) {
 module.exports = {
   buildPdfReport,
   loadCoverImageBuffer,
+  paintBufferedPageChrome,
   ASSETS_DIR: ASSETS,
   FONT_REG,
   FONT_BOLD,
