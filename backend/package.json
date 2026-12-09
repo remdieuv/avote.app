@@ -69,6 +69,7 @@
     "test:forms-l5": "node scripts/test-forms-l5-rgpd.mjs",
     "test:event-analytics-lot2b": "node scripts/test-event-analytics-lot2b-exports.mjs",
     "test:event-analytics-lot2b-bis": "node scripts/test-event-analytics-lot2b-bis.mjs",
+    "test:event-analytics-lot3-pdf": "node scripts/test-event-analytics-lot3-pdf.mjs",
     "postinstall": "prisma generate"
   },
   "keywords": [],
@@ -89,11 +90,13 @@
     "jszip": "^3.10.2",
     "multer": "^2.1.1",
     "nodemailer": "^6.10.1",
+    "pdfkit": "^0.17.2",
     "prisma": "^6.19.0",
     "socket.io": "^4.8.3",
     "stripe": "^22.1.0"
   },
   "devDependencies": {
+    "pdf-parse": "^1.1.1",
     "socket.io-client": "^4.8.4"
   },
   "prisma": {

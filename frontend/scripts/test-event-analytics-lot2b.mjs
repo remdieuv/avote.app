@@ -36,14 +36,14 @@ const page = readFileSync(
 );
 const server = readFileSync(join(repo, "backend/server.js"), "utf8");
 
-await test("menu Exporter 3 formats + périmètre", () => {
+await test("menu Exporter formats + périmètre", () => {
   assert.match(page, /Rapport Excel \(\.xlsx\)/);
   assert.match(page, /Résultats détaillés \(\.csv\)/);
   assert.match(page, /Statistiques et analyse \(\.csv\)/);
+  assert.match(page, /Rapport événementiel \(\.pdf\)/);
   assert.match(page, /Événement complet/);
   assert.match(page, /Sélection actuelle/);
   assert.match(page, /analysisFiltersActive > 0/);
-  assert.doesNotMatch(page, /\.pdf|Rapport PDF/i);
 });
 
 await test("anti double-clic + retry + états", () => {
@@ -95,9 +95,11 @@ await test("filtres actifs : UI ne propose pas 2 choix identiques quand idle", (
   assert.match(page, /Classeur complet|Télécharger/);
 });
 
-await test("routes backend excel + csv branchées", () => {
+await test("routes backend excel + csv + pdf branchées", () => {
   assert.match(server, /analytics\/export\.xlsx/);
+  assert.match(server, /analytics\/export\.pdf/);
   assert.match(server, /buildExcelWorkbook/);
+  assert.match(server, /buildPdfReport/);
   assert.match(server, /buildResultsCsv/);
   assert.match(server, /buildAnalysisCsv/);
   assert.match(server, /loadEventAnalyticsExportDataset/);

@@ -135,7 +135,8 @@
     "test:event-analytics-lot2a-bis": "node scripts/test-event-analytics-lot2a-bis.mjs",
     "test:event-analytics-lot2a-ter": "node scripts/test-event-analytics-lot2a-ter.mjs",
     "test:event-analytics-lot2a-final": "node scripts/test-event-analytics-lot2a-final.mjs",
-    "test:event-analytics-lot2b": "node scripts/test-event-analytics-lot2b.mjs"
+    "test:event-analytics-lot2b": "node scripts/test-event-analytics-lot2b.mjs",
+    "test:event-analytics-lot3-pdf": "node scripts/test-event-analytics-lot3-pdf.mjs"
   },
   "dependencies": {
     "@tiptap/extension-link": "^2.27.3",

@@ -130,11 +130,11 @@ export default function EventAnalyticsPage() {
   const [topThresholdPct, setTopThresholdPct] = useState("60");
   const [exportOpen, setExportOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(
-    /** @type {null | "excel" | "results" | "analysis"} */ (null),
+    /** @type {null | "excel" | "results" | "analysis" | "pdf"} */ (null),
   );
   const [exportError, setExportError] = useState(/** @type {string | null} */ (null));
   const [exportLastKind, setExportLastKind] = useState(
-    /** @type {"excel" | "results" | "analysis"} */ ("excel"),
+    /** @type {"excel" | "results" | "analysis" | "pdf"} */ ("excel"),
   );
   const [exportLastScope, setExportLastScope] = useState(
     /** @type {"complet" | "selection"} */ ("complet"),
@@ -359,13 +359,16 @@ export default function EventAnalyticsPage() {
     if (kind === "excel") {
       return `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/export.xlsx${qs ? `?${qs}` : ""}`;
     }
+    if (kind === "pdf") {
+      return `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/export.pdf${qs ? `?${qs}` : ""}`;
+    }
     if (kind === "results") {
       return `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/export.csv${qs ? `?${qs}` : ""}`;
     }
     return `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/v2/export.csv${qs ? `?${qs}` : ""}`;
   };
 
-  /** @param {"excel" | "results" | "analysis"} kind */
+  /** @param {"excel" | "results" | "analysis" | "pdf"} kind */
   const downloadExport = async (kind, scope = "complet") => {
     if (!eventId || exportBusy) return;
     const url = buildExportUrl(kind, scope);
@@ -395,9 +398,11 @@ export default function EventAnalyticsPage() {
         match?.[1] ||
         (kind === "excel"
           ? `avote-analytics-${eventId}.xlsx`
-          : kind === "analysis"
-            ? `avote-analytics-v2-${eventId}.csv`
-            : `avote-analytics-${eventId}.csv`);
+          : kind === "pdf"
+            ? `avote-analytics-${eventId}.pdf`
+            : kind === "analysis"
+              ? `avote-analytics-v2-${eventId}.csv`
+              : `avote-analytics-${eventId}.csv`);
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objectUrl;
@@ -461,7 +466,11 @@ export default function EventAnalyticsPage() {
               onClick={() => setExportOpen((v) => !v)}
               disabled={!eventId || Boolean(exportBusy)}
             >
-              {exportBusy ? "Export…" : "Exporter"}
+              {exportBusy === "pdf"
+                ? "Génération…"
+                : exportBusy
+                  ? "Export…"
+                  : "Exporter"}
               <span aria-hidden style={{ marginLeft: "0.35rem" }}>
                 ▾
               </span>
@@ -559,6 +568,38 @@ export default function EventAnalyticsPage() {
                       role="menuitem"
                       disabled={Boolean(exportBusy)}
                       onClick={() => downloadExport("analysis", "complet")}
+                    >
+                      Télécharger
+                    </button>
+                  )}
+                </div>
+                <div className="av-analytics-export-group">
+                  <p className="av-analytics-export-group-title">Rapport événementiel (.pdf)</p>
+                  {analysisFiltersActive > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={Boolean(exportBusy)}
+                        onClick={() => downloadExport("pdf", "complet")}
+                      >
+                        Événement complet
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={Boolean(exportBusy)}
+                        onClick={() => downloadExport("pdf", "selection")}
+                      >
+                        Sélection actuelle
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={Boolean(exportBusy)}
+                      onClick={() => downloadExport("pdf", "complet")}
                     >
                       Télécharger
                     </button>

@@ -286,6 +286,9 @@ const {
 } = require("./lib/eventAnalyticsExportCsv");
 const { buildExcelWorkbook } = require("./lib/eventAnalyticsExportExcel");
 const {
+  buildPdfReport,
+} = require("./lib/eventAnalyticsExportPdf");
+const {
   lockParticipantSession,
   claimParticipantSlot,
   releaseParticipantSlot,
@@ -13061,6 +13064,41 @@ app.get("/events/:eventId/analytics/export.xlsx", requireAuth, async (req, res) 
     return res.send(xlsx.buffer);
   } catch (e) {
     console.error("events/:eventId/analytics/export.xlsx", e);
+    if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/events/:eventId/analytics/export.pdf", requireAuth, async (req, res) => {
+  const eventId = String(req.params.eventId || "").trim();
+  try {
+    const owned = await assertEventOwnedBy(eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+
+    const eventMode = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: { isLiveConsumed: true },
+    });
+    if (eventMode?.isLiveConsumed === false) {
+      return res.status(403).json({ error: "Export disponible uniquement en mode réel" });
+    }
+
+    const forceComplete = String(req.query.scope || "").toLowerCase() === "complet";
+    const dataset = await loadEventAnalyticsExportDataset(prisma, eventId, req.query, {
+      forceComplete,
+    });
+    const pdf = await buildPdfReport(dataset, {
+      absolutize: absolutizeStoredAssetUrl,
+    });
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${pdf.filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Avote-Export-Pages", String(pdf.pages));
+    return res.send(pdf.buffer);
+  } catch (e) {
+    console.error("events/:eventId/analytics/export.pdf", e);
     if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
     return res.status(500).json({ error: "Erreur serveur." });
   }

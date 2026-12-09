@@ -144,7 +144,7 @@ function slugifyFilenamePart(title) {
 }
 
 /**
- * @param {{ eventTitle?: string; kind: "results"|"analysis"|"excel"; generatedAt?: Date }} opts
+ * @param {{ eventTitle?: string; kind: "results"|"analysis"|"excel"|"pdf"; generatedAt?: Date }} opts
  */
 function buildExportFilename(opts = {}) {
   const slug = slugifyFilenamePart(opts.eventTitle);
@@ -153,6 +153,7 @@ function buildExportFilename(opts = {}) {
   const m = String(d.getUTCMonth() + 1).padStart(2, "0");
   const day = String(d.getUTCDate()).padStart(2, "0");
   const stamp = `${y}${m}${day}`;
+  if (opts.kind === "pdf") return `avote-${slug}-${stamp}-rapport.pdf`;
   if (opts.kind === "excel") return `avote-${slug}-${stamp}-rapport.xlsx`;
   if (opts.kind === "results") return `avote-${slug}-${stamp}-resultats.csv`;
   return `avote-${slug}-${stamp}-statistiques.csv`;
