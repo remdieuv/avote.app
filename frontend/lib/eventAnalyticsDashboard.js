@@ -240,12 +240,38 @@ export function sortResultOptions(options) {
 }
 
 /**
- * Échappe un champ CSV délimité par `;` (Lot 1 ter #07).
- * Protège quotes, `;` et retours ligne.
+ * Protège les cellules texte contre l’injection de formules (Lot 2B)
+ * tout en laissant passer les nombres négatifs légitimes.
+ * @param {unknown} v
+ */
+export function sanitizeAnalyticsExportCell(v) {
+  if (v == null) return "";
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  if (typeof v === "boolean") return v;
+  const s = String(v);
+  if (s === "") return "";
+  if (/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(s.trim())) {
+    const n = Number(s);
+    return Number.isFinite(n) ? n : 0;
+  }
+  const trimmed = s.replace(/^\uFEFF/, "");
+  if (/^[=+\-@]/.test(trimmed) || trimmed.startsWith("\t")) {
+    return `'${trimmed}`;
+  }
+  return s;
+}
+
+/**
+ * Échappe un champ CSV délimité par `;` (Lot 1 ter #07 / Lot 2B).
+ * Protège quotes, `;`, retours ligne et formules.
  * @param {unknown} v
  */
 export function escapeAnalyticsCsvField(v) {
-  const s = String(v ?? "");
+  const sanitized = sanitizeAnalyticsExportCell(v);
+  const s =
+    typeof sanitized === "number" || typeof sanitized === "boolean"
+      ? String(sanitized)
+      : String(sanitized ?? "");
   if (/[;"\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }

@@ -162,14 +162,18 @@ await test("07 — CSV escape + parseur 9 colonnes avec ; interne", () => {
   const blockStart = server.indexOf(
     'app.get("/events/:eventId/analytics/v2/export.csv"',
   );
-  const block = server.slice(blockStart, blockStart + 12000);
-  assert.match(block, /const csvRow = \(cols\) => cols\.map\(escapeCsv\)\.join\(";"\)/);
-  assert.match(block, /dropOffPct=\$\{q\.dropOffPct\};ratePct=/);
+  const block = server.slice(blockStart, blockStart + 4000);
+  assert.match(block, /buildAnalysisCsv\(dataset\)/);
+  assert.match(server, /eventAnalyticsExportCsv/);
+  // Escape CSV toujours couvert côté helpers FE + modules BE Lot 2B
+  assert.equal(escapeAnalyticsCsvField("dropOffPct=0;ratePct=100").startsWith('"'), true);
 });
 
 await test("non-régression — exports + 4 onglets + période/cumulé", () => {
-  assert.match(page, /downloadCsv/);
-  assert.match(page, /Analyse filtrée \(CSV\)/);
+  assert.match(page, /downloadCsv|downloadExport/);
+  assert.match(page, /Statistiques et analyse \(\.csv\)|Analyse filtrée \(CSV\)/);
+  assert.match(page, /Rapport Excel \(\.xlsx\)/);
+  assert.match(page, /Résultats détaillés \(\.csv\)/);
   assert.match(page, /Vue d'ensemble/);
   assert.match(page, /Participation/);
   assert.match(page, /Résultats/);

@@ -449,8 +449,9 @@ await test("export UX page : blob, loading, anti-double clic, retry", () => {
   assert.match(page, /Réessayer/);
   assert.match(page, /createObjectURL/);
   assert.match(page, /if \(!eventId \|\| exportBusy\) return/);
-  assert.match(page, /Analyse filtrée \(CSV\)/);
-  assert.match(page, /Résultats \(CSV\)/);
+  assert.match(page, /Statistiques et analyse \(\.csv\)|Analyse filtrée \(CSV\)/);
+  assert.match(page, /Résultats détaillés \(\.csv\)|Résultats \(CSV\)/);
+  assert.match(page, /Rapport Excel \(\.xlsx\)/);
   assert.doesNotMatch(page, /href=\{[^}]*export\.csv/);
 });
 
@@ -464,11 +465,16 @@ await test("cause CSV + correctif backend (sélection vide OK)", async () => {
     start,
   );
   const block = server.slice(start, end > start ? end : start + 9000);
-  assert.match(block, /fetchAnalyticsVoteTimelineMinutes/);
+  // Lot 2B : export délégué au dataset partagé (plus de logique inline fragile).
+  assert.match(block, /buildAnalysisCsv\(dataset\)|loadEventAnalyticsExportDataset/);
   assert.doesNotMatch(block, /\bvotes\[0\]/);
   assert.doesNotMatch(block, /for \(const v of votes\)/);
-  assert.match(block, /ReferenceError/);
-  assert.match(block, /pollIds vide/);
+  const exportData = readFileSync(
+    join(repo, "backend/lib/eventAnalyticsExportData.js"),
+    "utf8",
+  );
+  assert.match(exportData, /fetchAnalyticsVoteTimelineMinutes/);
+  assert.match(exportData, /filteredPollIds\.length/);
 
   const emptyTimeline = await fetchAnalyticsVoteTimelineMinutes(
     { $queryRaw: async () => { throw new Error("ne doit pas interroger la DB"); } },

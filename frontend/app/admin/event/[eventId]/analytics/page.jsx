@@ -129,10 +129,15 @@ export default function EventAnalyticsPage() {
   const [underThresholdPct, setUnderThresholdPct] = useState("30");
   const [topThresholdPct, setTopThresholdPct] = useState("60");
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportBusy, setExportBusy] = useState(/** @type {null | "results" | "analysis"} */ (null));
+  const [exportBusy, setExportBusy] = useState(
+    /** @type {null | "excel" | "results" | "analysis"} */ (null),
+  );
   const [exportError, setExportError] = useState(/** @type {string | null} */ (null));
   const [exportLastKind, setExportLastKind] = useState(
-    /** @type {"results" | "analysis"} */ ("analysis"),
+    /** @type {"excel" | "results" | "analysis"} */ ("excel"),
+  );
+  const [exportLastScope, setExportLastScope] = useState(
+    /** @type {"complet" | "selection"} */ ("complet"),
   );
   const [participationMode, setParticipationMode] = useState(
     /** @type {"period" | "cumulative"} */ ("period"),
@@ -334,30 +339,40 @@ export default function EventAnalyticsPage() {
     topThresholdPct,
   });
 
-  const buildExportUrl = (kind) => {
+  const buildExportUrl = (kind, scope = "complet") => {
     if (!eventId) return null;
-    if (kind === "results") {
-      return `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/export.csv`;
-    }
+    const useSelection = scope === "selection" && analysisFiltersActive > 0;
     const qs = new URLSearchParams({
-      ...(filterFrom ? { from: `${filterFrom}T00:00:00.000Z` } : {}),
-      ...(filterTo ? { to: `${filterTo}T23:59:59.999Z` } : {}),
-      ...(filterPollId !== "ALL" ? { pollId: filterPollId } : {}),
-      ...(filterType !== "ALL" ? { type: filterType } : {}),
-      ...(filterStatus !== "ALL" ? { status: filterStatus } : {}),
-      ...(filterLiveState !== "ALL" ? { liveState: filterLiveState } : {}),
-      ...(underThresholdPct ? { underThresholdPct } : {}),
-      ...(topThresholdPct ? { topThresholdPct } : {}),
+      ...(useSelection
+        ? {
+            ...(filterFrom ? { from: `${filterFrom}T00:00:00.000Z` } : {}),
+            ...(filterTo ? { to: `${filterTo}T23:59:59.999Z` } : {}),
+            ...(filterPollId !== "ALL" ? { pollId: filterPollId } : {}),
+            ...(filterType !== "ALL" ? { type: filterType } : {}),
+            ...(filterStatus !== "ALL" ? { status: filterStatus } : {}),
+            ...(filterLiveState !== "ALL" ? { liveState: filterLiveState } : {}),
+            ...(underThresholdPct ? { underThresholdPct } : {}),
+            ...(topThresholdPct ? { topThresholdPct } : {}),
+          }
+        : { scope: "complet" }),
     }).toString();
+    if (kind === "excel") {
+      return `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/export.xlsx${qs ? `?${qs}` : ""}`;
+    }
+    if (kind === "results") {
+      return `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/export.csv${qs ? `?${qs}` : ""}`;
+    }
     return `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/analytics/v2/export.csv${qs ? `?${qs}` : ""}`;
   };
 
-  const downloadCsv = async (kind) => {
+  /** @param {"excel" | "results" | "analysis"} kind */
+  const downloadExport = async (kind, scope = "complet") => {
     if (!eventId || exportBusy) return;
-    const url = buildExportUrl(kind);
+    const url = buildExportUrl(kind, scope);
     if (!url) return;
     setExportBusy(kind);
     setExportLastKind(kind);
+    setExportLastScope(scope);
     setExportError(null);
     setExportOpen(false);
     try {
@@ -378,9 +393,11 @@ export default function EventAnalyticsPage() {
       const match = /filename="?([^";]+)"?/i.exec(disp);
       const filename =
         match?.[1] ||
-        (kind === "analysis"
-          ? `avote-analytics-v2-${eventId}.csv`
-          : `avote-analytics-${eventId}.csv`);
+        (kind === "excel"
+          ? `avote-analytics-${eventId}.xlsx`
+          : kind === "analysis"
+            ? `avote-analytics-v2-${eventId}.csv`
+            : `avote-analytics-${eventId}.csv`);
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objectUrl;
@@ -396,6 +413,10 @@ export default function EventAnalyticsPage() {
       setExportBusy(null);
     }
   };
+
+  /** Alias non-régression Lot 1 — délègue à downloadExport. */
+  const downloadCsv = (kind) =>
+    downloadExport(kind === "results" ? "results" : "analysis", "complet");
 
   const resetFilters = () => {
     setFilterFrom("");
@@ -447,22 +468,102 @@ export default function EventAnalyticsPage() {
             </button>
             {exportOpen ? (
               <div className="av-analytics-export-menu" role="menu">
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={Boolean(exportBusy)}
-                  onClick={() => downloadCsv("results")}
-                >
-                  Résultats (CSV)
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={Boolean(exportBusy)}
-                  onClick={() => downloadCsv("analysis")}
-                >
-                  Analyse filtrée (CSV)
-                </button>
+                <div className="av-analytics-export-group">
+                  <p className="av-analytics-export-group-title">Rapport Excel (.xlsx)</p>
+                  {analysisFiltersActive > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={Boolean(exportBusy)}
+                        onClick={() => downloadExport("excel", "complet")}
+                      >
+                        Événement complet
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={Boolean(exportBusy)}
+                        onClick={() => downloadExport("excel", "selection")}
+                      >
+                        Sélection actuelle
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={Boolean(exportBusy)}
+                      onClick={() => downloadExport("excel", "complet")}
+                    >
+                      Classeur complet
+                    </button>
+                  )}
+                </div>
+                <div className="av-analytics-export-group">
+                  <p className="av-analytics-export-group-title">Résultats détaillés (.csv)</p>
+                  {analysisFiltersActive > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={Boolean(exportBusy)}
+                        onClick={() => downloadExport("results", "complet")}
+                      >
+                        Événement complet
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={Boolean(exportBusy)}
+                        onClick={() => downloadExport("results", "selection")}
+                      >
+                        Sélection actuelle
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={Boolean(exportBusy)}
+                      onClick={() => downloadExport("results", "complet")}
+                    >
+                      Télécharger
+                    </button>
+                  )}
+                </div>
+                <div className="av-analytics-export-group">
+                  <p className="av-analytics-export-group-title">Statistiques et analyse (.csv)</p>
+                  {analysisFiltersActive > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={Boolean(exportBusy)}
+                        onClick={() => downloadExport("analysis", "complet")}
+                      >
+                        Événement complet
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={Boolean(exportBusy)}
+                        onClick={() => downloadExport("analysis", "selection")}
+                      >
+                        Sélection actuelle
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={Boolean(exportBusy)}
+                      onClick={() => downloadExport("analysis", "complet")}
+                    >
+                      Télécharger
+                    </button>
+                  )}
+                </div>
               </div>
             ) : null}
           </div>
@@ -472,7 +573,7 @@ export default function EventAnalyticsPage() {
             <span>{exportError}</span>
             <button
               type="button"
-              onClick={() => downloadCsv(exportLastKind)}
+              onClick={() => downloadExport(exportLastKind, exportLastScope)}
               disabled={Boolean(exportBusy)}
             >
               Réessayer
@@ -606,6 +707,20 @@ export default function EventAnalyticsPage() {
           box-shadow: 0 8px 18px rgba(124, 58, 237, 0.22);
         }
         .av-analytics-export:disabled { opacity: 0.55; cursor: not-allowed; }
+        .av-analytics-export-group {
+          padding: 0.35rem 0;
+          border-bottom: 1px solid #ede9fe;
+        }
+        .av-analytics-export-group:last-child { border-bottom: 0; }
+        .av-analytics-export-group-title {
+          margin: 0;
+          padding: 0.35rem 0.85rem 0.15rem;
+          font-size: 0.72rem;
+          font-weight: 700;
+          letter-spacing: 0.02em;
+          text-transform: uppercase;
+          color: ${ACCENT};
+        }
         .av-analytics-export-menu {
           position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
           min-width: 220px; padding: 0.35rem; border-radius: 12px;
