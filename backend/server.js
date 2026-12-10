@@ -55,11 +55,19 @@ const {
 } = require("./lib/eventAccess");
 const {
   buildAccountAnalyticsPayload,
-  buildAccountAnalyticsCsv,
   resolveAccountAnalyticsRange,
   toReadonlyAccountAnalyticsPayload,
   accountPeriodLabelFr,
 } = require("./lib/accountAnalytics");
+const {
+  buildAccountAnalyticsCsv,
+} = require("./lib/accountAnalyticsExportCsv");
+const {
+  buildAccountAnalyticsExcelWorkbook,
+} = require("./lib/accountAnalyticsExportExcel");
+const {
+  accountAnalyticsQueryHasFilters,
+} = require("./lib/accountAnalyticsExportShared");
 const {
   EVENT_VISIBILITY,
   eventLandingRobots,
@@ -13744,9 +13752,33 @@ app.delete("/analytics/account/share-links", requireAuth, async (req, res) => {
   }
 });
 
+/**
+ * Resolve export filters: scope=complet → toutes données ; sinon filtres query.
+ * @param {Record<string, unknown>} query
+ */
+function resolveAccountAnalyticsExportFilters(query) {
+  const forceComplete = String(query?.scope || "").toLowerCase() === "complet";
+  if (forceComplete) {
+    return {
+      filters: parseAccountAnalyticsRequestFilters({ preset: "all" }),
+      filtered: false,
+    };
+  }
+  const filters = parseAccountAnalyticsRequestFilters(query);
+  return {
+    filters,
+    filtered: accountAnalyticsQueryHasFilters({
+      preset: filters.preset,
+      eventId: filters.eventId,
+      from: filters.from,
+      to: filters.to,
+    }),
+  };
+}
+
 app.get("/analytics/account/export.csv", requireAuth, async (req, res) => {
   try {
-    const filters = parseAccountAnalyticsRequestFilters(req.query);
+    const { filters, filtered } = resolveAccountAnalyticsExportFilters(req.query);
     const payload = await buildAccountAnalyticsPayload(prisma, req.userId, {
       from: filters.from,
       to: filters.to,
@@ -13755,15 +13787,46 @@ app.get("/analytics/account/export.csv", requireAuth, async (req, res) => {
       fromYmd: filters.fromRaw,
       toYmd: filters.toRaw,
     });
-    const csv = buildAccountAnalyticsCsv(payload);
-    const filename = "avote-tableau-de-bord.csv";
+    const csv = buildAccountAnalyticsCsv(payload, { filtered });
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Content-Disposition", `attachment; filename="${csv.filename}"`);
     res.setHeader("Cache-Control", "no-store");
-    return res.send("\ufeff" + csv);
+    res.setHeader("X-Avote-Export-Rows", String(csv.rowCount));
+    return res.send(csv.body);
   } catch (e) {
     if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
     console.error("analytics/account/export.csv", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/analytics/account/export.xlsx", requireAuth, async (req, res) => {
+  try {
+    const { filters, filtered } = resolveAccountAnalyticsExportFilters(req.query);
+    const payload = await buildAccountAnalyticsPayload(prisma, req.userId, {
+      from: filters.from,
+      to: filters.to,
+      eventId: filters.eventId,
+      preset: filters.preset,
+      fromYmd: filters.fromRaw,
+      toYmd: filters.toRaw,
+    });
+    const xlsx = await buildAccountAnalyticsExcelWorkbook(payload, { filtered });
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${xlsx.filename}"`,
+    );
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Avote-Export-Rows", String(xlsx.rowCount));
+    res.setHeader("X-Avote-Export-Sheets", xlsx.sheets.join(","));
+    return res.send(xlsx.buffer);
+  } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
+    console.error("analytics/account/export.xlsx", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });

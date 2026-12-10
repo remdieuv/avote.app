@@ -71,7 +71,11 @@ test("page dashboard — maquette / FR / pas Best performer", () => {
   assert.match(src, /av-dash-filter-badge/);
   assert.match(src, /Partage du tableau de bord/);
   assert.match(src, /Gérer les liens de consultation/);
-  assert.match(src, /export\.csv/);
+  assert.match(src, /analytics\/account\/export\.\$\{kind\}/);
+  assert.match(src, /downloadExport/);
+  assert.match(src, /Toutes les données/);
+  assert.match(src, /Données correspondant aux filtres/);
+  assert.match(src, /av-dash-export-menu/);
   assert.match(src, /adminFetch/);
   assert.doesNotMatch(src, /Best performer/i);
   assert.doesNotMatch(src, /Dashboard compte/);
@@ -89,6 +93,7 @@ test("composants mutualisés — KPI icônes + chart + enlarge", () => {
   assert.match(panels, /Participants/);
   assert.match(panels, /Participation moy/);
   assert.match(panels, /AccountActivityChart/);
+  assert.match(panels, /av-dash-export-menu/);
   // KPI : 2 colonnes smartphone, 1 colonne seulement ≤ 380 px (Mes contacts)
   assert.match(panels, /max-width: 380px/);
   assert.match(panels, /grid-template-columns: 1fr/);
