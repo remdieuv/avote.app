@@ -79,6 +79,8 @@ export {
   collectLeadCsvFieldColumns,
   buildLeadsCsv,
   leadDetailRows,
+  leadDetailSections,
+  leadPrimaryDetailRows,
   assertFormFieldEditAllowed,
 } from "./leadsCrm.js";
 
@@ -86,8 +88,11 @@ export {
   CONTACTS_PAGE_SIZES,
   CONTACTS_DEFAULT_PAGE_SIZE,
   contactSourceLabel,
+  formatContactName,
   normalizeLeadsListResponse,
   leadsRowsFromResponse,
+  marketingConsentStatus,
+  marketingConsentStatusLabel,
 } from "./contactsList.js";
 
 export {

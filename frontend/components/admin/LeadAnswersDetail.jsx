@@ -1,10 +1,14 @@
 "use client";
 
-import { leadDetailRows, leadSourceFromPollType } from "@/lib/forms/leadsCrm";
+import {
+  leadDetailSections,
+  leadSourceFromPollType,
+} from "@/lib/forms/leadsCrm";
 import { consentsProofDetailRows } from "@/lib/forms/rgpdConsent";
 
 /**
- * Panneau Détail — toutes les réponses custom d’un participant (L4 / D6 / D9).
+ * Panneau Détail — fiche contact (Lot 1 bis).
+ * Coordonnées LeadCapture + réponses complémentaires answers (sans vides / doublons).
  *
  * @param {{
  *   lead: Record<string, unknown> | null;
@@ -21,7 +25,7 @@ export function LeadAnswersDetail({
 }) {
   if (!open || !lead) return null;
 
-  const rows = leadDetailRows(lead);
+  const { primary, complementary } = leadDetailSections(lead);
   const consentRows = consentsProofDetailRows(lead.consents);
   const source =
     leadSourceFromPollType(lead.pollType) === "contest" ? "Concours" : "Formulaire";
@@ -92,23 +96,35 @@ export function LeadAnswersDetail({
           </div>
         </dl>
 
-        <p className="lead-detail-section">Réponses du formulaire</p>
-        {rows.length === 0 ? (
-          <p className="lead-detail-empty">Aucune réponse enregistrée.</p>
+        <p className="lead-detail-section">Coordonnées</p>
+        {primary.length === 0 ? (
+          <p className="lead-detail-empty">Aucune coordonnée enregistrée.</p>
         ) : (
           <ul className="lead-detail-list">
-            {rows.map((row) => (
+            {primary.map((row) => (
               <li key={row.fieldId || row.label}>
                 <span className="lead-detail-label">{row.label}</span>
-                <span className="lead-detail-value">
-                  {row.value && String(row.value).trim()
-                    ? row.value
-                    : "—"}
-                </span>
+                <span className="lead-detail-value">{row.value}</span>
               </li>
             ))}
           </ul>
         )}
+
+        {complementary.length > 0 ? (
+          <>
+            <p className="lead-detail-section" style={{ marginTop: "1rem" }}>
+              Réponses complémentaires
+            </p>
+            <ul className="lead-detail-list">
+              {complementary.map((row) => (
+                <li key={row.fieldId || row.label}>
+                  <span className="lead-detail-label">{row.label}</span>
+                  <span className="lead-detail-value">{row.value}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
 
         {consentRows.length > 0 ? (
           <>

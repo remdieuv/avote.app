@@ -138,8 +138,57 @@ export function buildLeadsCsv(rows, opts = {}) {
   return opts.bom === false ? body : `\ufeff${body}`;
 }
 
+const PRIMARY_SLOTS = Object.freeze({
+  firstName: "Prénom",
+  lastName: "Nom",
+  phone: "Téléphone",
+  email: "E-mail",
+});
+
 /**
- * Lignes détail (labels lisibles). Préfère answersDisplay API si présent.
+ * @param {unknown} v
+ * @returns {string}
+ */
+function nonEmptyString(v) {
+  if (v == null) return "";
+  return String(v).trim();
+}
+
+/**
+ * Coordonnées principales depuis colonnes LeadCapture (pas answers JSON).
+ * @param {Record<string, unknown> | null | undefined} lead
+ */
+export function leadPrimaryDetailRows(lead) {
+  /** @type {{ label: string; value: string; fieldId?: string; kind: "primary" }[]} */
+  const rows = [];
+  for (const [key, label] of Object.entries(PRIMARY_SLOTS)) {
+    const value = nonEmptyString(lead?.[key]);
+    if (!value) continue;
+    rows.push({ label, value, fieldId: `leadcapture_${key}`, kind: "primary" });
+  }
+  return rows;
+}
+
+/**
+ * @param {unknown} def
+ * @param {string} fieldId
+ * @returns {string | null}
+ */
+function slotForFieldId(def, fieldId) {
+  if (!def || typeof def !== "object") return null;
+  const fields = /** @type {{ fields?: { id?: string; slot?: string|null }[] }} */ (def)
+    .fields;
+  if (!Array.isArray(fields)) return null;
+  const f = fields.find((x) => x && x.id === fieldId);
+  const slot = f?.slot != null ? String(f.slot) : "";
+  return slot && PRIMARY_SLOTS[slot] ? slot : null;
+}
+
+/**
+ * Lot 1 bis — sections fiche : principales LeadCapture + complémentaires answers.
+ * Cause bug HabitantFictif82 : answersDisplay renvoyait des lignes vides (schéma
+ * présent, answers JSON vide/`{}`) et masquait le fallback colonnes LeadCapture.
+ *
  * @param {{
  *   answersDisplay?: { label?: string; value?: string; fieldId?: string }[] | null;
  *   formDefinition?: unknown;
@@ -149,40 +198,58 @@ export function buildLeadsCsv(rows, opts = {}) {
  *   phone?: unknown;
  *   email?: unknown;
  * }} lead
- * @returns {{ label: string; value: string; fieldId?: string }[]}
  */
-export function leadDetailRows(lead) {
+export function leadDetailSections(lead) {
+  const primary = leadPrimaryDetailRows(lead);
+  const primaryValues = new Set(primary.map((r) => `${r.label}::${r.value}`));
+  const primarySlotsCovered = new Set(
+    Object.keys(PRIMARY_SLOTS).filter((k) => nonEmptyString(lead?.[k])),
+  );
+
+  /** @type {{ fieldId?: string; label: string; value: string }[]} */
+  let rawComplement = [];
   if (Array.isArray(lead?.answersDisplay) && lead.answersDisplay.length > 0) {
-    return lead.answersDisplay.map((row) => ({
+    rawComplement = lead.answersDisplay.map((row) => ({
       fieldId: row.fieldId,
       label: String(row.label || row.fieldId || "Champ"),
       value: String(row.value ?? ""),
     }));
-  }
-  const resolved = resolveAnswersForDisplay(lead?.formDefinition, lead?.answers);
-  if (resolved.length > 0) {
-    return resolved.map((row) => ({
+  } else {
+    const resolved = resolveAnswersForDisplay(lead?.formDefinition, lead?.answers);
+    rawComplement = resolved.map((row) => ({
       fieldId: row.fieldId,
       label: row.label,
       value: row.value,
     }));
   }
-  // Fallback legacy sans answers JSON
-  /** @type {{ label: string; value: string }[]} */
-  const fallback = [];
-  if (lead?.firstName != null && String(lead.firstName) !== "") {
-    fallback.push({ label: "Prénom", value: String(lead.firstName) });
+
+  /** @type {{ label: string; value: string; fieldId?: string; kind: "complementary" }[]} */
+  const complementary = [];
+  for (const row of rawComplement) {
+    const value = nonEmptyString(row.value);
+    if (!value) continue;
+    const slot = slotForFieldId(lead?.formDefinition, String(row.fieldId || ""));
+    if (slot && primarySlotsCovered.has(slot)) continue;
+    const label = String(row.label || "Champ");
+    if (primaryValues.has(`${label}::${value}`)) continue;
+    complementary.push({
+      fieldId: row.fieldId,
+      label,
+      value,
+      kind: "complementary",
+    });
   }
-  if (lead?.lastName != null && String(lead.lastName) !== "") {
-    fallback.push({ label: "Nom", value: String(lead.lastName) });
-  }
-  if (lead?.phone != null && String(lead.phone) !== "") {
-    fallback.push({ label: "Téléphone", value: String(lead.phone) });
-  }
-  if (lead?.email != null && String(lead.email) !== "") {
-    fallback.push({ label: "E-mail", value: String(lead.email) });
-  }
-  return fallback;
+
+  return { primary, complementary };
+}
+
+/**
+ * Lignes détail — primary puis complémentaires, sans vides.
+ * @param {Parameters<typeof leadDetailSections>[0]} lead
+ */
+export function leadDetailRows(lead) {
+  const { primary, complementary } = leadDetailSections(lead);
+  return [...primary, ...complementary];
 }
 
 /**

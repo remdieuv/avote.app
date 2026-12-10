@@ -9,7 +9,10 @@ import {
   ResultBarsChart,
   VolumeHistoryChart,
 } from "@/components/minisite/MiniSiteResultsCharts";
-import { ADMIN_CONTENT_PADDING } from "@/lib/adminLayout";
+import {
+  ADMIN_CONTENT_PADDING,
+  adminContentMaxWidth,
+} from "@/lib/adminLayout";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
   buildEventSynthesis,
@@ -439,8 +442,8 @@ export default function EventAnalyticsPage() {
       className="av-analytics"
       style={{
         width: "100%",
-        maxWidth: "100%",
-        margin: 0,
+        maxWidth: adminContentMaxWidth("workspace"),
+        margin: "0 auto",
         padding: ADMIN_CONTENT_PADDING,
         boxSizing: "border-box",
         fontFamily: '"Segoe UI", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif',

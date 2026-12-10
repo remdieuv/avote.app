@@ -132,7 +132,7 @@ test("Détail CRM — lignes preuve", () => {
     },
   });
   assert.ok(rows.some((r) => /Information/i.test(r.label)));
-  assert.ok(rows.some((r) => /Accepté/i.test(r.value)));
+  assert.ok(rows.some((r) => /Accord/i.test(r.value)));
 });
 
 test("PII — payload public sans answers/consents", () => {

@@ -163,7 +163,7 @@ test("UI Mes contacts / event contacts branchés CSV + Détail", () => {
   assert.ok(workspace.includes("LeadAnswersDetail"));
   assert.ok(workspace.includes("setDetailLead"));
   assert.ok(workspace.includes("Mes contacts"));
-  assert.ok(workspace.includes(">Prénom</"));
+  assert.ok(workspace.includes(">Contact</") || workspace.includes("formatContactName"));
 });
 
 test("FormBuilderPanel soft lock D4 props", () => {
