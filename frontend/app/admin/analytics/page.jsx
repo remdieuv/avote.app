@@ -39,6 +39,9 @@ export default function AdminAccountAnalyticsPage() {
   const [shareLinks, setShareLinks] = useState([]);
   const [shareOpen, setShareOpen] = useState(false);
   const [revokeBusyId, setRevokeBusyId] = useState(null);
+  const [deleteBusyId, setDeleteBusyId] = useState(null);
+  const [deleteAllBusy, setDeleteAllBusy] = useState(false);
+  const [copyFlashId, setCopyFlashId] = useState(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
@@ -184,6 +187,28 @@ export default function AdminAccountAnalyticsPage() {
     }
   };
 
+  const absoluteShareUrl = (readonlyUrl) => {
+    if (!readonlyUrl) return "";
+    if (/^https?:\/\//i.test(readonlyUrl)) return readonlyUrl;
+    return `${window.location.origin}${readonlyUrl}`;
+  };
+
+  const copyShareUrl = async (shareId, readonlyUrl) => {
+    const url = absoluteShareUrl(readonlyUrl);
+    if (!url) return;
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      }
+      setCopyFlashId(shareId);
+      window.setTimeout(() => {
+        setCopyFlashId((cur) => (cur === shareId ? null : cur));
+      }, 1600);
+    } catch {
+      setError("Copie impossible.");
+    }
+  };
+
   const revokeShareLink = async (shareId) => {
     setRevokeBusyId(shareId);
     try {
@@ -198,6 +223,55 @@ export default function AdminAccountAnalyticsPage() {
       setError(e.message || "Révocation impossible.");
     } finally {
       setRevokeBusyId(null);
+    }
+  };
+
+  const deleteShareLink = async (shareId) => {
+    if (
+      !window.confirm(
+        "Supprimer définitivement ce lien ? L’entrée disparaîtra de l’historique et le lien ne fonctionnera plus.",
+      )
+    ) {
+      return;
+    }
+    setDeleteBusyId(shareId);
+    try {
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/analytics/account/share-links/${encodeURIComponent(shareId)}`,
+        { method: "DELETE" },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(mapApiError(body, res.status));
+      await loadShareLinks();
+    } catch (e) {
+      setError(e.message || "Suppression impossible.");
+    } finally {
+      setDeleteBusyId(null);
+    }
+  };
+
+  const deleteAllShareLinks = async () => {
+    if (
+      !window.confirm(
+        "Tout supprimer ? Tous les liens de consultation de votre compte (actifs, expirés et révoqués) seront effacés définitivement.",
+      )
+    ) {
+      return;
+    }
+    setDeleteAllBusy(true);
+    try {
+      const res = await adminFetch(`${apiBaseBrowser()}/analytics/account/share-links`, {
+        method: "DELETE",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(mapApiError(body, res.status));
+      setShareUrl("");
+      setShareExpiresAt("");
+      await loadShareLinks();
+    } catch (e) {
+      setError(e.message || "Suppression impossible.");
+    } finally {
+      setDeleteAllBusy(false);
     }
   };
 
@@ -388,45 +462,103 @@ export default function AdminAccountAnalyticsPage() {
             </p>
           ) : null}
 
-          <h3 className="av-dash-share-list-title">Liens actifs / récents</h3>
+          <div className="av-dash-share-toolbar">
+            <h3 className="av-dash-share-list-title" style={{ margin: 0 }}>
+              Liens de consultation
+            </h3>
+            {shareLinks.length > 0 ? (
+              <button
+                type="button"
+                className="av-dash-ghost av-dash-danger"
+                onClick={deleteAllShareLinks}
+                disabled={deleteAllBusy}
+              >
+                {deleteAllBusy ? "Suppression…" : "Tout supprimer"}
+              </button>
+            ) : null}
+          </div>
           <div className="av-dash-share-list">
             {shareLinks.map((x) => {
               const expired = new Date(x.expiresAt).getTime() < Date.now();
               const revoked = Boolean(x.revokedAt);
+              const active = !revoked && !expired;
               const state = revoked ? "Révoqué" : expired ? "Expiré" : "Actif";
+              const url = absoluteShareUrl(x.readonlyUrl);
+              const recoverable = Boolean(x.urlRecoverable && url);
               return (
                 <article key={x.id} className="av-dash-share-item">
-                  <span
-                    className={`av-dash-badge ${
-                      revoked ? "is-revoked" : expired ? "is-expired" : "is-active"
-                    }`}
-                  >
-                    {state}
-                  </span>
-                  <span className="av-dash-muted-sm">
-                    Créé :{" "}
-                    {new Date(x.createdAt).toLocaleString("fr-FR", {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
-                  </span>
-                  <span className="av-dash-muted-sm">
-                    Expire :{" "}
-                    {new Date(x.expiresAt).toLocaleString("fr-FR", {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
-                  </span>
-                  {!revoked ? (
+                  <div className="av-dash-share-meta">
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+                      <span
+                        className={`av-dash-badge ${
+                          revoked ? "is-revoked" : expired ? "is-expired" : "is-active"
+                        }`}
+                      >
+                        {state}
+                      </span>
+                      <span className="av-dash-muted-sm">
+                        Créé :{" "}
+                        {new Date(x.createdAt).toLocaleString("fr-FR", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                      <span className="av-dash-muted-sm">
+                        Expire :{" "}
+                        {new Date(x.expiresAt).toLocaleString("fr-FR", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                    </div>
+                    <span className="av-dash-muted-sm">
+                      Période : {x.periodLabel || accountPeriodLabelFr(x.preset)} · Événement :{" "}
+                      {x.eventLabel || "Tous les événements"}
+                    </span>
+                    {active && !recoverable ? (
+                      <p className="av-dash-share-note">
+                        URL non récupérable (lien créé avant le chiffrement organisateur).
+                        Révoquez-le et créez-en un nouveau pour Ouvrir / Copier.
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="av-dash-share-actions">
+                    {active && recoverable ? (
+                      <>
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="av-dash-ghost"
+                        >
+                          Ouvrir
+                        </a>
+                        <button
+                          type="button"
+                          className="av-dash-ghost"
+                          onClick={() => copyShareUrl(x.id, x.readonlyUrl)}
+                        >
+                          {copyFlashId === x.id ? "Copié" : "Copier"}
+                        </button>
+                        <button
+                          type="button"
+                          className="av-dash-ghost av-dash-danger"
+                          onClick={() => revokeShareLink(x.id)}
+                          disabled={Boolean(revokeBusyId)}
+                        >
+                          {revokeBusyId === x.id ? "Révocation…" : "Révoquer"}
+                        </button>
+                      </>
+                    ) : null}
                     <button
                       type="button"
                       className="av-dash-ghost av-dash-danger"
-                      onClick={() => revokeShareLink(x.id)}
-                      disabled={Boolean(revokeBusyId)}
+                      onClick={() => deleteShareLink(x.id)}
+                      disabled={Boolean(deleteBusyId)}
                     >
-                      {revokeBusyId === x.id ? "Révocation…" : "Révoquer"}
+                      {deleteBusyId === x.id ? "Suppression…" : "Supprimer"}
                     </button>
-                  ) : null}
+                  </div>
                 </article>
               );
             })}

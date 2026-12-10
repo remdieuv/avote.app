@@ -139,6 +139,59 @@ test("agrégats — participants cumulés + exclusion logique TEST côté caller
   assert.equal("bestPerformer" in payload, false);
 });
 
+test("participants par type — cumul par event+type (pas de dédup transverse)", () => {
+  // Cas type prod : 2 events, même session sur les deux, 1 question single chacun,
+  // 100 % participation → participants type single = 2 (pas 1).
+  const payload = computeAccountAnalyticsPayload({
+    events: [
+      {
+        id: "e1",
+        title: "A",
+        createdAt: "2026-04-01T10:00:00.000Z",
+        polls: [{ id: "p1", type: "SINGLE" }],
+      },
+      {
+        id: "e2",
+        title: "B",
+        createdAt: "2026-05-01T10:00:00.000Z",
+        polls: [{ id: "p2", type: "SINGLE" }],
+      },
+    ],
+    votes: [
+      { pollId: "p1", voterSessionId: "shared", createdAt: "2026-04-02T10:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "a2", createdAt: "2026-04-02T11:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "a3", createdAt: "2026-04-02T12:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "a4", createdAt: "2026-04-02T13:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "a5", createdAt: "2026-04-02T14:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "a6", createdAt: "2026-04-02T15:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "a7", createdAt: "2026-04-02T16:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "a8", createdAt: "2026-04-02T17:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "a9", createdAt: "2026-04-02T18:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "a10", createdAt: "2026-04-02T19:00:00.000Z" },
+      // 6 sessions déjà vues sur e1 + 4 nouvelles → cumul KPI 20 si e2 a 10
+      { pollId: "p2", voterSessionId: "shared", createdAt: "2026-05-02T10:00:00.000Z" },
+      { pollId: "p2", voterSessionId: "a2", createdAt: "2026-05-02T11:00:00.000Z" },
+      { pollId: "p2", voterSessionId: "a3", createdAt: "2026-05-02T12:00:00.000Z" },
+      { pollId: "p2", voterSessionId: "a4", createdAt: "2026-05-02T13:00:00.000Z" },
+      { pollId: "p2", voterSessionId: "a5", createdAt: "2026-05-02T14:00:00.000Z" },
+      { pollId: "p2", voterSessionId: "a6", createdAt: "2026-05-02T15:00:00.000Z" },
+      { pollId: "p2", voterSessionId: "b7", createdAt: "2026-05-02T16:00:00.000Z" },
+      { pollId: "p2", voterSessionId: "b8", createdAt: "2026-05-02T17:00:00.000Z" },
+      { pollId: "p2", voterSessionId: "b9", createdAt: "2026-05-02T18:00:00.000Z" },
+      { pollId: "p2", voterSessionId: "b10", createdAt: "2026-05-02T19:00:00.000Z" },
+    ],
+    leads: [],
+  });
+  assert.equal(payload.summary.totalEvents, 2);
+  assert.equal(payload.summary.totalParticipants, 20);
+  assert.equal(payload.summary.totalVotes, 20);
+  const single = payload.questionTypeAnalysis.find((x) => x.type === "single");
+  assert.ok(single);
+  // Avant fix : Set global session → 14 ; attendu : 20 (10+10)
+  assert.equal(single.participants, 20);
+  assert.equal(single.avgParticipationPct, 100);
+});
+
 test("plusieurs collectes même participant → contacts++, taux sur distinct session", () => {
   const payload = computeAccountAnalyticsPayload({
     events: [
@@ -282,6 +335,11 @@ test("server.js — routes mutualisées + garde-fous", () => {
   assert.match(src, /toReadonlyAccountAnalyticsPayload/);
   assert.match(src, /excludeTestEvents:\s*true/);
   assert.match(src, /isLiveConsumed:\s*true/);
+  assert.match(src, /encryptShareToken/);
+  assert.match(src, /decryptShareToken/);
+  assert.match(src, /app\.delete\("\/analytics\/account\/share-links\/:shareId"/);
+  assert.match(src, /app\.delete\("\/analytics\/account\/share-links"/);
+  assert.match(src, /tokenEnc/);
   assert.doesNotMatch(src, /async function buildAccountAnalyticsPayload\(userId/);
 });
 
