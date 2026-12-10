@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
   formatFrenchDisplayText,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/miniSiteUi";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
 import { ResultBarsChart } from "@/components/minisite/MiniSiteResultsCharts";
+import { PUBLIC_TEST_PARTICIPATION_LOCKED_CODE } from "@/lib/publicTestParticipation";
 
 /**
  * Liste professionnelle des résultats (Lot 2) — pas une duplication du fil Accueil.
@@ -26,6 +28,11 @@ export function MiniSiteResultsList({ slug, landingPayload }) {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(/** @type {string | null} */ (null));
+  const [waiting, setWaiting] = useState(
+    /** @type {null | { startsAt?: string | null; message?: string | null }} */ (
+      null
+    ),
+  );
   const [data, setData] = useState(
     /** @type {null | { isTestMode?: boolean; results?: any[] }} */ (null),
   );
@@ -34,7 +41,7 @@ export function MiniSiteResultsList({ slug, landingPayload }) {
     try {
       const res = await adminFetch(
         `${apiBaseBrowser()}/events/slug/${encodeURIComponent(slug)}/landing/results`,
-        { cache: "no-store" },
+        { cache: "no-store", credentials: "include" },
       );
       const body = await res.json().catch(() => ({}));
       if (res.status === 401 && body?.code === "INVITE_REQUIRED") {
@@ -46,6 +53,20 @@ export function MiniSiteResultsList({ slug, landingPayload }) {
       if (res.status === 404 && body?.code === "MINISITE_RESULTS_DISABLED") {
         setError("L’onglet Résultats n’est pas disponible pour cet événement.");
         setData(null);
+        setWaiting(null);
+        return;
+      }
+      if (
+        res.status === 403 &&
+        body?.code === PUBLIC_TEST_PARTICIPATION_LOCKED_CODE
+      ) {
+        setWaiting({
+          startsAt:
+            typeof body.startsAt === "string" ? body.startsAt : null,
+          message: typeof body.message === "string" ? body.message : null,
+        });
+        setError(null);
+        setData(null);
         return;
       }
       if (!res.ok) {
@@ -53,13 +74,16 @@ export function MiniSiteResultsList({ slug, landingPayload }) {
           typeof body?.error === "string" ? body.error : `Erreur ${res.status}`,
         );
         setData(null);
+        setWaiting(null);
         return;
       }
       setData(body);
       setError(null);
+      setWaiting(null);
     } catch {
       setError("Impossible de charger les résultats.");
       setData(null);
+      setWaiting(null);
     } finally {
       setLoading(false);
     }
@@ -107,9 +131,16 @@ export function MiniSiteResultsList({ slug, landingPayload }) {
       {loading ? (
         <p className="ms-r-muted">Chargement des résultats…</p>
       ) : null}
+      {waiting ? (
+        <PublicTestWaitingPanel
+          startsAt={waiting.startsAt}
+          message={waiting.message}
+          accent={accent}
+        />
+      ) : null}
       {error ? <p className="ms-r-error">{error}</p> : null}
 
-      {!loading && !error && results.length === 0 ? (
+      {!loading && !error && !waiting && results.length === 0 ? (
         <p className="ms-r-muted">
           Aucun résultat publié pour le moment.
         </p>

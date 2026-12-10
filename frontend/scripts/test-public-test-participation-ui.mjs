@@ -1,0 +1,120 @@
+/**
+ * UI helpers — PUBLIC + MODE TEST participation.
+ * Exécution : node frontend/scripts/test-public-test-participation-ui.mjs
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  PUBLIC_TEST_PARTICIPATION_LOCKED_CODE,
+  buildPublicTestWaitingCopy,
+  isPublicTestParticipationLocked,
+  withRehearsalQuery,
+  readRehearsalTokenFromSearch,
+} from "../lib/publicTestParticipation.js";
+import {
+  resolveDiscoverPrimaryCta,
+  resolveDiscoverSecondaryCta,
+} from "../lib/discoverUi.js";
+import { buildParticipantPath } from "../lib/rehearsalJoinUrl.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..");
+let failed = 0;
+
+/** @param {string} name @param {() => void} fn */
+function test(name, fn) {
+  try {
+    fn();
+    console.log(`ok — ${name}`);
+  } catch (e) {
+    failed += 1;
+    console.error(`FAIL — ${name}`);
+    console.error(e);
+  }
+}
+
+/** @param {string} rel */
+function read(rel) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+test("isPublicTestParticipationLocked", () => {
+  assert.equal(
+    isPublicTestParticipationLocked({
+      isPublic: true,
+      isLiveConsumed: false,
+    }),
+    true,
+  );
+  assert.equal(
+    isPublicTestParticipationLocked({ participationLocked: true }),
+    true,
+  );
+  assert.equal(
+    isPublicTestParticipationLocked({
+      visibility: "public",
+      isLiveConsumed: true,
+    }),
+    false,
+  );
+});
+
+test("waiting copy + date", () => {
+  const withDate = buildPublicTestWaitingCopy({
+    startsAt: "2030-06-01T18:30:00.000Z",
+  });
+  assert.match(withDate.title, /pas encore commencé/i);
+  assert.ok(withDate.startsAtLabel);
+  const noDate = buildPublicTestWaitingCopy({});
+  assert.match(noDate.body, /mode réel/i);
+});
+
+test("discover masque Rejoindre en TEST", () => {
+  const upcoming = {
+    discoverCategory: "upcoming",
+    joinPath: "/join/demo",
+    landingPath: "/e/demo",
+    landingEnabled: true,
+    isLiveConsumed: false,
+  };
+  const primary = resolveDiscoverPrimaryCta(upcoming);
+  assert.equal(primary?.href, "/e/demo");
+  assert.equal(resolveDiscoverSecondaryCta(upcoming, primary), null);
+
+  const liveReal = {
+    discoverCategory: "live",
+    joinPath: "/join/demo",
+    isLiveConsumed: true,
+  };
+  assert.equal(resolveDiscoverPrimaryCta(liveReal)?.label, "Participer");
+});
+
+test("rehearsal query helpers", () => {
+  assert.equal(withRehearsalQuery("/join/x", "abc"), "/join/x?reh=abc");
+  assert.equal(readRehearsalTokenFromSearch("?reh=tok&x=1"), "tok");
+  assert.equal(
+    buildParticipantPath({
+      slug: "demo",
+      rehearsalToken: "tok",
+    }),
+    "/join/demo?reh=tok",
+  );
+  assert.equal(PUBLIC_TEST_PARTICIPATION_LOCKED_CODE, "PUBLIC_TEST_PARTICIPATION_LOCKED");
+});
+
+test("composants câblés", () => {
+  assert.match(read("components/PublicTestWaitingPanel.jsx"), /public-test-waiting/);
+  assert.match(read("components/minisite/MiniSiteParticipate.jsx"), /PublicTestWaitingPanel/);
+  assert.match(read("components/minisite/MiniSiteResultsList.jsx"), /PUBLIC_TEST_PARTICIPATION_LOCKED/);
+  assert.match(read("components/JoinLiveHub.jsx"), /rehearsal-access|participationLocked/);
+  assert.match(read("app/admin/page.js"), /create-public-confirm-block/);
+  assert.match(read("components/admin/FrDatetimeLocalField.jsx"), /parent\.dateIso/);
+});
+
+if (failed > 0) {
+  console.error(`\n${failed} test(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll test-public-test-participation-ui tests passed.");

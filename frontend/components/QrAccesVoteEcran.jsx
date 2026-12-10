@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 
 /**
  * QR + lien vers l’accueil public participant (/join/[slug]) depuis la projection salle.
@@ -14,7 +15,11 @@ export function QrAccesVoteEcran({ slug, compact = false }) {
   useEffect(() => {
     if (!slug || typeof window === "undefined") return;
     setJoinUrl(
-      `${window.location.origin}/join/${encodeURIComponent(slug)}`,
+      buildParticipantAbsoluteUrl({
+        origin: window.location.origin,
+        slug,
+        search: window.location.search,
+      }),
     );
     const factor = compact ? 0.84 : 1;
     const minS = compact ? 96 : 112;

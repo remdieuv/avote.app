@@ -81,6 +81,7 @@ import {
   isActivationShortageError,
   messageForStartRealErrorCode,
 } from "@/lib/testModeActivationCopy";
+import { withRehearsalQuery } from "@/lib/publicTestParticipation";
 import { adminFetch, apiBaseBrowser, SOCKET_URL as SOCKET } from "@/lib/config";
 import {
   LANDING_PHOTO_TOO_HEAVY_MESSAGE,
@@ -1667,6 +1668,7 @@ function BlocProjectionEcran({
   onAutoRotateResultsSecChange,
   activePollType = null,
   activePollLeadEnabled = null,
+  rehearsalToken = null,
 }) {
   const [projectionMode, setProjectionMode] = useState("standard");
 
@@ -1691,11 +1693,17 @@ function BlocProjectionEcran({
   }, [slug]);
 
   const enc = encodeURIComponent(slug);
-  const pathScreenA = `/screen/${enc}?pm=${encodeURIComponent(projectionMode)}`;
-  const pathScreenB = buildScreenBPath(slug, {
-    independent: screenBIndependent,
-    projectionMode,
-  });
+  const pathScreenA = withRehearsalQuery(
+    `/screen/${enc}?pm=${encodeURIComponent(projectionMode)}`,
+    typeof rehearsalToken === "string" ? rehearsalToken : null,
+  );
+  const pathScreenB = withRehearsalQuery(
+    buildScreenBPath(slug, {
+      independent: screenBIndependent,
+      projectionMode,
+    }),
+    typeof rehearsalToken === "string" ? rehearsalToken : null,
+  );
   function ouvrirEcran(path) {
     const url = lienDiffusionAbsolu(path);
     if (url) window.open(url, "_blank", "noopener,noreferrer");
@@ -2444,6 +2452,7 @@ function PanneauQrParticipant({
   variant,
   embedded = false,
   sceneBadge = null,
+  rehearsalToken = null,
 }) {
   const [mode, setMode] = useState(/** @type {"join" | "vote"} */ ("join"));
   const [exportOrientation, setExportOrientation] = useState(
@@ -2458,8 +2467,8 @@ function PanneauQrParticipant({
   const rail = variant === "rail";
 
   const enc = encodeURIComponent(slug);
-  const pathJoin = `/join/${enc}`;
-  const pathVote = `/p/${enc}`;
+  const pathJoin = withRehearsalQuery(`/join/${enc}`, rehearsalToken);
+  const pathVote = withRehearsalQuery(`/p/${enc}`, rehearsalToken);
   const pathActif = mode === "join" ? pathJoin : pathVote;
 
   useEffect(() => {
@@ -3300,6 +3309,7 @@ function LiensDiffusionCompact({
   showScreenOverlay = true,
   /** N’afficher que Screen + Overlay (contenu de « Diffusion avancée »). */
   onlyScreenOverlay = false,
+  rehearsalToken = null,
 }) {
   const [clientPret, setClientPret] = useState(false);
   const [copied, setCopied] = useState(
@@ -3317,10 +3327,10 @@ function LiensDiffusionCompact({
   }, [copied]);
 
   const enc = encodeURIComponent(slug);
-  const pathJoin = `/join/${enc}`;
-  const pathVote = `/p/${enc}`;
-  const pathScreen = `/screen/${enc}`;
-  const pathOverlay = `/overlay/${enc}`;
+  const pathJoin = withRehearsalQuery(`/join/${enc}`, rehearsalToken);
+  const pathVote = withRehearsalQuery(`/p/${enc}`, rehearsalToken);
+  const pathScreen = withRehearsalQuery(`/screen/${enc}`, rehearsalToken);
+  const pathOverlay = withRehearsalQuery(`/overlay/${enc}`, rehearsalToken);
 
   const linkAct = {
     fontSize: "0.68rem",
@@ -3653,6 +3663,8 @@ function SidebarPartageDroit({
   eventId = null,
   /** Libre-service : pas de mention télécommande ; Screen/Overlay en Diffusion avancée. */
   isSelfService = false,
+  /** Jeton répétition PUBLIC+TEST — inclus dans les liens / QR participants. */
+  rehearsalToken = null,
 }) {
   return (
     <aside
@@ -3695,6 +3707,7 @@ function SidebarPartageDroit({
         variant={qrVariant}
         embedded
         sceneBadge={isSelfService ? null : sceneBadge}
+        rehearsalToken={rehearsalToken}
       />
       <div
         style={{
@@ -3718,6 +3731,7 @@ function SidebarPartageDroit({
         <LiensDiffusionCompact
           slug={slug}
           showScreenOverlay={!isSelfService}
+          rehearsalToken={rehearsalToken}
         />
       </div>
       {isSelfService ? (
@@ -3752,7 +3766,11 @@ function SidebarPartageDroit({
             >
               Screen salle et Overlay OBS — optionnels en Libre-service.
             </p>
-            <LiensDiffusionCompact slug={slug} onlyScreenOverlay />
+            <LiensDiffusionCompact
+              slug={slug}
+              onlyScreenOverlay
+              rehearsalToken={rehearsalToken}
+            />
             <BlocOverlayStreamPresets slug={slug} onCopied={onOverlayCopied} />
           </div>
         </details>
@@ -9931,6 +9949,11 @@ export default function RegieEventPage() {
                 stateLabel={stateLabel}
                 variant="mobile"
                 sceneBadge={sceneBadge}
+                rehearsalToken={
+                  typeof eventData.rehearsalAccessToken === "string"
+                    ? eventData.rehearsalAccessToken
+                    : null
+                }
               />
             ) : (
               <p style={{ margin: 0, color: "#64748b" }}>
@@ -10502,6 +10525,11 @@ export default function RegieEventPage() {
                 onAddQuestion={() => setAddQuestionModalOpen(true)}
                 onRequestFinish={() => setFinishModalOpen(true)}
                 desktop={desktop}
+                rehearsalToken={
+                  typeof eventData.rehearsalAccessToken === "string"
+                    ? eventData.rehearsalAccessToken
+                    : null
+                }
               />
             ) : null}
 
@@ -12169,6 +12197,11 @@ export default function RegieEventPage() {
                 onAutoRotateResultsSecChange={setAutoRotateResultsSec}
                 activePollType={activePoll?.type ?? null}
                 activePollLeadEnabled={activePoll?.leadEnabled ?? null}
+                rehearsalToken={
+                  typeof eventData.rehearsalAccessToken === "string"
+                    ? eventData.rehearsalAccessToken
+                    : null
+                }
               />
             </details>
           ) : null}
@@ -12204,6 +12237,11 @@ export default function RegieEventPage() {
                   noSticky
                   qrVariant="mobile"
                   isSelfService={isSelfServiceRegie}
+                  rehearsalToken={
+                    typeof eventData.rehearsalAccessToken === "string"
+                      ? eventData.rehearsalAccessToken
+                      : null
+                  }
                   onQuickLandingPhoto={() => quickLandingPhotoInputRef.current?.click()}
                   landingPhotoUploading={landingPhotoUploading}
                   landingPhotoUploadLabel={landingPhotoUploadLabel}
@@ -12227,6 +12265,11 @@ export default function RegieEventPage() {
                 stateLabel={stateLabel}
                 sceneBadge={sceneBadge}
                 isSelfService={isSelfServiceRegie}
+                rehearsalToken={
+                  typeof eventData.rehearsalAccessToken === "string"
+                    ? eventData.rehearsalAccessToken
+                    : null
+                }
                 onQuickLandingPhoto={() => quickLandingPhotoInputRef.current?.click()}
                 landingPhotoUploading={landingPhotoUploading}
                 landingPhotoUploadLabel={landingPhotoUploadLabel}
