@@ -468,7 +468,8 @@ function computeAccountAnalyticsPayload(input) {
     const type = pollToType.get(v.pollId) || "single";
     const bucket = byType.get(type) || { votes: 0, participants: new Set(), questions: new Set() };
     bucket.votes += 1;
-    bucket.participants.add(v.voterSessionId);
+    // Cumul participants uniques **par événement et par type** (pas de dédup transverse).
+    bucket.participants.add(`${eid}:${v.voterSessionId}`);
     byType.set(type, bucket);
 
     const period = activityKeyFn(new Date(v.createdAt));

@@ -58,6 +58,7 @@ const {
   buildAccountAnalyticsCsv,
   resolveAccountAnalyticsRange,
   toReadonlyAccountAnalyticsPayload,
+  accountPeriodLabelFr,
 } = require("./lib/accountAnalytics");
 const {
   EVENT_VISIBILITY,
@@ -13335,6 +13336,37 @@ function hashShareToken(token) {
   return crypto.createHash("sha256").update(String(token || "")).digest("hex");
 }
 
+/** Clé AES dérivée — récupération organisateur sans exposer le jeton en clair en base. */
+function shareTokenEncKey() {
+  return crypto.createHash("sha256").update(`avote-share-enc:${SHARE_TOKEN_SECRET}`).digest();
+}
+
+function encryptShareToken(token) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", shareTokenEncKey(), iv);
+  const enc = Buffer.concat([cipher.update(String(token || ""), "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString("base64url")}.${tag.toString("base64url")}.${enc.toString("base64url")}`;
+}
+
+function decryptShareToken(blob) {
+  try {
+    const parts = String(blob || "").split(".");
+    if (parts.length !== 3) return null;
+    const [ivB64, tagB64, encB64] = parts;
+    const iv = Buffer.from(ivB64, "base64url");
+    const tag = Buffer.from(tagB64, "base64url");
+    const enc = Buffer.from(encB64, "base64url");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", shareTokenEncKey(), iv);
+    decipher.setAuthTag(tag);
+    const out = Buffer.concat([decipher.update(enc), decipher.final()]);
+    const token = out.toString("utf8");
+    return token || null;
+  } catch {
+    return null;
+  }
+}
+
 function signSharePayload(payload) {
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const sig = crypto.createHmac("sha256", SHARE_TOKEN_SECRET).update(encoded).digest("base64url");
@@ -13463,9 +13495,12 @@ app.post("/analytics/account/share-link", requireAuth, async (req, res) => {
         id: shareId,
         userId: req.userId,
         tokenHash: hashShareToken(token),
+        tokenEnc: encryptShareToken(token),
         expiresAt: new Date(exp),
         fromDate: filters.from || null,
         toDate: filters.to || null,
+        preset: filters.preset || null,
+        eventId: filters.eventId || null,
       },
     });
     return res.json({
@@ -13473,6 +13508,8 @@ app.post("/analytics/account/share-link", requireAuth, async (req, res) => {
       token,
       expiresAt: new Date(exp).toISOString(),
       readonlyUrl: `/report/account/${encodeURIComponent(token)}`,
+      preset: filters.preset || null,
+      eventId: filters.eventId || null,
     });
   } catch (e) {
     if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
@@ -13571,7 +13608,7 @@ app.get("/analytics/account/share-links", requireAuth, async (req, res) => {
     const rows = await prisma.accountReportShareToken.findMany({
       where: { userId: req.userId },
       orderBy: { createdAt: "desc" },
-      take: 40,
+      take: 100,
       select: {
         id: true,
         createdAt: true,
@@ -13579,17 +13616,65 @@ app.get("/analytics/account/share-links", requireAuth, async (req, res) => {
         revokedAt: true,
         fromDate: true,
         toDate: true,
+        preset: true,
+        eventId: true,
+        tokenEnc: true,
       },
     });
+    const eventIds = [
+      ...new Set(
+        rows
+          .map((r) => (typeof r.eventId === "string" ? r.eventId.trim() : ""))
+          .filter(Boolean),
+      ),
+    ];
+    /** @type {Map<string, string>} */
+    const eventTitles = new Map();
+    if (eventIds.length) {
+      const events = await prisma.event.findMany({
+        where: { id: { in: eventIds }, userId: req.userId },
+        select: { id: true, title: true },
+      });
+      for (const ev of events) eventTitles.set(ev.id, ev.title);
+    }
     return res.json({
-      links: rows.map((r) => ({
-        id: r.id,
-        createdAt: r.createdAt.toISOString(),
-        expiresAt: r.expiresAt.toISOString(),
-        revokedAt: r.revokedAt ? r.revokedAt.toISOString() : null,
-        from: r.fromDate ? r.fromDate.toISOString() : null,
-        to: r.toDate ? r.toDate.toISOString() : null,
-      })),
+      links: rows.map((r) => {
+        const token = r.tokenEnc ? decryptShareToken(r.tokenEnc) : null;
+        const fromYmd = r.fromDate
+          ? new Intl.DateTimeFormat("en-CA", {
+              timeZone: "Europe/Paris",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(r.fromDate)
+          : null;
+        const toYmd = r.toDate
+          ? new Intl.DateTimeFormat("en-CA", {
+              timeZone: "Europe/Paris",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(r.toDate)
+          : null;
+        const preset = typeof r.preset === "string" && r.preset.trim() ? r.preset.trim() : "all";
+        const eventId = typeof r.eventId === "string" && r.eventId.trim() ? r.eventId.trim() : null;
+        return {
+          id: r.id,
+          createdAt: r.createdAt.toISOString(),
+          expiresAt: r.expiresAt.toISOString(),
+          revokedAt: r.revokedAt ? r.revokedAt.toISOString() : null,
+          from: r.fromDate ? r.fromDate.toISOString() : null,
+          to: r.toDate ? r.toDate.toISOString() : null,
+          preset,
+          eventId,
+          periodLabel: accountPeriodLabelFr(preset, fromYmd, toYmd),
+          eventLabel: eventId
+            ? eventTitles.get(eventId) || "Événement (indisponible)"
+            : "Tous les événements",
+          readonlyUrl: token ? `/report/account/${encodeURIComponent(token)}` : null,
+          urlRecoverable: Boolean(token),
+        };
+      }),
     });
   } catch (e) {
     console.error("analytics/account/share-links", e);
@@ -13622,6 +13707,39 @@ app.post("/analytics/account/share-links/:shareId/revoke", requireAuth, async (r
     return res.json({ ok: true, id: shareId });
   } catch (e) {
     console.error("analytics/account/share-links/:shareId/revoke", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.delete("/analytics/account/share-links/:shareId", requireAuth, async (req, res) => {
+  try {
+    const shareId = String(req.params.shareId || "").trim();
+    if (!shareId) {
+      return res.status(400).json({ error: "Identifiant de partage invalide." });
+    }
+    const existing = await prisma.accountReportShareToken.findFirst({
+      where: { id: shareId, userId: req.userId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: "Lien introuvable." });
+    }
+    await prisma.accountReportShareToken.delete({ where: { id: shareId } });
+    return res.json({ ok: true, id: shareId });
+  } catch (e) {
+    console.error("DELETE analytics/account/share-links/:shareId", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.delete("/analytics/account/share-links", requireAuth, async (req, res) => {
+  try {
+    const result = await prisma.accountReportShareToken.deleteMany({
+      where: { userId: req.userId },
+    });
+    return res.json({ ok: true, deleted: result.count });
+  } catch (e) {
+    console.error("DELETE analytics/account/share-links", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });

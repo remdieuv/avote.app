@@ -89,15 +89,41 @@ test("composants mutualisés — KPI icônes + chart + enlarge", () => {
   assert.match(panels, /Participants/);
   assert.match(panels, /Participation moy/);
   assert.match(panels, /AccountActivityChart/);
+  // KPI : 2 colonnes smartphone, 1 colonne seulement ≤ 380 px (Mes contacts)
+  assert.match(panels, /max-width: 380px/);
+  assert.match(panels, /grid-template-columns: 1fr/);
+  assert.match(panels, /max-width: 720px[\s\S]*av-dash-kpi-grid \{ grid-template-columns: repeat\(2/);
   assert.match(chart, /Agrandir le graphique/);
   assert.match(chart, /AccountChartExpandModal/);
   assert.match(chart, /aria-pressed/);
   assert.match(chart, /niceCeilDashboardCounts/);
   assert.match(chart, /buildIntegerYTicks/);
+  assert.match(chart, /ResizeObserver/);
+  assert.match(chart, /preserveAspectRatio="xMidYMid meet"/);
+  assert.doesNotMatch(chart, /preserveAspectRatio="none"/);
   assert.match(icons, /IconEvents/);
   assert.match(icons, /IconShareLink/);
+  assert.match(icons, /IconCollectionRate/);
+  // Path % valide (plus de tracé tronqué « Unexpected end of attribute »)
+  assert.doesNotMatch(icons, /3-\.1\.4/);
   assert.match(modal, /Escape/);
   assert.match(modal, /aria-modal/);
+  assert.match(modal, /av-dash-expand-chart/);
+});
+
+test("page dashboard — gestion liens consultation", () => {
+  const src = read("app/admin/analytics/page.jsx");
+  assert.match(src, /Tout supprimer/);
+  assert.match(src, /deleteShareLink/);
+  assert.match(src, /deleteAllShareLinks/);
+  assert.match(src, /Ouvrir/);
+  assert.match(src, /Copier/);
+  assert.match(src, /Révoquer/);
+  assert.match(src, /Supprimer/);
+  assert.match(src, /urlRecoverable/);
+  assert.match(src, /method: "DELETE"/);
+  assert.match(src, /Période :/);
+  assert.match(src, /Événement :/);
 });
 
 test("nav — Tableau de bord", () => {

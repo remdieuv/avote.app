@@ -5,7 +5,7 @@ import { IconClose } from "@/components/accountDashboard/AccountDashboardIcons";
 
 /**
  * Modale plein écran pour agrandir un graphique (dashboard + rapport partagé).
- * Ne touche pas aux stats événementielles.
+ * Corps en flex pour exploiter hauteur/largeur sans grands blancs.
  */
 export function AccountChartExpandModal({
   open,
@@ -72,16 +72,16 @@ export function AccountChartExpandModal({
           box-sizing: border-box;
         }
         @media (min-width: 900px) {
-          .av-dash-expand-root { place-items: center; padding: 1.25rem; }
+          .av-dash-expand-root { place-items: center; padding: 1rem; }
           .av-dash-expand-panel {
-            width: min(1100px, 100%); height: min(860px, 100%);
+            width: min(1180px, 100%); height: min(920px, 100%);
             border-radius: 16px; overflow: hidden;
             box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
           }
         }
         .av-dash-expand-header {
           display: flex; align-items: center; justify-content: space-between;
-          gap: 0.75rem; padding: 0.85rem 1rem; border-bottom: 1px solid #e9e0ff;
+          gap: 0.75rem; padding: 0.75rem 1rem; border-bottom: 1px solid #e9e0ff;
           flex: 0 0 auto;
         }
         .av-dash-expand-header h2 {
@@ -92,7 +92,17 @@ export function AccountChartExpandModal({
           background: #fff; color: ${accent}; display: grid; place-items: center; cursor: pointer;
         }
         .av-dash-expand-body {
-          flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0.85rem 1rem 1.1rem;
+          flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 0.75rem 1rem 1rem;
+          display: flex; flex-direction: column;
+        }
+        .av-dash-expand-chart {
+          flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0.45rem;
+        }
+        .av-dash-expand-chart .av-dash-activity-frame {
+          flex: 1 1 auto; min-height: 0;
+        }
+        .av-dash-expand-body .av-dash-types {
+          flex: 1 1 auto; min-height: 0; overflow: auto;
           -webkit-overflow-scrolling: touch;
         }
       `}</style>

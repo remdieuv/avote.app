@@ -61,7 +61,9 @@ export function IconCollectionRate({ size = 20 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
       <circle cx="12" cy="12" r="8" {...stroke} />
-      <path d="M12 8.2v7.6M9.2 10.2c.6-.8 1.5-1.2 2.8-1.2 1.6 0 2.7.8 2.7 2.1 0 1.2-.9 1.9-2.5 2.3l-1.2.3c-1.5.35-2.4 1.1-2.4 2.4 0 1.4 1.2 2.3 3.1 2.3 1.4 0 2.4-.5 3-.1.4" {...stroke} />
+      <path d="M8.2 15.8 15.8 8.2" {...stroke} />
+      <circle cx="9.2" cy="9.2" r="1.55" {...stroke} />
+      <circle cx="14.8" cy="14.8" r="1.55" {...stroke} />
     </svg>
   );
 }

@@ -82,7 +82,7 @@ export function AccountTypeAnalysis({ rows, expandable = true }) {
       <div className="av-dash-type-head" aria-hidden>
         <span />
         <span>Type</span>
-        <span title="Participants ayant répondu à au moins une question de ce type">
+        <span title="Cumul des participants uniques par événement pour ce type">
           Participants
         </span>
         <span title="Moyenne des taux de participation par question de ce type">
@@ -104,7 +104,7 @@ export function AccountTypeAnalysis({ rows, expandable = true }) {
           </div>
           <span
             className="av-dash-type-count"
-            title="Participants distincts ayant répondu à ce type"
+            title="Cumul participants uniques par événement et par type"
           >
             {formatFrNumber(r.participants ?? 0)}
           </span>
@@ -142,7 +142,7 @@ export function AccountTypeAnalysis({ rows, expandable = true }) {
         title="Analyse par type de question"
         onClose={() => setExpanded(false)}
       >
-        {body}
+        <div className="av-dash-expand-chart">{body}</div>
       </AccountChartExpandModal>
     </div>
   );
@@ -561,7 +561,20 @@ export function accountDashboardCss(maxWidth, padding) {
   .av-dash-share-list { display: grid; gap: 0.45rem; }
   .av-dash-share-item {
     display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
-    border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.55rem 0.65rem;
+    border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.65rem 0.75rem;
+  }
+  .av-dash-share-meta {
+    display: grid; gap: 0.2rem; flex: 1 1 220px; min-width: 0;
+  }
+  .av-dash-share-actions {
+    display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;
+  }
+  .av-dash-share-note {
+    margin: 0.35rem 0 0; font-size: 0.78rem; color: #64748b; font-weight: 650;
+  }
+  .av-dash-share-toolbar {
+    display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
+    justify-content: space-between; margin: 0.85rem 0 0.45rem;
   }
   .av-dash-badge {
     font-size: 0.72rem; font-weight: 800; padding: 0.18rem 0.46rem; border-radius: 999px; border: 1px solid;
@@ -589,7 +602,18 @@ export function accountDashboardCss(maxWidth, padding) {
     .av-dash-filters.is-open .av-dash-filters-body { display: flex; }
     .av-dash-share-controls { grid-template-columns: 1fr; }
   }
-  @media (max-width: 420px) {
+  @media (max-width: 720px) {
+    .av-dash-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .av-dash-kpi-value { font-size: 1.2rem; }
+    .av-dash-filters { flex-direction: column; align-items: stretch; }
+    .av-dash-field { min-width: 0; flex-basis: auto; }
+    .av-dash-export, .av-dash-share-btn { width: 100%; }
+    .av-dash-share { flex-direction: column; align-items: stretch; }
+    .av-dash-share-item { flex-direction: column; align-items: stretch; }
+    .av-dash-share-actions { width: 100%; }
+  }
+  /* Aligné « Mes contacts » : 1 colonne seulement sur écrans très étroits. */
+  @media (max-width: 380px) {
     .av-dash-kpi-grid { grid-template-columns: 1fr; }
     .av-dash-type-head { display: none; }
     .av-dash-type-row {
@@ -601,12 +625,6 @@ export function accountDashboardCss(maxWidth, padding) {
     .av-dash-type-count, .av-dash-type-pct {
       grid-column: 2; text-align: left; display: inline-block; margin-right: 0.75rem;
     }
-  }
-  @media (max-width: 720px) {
-    .av-dash-filters { flex-direction: column; align-items: stretch; }
-    .av-dash-field { min-width: 0; flex-basis: auto; }
-    .av-dash-export, .av-dash-share-btn { width: 100%; }
-    .av-dash-share { flex-direction: column; align-items: stretch; }
   }
 `;
 }
