@@ -9,7 +9,10 @@ import { EventLivePreview } from "@/components/admin/EventLivePreview";
 import { EventStructuredInfoFields } from "@/components/admin/EventStructuredInfoFields";
 import { FormBuilderPanel } from "@/components/admin/FormBuilderPanel";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
-import { adminContentMaxWidth } from "@/lib/adminLayout";
+import {
+  ADMIN_CONTENT_PADDING,
+  adminContentMaxWidth,
+} from "@/lib/adminLayout";
 import {
   CONTEST_PRIZE_PLACEHOLDER,
   QUESTION_TYPE_META,
@@ -74,6 +77,87 @@ const btnGhost = {
 };
 
 const QUESTION_INITIALE = createBlankQuestion("q-1");
+const AVOTE_ACCENT = "#7c3aed";
+
+/** Icônes alignées sur le tableau de bord organisateur (AccountDashboardPanels). */
+function QuestionTypeIcon({ type }) {
+  const t = String(type || "");
+  if (t === "SINGLE_CHOICE") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+        <circle
+          cx="12"
+          cy="12"
+          r="7"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+        />
+        <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (t === "MULTIPLE_CHOICE") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+        <rect
+          x="4"
+          y="4"
+          width="16"
+          height="16"
+          rx="3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+        />
+        <path
+          d="M8 12.2 10.4 14.6 16 9"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  if (t === "QUIZ") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+        <path
+          d="M12 3.5 14.2 9.2 20 9.6 15.6 13.5 17 19.2 12 16.2 7 19.2 8.4 13.5 4 9.6 9.8 9.2Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (t === "LEAD") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+        <path
+          d="M5 6h14M5 12h14M5 18h9"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+      <path
+        d="M12 4.5 14 10h5.5L15.5 13.5 17.2 19 12 15.8 6.8 19 8.5 13.5 4.5 10H10Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export default function AdminPage() {
   const router = useRouter();
@@ -715,12 +799,7 @@ export default function AdminPage() {
           breadcrumbs={
             <Link
               href="/admin/events"
-              style={{
-                color: "#64748b",
-                fontWeight: 600,
-                textDecoration: "none",
-                fontSize: "0.88rem",
-              }}
+              className="admin-create-back"
             >
               ← Mes événements
             </Link>
@@ -930,9 +1009,12 @@ export default function AdminPage() {
                           padding: "0.65rem 0.75rem",
                           borderRadius: "10px",
                           border: selected
-                            ? "1.5px solid #2563eb"
-                            : "1px solid #cbd5e1",
-                          background: selected ? "#eff6ff" : "#fff",
+                            ? "1.5px solid #7c3aed"
+                            : "1px solid #e9e0ff",
+                          background: selected ? "#f5f3ff" : "#fff",
+                          boxShadow: selected
+                            ? "0 0 0 3px rgba(124, 58, 237, 0.12)"
+                            : "none",
                           cursor: creating ? "not-allowed" : "pointer",
                         }}
                       >
@@ -1335,6 +1417,12 @@ export default function AdminPage() {
                                       }
                                     />
                                     <span className="admin-type-card-label">
+                                      <span
+                                        className="admin-type-card-icon"
+                                        aria-hidden
+                                      >
+                                        <QuestionTypeIcon type={meta.type} />
+                                      </span>
                                       {meta.label}
                                     </span>
                                     <span className="admin-type-card-help">
@@ -1723,7 +1811,7 @@ export default function AdminPage() {
               l’événement plus tard. Retrouvez vos événements dans{" "}
               <Link
                 href="/admin/events"
-                style={{ color: "#7c3aed", fontWeight: 700 }}
+                className="admin-create-inline-link"
               >
                 Mes événements
               </Link>
@@ -1752,9 +1840,14 @@ export default function AdminPage() {
                   <li>{stats.totalQuestions} question(s)</li>
                   <li>{stats.totalOptions} option(s) au total</li>
                   <li>{stats.single} en choix unique</li>
-                  <li>{stats.multiple} en choix multiple</li>
+                  <li>{stats.multiple} en choix multiples</li>
                   <li>{stats.quiz} quiz</li>
-                  <li>{stats.lead} lead(s)</li>
+                  <li>
+                    {stats.lead}{" "}
+                    {stats.lead > 1
+                      ? "formulaires de contact"
+                      : "formulaire de contact"}
+                  </li>
                   <li>{stats.contest} concours</li>
                 </ul>
               </section>
@@ -1794,8 +1887,15 @@ export default function AdminPage() {
       <style>{`
         .admin-create-page {
           min-height: 100vh;
-          background: linear-gradient(180deg, #eef2ff 0%, #f8fafc 30%, #ffffff 100%);
-          font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+          width: 100%;
+          max-width: 100%;
+          overflow-x: hidden;
+          box-sizing: border-box;
+          background:
+            radial-gradient(1200px 480px at 8% -10%, rgba(124, 58, 237, 0.10), transparent 60%),
+            radial-gradient(900px 420px at 100% 0%, rgba(139, 92, 246, 0.08), transparent 55%),
+            linear-gradient(180deg, #faf8ff 0%, #f8fafc 42%, #f1f5f9 100%);
+          font-family: "Segoe UI", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
           line-height: 1.5;
           color: #0f172a;
         }
@@ -1803,8 +1903,19 @@ export default function AdminPage() {
           width: 100%;
           max-width: ${adminContentMaxWidth("workspace")};
           margin: 0 auto;
-          padding: 24px clamp(16px, 3vw, 24px) 40px;
+          padding: ${ADMIN_CONTENT_PADDING};
           box-sizing: border-box;
+        }
+        .admin-create-back {
+          color: #64748b;
+          font-weight: 600;
+          text-decoration: none;
+          font-size: 0.88rem;
+        }
+        .admin-create-back:hover { color: ${AVOTE_ACCENT}; text-decoration: underline; }
+        .admin-create-inline-link {
+          color: ${AVOTE_ACCENT};
+          font-weight: 700;
         }
         .admin-draft-banner {
           display: flex;
@@ -1815,14 +1926,14 @@ export default function AdminPage() {
           margin-bottom: 0.85rem;
           padding: 0.85rem 1rem;
           border-radius: 12px;
-          border: 1px solid #c7d2fe;
-          background: #eef2ff;
+          border: 1px solid #e9e0ff;
+          background: #f5f3ff;
         }
         .admin-draft-banner p {
           margin: 0;
           font-size: 0.9rem;
           font-weight: 600;
-          color: #312e81;
+          color: #4c1d95;
         }
         .admin-draft-actions {
           display: flex;
@@ -1833,8 +1944,8 @@ export default function AdminPage() {
           min-height: 36px;
           padding: 0.45rem 0.85rem;
           border-radius: 8px;
-          border: 1px solid #4338ca;
-          background: #4338ca;
+          border: 1px solid #c4b5fd;
+          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
           color: #fff;
           font-weight: 700;
           cursor: pointer;
@@ -1848,7 +1959,7 @@ export default function AdminPage() {
         .admin-mobile-tabs button {
           min-height: 42px;
           border-radius: 10px;
-          border: 1px solid #cbd5e1;
+          border: 1px solid #e9e0ff;
           background: #fff;
           color: #475569;
           font-weight: 700;
@@ -1856,9 +1967,9 @@ export default function AdminPage() {
           cursor: pointer;
         }
         .admin-mobile-tabs button.active {
-          border-color: #4f46e5;
-          background: #eef2ff;
-          color: #3730a3;
+          border-color: #c4b5fd;
+          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+          color: #fff;
         }
         .admin-create-grid {
           display: grid;
@@ -1878,11 +1989,11 @@ export default function AdminPage() {
           display: none;
         }
         .admin-section-card {
-          border-radius: 14px;
-          border: 1px solid #e2e8f0;
+          border-radius: 16px;
+          border: 1px solid #e9e0ff;
           background: #fff;
           padding: 1rem;
-          box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+          box-shadow: 0 2px 10px rgba(124, 58, 237, 0.05);
         }
         .admin-section-card--event-info.is-collapsed {
           padding: 0.75rem 1rem;
@@ -1928,13 +2039,13 @@ export default function AdminPage() {
         }
         .admin-event-info-chevron {
           flex-shrink: 0;
-          color: #64748b;
+          color: #7c3aed;
           font-size: 0.95rem;
           line-height: 1.4;
         }
         .admin-section-card--questions {
-          border-color: #93c5fd;
-          box-shadow: 0 2px 12px rgba(37, 99, 235, 0.08);
+          border-color: #ddd6fe;
+          box-shadow: 0 2px 12px rgba(124, 58, 237, 0.08);
         }
         .admin-questions-essential {
           margin: 0 0 0.28rem;
@@ -1942,9 +2053,9 @@ export default function AdminPage() {
           align-items: center;
           padding: 0.18rem 0.5rem;
           border-radius: 999px;
-          border: 1px solid #bfdbfe;
-          background: #eff6ff;
-          color: #1d4ed8;
+          border: 1px solid #ddd6fe;
+          background: #f5f3ff;
+          color: #6d28d9;
           font-size: 0.68rem;
           font-weight: 800;
           letter-spacing: 0.04em;
@@ -1955,6 +2066,7 @@ export default function AdminPage() {
           font-size: 1.02rem;
           font-weight: 800;
           letter-spacing: -0.02em;
+          color: #0f172a;
         }
         .admin-section-card--questions .admin-section-title {
           margin-bottom: 0.35rem;
@@ -1989,11 +2101,16 @@ export default function AdminPage() {
           min-height: 40px;
           padding: 0.58rem 0.95rem;
           border-radius: 10px;
-          border: 1px solid #2563eb;
-          background: #eff6ff;
-          color: #1e40af;
+          border: 1px solid #c4b5fd;
+          background: #f5f3ff;
+          color: #6d28d9;
           font-weight: 700;
           cursor: pointer;
+          transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+        }
+        .admin-add-question:hover {
+          background: #ede9fe;
+          border-color: #a78bfa;
         }
         .admin-question-list {
           display: flex;
@@ -2001,10 +2118,10 @@ export default function AdminPage() {
           gap: 0.75rem;
         }
         .admin-question-card {
-          border: 1px solid #dbe3ef;
-          border-radius: 12px;
+          border: 1px solid #e9e0ff;
+          border-radius: 14px;
           padding: 0.9rem;
-          background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+          background: linear-gradient(180deg, #ffffff 0%, #faf8ff 100%);
         }
         .admin-question-card.has-error {
           border-color: #fca5a5;
@@ -2059,6 +2176,7 @@ export default function AdminPage() {
           color: #64748b;
           font-weight: 500;
           line-height: 1.35;
+          overflow-wrap: anywhere;
         }
         .admin-question-toolbar {
           display: flex;
@@ -2070,12 +2188,17 @@ export default function AdminPage() {
           min-height: 36px;
           padding: 0.42rem 0.6rem;
           border-radius: 9px;
-          border: 1px solid #cbd5e1;
+          border: 1px solid #e9e0ff;
           background: #fff;
           color: #334155;
           font-size: 0.78rem;
           font-weight: 700;
           cursor: pointer;
+        }
+        .admin-q-tool:hover:not(:disabled) {
+          border-color: #c4b5fd;
+          color: #6d28d9;
+          background: #faf5ff;
         }
         .admin-q-tool:disabled {
           opacity: 0.45;
@@ -2094,7 +2217,7 @@ export default function AdminPage() {
         }
         .admin-question-separator {
           height: 1px;
-          background: #eef2f7;
+          background: #ede9fe;
           margin: 0.15rem 0 0.85rem;
         }
         .admin-type-grid {
@@ -2110,7 +2233,7 @@ export default function AdminPage() {
           align-items: start;
           padding: 0.65rem 0.75rem;
           border-radius: 12px;
-          border: 1px solid #e2e8f0;
+          border: 1px solid #e9e0ff;
           background: #fff;
           cursor: pointer;
           transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease;
@@ -2118,11 +2241,26 @@ export default function AdminPage() {
         .admin-type-card input {
           grid-row: 1 / span 2;
           margin-top: 0.2rem;
+          accent-color: ${AVOTE_ACCENT};
         }
         .admin-type-card-label {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.4rem;
           font-size: 0.9rem;
           font-weight: 800;
           color: #0f172a;
+        }
+        .admin-type-card-icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 1.5rem;
+          height: 1.5rem;
+          border-radius: 8px;
+          background: #f5f3ff;
+          color: ${AVOTE_ACCENT};
+          flex-shrink: 0;
         }
         .admin-type-card-help {
           font-size: 0.78rem;
@@ -2130,25 +2268,29 @@ export default function AdminPage() {
           line-height: 1.35;
         }
         .admin-type-card.is-selected {
-          border-color: #818cf8;
-          background: #eef2ff;
-          box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+          border-color: #c4b5fd;
+          background: #f5f3ff;
+          box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+        }
+        .admin-type-card.is-selected .admin-type-card-icon {
+          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+          color: #fff;
         }
         .admin-option-row {
           display: flex;
           gap: 0.55rem;
           align-items: center;
           min-height: 52px;
-          border: 1px solid #dbe4ef;
+          border: 1px solid #e9e0ff;
           border-radius: 12px;
-          background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+          background: linear-gradient(180deg, #ffffff 0%, #faf8ff 100%);
           padding: 0.45rem 0.5rem 0.45rem 0.6rem;
           transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease, background-color .18s ease;
           animation: adminOptionAppear .2s ease-out;
         }
         .admin-option-row:hover {
-          border-color: #c7d2fe;
-          box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+          border-color: #c4b5fd;
+          box-shadow: 0 6px 16px rgba(124, 58, 237, 0.08);
           transform: translateY(-1px);
           background: #fff;
         }
@@ -2163,7 +2305,7 @@ export default function AdminPage() {
           width: 18px;
           height: 18px;
           flex-shrink: 0;
-          border: 2px solid #cbd5e1;
+          border: 2px solid #c4b5fd;
           background: #fff;
           box-sizing: border-box;
           position: relative;
@@ -2175,8 +2317,8 @@ export default function AdminPage() {
           position: absolute;
           inset: 4px;
           border-radius: 999px;
-          background: #93c5fd;
-          opacity: 0.9;
+          background: #a78bfa;
+          opacity: 0.95;
         }
         .admin-option-indicator.checkbox { border-radius: 5px; }
         .admin-option-indicator.checkbox::after {
@@ -2186,7 +2328,7 @@ export default function AdminPage() {
           top: 1px;
           width: 5px;
           height: 9px;
-          border: solid #60a5fa;
+          border: solid #7c3aed;
           border-width: 0 2px 2px 0;
           transform: rotate(45deg);
         }
@@ -2204,8 +2346,8 @@ export default function AdminPage() {
           line-height: 1.35;
         }
         .admin-option-row:focus-within {
-          border-color: #2563eb;
-          box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+          border-color: ${AVOTE_ACCENT};
+          box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.14);
           background: #fff;
         }
         .admin-option-input::placeholder {
@@ -2237,8 +2379,17 @@ export default function AdminPage() {
           margin: 0 0 0.75rem;
           padding: 0.7rem;
           border-radius: 10px;
-          border: 1px solid #dbeafe;
-          background: #eff6ff;
+          border: 1px solid #e9e0ff;
+          background: #f5f3ff;
+        }
+        .admin-create-page .admin-form-builder {
+          border-color: #e9e0ff;
+          background: #faf8ff;
+        }
+        .admin-create-page .admin-form-builder-title { color: #4c1d95; }
+        .admin-create-page .admin-form-builder-hint { color: #6d28d9; }
+        .admin-create-page .admin-form-builder-add-row button {
+          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
         }
         .admin-option-actions {
           display: flex;
@@ -2251,17 +2402,17 @@ export default function AdminPage() {
           min-height: 40px;
           padding: 0.62rem 0.95rem;
           border-radius: 10px;
-          border: 1px dashed #93c5fd;
-          background: #f8fbff;
-          color: #1d4ed8;
+          border: 1px dashed #c4b5fd;
+          background: #faf8ff;
+          color: #6d28d9;
           font-size: 0.9rem;
           font-weight: 700;
           cursor: pointer;
           transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
         }
         .admin-option-add-btn:hover {
-          background: #eff6ff;
-          border-color: #60a5fa;
+          background: #f5f3ff;
+          border-color: #a78bfa;
           transform: translateY(-1px);
         }
         .admin-bulk-btn {
@@ -2269,19 +2420,23 @@ export default function AdminPage() {
           min-height: 40px;
           padding: 0.58rem 0.8rem;
           border-radius: 10px;
-          border: 1px solid #c7d2fe;
+          border: 1px solid #e9e0ff;
           background: #fff;
-          color: #4338ca;
+          color: #6d28d9;
           font-size: 0.86rem;
           font-weight: 700;
           cursor: pointer;
+        }
+        .admin-bulk-btn:hover {
+          border-color: #c4b5fd;
+          background: #faf5ff;
         }
         .admin-bulk-panel {
           margin-top: 0.6rem;
           padding: 0.85rem;
           border-radius: 10px;
-          border: 1px solid #c7d2fe;
-          background: #f8fafc;
+          border: 1px solid #e9e0ff;
+          background: #faf8ff;
         }
         .admin-bulk-panel p {
           margin: 0 0 0.5rem;
@@ -2298,8 +2453,8 @@ export default function AdminPage() {
           padding: 0.52rem 0.9rem;
           font-size: 0.88rem;
           border-radius: 10px;
-          border: 1px solid #4f46e5;
-          background: #4f46e5;
+          border: 1px solid #c4b5fd;
+          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
           color: #fff;
           font-weight: 700;
           cursor: pointer;
@@ -2316,16 +2471,25 @@ export default function AdminPage() {
         }
         .admin-create-cta {
           width: 100%;
-          border: none;
+          border: 1px solid #c4b5fd;
           border-radius: 10px;
           min-height: 44px;
           padding: 0.72rem 1.1rem;
-          background: linear-gradient(180deg, #2563eb, #1d4ed8);
+          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
           color: #fff;
           font-weight: 800;
           font-size: 1rem;
           cursor: pointer;
-          box-shadow: 0 10px 26px rgba(37, 99, 235, 0.3);
+          box-shadow: 0 10px 26px rgba(124, 58, 237, 0.28);
+          transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+        }
+        .admin-create-cta:hover:not(:disabled) {
+          filter: brightness(1.03);
+          box-shadow: 0 12px 28px rgba(124, 58, 237, 0.34);
+        }
+        .admin-create-cta:disabled {
+          opacity: 0.7;
+          cursor: not-allowed;
         }
         .admin-create-cta.desktop { display: none; }
         .admin-footnote {
@@ -2340,16 +2504,16 @@ export default function AdminPage() {
           gap: 0.75rem;
         }
         .admin-side-card {
-          border-radius: 14px;
-          border: 1px solid #e2e8f0;
+          border-radius: 16px;
+          border: 1px solid #e9e0ff;
           background: #fff;
           padding: 0.95rem;
-          box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+          box-shadow: 0 2px 10px rgba(124, 58, 237, 0.05);
         }
         .admin-side-kicker {
           margin: 0 0 0.35rem;
           font-size: 0.73rem;
-          color: #64748b;
+          color: ${AVOTE_ACCENT};
           text-transform: uppercase;
           letter-spacing: 0.08em;
           font-weight: 800;
@@ -2383,8 +2547,12 @@ export default function AdminPage() {
         .admin-create-page input:focus-visible,
         .admin-create-page textarea:focus-visible,
         .admin-create-page select:focus-visible {
-          border-color: #93c5fd !important;
-          box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
+          border-color: #c4b5fd !important;
+          box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.14);
+        }
+        .admin-visibility-fieldset input[type="radio"],
+        .admin-visibility-fieldset input[type="checkbox"] {
+          accent-color: ${AVOTE_ACCENT};
         }
         @media (min-width: 980px) {
           .admin-mobile-tabs { display: none; }
@@ -2405,7 +2573,7 @@ export default function AdminPage() {
           .admin-side-sticky {
             position: static;
           }
-          .admin-create-cta.desktop { display: inline-flex; justify-content: center; }
+          .admin-create-cta.desktop { display: inline-flex; justify-content: center; align-items: center; }
           .admin-create-cta.mobile { display: none; }
           .admin-question-card {
             padding: 1rem;
@@ -2446,6 +2614,9 @@ export default function AdminPage() {
           }
           .admin-question-toolbar {
             width: 100%;
+          }
+          .admin-type-card-label {
+            font-size: 0.86rem;
           }
         }
         @keyframes adminOptionAppear {

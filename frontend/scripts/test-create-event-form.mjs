@@ -66,6 +66,14 @@ function memoryStorage() {
 test("5 types documentés", () => {
   assert.equal(QUESTION_TYPE_META.length, 5);
   assert.ok(QUESTION_TYPE_META.every((t) => t.label && t.help && t.type));
+  assert.equal(
+    QUESTION_TYPE_META.find((t) => t.type === "LEAD")?.label,
+    "Formulaire de contact",
+  );
+  assert.equal(
+    QUESTION_TYPE_META.find((t) => t.type === "MULTIPLE_CHOICE")?.label,
+    "Choix multiples",
+  );
 });
 
 test("Lead préremplit Oui/Non si options vides", () => {
@@ -315,6 +323,9 @@ test("page création : patterns UX présents", () => {
   assert.match(src, /moveItem|réorganiser|Monter|Descendre/i);
   assert.match(src, /mobilePanel|Formulaire|Aperçu/);
   assert.match(src, /QUESTION_TYPE_META|admin-type-card/);
+  assert.match(src, /QuestionTypeIcon|admin-type-card-icon/);
+  assert.match(src, /#7c3aed|AVOTE_ACCENT/);
+  assert.match(src, /formulaires de contact|formulaire de contact/);
   assert.match(src, /adminContentMaxWidth|max-width:\s*\$\{adminContentMaxWidth/);
   assert.match(src, /validateCreateEventForm/);
   assert.match(src, /visibilityIntent|create-visibility/);

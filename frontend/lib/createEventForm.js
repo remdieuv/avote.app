@@ -121,12 +121,12 @@ export const QUESTION_TYPE_META = [
   },
   {
     type: "MULTIPLE_CHOICE",
-    label: "Choix multiple",
+    label: "Choix multiples",
     help: "Plusieurs réponses possibles.",
   },
   {
     type: "LEAD",
-    label: "Lead",
+    label: "Formulaire de contact",
     help: "Oui/Non + formulaire de contact après le déclencheur.",
   },
   {
