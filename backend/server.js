@@ -54,6 +54,12 @@ const {
   assertPollOwnedBy,
 } = require("./lib/eventAccess");
 const {
+  buildAccountAnalyticsPayload,
+  buildAccountAnalyticsCsv,
+  resolveAccountAnalyticsRange,
+  toReadonlyAccountAnalyticsPayload,
+} = require("./lib/accountAnalytics");
+const {
   EVENT_VISIBILITY,
   eventLandingRobots,
   validateVisibilityChange,
@@ -740,6 +746,15 @@ const inviteRedeemLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Trop de tentatives de code. Réessayez plus tard." },
+});
+
+/** Tableau de bord compte — consultation readonly via token (anti-énumération / brute-force). */
+const accountAnalyticsShareLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Trop de requêtes. Réessayez plus tard." },
 });
 
 /** CORS navigateur → API (www + localhost + Previews Vercel AVOTE uniquement). */
@@ -13331,7 +13346,15 @@ function verifyShareToken(token) {
   const [encoded, sig] = token.split(".");
   if (!encoded || !sig) return null;
   const expected = crypto.createHmac("sha256", SHARE_TOKEN_SECRET).update(encoded).digest("base64url");
-  if (sig !== expected) return null;
+  try {
+    const sigBuf = Buffer.from(String(sig));
+    const expectedBuf = Buffer.from(String(expected));
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
   try {
     const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
     if (!payload || typeof payload !== "object") return null;
@@ -13344,195 +13367,59 @@ function verifyShareToken(token) {
   }
 }
 
-async function buildAccountAnalyticsPayload(userId, from, to) {
-  const events = await prisma.event.findMany({
-    where: {
-      userId,
-      ...(from || to
-        ? {
-            createdAt: {
-              ...(from ? { gte: from } : {}),
-              ...(to ? { lte: to } : {}),
-            },
-          }
-        : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    include: {
-      polls: {
-        select: {
-          id: true,
-          type: true,
-          leadEnabled: true,
-        },
-      },
-      leads: {
-        select: { id: true },
-      },
-    },
-  });
-
-  const pollIds = events.flatMap((e) => e.polls.map((p) => p.id));
-  const votes = pollIds.length
-    ? await prisma.vote.findMany({
-        where: {
-          pollId: { in: pollIds },
-          ...(from || to
-            ? {
-                createdAt: {
-                  ...(from ? { gte: from } : {}),
-                  ...(to ? { lte: to } : {}),
-                },
-              }
-            : {}),
-        },
-        select: { pollId: true, voterSessionId: true },
-      })
-    : [];
-
-  /** @type {Map<string, string>} */
-  const pollToEvent = new Map();
-  /** @type {Map<string, string>} */
-  const pollToType = new Map();
-  for (const ev of events) {
-    for (const p of ev.polls) {
-      pollToEvent.set(p.id, ev.id);
-      const t = String(p.type || "").toUpperCase();
-      const typeNormalized =
-        t === "CONTEST_ENTRY"
-          ? "contest"
-          : t === "QUIZ"
-            ? "quiz"
-            : p.leadEnabled
-              ? "lead"
-              : t === "MULTIPLE_CHOICE"
-                ? "multiple"
-                : "single";
-      pollToType.set(p.id, typeNormalized);
-    }
+function parseAccountAnalyticsRequestFilters(source) {
+  const src = source && typeof source === "object" ? source : {};
+  const preset = typeof src.preset === "string" ? src.preset.trim() : "";
+  const fromRaw = typeof src.from === "string" ? src.from.trim() : "";
+  const toRaw = typeof src.to === "string" ? src.to.trim() : "";
+  const eventId = typeof src.eventId === "string" ? src.eventId.trim() : "";
+  const range = resolveAccountAnalyticsRange(preset, fromRaw, toRaw);
+  if (range.from && range.to && range.from > range.to) {
+    const err = new Error("La période est invalide (from > to).");
+    err.status = 400;
+    throw err;
   }
-
-  /** @type {Map<string, number>} */
-  const votesByEvent = new Map();
-  /** @type {Map<string, Set<string>>} */
-  const participantsByEvent = new Map();
-  /** @type {Map<string, {votes:number, sessions:Set<string>} >} */
-  const benchmarkByType = new Map();
-  for (const ev of events) participantsByEvent.set(ev.id, new Set());
-  for (const v of votes) {
-    const eid = pollToEvent.get(v.pollId);
-    if (!eid) continue;
-    votesByEvent.set(eid, (votesByEvent.get(eid) || 0) + 1);
-    participantsByEvent.get(eid)?.add(v.voterSessionId);
-    const type = pollToType.get(v.pollId) || "single";
-    const item = benchmarkByType.get(type) || { votes: 0, sessions: new Set() };
-    item.votes += 1;
-    item.sessions.add(v.voterSessionId);
-    benchmarkByType.set(type, item);
+  if (fromRaw && !range.from && (!preset || preset === "custom" || /^d{4}-d{2}-d{2}$/.test(fromRaw) || fromRaw.includes("T"))) {
+    const err = new Error("Paramètre from invalide.");
+    err.status = 400;
+    throw err;
   }
-
-  const eventRows = events.map((ev) => {
-    const participants = participantsByEvent.get(ev.id)?.size || 0;
-    const voteCount = votesByEvent.get(ev.id) || 0;
-    const leadsCount = Array.isArray(ev.leads) ? ev.leads.length : 0;
-    const participationRatePct =
-      participants > 0 ? Math.round((voteCount / participants) * 10) / 10 : 0;
-    const leadConversionPct =
-      participants > 0 ? Math.round((leadsCount / participants) * 1000) / 10 : 0;
-    return {
-      id: ev.id,
-      title: ev.title,
-      slug: ev.slug,
-      createdAt: ev.createdAt.toISOString(),
-      pollCount: ev.polls.length,
-      participants,
-      voteCount,
-      leadsCount,
-      participationRatePct,
-      leadConversionPct,
-    };
-  });
-
-  const totalEvents = eventRows.length;
-  const totalVotes = eventRows.reduce((s, e) => s + e.voteCount, 0);
-  const totalParticipants = eventRows.reduce((s, e) => s + e.participants, 0);
-  const totalLeads = eventRows.reduce((s, e) => s + e.leadsCount, 0);
-  const avgParticipationRatePct =
-    totalEvents > 0
-      ? Math.round((eventRows.reduce((s, e) => s + e.participationRatePct, 0) / totalEvents) * 10) / 10
-      : 0;
-  const avgLeadConversionPct =
-    totalEvents > 0
-      ? Math.round((eventRows.reduce((s, e) => s + e.leadConversionPct, 0) / totalEvents) * 10) / 10
-      : 0;
-
-  const bestPerformer =
-    [...eventRows].sort((a, b) => b.participationRatePct - a.participationRatePct)[0] || null;
-
-  const monthlyMap = new Map();
-  for (const e of eventRows) {
-    const d = new Date(e.createdAt);
-    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-    const m = monthlyMap.get(key) || {
-      month: key,
-      eventsCount: 0,
-      votes: 0,
-      participants: 0,
-      leads: 0,
-    };
-    m.eventsCount += 1;
-    m.votes += e.voteCount;
-    m.participants += e.participants;
-    m.leads += e.leadsCount;
-    monthlyMap.set(key, m);
+  if (toRaw && !range.to && (!preset || preset === "custom" || /^d{4}-d{2}-d{2}$/.test(toRaw) || toRaw.includes("T"))) {
+    const err = new Error("Paramètre to invalide.");
+    err.status = 400;
+    throw err;
   }
-  const monthlyEvolution = [...monthlyMap.values()].sort((a, b) => a.month.localeCompare(b.month));
-
-  const benchmarks = [...benchmarkByType.entries()].map(([type, x]) => ({
-    type,
-    avgVotesPerParticipant: x.sessions.size > 0 ? Math.round((x.votes / x.sessions.size) * 10) / 10 : 0,
-    participants: x.sessions.size,
-    votes: x.votes,
-  }));
-
   return {
-    summary: {
-      totalEvents,
-      totalVotes,
-      totalParticipants,
-      totalLeads,
-      avgParticipationRatePct,
-      avgLeadConversionPct,
-    },
-    bestPerformer,
-    monthlyEvolution,
-    benchmarks,
-    events: eventRows,
+    preset: range.preset,
+    from: range.from,
+    to: range.to,
+    fromRaw: range.fromYmd || fromRaw || null,
+    toRaw: range.toYmd || toRaw || null,
+    eventId: eventId || null,
   };
 }
 
 app.get("/analytics/account", requireAuth, async (req, res) => {
   try {
-    const fromRaw = typeof req.query.from === "string" ? req.query.from.trim() : "";
-    const toRaw = typeof req.query.to === "string" ? req.query.to.trim() : "";
-    const from = fromRaw ? new Date(fromRaw) : null;
-    const to = toRaw ? new Date(toRaw) : null;
-    if (from && Number.isNaN(from.getTime())) {
-      return res.status(400).json({ error: "Paramètre from invalide." });
-    }
-    if (to && Number.isNaN(to.getTime())) {
-      return res.status(400).json({ error: "Paramètre to invalide." });
-    }
-    if (from && to && from > to) {
-      return res.status(400).json({ error: "La période est invalide (from > to)." });
-    }
-
-    const payload = await buildAccountAnalyticsPayload(req.userId, from, to);
+    const filters = parseAccountAnalyticsRequestFilters(req.query);
+    const payload = await buildAccountAnalyticsPayload(prisma, req.userId, {
+      from: filters.from,
+      to: filters.to,
+      eventId: filters.eventId,
+    });
     return res.json({
-      filters: { from: fromRaw || null, to: toRaw || null },
+      filters: {
+        preset: filters.preset,
+        from: filters.fromRaw,
+        to: filters.toRaw,
+        eventId: filters.eventId,
+        timeZone: "Europe/Paris",
+        excludeTestEvents: true,
+      },
       ...payload,
     });
   } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
     console.error("analytics/account", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
@@ -13542,28 +13429,26 @@ app.post("/analytics/account/share-link", requireAuth, async (req, res) => {
   try {
     const body = req.body ?? {};
     const expiresInHoursRaw = Number(body.expiresInHours ?? 168);
-    const expiresInHours = Math.min(24 * 30, Math.max(1, Number.isFinite(expiresInHoursRaw) ? Math.floor(expiresInHoursRaw) : 168));
-    const fromRaw = typeof body.from === "string" ? body.from.trim() : "";
-    const toRaw = typeof body.to === "string" ? body.to.trim() : "";
-    const from = fromRaw ? new Date(fromRaw) : null;
-    const to = toRaw ? new Date(toRaw) : null;
-    if (from && Number.isNaN(from.getTime())) {
-      return res.status(400).json({ error: "Paramètre from invalide." });
-    }
-    if (to && Number.isNaN(to.getTime())) {
-      return res.status(400).json({ error: "Paramètre to invalide." });
-    }
-    if (from && to && from > to) {
-      return res.status(400).json({ error: "La période est invalide (from > to)." });
-    }
+    const expiresInHours = Math.min(
+      24 * 30,
+      Math.max(1, Number.isFinite(expiresInHoursRaw) ? Math.floor(expiresInHoursRaw) : 168),
+    );
+    const filters = parseAccountAnalyticsRequestFilters(body);
+    await buildAccountAnalyticsPayload(prisma, req.userId, {
+      from: filters.from,
+      to: filters.to,
+      eventId: filters.eventId,
+    });
     const exp = Date.now() + expiresInHours * 60 * 60 * 1000;
     const shareId = crypto.randomUUID();
     const token = signSharePayload({
       sid: shareId,
       uid: req.userId,
       exp,
-      from: fromRaw || null,
-      to: toRaw || null,
+      from: filters.fromRaw,
+      to: filters.toRaw,
+      preset: filters.preset,
+      eventId: filters.eventId,
     });
     await prisma.accountReportShareToken.create({
       data: {
@@ -13571,8 +13456,8 @@ app.post("/analytics/account/share-link", requireAuth, async (req, res) => {
         userId: req.userId,
         tokenHash: hashShareToken(token),
         expiresAt: new Date(exp),
-        fromDate: from ? from : null,
-        toDate: to ? to : null,
+        fromDate: filters.from || null,
+        toDate: filters.to || null,
       },
     });
     return res.json({
@@ -13582,60 +13467,90 @@ app.post("/analytics/account/share-link", requireAuth, async (req, res) => {
       readonlyUrl: `/report/account/${encodeURIComponent(token)}`,
     });
   } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
     console.error("analytics/account/share-link", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
 
-app.get("/analytics/account/shared/:token", async (req, res) => {
-  try {
-    const token = String(req.params.token || "").trim();
-    const payload = verifyShareToken(token);
-    if (!payload) {
-      return res.status(401).json({ error: "Lien invalide ou expiré." });
+app.get(
+  "/analytics/account/shared/:token",
+  accountAnalyticsShareLimiter,
+  async (req, res) => {
+    try {
+      const token = String(req.params.token || "").trim();
+      const payload = verifyShareToken(token);
+      if (!payload) {
+        return res.status(401).json({ error: "Lien invalide ou expiré." });
+      }
+      const sid = typeof payload.sid === "string" ? payload.sid.trim() : "";
+      if (!sid) {
+        return res.status(401).json({ error: "Lien invalide ou expiré." });
+      }
+      const share = await prisma.accountReportShareToken.findUnique({
+        where: { id: sid },
+        select: {
+          id: true,
+          userId: true,
+          tokenHash: true,
+          revokedAt: true,
+          expiresAt: true,
+          fromDate: true,
+          toDate: true,
+        },
+      });
+      if (!share) {
+        return res.status(401).json({ error: "Lien invalide ou expiré." });
+      }
+      if (share.revokedAt) {
+        return res.status(401).json({ error: "Lien révoqué." });
+      }
+      if (new Date(share.expiresAt).getTime() < Date.now()) {
+        return res.status(401).json({ error: "Lien expiré." });
+      }
+      const expectedHash = hashShareToken(token);
+      try {
+        const a = Buffer.from(String(share.tokenHash || ""), "utf8");
+        const b = Buffer.from(String(expectedHash || ""), "utf8");
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+          return res.status(401).json({ error: "Lien invalide ou expiré." });
+        }
+      } catch {
+        return res.status(401).json({ error: "Lien invalide ou expiré." });
+      }
+
+      const filters = parseAccountAnalyticsRequestFilters({
+        preset: typeof payload.preset === "string" ? payload.preset : "",
+        from: typeof payload.from === "string" ? payload.from : "",
+        to: typeof payload.to === "string" ? payload.to : "",
+        eventId: typeof payload.eventId === "string" ? payload.eventId : "",
+      });
+      const data = await buildAccountAnalyticsPayload(prisma, share.userId, {
+        from: filters.from,
+        to: filters.to,
+        eventId: filters.eventId,
+      });
+      const readonly = toReadonlyAccountAnalyticsPayload(data);
+      return res.json({
+        readonly: true,
+        expiresAt: new Date(share.expiresAt).toISOString(),
+        filters: {
+          preset: filters.preset,
+          from: filters.fromRaw,
+          to: filters.toRaw,
+          eventId: filters.eventId,
+          timeZone: "Europe/Paris",
+          excludeTestEvents: true,
+        },
+        ...readonly,
+      });
+    } catch (e) {
+      if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
+      console.error("analytics/account/shared/:token", e);
+      return res.status(500).json({ error: "Erreur serveur." });
     }
-    const sid = typeof payload.sid === "string" ? payload.sid.trim() : "";
-    if (!sid) {
-      return res.status(401).json({ error: "Lien invalide ou expiré." });
-    }
-    const share = await prisma.accountReportShareToken.findUnique({
-      where: { id: sid },
-      select: {
-        id: true,
-        userId: true,
-        tokenHash: true,
-        revokedAt: true,
-        expiresAt: true,
-        fromDate: true,
-        toDate: true,
-      },
-    });
-    if (!share) {
-      return res.status(401).json({ error: "Lien invalide ou expiré." });
-    }
-    if (share.revokedAt) {
-      return res.status(401).json({ error: "Lien révoqué." });
-    }
-    if (new Date(share.expiresAt).getTime() < Date.now()) {
-      return res.status(401).json({ error: "Lien expiré." });
-    }
-    if (share.tokenHash !== hashShareToken(token)) {
-      return res.status(401).json({ error: "Lien invalide ou expiré." });
-    }
-    const from = payload.from ? new Date(payload.from) : null;
-    const to = payload.to ? new Date(payload.to) : null;
-    const data = await buildAccountAnalyticsPayload(share.userId, from, to);
-    return res.json({
-      readonly: true,
-      expiresAt: new Date(share.expiresAt).toISOString(),
-      filters: { from: payload.from || null, to: payload.to || null },
-      ...data,
-    });
-  } catch (e) {
-    console.error("analytics/account/shared/:token", e);
-    return res.status(500).json({ error: "Erreur serveur." });
-  }
-});
+  },
+);
 
 app.get("/analytics/account/share-links", requireAuth, async (req, res) => {
   try {
@@ -13699,103 +13614,20 @@ app.post("/analytics/account/share-links/:shareId/revoke", requireAuth, async (r
 
 app.get("/analytics/account/export.csv", requireAuth, async (req, res) => {
   try {
-    const fromRaw = typeof req.query.from === "string" ? req.query.from.trim() : "";
-    const toRaw = typeof req.query.to === "string" ? req.query.to.trim() : "";
-    const from = fromRaw ? new Date(fromRaw) : null;
-    const to = toRaw ? new Date(toRaw) : null;
-    const events = await prisma.event.findMany({
-      where: {
-        userId: req.userId,
-        ...(from || to
-          ? {
-              createdAt: {
-                ...(from ? { gte: from } : {}),
-                ...(to ? { lte: to } : {}),
-              },
-            }
-          : {}),
-      },
-      orderBy: { createdAt: "desc" },
-      include: {
-        polls: { select: { id: true } },
-        leads: { select: { id: true } },
-      },
+    const filters = parseAccountAnalyticsRequestFilters(req.query);
+    const payload = await buildAccountAnalyticsPayload(prisma, req.userId, {
+      from: filters.from,
+      to: filters.to,
+      eventId: filters.eventId,
     });
-    const pollIds = events.flatMap((e) => e.polls.map((p) => p.id));
-    const votes = pollIds.length
-      ? await prisma.vote.findMany({
-          where: {
-            pollId: { in: pollIds },
-            ...(from || to
-              ? {
-                  createdAt: {
-                    ...(from ? { gte: from } : {}),
-                    ...(to ? { lte: to } : {}),
-                  },
-                }
-              : {}),
-          },
-          select: { pollId: true, voterSessionId: true },
-        })
-      : [];
-    const pollToEvent = new Map();
-    for (const ev of events) for (const p of ev.polls) pollToEvent.set(p.id, ev.id);
-    const votesByEvent = new Map();
-    const participantsByEvent = new Map();
-    for (const ev of events) participantsByEvent.set(ev.id, new Set());
-    for (const v of votes) {
-      const eid = pollToEvent.get(v.pollId);
-      if (!eid) continue;
-      votesByEvent.set(eid, (votesByEvent.get(eid) || 0) + 1);
-      participantsByEvent.get(eid)?.add(v.voterSessionId);
-    }
-    const esc = (v) => {
-      const s = String(v ?? "");
-      if (/[;"\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-      return s;
-    };
-    const rows = [];
-    rows.push(
-      [
-        "event_id",
-        "event_title",
-        "event_slug",
-        "created_at",
-        "poll_count",
-        "participants",
-        "votes",
-        "leads",
-        "participation_rate",
-        "lead_conversion_pct",
-      ].join(";"),
-    );
-    for (const ev of events) {
-      const participants = participantsByEvent.get(ev.id)?.size || 0;
-      const voteCount = votesByEvent.get(ev.id) || 0;
-      const leads = ev.leads.length;
-      const participationRate = participants > 0 ? Math.round((voteCount / participants) * 10) / 10 : 0;
-      const leadConversionPct =
-        participants > 0 ? Math.round((leads / participants) * 1000) / 10 : 0;
-      rows.push(
-        [
-          esc(ev.id),
-          esc(ev.title),
-          esc(ev.slug),
-          esc(ev.createdAt.toISOString()),
-          String(ev.polls.length),
-          String(participants),
-          String(voteCount),
-          String(leads),
-          String(participationRate),
-          String(leadConversionPct),
-        ].join(";"),
-      );
-    }
-    const filename = "avote-account-analytics.csv";
+    const csv = buildAccountAnalyticsCsv(payload);
+    const filename = "avote-tableau-de-bord.csv";
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-    return res.send("\ufeff" + rows.join("\n"));
+    res.setHeader("Cache-Control", "no-store");
+    return res.send("\ufeff" + csv);
   } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message || "Erreur." });
     console.error("analytics/account/export.csv", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
