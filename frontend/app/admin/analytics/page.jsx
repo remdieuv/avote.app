@@ -43,6 +43,7 @@ export default function AdminAccountAnalyticsPage() {
   const [deleteAllBusy, setDeleteAllBusy] = useState(false);
   const [copyFlashId, setCopyFlashId] = useState(null);
   const [exportBusy, setExportBusy] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [exportError, setExportError] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -102,6 +103,18 @@ export default function AdminAccountAnalyticsPage() {
     void loadShareLinks();
   }, []);
 
+  useEffect(() => {
+    if (!exportOpen) return undefined;
+    const onDoc = (e) => {
+      if (!exportRef.current) return;
+      if (!exportRef.current.contains(/** @type {Node} */ (e.target))) {
+        setExportOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [exportOpen]);
+
   const summary = data.summary;
   const events = data.events;
   const monthly = data.activityEvolution;
@@ -121,25 +134,59 @@ export default function AdminAccountAnalyticsPage() {
     setEventId("");
   };
 
-  const downloadCsv = async () => {
-    setExportBusy(true);
-    setExportError(null);
-    try {
+  /**
+   * @param {"csv"|"xlsx"} kind
+   * @param {"complet"|"filtres"} scope
+   */
+  function buildExportUrl(kind, scope) {
+    const base = `${apiBaseBrowser()}/analytics/account/export.${kind}`;
+    const params = new URLSearchParams();
+    if (scope === "complet") {
+      params.set("scope", "complet");
+    } else {
       const qs = buildAccountDashboardQuery({
         preset: periodPreset,
         eventId,
-      }).toString();
-      const res = await adminFetch(
-        `${apiBaseBrowser()}/analytics/account/export.csv${qs ? `?${qs}` : ""}`,
-      );
+      });
+      qs.forEach((value, key) => params.set(key, value));
+    }
+    const qs = params.toString();
+    return qs ? `${base}?${qs}` : base;
+  }
+
+  /**
+   * @param {"csv"|"xlsx"} kind
+   * @param {"complet"|"filtres"} scope
+   */
+  const downloadExport = async (kind, scope) => {
+    if (exportBusy) return;
+    setExportBusy(true);
+    setExportOpen(false);
+    setExportError(null);
+    try {
+      const res = await adminFetch(buildExportUrl(kind, scope));
+      const contentType = String(res.headers.get("content-type") || "");
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
+        const body = contentType.includes("json")
+          ? await res.json().catch(() => ({}))
+          : {};
         throw new Error(mapApiError(body, res.status));
+      }
+      if (contentType.includes("json")) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.error || "Export impossible.");
       }
       const blob = await res.blob();
       const cd = res.headers.get("content-disposition") || "";
-      const match = /filename="([^"]+)"/i.exec(cd);
-      const filename = match?.[1] || "avote-tableau-de-bord.csv";
+      const match = /filename="?([^";]+)"?/i.exec(cd);
+      const fallbackStamp = new Date().toLocaleDateString("en-CA", {
+        timeZone: "Europe/Paris",
+      });
+      const filename =
+        match?.[1] ||
+        (kind === "xlsx"
+          ? `avote-tableau-de-bord-${fallbackStamp}.xlsx`
+          : `avote-tableau-de-bord-${fallbackStamp}.csv`);
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objectUrl;
@@ -295,14 +342,84 @@ export default function AdminAccountAnalyticsPage() {
             <button
               type="button"
               className="av-dash-export"
-              onClick={downloadCsv}
-              disabled={exportBusy}
+              aria-expanded={exportOpen}
+              aria-haspopup="menu"
+              onClick={() => setExportOpen((v) => !v)}
+              disabled={exportBusy || loading}
             >
               {exportBusy ? "Export…" : "Exporter"}
               <span aria-hidden style={{ marginLeft: "0.35rem" }}>
                 ▾
               </span>
             </button>
+            {exportOpen ? (
+              <div className="av-dash-export-menu" role="menu">
+                <div className="av-dash-export-group">
+                  <p className="av-dash-export-group-title">Excel (.xlsx)</p>
+                  {activeFiltersCount > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={exportBusy}
+                        onClick={() => void downloadExport("xlsx", "complet")}
+                      >
+                        Toutes les données
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={exportBusy}
+                        onClick={() => void downloadExport("xlsx", "filtres")}
+                      >
+                        Données correspondant aux filtres
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={exportBusy}
+                      onClick={() => void downloadExport("xlsx", "complet")}
+                    >
+                      Télécharger
+                    </button>
+                  )}
+                </div>
+                <div className="av-dash-export-group">
+                  <p className="av-dash-export-group-title">CSV (.csv)</p>
+                  {activeFiltersCount > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={exportBusy}
+                        onClick={() => void downloadExport("csv", "complet")}
+                      >
+                        Toutes les données
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={exportBusy}
+                        onClick={() => void downloadExport("csv", "filtres")}
+                      >
+                        Données correspondant aux filtres
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={exportBusy}
+                      onClick={() => void downloadExport("csv", "complet")}
+                    >
+                      Télécharger
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : null}
           </div>
         }
       />

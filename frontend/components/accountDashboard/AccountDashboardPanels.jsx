@@ -371,6 +371,31 @@ export function accountDashboardCss(maxWidth, padding) {
     box-shadow: 0 8px 18px rgba(124, 58, 237, 0.22);
   }
   .av-dash-export:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+  .av-dash-export-menu {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
+    min-width: 260px; padding: 0.35rem; border-radius: 12px;
+    border: 1px solid #e9e0ff; background: #fff;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
+    display: grid; gap: 0.15rem;
+  }
+  .av-dash-export-group {
+    padding: 0.35rem 0; border-bottom: 1px solid #ede9fe;
+  }
+  .av-dash-export-group:last-child { border-bottom: 0; }
+  .av-dash-export-group-title {
+    margin: 0; padding: 0.35rem 0.85rem 0.15rem;
+    font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em;
+    text-transform: uppercase; color: ${ACCENT};
+  }
+  .av-dash-export-menu button {
+    display: block; width: 100%; text-align: left; border: 0; background: transparent;
+    padding: 0.55rem 0.65rem; border-radius: 8px; cursor: pointer;
+    color: #1e1b4b; font-size: 0.875rem; font-weight: 650;
+  }
+  .av-dash-export-menu button:hover:not(:disabled) {
+    background: #f5f3ff; color: ${ACCENT};
+  }
+  .av-dash-export-menu button:disabled { opacity: 0.5; cursor: not-allowed; }
   .av-dash-filters {
     display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end;
     background: rgba(255,255,255,0.94); border: 1px solid #e9e0ff; border-radius: 14px;

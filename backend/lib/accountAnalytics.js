@@ -816,54 +816,6 @@ async function buildAccountAnalyticsPayload(prisma, userId, filters = {}) {
 }
 
 /**
- * CSV compte — mêmes métriques que le dashboard (séparateur `;`, BOM géré par l'appelant).
- * @param {ReturnType<typeof computeAccountAnalyticsPayload>} payload
- * @returns {string}
- */
-function buildAccountAnalyticsCsv(payload) {
-  const events = Array.isArray(payload?.events) ? payload.events : [];
-  const esc = (v) => {
-    const s = String(v ?? "");
-    if (/[;"\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-    return s;
-  };
-  const rows = [];
-  rows.push(
-    [
-      "event_id",
-      "event_title",
-      "created_at",
-      "questions",
-      "participants",
-      "votes",
-      "contacts",
-      "contact_participants",
-      "collection_scope",
-      "participation_pct",
-      "collection_pct",
-    ].join(";"),
-  );
-  for (const ev of events) {
-    rows.push(
-      [
-        esc(ev.id),
-        esc(ev.title),
-        esc(ev.createdAt),
-        String(ev.pollCount ?? 0),
-        String(ev.participants ?? 0),
-        String(ev.voteCount ?? 0),
-        String(ev.contactsCount ?? 0),
-        String(ev.contactParticipants ?? 0),
-        String(ev.collectionScope ?? 0),
-        String(ev.participationPct ?? 0),
-        String(ev.collectionPct ?? 0),
-      ].join(";"),
-    );
-  }
-  return rows.join("\n");
-}
-
-/**
  * Payload readonly public : agrégats uniquement (pas de PII).
  * @param {ReturnType<typeof computeAccountAnalyticsPayload>} payload
  */
@@ -954,6 +906,5 @@ module.exports = {
   contactCollectionPct,
   computeAccountAnalyticsPayload,
   buildAccountAnalyticsPayload,
-  buildAccountAnalyticsCsv,
   toReadonlyAccountAnalyticsPayload,
 };

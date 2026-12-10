@@ -18,10 +18,12 @@ const {
   averageParticipationPct,
   contactCollectionPct,
   computeAccountAnalyticsPayload,
-  buildAccountAnalyticsCsv,
   toReadonlyAccountAnalyticsPayload,
   ACCOUNT_ANALYTICS_TZ,
 } = require(join(__dirname, "../lib/accountAnalytics.js"));
+const {
+  buildAccountAnalyticsCsv,
+} = require(join(__dirname, "../lib/accountAnalyticsExportCsv.js"));
 
 let failed = 0;
 function test(name, fn) {
@@ -282,12 +284,13 @@ test("CSV aligné sur contacts/participation", () => {
     leads: [],
   });
   const csv = buildAccountAnalyticsCsv(payload);
+  assert.match(csv.body, /^\ufeff/);
   assert.match(
-    csv,
-    /contacts;contact_participants;collection_scope;participation_pct;collection_pct/,
+    csv.body,
+    /Événement;Date;Questions;Participants;Votes;Contacts;Taux participation \(%\);Taux collecte \(%\)/,
   );
-  assert.doesNotMatch(csv, /lead_conversion/);
-  assert.match(csv, /Soirée ""test"";/);
+  assert.doesNotMatch(csv.body, /event_id|lead_conversion|contact_participants/);
+  assert.match(csv.body, /Soirée ""test"";/);
 });
 
 test("readonly — pas de PII / pas d’options events", () => {
