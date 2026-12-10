@@ -557,7 +557,7 @@ function PollCard({
   const resultsButtonTitle = isLeadOrContest
     ? isContestPoll(poll)
       ? "Concours : utilisez « Tirer un gagnant » après fermeture (pas d’Afficher)."
-      : "Lead : collecte CRM sans résultats publics. Consultez « Voir les leads »."
+      : "Lead : collecte CRM sans résultats publics. Consultez « Voir les contacts »."
     : isQuizPoll(poll)
       ? "Affiche les résultats finaux à la salle et à l’écran. Si le vote est fermé, révèle aussi la bonne réponse et le verdict participant."
       : "Affiche les résultats finaux à la salle et à l’écran (le vote peut rester ouvert).";
@@ -625,9 +625,9 @@ function PollCard({
       disabled={busy}
       onClick={() => onLeadShortcut?.(poll)}
       style={btnSecondaryAction(busy)}
-      title="Ouvrir la page leads de cet événement"
+      title="Ouvrir la page contacts de cet événement"
     >
-      Voir les leads
+      Voir les contacts
     </button>
   ) : null;
   const editLabel =
@@ -1124,7 +1124,7 @@ function PollCard({
                 fontSize: "0.72rem",
               }}
             >
-              Voir les leads
+              Voir les contacts
             </button>
           ) : null}
           {editAction ? (
@@ -4581,39 +4581,94 @@ function RegieSidebarInner({
       </div>
 
       {eventId ? (
-        <Link
-          href={`/admin/event/${encodeURIComponent(eventId)}/analytics`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="regie-universe-tile regie-universe-tile--analytics"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "0.35rem",
-            boxSizing: "border-box",
-            width: "100%",
-            marginBottom: "0.65rem",
-            padding: "0.43rem 0.65rem",
-            fontSize: "0.76rem",
-            fontWeight: 700,
-            borderRadius: "9px",
-            border: "1px solid rgba(16, 185, 129, 0.22)",
-            background: "rgba(16, 185, 129, 0.08)",
-            color: "#047857",
-            textDecoration: "none",
-            lineHeight: 1.25,
-          }}
-        >
-          <span aria-hidden style={{ fontSize: "0.85rem" }}>
-            📊
-          </span>
-          Statistiques de l&apos;événement
-        </Link>
+        <>
+          <Link
+            href={`/admin/event/${encodeURIComponent(eventId)}/analytics`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="regie-universe-tile regie-universe-tile--analytics"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "0.35rem",
+              boxSizing: "border-box",
+              width: "100%",
+              marginBottom: "0.45rem",
+              padding: "0.43rem 0.65rem",
+              fontSize: "0.76rem",
+              fontWeight: 700,
+              borderRadius: "9px",
+              border: "1px solid rgba(16, 185, 129, 0.22)",
+              background: "rgba(16, 185, 129, 0.08)",
+              color: "#047857",
+              textDecoration: "none",
+              lineHeight: 1.25,
+            }}
+          >
+            <span aria-hidden style={{ fontSize: "0.85rem" }}>
+              📊
+            </span>
+            Statistiques de l&apos;événement
+          </Link>
+          <Link
+            href={`/admin/event/${encodeURIComponent(eventId)}/leads`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="regie-universe-tile regie-universe-tile--contacts"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "0.35rem",
+              boxSizing: "border-box",
+              width: "100%",
+              marginBottom: "0.65rem",
+              padding: "0.43rem 0.65rem",
+              fontSize: "0.76rem",
+              fontWeight: 700,
+              borderRadius: "9px",
+              border: "1px solid rgba(124, 58, 237, 0.22)",
+              background: "rgba(124, 58, 237, 0.08)",
+              color: "#6d28d9",
+              textDecoration: "none",
+              lineHeight: 1.25,
+            }}
+          >
+            <span aria-hidden style={{ display: "inline-flex", flexShrink: 0 }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <rect
+                  x="5"
+                  y="3.5"
+                  width="14"
+                  height="17"
+                  rx="2.5"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                />
+                <circle
+                  cx="12"
+                  cy="9"
+                  r="2.4"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                />
+                <path
+                  d="M8.2 16.5c.7-1.7 2-2.6 3.8-2.6s3.1.9 3.8 2.6"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
+            Contacts de l&apos;événement
+          </Link>
+        </>
       ) : null}
       {eventId ? (
         <style>{`
-          .regie-universe-tile--analytics {
+          .regie-universe-tile--analytics,
+          .regie-universe-tile--contacts {
             transition:
               background-color 0.18s ease,
               border-color 0.18s ease,
@@ -4623,6 +4678,10 @@ function RegieSidebarInner({
             .regie-universe-tile--analytics:hover {
               background: rgba(16, 185, 129, 0.14) !important;
               border-color: rgba(16, 185, 129, 0.32) !important;
+            }
+            .regie-universe-tile--contacts:hover {
+              background: rgba(124, 58, 237, 0.14) !important;
+              border-color: rgba(124, 58, 237, 0.32) !important;
             }
           }
         `}</style>

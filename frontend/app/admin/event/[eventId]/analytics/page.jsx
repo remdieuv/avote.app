@@ -454,12 +454,24 @@ export default function EventAnalyticsPage() {
     >
       <header className="av-analytics-header">
         <div className="av-analytics-header-top">
-          <Link
-            href={`/admin/event/${encodeURIComponent(eventId || "")}`}
-            className="av-analytics-back"
-          >
-            ← Administration de l’événement
-          </Link>
+          <nav className="av-analytics-nav" aria-label="Navigation analytics">
+            <Link
+              href={`/admin/event/${encodeURIComponent(eventId || "")}`}
+              className="av-analytics-back"
+            >
+              ← Administration de l’événement
+            </Link>
+            <Link
+              href={
+                eventId
+                  ? `/admin/analytics?eventId=${encodeURIComponent(eventId)}`
+                  : "/admin/analytics"
+              }
+              className="av-analytics-dashboard"
+            >
+              Tableau de bord
+            </Link>
+          </nav>
           <div className="av-analytics-header-actions" ref={exportRef}>
             <button
               type="button"
@@ -738,11 +750,21 @@ export default function EventAnalyticsPage() {
           display: flex; align-items: center; justify-content: space-between;
           gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;
         }
-        .av-analytics-back {
+        .av-analytics-nav {
+          display: flex; align-items: center; flex-wrap: wrap;
+          gap: 0.55rem 0.85rem; min-width: 0; flex: 1 1 auto;
+        }
+        .av-analytics-back,
+        .av-analytics-dashboard {
           font-size: 0.8125rem; font-weight: 650; color: #64748b; text-decoration: none;
         }
-        .av-analytics-back:hover { color: ${ACCENT}; }
-        .av-analytics-header-actions { position: relative; }
+        .av-analytics-back:hover,
+        .av-analytics-dashboard:hover { color: ${ACCENT}; }
+        .av-analytics-dashboard {
+          padding-left: 0.85rem;
+          border-left: 1px solid #e2e8f0;
+        }
+        .av-analytics-header-actions { position: relative; flex-shrink: 0; }
         .av-analytics-export {
           display: inline-flex; align-items: center; justify-content: center;
           min-height: 40px; padding: 0.5rem 0.95rem; border-radius: 10px;
@@ -912,6 +934,26 @@ export default function EventAnalyticsPage() {
           font-size: 0.7rem; font-weight: 800;
         }
         @media (max-width: 920px) {
+          .av-analytics-header-top {
+            align-items: stretch;
+            flex-direction: column;
+          }
+          .av-analytics-nav {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.4rem;
+            width: 100%;
+          }
+          .av-analytics-dashboard {
+            padding-left: 0;
+            border-left: 0;
+          }
+          .av-analytics-header-actions {
+            width: 100%;
+          }
+          .av-analytics-export {
+            width: 100%;
+          }
           .av-analytics-tabs {
             width: 100%;
             grid-template-columns: repeat(2, minmax(0, 1fr));

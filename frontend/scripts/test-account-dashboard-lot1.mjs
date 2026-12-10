@@ -77,6 +77,7 @@ test("page dashboard — maquette / FR / pas Best performer", () => {
   assert.match(src, /Données correspondant aux filtres/);
   assert.match(src, /av-dash-export-menu/);
   assert.match(src, /adminFetch/);
+  assert.match(src, /params\.get\("eventId"\)/);
   assert.doesNotMatch(src, /Best performer/i);
   assert.doesNotMatch(src, /Dashboard compte/);
   assert.doesNotMatch(src, /Export CSV multi-events/);
