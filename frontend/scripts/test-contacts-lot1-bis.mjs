@@ -135,6 +135,8 @@ test("LeadAnswersDetail — sections Coordonnées / complémentaires", () => {
   assert.match(src, /leadDetailSections/);
   assert.match(src, /Coordonnées/);
   assert.match(src, /Réponses complémentaires/);
+  assert.match(src, /Consentement/);
+  assert.match(src, /marketingConsentStatusLabel/);
 });
 
 console.log("\nOK — contacts lot1 bis");

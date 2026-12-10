@@ -120,7 +120,7 @@ test("ContactsWorkspace — terminologie + filtres + export", () => {
   assert.match(src, /Concours/);
   assert.match(src, /Consentement marketing/);
   assert.match(src, /excludedTestCount/);
-  assert.match(src, /export=1|exportMode/);
+  assert.match(src, /export\.xlsx|downloadExport/);
   assert.match(src, /adminContentMaxWidth|max-width/);
   assert.match(src, /Contact|formatContactName/);
   assert.match(src, /lastName|formatContactName/);

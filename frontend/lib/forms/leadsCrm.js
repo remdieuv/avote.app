@@ -8,6 +8,10 @@ import {
   answersToCsvColumns,
   resolveAnswersForDisplay,
 } from "./formValidation.js";
+import {
+  marketingConsentStatus,
+  marketingConsentStatusLabel,
+} from "./rgpdConsent.js";
 
 /**
  * @param {unknown} type
@@ -90,12 +94,21 @@ export function buildLeadsCsv(rows, opts = {}) {
   const multiPoll = pollIds.size > 1;
 
   /** @type {string[]} */
-  const header = ["Date", "Source", "Question"];
-  if (includeEvent) header.splice(1, 0, "Événement");
-  header.push("Prénom", "Nom", "Téléphone", "E-mail", ...fieldCols);
+  const header = ["Date", "Événement", "Source", "Question"];
+  if (!includeEvent) {
+    // Harmonisé Lot 2 : colonne Événement toujours présente (peut être vide).
+  }
+  header.push("Prénom", "Nom", "Téléphone", "E-mail", "Consentement", ...fieldCols);
 
   const escape = (v) => {
     const s = String(v ?? "");
+    if (/^[=+\-@]/.test(s) || s.startsWith("\t")) {
+      const quoted = `'${s}`;
+      if (quoted.includes(sep) || quoted.includes('"') || quoted.includes("\n")) {
+        return `"${quoted.replace(/"/g, '""')}"`;
+      }
+      return quoted;
+    }
     if (s.includes(sep) || s.includes('"') || s.includes("\n")) {
       return `"${s.replace(/"/g, '""')}"`;
     }
@@ -114,12 +127,18 @@ export function buildLeadsCsv(rows, opts = {}) {
       r.createdAt != null
         ? new Date(/** @type {string|number|Date} */ (r.createdAt)).toLocaleString(
             "fr-FR",
+            { timeZone: "Europe/Paris" },
           )
         : "";
+    const consent = marketingConsentStatusLabel(
+      typeof r.marketingConsentStatus === "string"
+        ? r.marketingConsentStatus
+        : marketingConsentStatus(r.consents),
+    );
     /** @type {unknown[]} */
     const cells = [
       dateStr,
-      ...(includeEvent ? [r.eventTitle || ""] : []),
+      r.eventTitle || "",
       source,
       r.pollQuestion ||
         (typeof r.pollOrder === "number"
@@ -129,6 +148,7 @@ export function buildLeadsCsv(rows, opts = {}) {
       r.lastName || "",
       r.phone || "",
       r.email || "",
+      consent,
       ...fieldCols.map((k) => fieldMap[k] ?? ""),
     ];
     lines.push(cells.map(escape).join(sep));

@@ -39,6 +39,7 @@ export { marketingConsentStatus, marketingConsentStatusLabel };
  * @returns {{
  *   leads: Array<Record<string, unknown>>;
  *   total: number;
+ *   scopeTotal: number;
  *   page: number;
  *   limit: number;
  *   pageCount: number;
@@ -56,6 +57,7 @@ export function normalizeLeadsListResponse(body) {
     return {
       leads: body,
       total: body.length,
+      scopeTotal: body.length,
       page: 1,
       limit: body.length || CONTACTS_DEFAULT_PAGE_SIZE,
       pageCount: 1,
@@ -70,9 +72,11 @@ export function normalizeLeadsListResponse(body) {
   }
   const o = body && typeof body === "object" ? /** @type {Record<string, unknown>} */ (body) : {};
   const leads = Array.isArray(o.leads) ? o.leads : [];
+  const total = typeof o.total === "number" ? o.total : leads.length;
   return {
     leads,
-    total: typeof o.total === "number" ? o.total : leads.length,
+    total,
+    scopeTotal: typeof o.scopeTotal === "number" ? o.scopeTotal : total,
     page: typeof o.page === "number" ? o.page : 1,
     limit: typeof o.limit === "number" ? o.limit : CONTACTS_DEFAULT_PAGE_SIZE,
     pageCount: typeof o.pageCount === "number" ? o.pageCount : 1,

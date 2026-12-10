@@ -224,12 +224,20 @@ const {
 const {
   parseLeadsListQuery,
   buildLeadsWhere,
+  buildLeadsScopeWhere,
   computeLeadsKpis,
   mapLeadRow,
   LEAD_POLL_SELECT,
   EXPORT_MAX,
   DEFAULT_PAGE_SIZE,
 } = require("./lib/organizerLeadsQuery");
+const {
+  leadsQueryHasFilters,
+} = require("./lib/organizerContactsExportShared");
+const { buildContactsCsv } = require("./lib/organizerContactsExportCsv");
+const {
+  buildContactsExcelWorkbook,
+} = require("./lib/organizerContactsExportExcel");
 const {
   setScreenBIndependentDisplay,
   getScreenBIndependentDisplay,
@@ -12293,6 +12301,10 @@ app.get("/me/leads", requireAuth, async (req, res) => {
       toDate: parsed.toDate,
     };
     const where = buildLeadsWhere(whereOpts);
+    const scopeWhere = buildLeadsScopeWhere({
+      userId,
+      excludeTestEvents: true,
+    });
     const testWhere = buildLeadsWhere({
       ...whereOpts,
       excludeTestEvents: false,
@@ -12303,26 +12315,28 @@ app.get("/me/leads", requireAuth, async (req, res) => {
     const take = unpaged ? EXPORT_MAX : parsed.limit;
     const skip = unpaged ? 0 : (parsed.page - 1) * parsed.limit;
 
-    const [events, leads, total, excludedTestCount, kpis] = await Promise.all([
-      prisma.event.findMany({
-        where: { userId },
-        select: { id: true, title: true, isLiveConsumed: true },
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.leadCapture.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        take,
-        skip,
-        include: {
-          poll: { select: LEAD_POLL_SELECT },
-          event: { select: { id: true, title: true } },
-        },
-      }),
-      prisma.leadCapture.count({ where }),
-      prisma.leadCapture.count({ where: testWhere }),
-      computeLeadsKpis(prisma, where, "global"),
-    ]);
+    const [events, leads, total, scopeTotal, excludedTestCount, kpis] =
+      await Promise.all([
+        prisma.event.findMany({
+          where: { userId },
+          select: { id: true, title: true, isLiveConsumed: true },
+          orderBy: { createdAt: "desc" },
+        }),
+        prisma.leadCapture.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          take,
+          skip,
+          include: {
+            poll: { select: LEAD_POLL_SELECT },
+            event: { select: { id: true, title: true } },
+          },
+        }),
+        prisma.leadCapture.count({ where }),
+        prisma.leadCapture.count({ where: scopeWhere }),
+        prisma.leadCapture.count({ where: testWhere }),
+        computeLeadsKpis(prisma, where, "global"),
+      ]);
 
     const pageSize = unpaged ? Math.max(leads.length, 1) : parsed.limit;
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -12340,6 +12354,7 @@ app.get("/me/leads", requireAuth, async (req, res) => {
         isTestMode: ev.isLiveConsumed === false,
       })),
       total,
+      scopeTotal,
       page: unpaged ? 1 : parsed.page,
       limit: unpaged ? leads.length : parsed.limit,
       pageCount: unpaged ? 1 : pageCount,
@@ -12392,12 +12407,13 @@ app.get("/events/:eventId/leads", requireAuth, async (req, res) => {
       fromDate: parsed.fromDate,
       toDate: parsed.toDate,
     });
+    const scopeWhere = buildLeadsScopeWhere({ eventId });
 
     const unpaged = parsed.exportMode || parsed.allMode;
     const take = unpaged ? EXPORT_MAX : parsed.limit;
     const skip = unpaged ? 0 : (parsed.page - 1) * parsed.limit;
 
-    const [leads, total, kpis, questions] = await Promise.all([
+    const [leads, total, scopeTotal, kpis, questions] = await Promise.all([
       prisma.leadCapture.findMany({
         where,
         orderBy: { createdAt: "desc" },
@@ -12408,6 +12424,7 @@ app.get("/events/:eventId/leads", requireAuth, async (req, res) => {
         },
       }),
       prisma.leadCapture.count({ where }),
+      prisma.leadCapture.count({ where: scopeWhere }),
       computeLeadsKpis(prisma, where, "event"),
       prisma.poll.findMany({
         where: {
@@ -12426,9 +12443,11 @@ app.get("/events/:eventId/leads", requireAuth, async (req, res) => {
       leads: leads.map((x) =>
         mapLeadRow(x, resolvePollFormDefinition, resolveAnswersForDisplay, {
           includeEvent: false,
+          eventTitle: eventMode?.title ?? "",
         }),
       ),
       total,
+      scopeTotal,
       page: unpaged ? 1 : parsed.page,
       limit: unpaged ? leads.length : parsed.limit,
       pageCount: unpaged ? 1 : pageCount,
@@ -12450,6 +12469,270 @@ app.get("/events/:eventId/leads", requireAuth, async (req, res) => {
     });
   } catch (e) {
     console.error("events/:eventId/leads", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * Lot 2 — charge les contacts pour export (hors pagination, plafonné EXPORT_MAX).
+ * Ne log jamais le contenu des lignes (PII).
+ */
+async function loadOrganizerContactsExportPayload(opts) {
+  const {
+    userId,
+    eventId = null,
+    query,
+    forceComplete = false,
+  } = opts;
+  const rawParsed = parseLeadsListQuery(query || {});
+  const parsed = forceComplete
+    ? {
+        ...rawParsed,
+        sourceFilter: null,
+        consentFilter: null,
+        qRaw: "",
+        questionId: null,
+        eventIdFilter: null,
+        fromDate: null,
+        toDate: null,
+      }
+    : rawParsed;
+  const filtered = !forceComplete && leadsQueryHasFilters(parsed);
+
+  if (eventId) {
+    const owned = await assertEventOwnedBy(eventId, userId);
+    if (!owned.ok) {
+      const err = new Error("Événement introuvable.");
+      err.status = owned.status;
+      throw err;
+    }
+    const eventMode = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: { id: true, title: true, isLiveConsumed: true },
+    });
+    if (eventMode?.isLiveConsumed === false) {
+      const err = new Error("Export disponible uniquement en mode réel");
+      err.status = 403;
+      err.code = "EXPORT_BLOCKED_TEST_MODE";
+      throw err;
+    }
+    const where = buildLeadsWhere({
+      eventId,
+      sourceFilter: parsed.sourceFilter,
+      consentFilter: parsed.consentFilter,
+      qRaw: parsed.qRaw,
+      questionId: parsed.questionId,
+      fromDate: parsed.fromDate,
+      toDate: parsed.toDate,
+    });
+    const leads = await prisma.leadCapture.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: EXPORT_MAX,
+      include: { poll: { select: LEAD_POLL_SELECT } },
+    });
+    return {
+      rows: leads.map((x) =>
+        mapLeadRow(x, resolvePollFormDefinition, resolveAnswersForDisplay, {
+          eventTitle: eventMode?.title ?? "",
+        }),
+      ),
+      eventTitle: eventMode?.title ?? "",
+      filtered,
+      scope: "event",
+    };
+  }
+
+  if (parsed.eventIdFilter) {
+    const owned = await assertEventOwnedBy(parsed.eventIdFilter, userId);
+    if (!owned.ok) {
+      const err = new Error("Événement introuvable.");
+      err.status = owned.status;
+      throw err;
+    }
+  }
+
+  const where = buildLeadsWhere({
+    userId,
+    eventIdFilter: parsed.eventIdFilter,
+    excludeTestEvents: true,
+    sourceFilter: parsed.sourceFilter,
+    consentFilter: parsed.consentFilter,
+    qRaw: parsed.qRaw,
+    questionId: parsed.questionId,
+    fromDate: parsed.fromDate,
+    toDate: parsed.toDate,
+  });
+  const leads = await prisma.leadCapture.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: EXPORT_MAX,
+    include: {
+      poll: { select: LEAD_POLL_SELECT },
+      event: { select: { id: true, title: true } },
+    },
+  });
+  return {
+    rows: leads.map((x) =>
+      mapLeadRow(x, resolvePollFormDefinition, resolveAnswersForDisplay, {
+        includeEvent: true,
+      }),
+    ),
+    eventTitle: null,
+    filtered,
+    scope: "global",
+  };
+}
+
+function sendContactsExportEmpty(res) {
+  return res.status(404).json({ error: "Aucun contact à exporter." });
+}
+
+app.get("/me/leads/export.csv", requireAuth, async (req, res) => {
+  try {
+    const forceComplete =
+      String(req.query.scope || "").toLowerCase() === "complet";
+    const payload = await loadOrganizerContactsExportPayload({
+      userId: req.userId,
+      query: req.query,
+      forceComplete,
+    });
+    if (!payload.rows.length) return sendContactsExportEmpty(res);
+    const csv = buildContactsCsv(payload.rows, {
+      eventTitle: null,
+      filtered: payload.filtered,
+    });
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${csv.filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Avote-Export-Rows", String(csv.rowCount));
+    return res.send(csv.body);
+  } catch (e) {
+    console.error("me/leads/export.csv", e?.code || e?.message || e);
+    if (e?.status) {
+      return res.status(e.status).json({
+        error: e.message || "Erreur.",
+        code: e.code || undefined,
+        exportAllowed: e.code !== "EXPORT_BLOCKED_TEST_MODE",
+      });
+    }
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/me/leads/export.xlsx", requireAuth, async (req, res) => {
+  try {
+    const forceComplete =
+      String(req.query.scope || "").toLowerCase() === "complet";
+    const payload = await loadOrganizerContactsExportPayload({
+      userId: req.userId,
+      query: req.query,
+      forceComplete,
+    });
+    if (!payload.rows.length) return sendContactsExportEmpty(res);
+    const xlsx = await buildContactsExcelWorkbook(payload.rows, {
+      eventTitle: null,
+      filtered: payload.filtered,
+    });
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${xlsx.filename}"`,
+    );
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Avote-Export-Rows", String(xlsx.rowCount));
+    res.setHeader("X-Avote-Export-Sheets", xlsx.sheets.join(","));
+    return res.send(xlsx.buffer);
+  } catch (e) {
+    console.error("me/leads/export.xlsx", e?.code || e?.message || e);
+    if (e?.status) {
+      return res.status(e.status).json({
+        error: e.message || "Erreur.",
+        code: e.code || undefined,
+        exportAllowed: e.code !== "EXPORT_BLOCKED_TEST_MODE",
+      });
+    }
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/events/:eventId/leads/export.csv", requireAuth, async (req, res) => {
+  const eventId = String(req.params.eventId || "").trim();
+  try {
+    const forceComplete =
+      String(req.query.scope || "").toLowerCase() === "complet";
+    const payload = await loadOrganizerContactsExportPayload({
+      userId: req.userId,
+      eventId,
+      query: req.query,
+      forceComplete,
+    });
+    if (!payload.rows.length) return sendContactsExportEmpty(res);
+    const csv = buildContactsCsv(payload.rows, {
+      eventTitle: payload.eventTitle,
+      filtered: payload.filtered,
+    });
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${csv.filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Avote-Export-Rows", String(csv.rowCount));
+    return res.send(csv.body);
+  } catch (e) {
+    console.error("events/:eventId/leads/export.csv", e?.code || e?.message || e);
+    if (e?.status) {
+      return res.status(e.status).json({
+        error: e.message || "Erreur.",
+        code: e.code || undefined,
+        exportAllowed: e.code !== "EXPORT_BLOCKED_TEST_MODE",
+      });
+    }
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/events/:eventId/leads/export.xlsx", requireAuth, async (req, res) => {
+  const eventId = String(req.params.eventId || "").trim();
+  try {
+    const forceComplete =
+      String(req.query.scope || "").toLowerCase() === "complet";
+    const payload = await loadOrganizerContactsExportPayload({
+      userId: req.userId,
+      eventId,
+      query: req.query,
+      forceComplete,
+    });
+    if (!payload.rows.length) return sendContactsExportEmpty(res);
+    const xlsx = await buildContactsExcelWorkbook(payload.rows, {
+      eventTitle: payload.eventTitle,
+      filtered: payload.filtered,
+    });
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${xlsx.filename}"`,
+    );
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Avote-Export-Rows", String(xlsx.rowCount));
+    res.setHeader("X-Avote-Export-Sheets", xlsx.sheets.join(","));
+    return res.send(xlsx.buffer);
+  } catch (e) {
+    console.error(
+      "events/:eventId/leads/export.xlsx",
+      e?.code || e?.message || e,
+    );
+    if (e?.status) {
+      return res.status(e.status).json({
+        error: e.message || "Erreur.",
+        code: e.code || undefined,
+        exportAllowed: e.code !== "EXPORT_BLOCKED_TEST_MODE",
+      });
+    }
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });

@@ -159,7 +159,9 @@ test("UI Mes contacts / event contacts branchés CSV + Détail", () => {
   );
   assert.ok(mes.includes("ContactsWorkspace"));
   assert.ok(ev.includes("ContactsWorkspace"));
-  assert.ok(workspace.includes("buildLeadsCsv"));
+  assert.ok(
+    workspace.includes("downloadExport") || workspace.includes("export.xlsx"),
+  );
   assert.ok(workspace.includes("LeadAnswersDetail"));
   assert.ok(workspace.includes("setDetailLead"));
   assert.ok(workspace.includes("Mes contacts"));

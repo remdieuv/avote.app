@@ -209,6 +209,22 @@ function buildLeadsWhere(opts = {}) {
 }
 
 /**
+ * Where « périmètre » sans filtres organisateur (hors TEST pour global).
+ * @param {{
+ *   eventId?: string | null;
+ *   userId?: string | null;
+ *   excludeTestEvents?: boolean;
+ * }} opts
+ */
+function buildLeadsScopeWhere(opts = {}) {
+  return buildLeadsWhere({
+    eventId: opts.eventId || null,
+    userId: opts.userId || null,
+    excludeTestEvents: Boolean(opts.excludeTestEvents),
+  });
+}
+
+/**
  * KPI sur le where filtré (pas la page).
  * @param {import("@prisma/client").PrismaClient} prisma
  * @param {import("@prisma/client").Prisma.LeadCaptureWhereInput} where
@@ -273,7 +289,7 @@ async function computeLeadsKpis(prisma, where, scope) {
  * @param {object} x — leadCapture + poll (+ event?)
  * @param {(poll: object) => object|null} resolvePollFormDefinition
  * @param {(def: object|null, answers: unknown) => unknown[]} resolveAnswersForDisplay
- * @param {{ includeEvent?: boolean }} [opts]
+ * @param {{ includeEvent?: boolean; eventTitle?: string }} [opts]
  */
 function mapLeadRow(x, resolvePollFormDefinition, resolveAnswersForDisplay, opts = {}) {
   const formDefinition = resolvePollFormDefinition(x.poll);
@@ -317,6 +333,9 @@ function mapLeadRow(x, resolvePollFormDefinition, resolveAnswersForDisplay, opts
   if (opts.includeEvent) {
     row.eventId = x.eventId;
     row.eventTitle = x.event?.title ?? "";
+  } else if (typeof opts.eventTitle === "string") {
+    row.eventId = x.eventId;
+    row.eventTitle = opts.eventTitle;
   }
   return row;
 }
@@ -340,6 +359,7 @@ module.exports = {
   parseLeadsListQuery,
   marketingAcceptedWhere,
   buildLeadsWhere,
+  buildLeadsScopeWhere,
   computeLeadsKpis,
   mapLeadRow,
   LEAD_POLL_SELECT,
