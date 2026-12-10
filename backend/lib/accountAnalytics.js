@@ -256,19 +256,19 @@ function averageParticipationPct(pollStats, participantsUnique) {
 }
 
 /**
- * Taux de collecte = participants distincts ayant fourni des coordonnées
- * (identité = voterSessionId LeadCapture) / participants du même périmètre.
- * Pas de dédup e-mail/téléphone. Pas de plafond artificiel à 100 %.
+ * Taux de collecte = sessions distinctes avec collecte /
+ * union des sessions ayant voté OU collecté (même période / event).
+ * Numérateur ⊆ dénominateur. Pas de dédup e-mail/tél. Pas de plafond 100 %.
  *
  * @param {number} contactParticipants distinct sessions avec ≥1 collecte
- * @param {number} participants
+ * @param {number} collectionScope |voteSessions ∪ leadSessions|
  * @returns {number}
  */
-function contactCollectionPct(contactParticipants, participants) {
+function contactCollectionPct(contactParticipants, collectionScope) {
   const c = Math.max(0, Number(contactParticipants) || 0);
-  const p = Math.max(0, Number(participants) || 0);
-  if (p <= 0) return 0;
-  return Math.round((c / p) * 1000) / 10;
+  const scope = Math.max(0, Number(collectionScope) || 0);
+  if (scope <= 0) return 0;
+  return Math.round((c / scope) * 1000) / 10;
 }
 
 /**
@@ -372,17 +372,21 @@ function computeAccountAnalyticsPayload(input) {
   }
 
   const eventRows = events.map((ev) => {
-    const participants = participantsByEvent.get(ev.id)?.size || 0;
+    const voteSessions = participantsByEvent.get(ev.id) || new Set();
+    const leadSessions = contactParticipantsByEvent.get(ev.id) || new Set();
+    const participants = voteSessions.size;
     const voteCount = votesByEvent.get(ev.id) || 0;
     const contactsCount = leadsByEvent.get(ev.id) || 0;
-    const contactParticipants = contactParticipantsByEvent.get(ev.id)?.size || 0;
+    const contactParticipants = leadSessions.size;
+    /** Union vote ∪ collecte — dénominateur du taux de collecte. */
+    const collectionScope = new Set([...voteSessions, ...leadSessions]).size;
     const pollMap = participantsByEventPoll.get(ev.id) || new Map();
     const pollStats = (ev.polls || []).map((p) => ({
       id: p.id,
       participants: pollMap.get(p.id)?.size || 0,
     }));
     const participationPct = averageParticipationPct(pollStats, participants);
-    const collectionPct = contactCollectionPct(contactParticipants, participants);
+    const collectionPct = contactCollectionPct(contactParticipants, collectionScope);
     return {
       id: ev.id,
       title: ev.title,
@@ -392,6 +396,7 @@ function computeAccountAnalyticsPayload(input) {
       voteCount,
       contactsCount,
       contactParticipants,
+      collectionScope,
       participationPct,
       collectionPct,
     };
@@ -403,6 +408,10 @@ function computeAccountAnalyticsPayload(input) {
   const totalContacts = eventRows.reduce((s, e) => s + e.contactsCount, 0);
   const totalContactParticipants = eventRows.reduce(
     (s, e) => s + (e.contactParticipants || 0),
+    0,
+  );
+  const totalCollectionScope = eventRows.reduce(
+    (s, e) => s + (e.collectionScope || 0),
     0,
   );
 
@@ -417,7 +426,7 @@ function computeAccountAnalyticsPayload(input) {
       : 0;
   const avgCollectionPct = contactCollectionPct(
     totalContactParticipants,
-    totalParticipants,
+    totalCollectionScope,
   );
 
   const activityEvolution = [...monthly.entries()]
@@ -624,6 +633,7 @@ function buildAccountAnalyticsCsv(payload) {
       "votes",
       "contacts",
       "contact_participants",
+      "collection_scope",
       "participation_pct",
       "collection_pct",
     ].join(";"),
@@ -639,6 +649,7 @@ function buildAccountAnalyticsCsv(payload) {
         String(ev.voteCount ?? 0),
         String(ev.contactsCount ?? 0),
         String(ev.contactParticipants ?? 0),
+        String(ev.collectionScope ?? 0),
         String(ev.participationPct ?? 0),
         String(ev.collectionPct ?? 0),
       ].join(";"),
@@ -690,6 +701,7 @@ function toReadonlyAccountAnalyticsPayload(payload) {
           voteCount: e.voteCount,
           contactsCount: e.contactsCount,
           contactParticipants: e.contactParticipants,
+          collectionScope: e.collectionScope,
           participationPct: e.participationPct,
           collectionPct: e.collectionPct,
         }))
