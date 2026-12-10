@@ -56,19 +56,32 @@ export function formatDiscoverStartsAt(iso) {
 }
 
 /**
+ * MODE TEST (isLiveConsumed === false) : pas de CTA « Rejoindre » / « Participer »
+ * vers /join — l’annuaire peut toujours pointer vers le mini-site.
+ * @param {{ isLiveConsumed?: unknown } | null | undefined} event
+ */
+function discoverJoinAllowed(event) {
+  return event?.isLiveConsumed !== false;
+}
+
+/**
  * CTA principal selon catégorie + données réelles (pas de lien inventé).
  * @param {{
  *   discoverCategory?: unknown;
  *   joinPath?: string|null;
  *   landingPath?: string|null;
  *   landingEnabled?: boolean;
+ *   isLiveConsumed?: unknown;
  * }} event
  * @returns {{ href: string; label: string } | null}
  */
 export function resolveDiscoverPrimaryCta(event) {
   const cat = normalizeDiscoverCategory(event?.discoverCategory);
+  const joinAllowed = discoverJoinAllowed(event);
   const join =
-    typeof event?.joinPath === "string" && event.joinPath.trim()
+    joinAllowed &&
+    typeof event?.joinPath === "string" &&
+    event.joinPath.trim()
       ? event.joinPath.trim()
       : null;
   const landing =
@@ -80,6 +93,7 @@ export function resolveDiscoverPrimaryCta(event) {
 
   if (cat === "live") {
     if (join) return { href: join, label: "Participer" };
+    if (landing) return { href: landing, label: "Voir l'événement" };
     return null;
   }
   if (cat === "finished") {
@@ -96,14 +110,17 @@ export function resolveDiscoverPrimaryCta(event) {
 
 /**
  * Lien secondaire optionnel (ex. Participer si landing déjà en CTA).
+ * Masqué tant que MODE TEST (isLiveConsumed === false).
  * @param {{
  *   discoverCategory?: unknown;
  *   joinPath?: string|null;
  *   landingPath?: string|null;
+ *   isLiveConsumed?: unknown;
  * }} event
  * @param {{ href: string; label: string } | null} primary
  */
 export function resolveDiscoverSecondaryCta(event, primary) {
+  if (!discoverJoinAllowed(event)) return null;
   const cat = normalizeDiscoverCategory(event?.discoverCategory);
   const join =
     typeof event?.joinPath === "string" && event.joinPath.trim()

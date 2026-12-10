@@ -76,6 +76,17 @@ const {
   isDiscoverEligible,
 } = require("./lib/eventVisibility");
 const {
+  ERROR_CODE: PUBLIC_TEST_PARTICIPATION_LOCKED,
+  QUERY_PARAM: REHEARSAL_QUERY_PARAM,
+  isPublicTestParticipationLocked,
+  verifyRehearsalAccessToken,
+  readRehearsalGrantFromRequest,
+  setRehearsalGrantCookie,
+  evaluatePublicTestParticipationAccess,
+  buildPublicTestWaitingPayload,
+  publicTestParticipationApiFields,
+} = require("./lib/publicTestParticipation");
+const {
   CONSULTATION_MODE,
   normalizeConsultationMode,
   consultationModeApiFields,
@@ -2108,6 +2119,25 @@ function optionalAuth(req, _res, next) {
     req.userEmail = payload.email;
   }
   next();
+}
+
+/**
+ * Accès participation pour PUBLIC + MODE TEST.
+ * @param {{
+ *   visibility?: unknown;
+ *   isLiveConsumed?: unknown;
+ *   userId?: string | null;
+ *   id?: string;
+ * }} event
+ * @param {import("express").Request} req
+ */
+function resolvePublicTestParticipationGate(event, req) {
+  const hasRehearsalGrant = readRehearsalGrantFromRequest(req, event?.id);
+  return evaluatePublicTestParticipationAccess({
+    event,
+    userId: req.userId || null,
+    hasRehearsalGrant,
+  });
 }
 
 async function requireAdmin(req, res, next) {
@@ -4194,7 +4224,7 @@ app.get("/internal/leads", requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
-app.get("/events/slug/:slug", async (req, res) => {
+app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
   try {
     const slug =
       typeof req.params.slug === "string" ? req.params.slug.trim() : "";
@@ -4222,6 +4252,40 @@ app.get("/events/slug/:slug", async (req, res) => {
     });
     if (!eventApres) {
       return res.status(404).json({ error: "Événement introuvable." });
+    }
+
+    const publicTestGate = resolvePublicTestParticipationGate(eventApres, req);
+    if (publicTestGate.locked && !publicTestGate.allowed) {
+      const waiting = buildPublicTestWaitingPayload(eventApres, {
+        message: publicTestGate.message,
+      });
+      return res.json({
+        id: eventApres.id,
+        title: eventApres.title,
+        slug: eventApres.slug,
+        ...eventCustomizationJson(eventApres),
+        liveState: String(eventApres.liveState || "").toLowerCase(),
+        voteState: String(eventApres.voteState || "").toLowerCase(),
+        displayState: String(eventApres.displayState || "").toLowerCase(),
+        screenDisplayState: eventApres.screenDisplayState
+          ? String(eventApres.screenDisplayState).toLowerCase()
+          : null,
+        activePollId: null,
+        activePollQuestion: null,
+        activePollStatus: null,
+        pollsProgress: null,
+        pastPollLabels: [],
+        pastPolls: [],
+        catalogPolls: [],
+        isLocked: Boolean(eventApres.isLocked),
+        isLiveConsumed: false,
+        ...consultationModeApiFields(eventApres),
+        ...waiting,
+        ...visibilityApiFields(eventApres.visibility),
+      });
+    }
+    if (publicTestGate.locked && publicTestGate.allowed) {
+      setRehearsalGrantCookie(res, eventApres.id);
     }
 
     // Chrono : ne requêter à nouveau que si un vote ouvert avec timer est plausible.
@@ -4349,6 +4413,11 @@ app.get("/events/slug/:slug", async (req, res) => {
       isLocked: Boolean(eventApres.isLocked),
       /** LOT-5 — badge MODE TEST sur hub /join (conception §5.2 / §9.3). */
       isLiveConsumed: Boolean(eventApres.isLiveConsumed),
+      participationLocked: false,
+      startsAt: eventApres.startsAt
+        ? new Date(eventApres.startsAt).toISOString()
+        : null,
+      ...visibilityApiFields(eventApres.visibility),
       ...consultationFields,
       catalogPolls,
     });
@@ -4358,8 +4427,80 @@ app.get("/events/slug/:slug", async (req, res) => {
   }
 });
 
+/**
+ * Débloque la participation de répétition (PUBLIC + TEST) via jeton ?reh=
+ * sans compte obligatoire — pose un cookie httpOnly.
+ */
+app.post(
+  "/events/slug/:slug/rehearsal-access",
+  optionalAuth,
+  async (req, res) => {
+    try {
+      const slug =
+        typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+      if (!slug) {
+        return res.status(400).json({ error: "Slug invalide." });
+      }
+      const event = await prisma.event.findUnique({
+        where: { slug },
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          visibility: true,
+          isLiveConsumed: true,
+          userId: true,
+          startsAt: true,
+        },
+      });
+      if (!event) {
+        return res.status(404).json({ error: "Événement introuvable." });
+      }
+      if (!isPublicTestParticipationLocked(event)) {
+        return res.json({
+          ok: true,
+          unlocked: true,
+          participationLocked: false,
+          reason: "NOT_LOCKED",
+        });
+      }
+      const bodyToken =
+        typeof req.body?.token === "string" ? req.body.token.trim() : "";
+      const queryToken =
+        typeof req.query?.[REHEARSAL_QUERY_PARAM] === "string"
+          ? String(req.query[REHEARSAL_QUERY_PARAM]).trim()
+          : "";
+      const token = bodyToken || queryToken;
+      const isOwner = Boolean(
+        req.userId && event.userId && req.userId === event.userId,
+      );
+      const tokenOk =
+        Boolean(token) && verifyRehearsalAccessToken(event.id, token);
+      if (!isOwner && !tokenOk) {
+        return res.status(403).json({
+          ok: false,
+          error: "Accès répétition refusé.",
+          code: PUBLIC_TEST_PARTICIPATION_LOCKED,
+          ...buildPublicTestWaitingPayload(event),
+        });
+      }
+      setRehearsalGrantCookie(res, event.id);
+      return res.json({
+        ok: true,
+        unlocked: true,
+        participationLocked: false,
+        slug: event.slug,
+        joinPath: `/join/${event.slug}`,
+      });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
 /** Landing publique `/e/[slug]` (vitrine + galerie). */
-app.get("/events/slug/:slug/landing", async (req, res) => {
+app.get("/events/slug/:slug/landing", optionalAuth, async (req, res) => {
   try {
     const slug =
       typeof req.params.slug === "string" ? req.params.slug.trim() : "";
@@ -4690,6 +4831,9 @@ app.get("/events/slug/:slug/landing", async (req, res) => {
           )
         : null,
       ...visibilityFields,
+      ...publicTestParticipationApiFields(event, {
+        allowed: resolvePublicTestParticipationGate(event, req).allowed,
+      }),
       seo: {
         robots: isInviteProtectionEnabled(event)
           ? "noindex,nofollow"
@@ -4713,6 +4857,7 @@ async function resolveMinisiteResultsAccess(req, slug) {
     select: {
       id: true,
       slug: true,
+      title: true,
       userId: true,
       landingEnabled: true,
       inviteEnabled: true,
@@ -4722,6 +4867,7 @@ async function resolveMinisiteResultsAccess(req, slug) {
       selfServiceSelectedPollIds: true,
       selfServiceOpen: true,
       visibility: true,
+      startsAt: true,
     },
   });
   if (!event) {
@@ -4766,12 +4912,26 @@ async function resolveMinisiteResultsAccess(req, slug) {
       },
     };
   }
+  const publicTestGate = resolvePublicTestParticipationGate(event, req);
+  if (publicTestGate.locked && !publicTestGate.allowed) {
+    return {
+      ok: false,
+      status: 403,
+      body: {
+        error: publicTestGate.message,
+        ...buildPublicTestWaitingPayload(event, {
+          message: publicTestGate.message,
+        }),
+      },
+    };
+  }
   return { ok: true, event };
 }
 
 /** Lot 2 — liste des résultats publics du mini-site. */
 app.get(
   "/events/slug/:slug/landing/results",
+  optionalAuth,
   minisiteResultsLimiter,
   async (req, res) => {
     try {
@@ -4799,6 +4959,7 @@ app.get(
 /** Lot 2 — détail d’un résultat (+ historique optionnel ?history=1). */
 app.get(
   "/events/slug/:slug/landing/results/:pollId",
+  optionalAuth,
   minisiteResultsLimiter,
   async (req, res) => {
     try {
@@ -4840,6 +5001,7 @@ app.get(
 /** Lot 2 — historique seul (évite de recalculer à chaque soft refresh). */
 app.get(
   "/events/slug/:slug/landing/results/:pollId/history",
+  optionalAuth,
   minisiteResultsLimiter,
   async (req, res) => {
     try {
@@ -5434,6 +5596,10 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       eventPlanType: event.eventPlanType ? String(event.eventPlanType) : null,
       isLiveConsumed: Boolean(event.isLiveConsumed),
       isLocked: Boolean(event.isLocked),
+      ...publicTestParticipationApiFields(event, {
+        allowed: true,
+        includeToken: true,
+      }),
       autoReveal: event.autoReveal,
       autoRevealDelaySec: event.autoRevealDelaySec,
       autoRevealShowResultsAt:
@@ -8919,7 +9085,7 @@ app.post("/events/:eventId/question-timer", requireAuth, async (req, res) => {
   }
 });
 
-app.get("/p/:slug", async (req, res) => {
+app.get("/p/:slug", optionalAuth, async (req, res) => {
   try {
     const slugParam =
       typeof req.params.slug === "string" ? req.params.slug.trim() : "";
@@ -8932,9 +9098,27 @@ app.get("/p/:slug", async (req, res) => {
     if (slugParam) {
       const evPourChrono = await prisma.event.findUnique({
         where: { slug: slugParam },
-        select: { id: true },
+        select: {
+          id: true,
+          visibility: true,
+          isLiveConsumed: true,
+          userId: true,
+          startsAt: true,
+          slug: true,
+          title: true,
+        },
       });
       if (evPourChrono) {
+        const gate = resolvePublicTestParticipationGate(evPourChrono, req);
+        if (gate.locked && !gate.allowed) {
+          return res.status(403).json({
+            error: gate.message,
+            code: PUBLIC_TEST_PARTICIPATION_LOCKED,
+            ...buildPublicTestWaitingPayload(evPourChrono, {
+              message: gate.message,
+            }),
+          });
+        }
         await fermerVoteSiChronoEpuise(io, evPourChrono.id);
       }
     }
@@ -8962,7 +9146,7 @@ app.get("/p/:slug", async (req, res) => {
  * - liste gagnants masquée
  * - indicateur "votant courant gagnant" si voterSessionId fourni
  */
-app.get("/p/:slug/contest-status", async (req, res) => {
+app.get("/p/:slug/contest-status", optionalAuth, async (req, res) => {
   try {
     const slug =
       typeof req.params.slug === "string" ? req.params.slug.trim() : "";
@@ -8970,9 +9154,28 @@ app.get("/p/:slug/contest-status", async (req, res) => {
 
     const event = await prisma.event.findUnique({
       where: { slug },
-      select: { id: true, activePollId: true },
+      select: {
+        id: true,
+        activePollId: true,
+        visibility: true,
+        isLiveConsumed: true,
+        userId: true,
+        startsAt: true,
+        slug: true,
+        title: true,
+      },
     });
     if (!event) return res.status(404).json({ error: "Événement introuvable." });
+    const gate = resolvePublicTestParticipationGate(event, req);
+    if (gate.locked && !gate.allowed) {
+      return res.status(403).json({
+        error: gate.message,
+        code: PUBLIC_TEST_PARTICIPATION_LOCKED,
+        ...buildPublicTestWaitingPayload(event, {
+          message: gate.message,
+        }),
+      });
+    }
 
     const pollIdQuery =
       typeof req.query.pollId === "string" ? req.query.pollId.trim() : "";
@@ -11028,11 +11231,35 @@ app.post("/polls", requireAuth, async (req, res) => {
   }
 });
 
-app.get("/polls/:pollId", async (req, res) => {
+app.get("/polls/:pollId", optionalAuth, async (req, res) => {
   try {
     const poll = await loadPollFull(req.params.pollId);
     if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable" });
+    }
+    const eventMeta = poll.event || {};
+    const gate = resolvePublicTestParticipationGate(
+      {
+        id: eventMeta.id || poll.eventId,
+        visibility: eventMeta.visibility,
+        isLiveConsumed: eventMeta.isLiveConsumed,
+        userId: eventMeta.userId,
+      },
+      req,
+    );
+    if (gate.locked && !gate.allowed) {
+      return res.status(403).json({
+        error: gate.message,
+        code: PUBLIC_TEST_PARTICIPATION_LOCKED,
+        ...buildPublicTestWaitingPayload({
+          slug: eventMeta.slug,
+          title: eventMeta.title,
+          startsAt: eventMeta.startsAt,
+        }),
+      });
+    }
+    if (gate.locked && gate.allowed && (eventMeta.id || poll.eventId)) {
+      setRehearsalGrantCookie(res, eventMeta.id || poll.eventId);
     }
     res.json(pollToJson(poll));
   } catch (e) {
@@ -11529,6 +11756,7 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
 
 app.post(
   "/polls/:pollId/vote",
+  optionalAuth,
   voteIpBurstLimiter,
   voteSessionLimiter,
   async (req, res) => {
@@ -11573,9 +11801,32 @@ app.post(
       where: { id: pollId },
       select: {
         eventId: true,
-        event: { select: { consultationMode: true } },
+        event: {
+          select: {
+            id: true,
+            consultationMode: true,
+            visibility: true,
+            isLiveConsumed: true,
+            userId: true,
+            startsAt: true,
+            slug: true,
+            title: true,
+          },
+        },
       },
     });
+    if (pollEvt?.event) {
+      const gate = resolvePublicTestParticipationGate(pollEvt.event, req);
+      if (gate.locked && !gate.allowed) {
+        return res.status(403).json({
+          error: gate.message,
+          code: PUBLIC_TEST_PARTICIPATION_LOCKED,
+          ...buildPublicTestWaitingPayload(pollEvt.event, {
+            message: gate.message,
+          }),
+        });
+      }
+    }
     if (pollEvt?.eventId) {
       await fermerVoteSiChronoEpuise(io, pollEvt.eventId);
     }
@@ -11629,7 +11880,7 @@ app.post(
   }
 });
 
-app.post("/polls/:pollId/leads", async (req, res) => {
+app.post("/polls/:pollId/leads", optionalAuth, async (req, res) => {
   const pollId = String(req.params.pollId || "").trim();
   const body = req.body ?? {};
   const voterSessionId =
@@ -11650,9 +11901,32 @@ app.post("/polls/:pollId/leads", async (req, res) => {
         leadTriggerOptionId: true,
         formDefinition: true,
         formTemplateKey: true,
+        event: {
+          select: {
+            id: true,
+            visibility: true,
+            isLiveConsumed: true,
+            userId: true,
+            startsAt: true,
+            slug: true,
+            title: true,
+          },
+        },
       },
     });
     if (!poll) return res.status(404).json({ error: "Sondage introuvable." });
+    if (poll.event) {
+      const gate = resolvePublicTestParticipationGate(poll.event, req);
+      if (gate.locked && !gate.allowed) {
+        return res.status(403).json({
+          error: gate.message,
+          code: PUBLIC_TEST_PARTICIPATION_LOCKED,
+          ...buildPublicTestWaitingPayload(poll.event, {
+            message: gate.message,
+          }),
+        });
+      }
+    }
     if (!poll.leadEnabled || !poll.leadTriggerOptionId) {
       return res.status(400).json({ error: "Collecte lead non activée." });
     }

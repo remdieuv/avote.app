@@ -7,6 +7,7 @@ import {
 } from "@/lib/consultationMode";
 import { getRegiePollTypeLabel } from "@/lib/regieDesktopLayout";
 import { SelfServiceResultsModal } from "@/components/admin/SelfServiceResultsModal";
+import { withRehearsalQuery } from "@/lib/publicTestParticipation";
 
 /**
  * Espace central régie — Libre-service (remplace le pilotage live).
@@ -32,6 +33,7 @@ import { SelfServiceResultsModal } from "@/components/admin/SelfServiceResultsMo
  *   onAddQuestion?: () => void;
  *   onRequestFinish?: () => void;
  *   desktop?: boolean;
+ *   rehearsalToken?: string | null;
  * }} props
  */
 export function SelfServiceRegieWorkspace({
@@ -46,6 +48,7 @@ export function SelfServiceRegieWorkspace({
   onAddQuestion,
   onRequestFinish,
   desktop = true,
+  rehearsalToken = null,
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(/** @type {string | null} */ (null));
@@ -121,7 +124,9 @@ export function SelfServiceRegieWorkspace({
 
   const finished = eventFinished || eventLocked;
   const disabled = busy || finished || pending;
-  const joinHref = slug ? `/join/${encodeURIComponent(slug)}` : null;
+  const joinHref = slug
+    ? withRehearsalQuery(`/join/${encodeURIComponent(slug)}`, rehearsalToken)
+    : null;
   const canFinish =
     typeof onRequestFinish === "function" && !finished && !busy && !pending;
   const resultsPoll = useMemo(

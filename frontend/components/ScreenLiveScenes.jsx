@@ -8,6 +8,7 @@ import {
   getScreenDiffusionLabel,
   getScreenWaitingDiffusionLabel,
 } from "@/lib/diffusionUx";
+import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 
 /**
  * Scène WAITING — entrée dans la Salle : titre + CTA + GROS QR.
@@ -34,7 +35,11 @@ export function ScreenWaiting({
   useEffect(() => {
     if (!joinSlug || typeof window === "undefined") return;
     setJoinUrl(
-      `${window.location.origin}/join/${encodeURIComponent(joinSlug)}`,
+      buildParticipantAbsoluteUrl({
+        origin: window.location.origin,
+        slug: joinSlug,
+        search: window.location.search,
+      }),
     );
   }, [joinSlug]);
 

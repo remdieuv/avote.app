@@ -19,6 +19,7 @@ import {
   sortScreenOptions,
 } from "@/lib/diffusionUx";
 import { formatAutoRevealCountdownLabel } from "@/lib/participantLiveFlow";
+import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 import { useEventMode } from "@/lib/useEventMode";
 
 /**
@@ -32,7 +33,11 @@ function BlocQrSecondaire({ slug }) {
   useEffect(() => {
     if (!slug || typeof window === "undefined") return;
     setJoinUrl(
-      `${window.location.origin}/join/${encodeURIComponent(slug)}`,
+      buildParticipantAbsoluteUrl({
+        origin: window.location.origin,
+        slug,
+        search: window.location.search,
+      }),
     );
   }, [slug]);
 

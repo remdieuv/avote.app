@@ -45,6 +45,7 @@ import {
 } from "@/lib/liveStateVisual";
 import { ExperienceHeader } from "@/components/navigation/ExperienceHeader";
 import { PollExperience } from "@/components/PollExperience";
+import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { SelfServiceJoinCatalog } from "@/components/SelfServiceJoinCatalog";
 import {
   leadDraftStorageKey,
@@ -61,6 +62,10 @@ import {
   isSelfServiceMode,
   normalizeConsultationModeUi,
 } from "@/lib/consultationMode";
+import {
+  readRehearsalTokenFromSearch,
+  REHEARSAL_QUERY_PARAM,
+} from "@/lib/publicTestParticipation";
 
 /**
  * @param {{ accent: string; pulseAllowed: boolean }} props
@@ -180,6 +185,14 @@ export function JoinLiveHub({ slug }) {
   const [isLiveConsumed, setIsLiveConsumed] = useState(
     /** @type {boolean | null} */ (null),
   );
+  /** PUBLIC + TEST sans jeton répétition : écran d’attente visiteurs. */
+  const [participationLocked, setParticipationLocked] = useState(false);
+  const [waitingStartsAt, setWaitingStartsAt] = useState(
+    /** @type {string | null} */ (null),
+  );
+  const [waitingMessage, setWaitingMessage] = useState(
+    /** @type {string | null} */ (null),
+  );
   /** null = pas encore de socket ; true/false = statut connexion */
   const [socketOnline, setSocketOnline] = useState(/** @type {boolean | null} */ (null));
   /** Bump pour sync PollExperience embedded (un seul socket Join). */
@@ -252,11 +265,14 @@ export function JoinLiveHub({ slug }) {
   const fetchMeta = useCallback(async () => {
     const res = await fetch(
       `${API_URL}/events/slug/${encodeURIComponent(slug)}`,
-      { cache: "no-store" },
+      { cache: "no-store", credentials: "include" },
     );
     if (res.status === 404) {
       setError("Événement introuvable.");
       setEventId(null);
+      setParticipationLocked(false);
+      setWaitingStartsAt(null);
+      setWaitingMessage(null);
       setEventTitle(null);
       setLiveState(null);
       setVoteState(null);
@@ -297,6 +313,18 @@ export function JoinLiveHub({ slug }) {
     const data = await res.json();
     const axes = normalizeLiveAxes(data);
     setError(null);
+    const locked = data.participationLocked === true;
+    setParticipationLocked(locked);
+    setWaitingStartsAt(
+      typeof data.startsAt === "string" && data.startsAt.trim()
+        ? data.startsAt.trim()
+        : null,
+    );
+    setWaitingMessage(
+      typeof data.message === "string" && data.message.trim()
+        ? data.message.trim()
+        : null,
+    );
     setIsLocked(
       axes.isLocked != null ? Boolean(axes.isLocked) : Boolean(data.isLocked),
     );
@@ -607,6 +635,32 @@ export function JoinLiveHub({ slug }) {
       setLoading(true);
       setError(null);
       try {
+        const reh =
+          typeof window !== "undefined"
+            ? readRehearsalTokenFromSearch(window.location.search)
+            : null;
+        if (reh) {
+          try {
+            await fetch(
+              `${API_URL}/events/slug/${encodeURIComponent(slug)}/rehearsal-access`,
+              {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token: reh }),
+              },
+            );
+            if (typeof window !== "undefined") {
+              const url = new URL(window.location.href);
+              if (url.searchParams.has(REHEARSAL_QUERY_PARAM)) {
+                url.searchParams.delete(REHEARSAL_QUERY_PARAM);
+                window.history.replaceState({}, "", url.pathname + url.search);
+              }
+            }
+          } catch {
+            /* cookie optionnel — fetchMeta tranchera */
+          }
+        }
         await fetchMeta();
       } catch {
         if (!cancelled) setError("Impossible de joindre le serveur.");
@@ -617,14 +671,14 @@ export function JoinLiveHub({ slug }) {
     return () => {
       cancelled = true;
     };
-  }, [fetchMeta]);
+  }, [fetchMeta, slug]);
 
   useEffect(() => {
     activePollIdRef.current = activePollId;
   }, [activePollId]);
 
   useEffect(() => {
-    if (!eventId) return;
+    if (!eventId || participationLocked) return;
 
     const socket = io(SOCKET_URL, {
       transports: ["websocket", "polling"],
@@ -1385,7 +1439,16 @@ export function JoinLiveHub({ slug }) {
 
   let corps = null;
 
-  if (
+  if (!loading && !error && participationLocked) {
+    corps = (
+      <PublicTestWaitingPanel
+        startsAt={waitingStartsAt}
+        message={waitingMessage}
+        accent={accent}
+        compact
+      />
+    );
+  } else if (
     !loading &&
     !error &&
     eventId &&

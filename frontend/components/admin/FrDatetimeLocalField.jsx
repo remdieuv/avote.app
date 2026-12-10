@@ -11,13 +11,16 @@ const labelStyle = {
   marginBottom: "0.28rem",
 };
 
+const DEFAULT_BORDER = "#cbd5e1";
+const ERROR_BORDER = "#f87171";
+
 const inputStyle = {
   width: "100%",
   minHeight: "38px",
   padding: "0.45rem 0.6rem",
   fontSize: "0.86rem",
   borderRadius: "9px",
-  border: "1px solid #cbd5e1",
+  border: `1px solid ${DEFAULT_BORDER}`,
   boxSizing: "border-box",
   background: "#fff",
   outline: "none",
@@ -25,12 +28,13 @@ const inputStyle = {
 
 /**
  * Découpe `YYYY-MM-DDTHH:mm` → parties natives date / time.
+ * Accepte aussi `HH:mm:ss` (certains navigateurs) en tronquant les secondes.
  * @param {unknown} local
  * @returns {{ dateIso: string; timeIso: string }}
  */
 function splitNativeParts(local) {
   const s = String(local ?? "").trim();
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(s);
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?/.exec(s);
   if (!m) return { dateIso: "", timeIso: "" };
   return { dateIso: m[1], timeIso: m[2] };
 }
@@ -38,6 +42,9 @@ function splitNativeParts(local) {
 /**
  * Saisie date/heure via calendrier + sélecteur 24 h (FR, fuseau local navigateur).
  * Valeur émise inchangée : `datetime-local` `YYYY-MM-DDTHH:mm`.
+ *
+ * Rouge uniquement si, après blur, un seul champ est rempli et qu’aucune
+ * valeur complète n’est déjà commitée côté parent.
  *
  * @param {{
  *   id?: string;
@@ -82,16 +89,36 @@ export function FrDatetimeLocalField({
   }
 
   function handleBlur() {
-    const hasPartial = Boolean(dateIso) !== Boolean(timeIso);
-    setShowIncomplete(hasPartial);
+    const hasDate = Boolean(dateIso);
+    const hasTime = Boolean(timeIso);
+    if (hasDate && hasTime) {
+      setShowIncomplete(false);
+      return;
+    }
+    if (!hasDate && !hasTime) {
+      setShowIncomplete(false);
+      if (String(value || "").trim()) onChange?.("");
+      return;
+    }
+    // Partiel local : si le parent a déjà une valeur complète valide,
+    // restaurer (évite faux rouge alors que la création resterait OK).
+    const parent = splitNativeParts(value);
+    if (parent.dateIso && parent.timeIso) {
+      setDateIso(parent.dateIso);
+      setTimeIso(parent.timeIso);
+      setShowIncomplete(false);
+      return;
+    }
+    setShowIncomplete(true);
   }
 
   const frHint = splitDatetimeLocalFr(
     dateIso && timeIso ? `${dateIso}T${timeIso}` : "",
   );
+  const borderColor = showIncomplete ? ERROR_BORDER : DEFAULT_BORDER;
 
   return (
-    <div>
+    <div className="fr-datetime-local-field">
       <label style={labelStyle} htmlFor={`${id}-date`}>
         {label}
       </label>
@@ -117,7 +144,7 @@ export function FrDatetimeLocalField({
           onBlur={handleBlur}
           style={{
             ...inputStyle,
-            borderColor: showIncomplete ? "#f87171" : inputStyle.border,
+            borderColor,
           }}
           data-testid={`${id}-date`}
         />
@@ -131,14 +158,16 @@ export function FrDatetimeLocalField({
           aria-invalid={showIncomplete ? "true" : undefined}
           aria-label="Heure (24 h)"
           onChange={(e) => {
-            const v = e.target.value;
+            const raw = e.target.value;
+            // Certains navigateurs émettent HH:mm:ss — on normalise en HH:mm.
+            const v = /^(\d{2}:\d{2})/.exec(String(raw || ""))?.[1] || raw;
             setTimeIso(v);
             emit(dateIso, v);
           }}
           onBlur={handleBlur}
           style={{
             ...inputStyle,
-            borderColor: showIncomplete ? "#f87171" : inputStyle.border,
+            borderColor,
           }}
           data-testid={`${id}-time`}
         />
@@ -157,6 +186,16 @@ export function FrDatetimeLocalField({
             ? `Affichage : ${frHint.dateFr} à ${frHint.timeFr} (fuseau local, 24 h).`
             : "Calendrier et heure 24 h (format français). Dates passées autorisées."}
       </p>
+      <style>{`
+        .fr-datetime-local-field input[type="date"]:invalid,
+        .fr-datetime-local-field input[type="time"]:invalid {
+          box-shadow: none;
+        }
+        .fr-datetime-local-field input[type="date"]:user-invalid,
+        .fr-datetime-local-field input[type="time"]:user-invalid {
+          box-shadow: none;
+        }
+      `}</style>
     </div>
   );
 }

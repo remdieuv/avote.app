@@ -592,6 +592,12 @@ export default function AdminPage() {
         questions: fe?.questions || {},
       }));
       setMobilePanel("form");
+      window.setTimeout(() => {
+        const el = document.getElementById("create-public-confirm-block");
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        const cb = document.getElementById("create-public-confirm-checkbox");
+        cb?.focus?.();
+      }, 40);
       return;
     }
     setFormError(null);
@@ -1148,12 +1154,24 @@ export default function AdminPage() {
 
                 {visibilityIntent === "public" ? (
                   <div
+                    id="create-public-confirm-block"
+                    data-testid="create-public-confirm-block"
+                    aria-invalid={
+                      fieldErrors?.publicConfirmed ? "true" : undefined
+                    }
                     style={{
                       marginTop: "0.35rem",
                       padding: "0.75rem 0.85rem",
                       borderRadius: "10px",
-                      border: "1px solid #e2e8f0",
-                      background: "#f8fafc",
+                      border: fieldErrors?.publicConfirmed
+                        ? "1.5px solid #f87171"
+                        : "1px solid #e2e8f0",
+                      background: fieldErrors?.publicConfirmed
+                        ? "rgba(254, 242, 242, 0.95)"
+                        : "#f8fafc",
+                      boxShadow: fieldErrors?.publicConfirmed
+                        ? "0 0 0 3px rgba(248, 113, 113, 0.18)"
+                        : "none",
                     }}
                   >
                     <p
@@ -1161,7 +1179,9 @@ export default function AdminPage() {
                         margin: "0 0 0.45rem",
                         fontSize: "0.82rem",
                         fontWeight: 700,
-                        color: "#0f172a",
+                        color: fieldErrors?.publicConfirmed
+                          ? "#991b1b"
+                          : "#0f172a",
                       }}
                     >
                       Avant de rendre public
@@ -1242,9 +1262,18 @@ export default function AdminPage() {
                       }}
                     >
                       <input
+                        id="create-public-confirm-checkbox"
                         type="checkbox"
                         checked={publicConfirmed}
                         disabled={creating}
+                        aria-invalid={
+                          fieldErrors?.publicConfirmed ? "true" : undefined
+                        }
+                        aria-describedby={
+                          fieldErrors?.publicConfirmed
+                            ? "create-public-confirm-error"
+                            : undefined
+                        }
                         onChange={(ev) => {
                           setPublicConfirmed(ev.target.checked);
                           if (fieldErrors?.publicConfirmed) {
@@ -1253,6 +1282,7 @@ export default function AdminPage() {
                               delete next.publicConfirmed;
                               return next;
                             });
+                            setFormError(null);
                           }
                         }}
                         style={{ marginTop: "0.15rem" }}
@@ -1264,9 +1294,10 @@ export default function AdminPage() {
                     </label>
                     {fieldErrors?.publicConfirmed ? (
                       <p
+                        id="create-public-confirm-error"
                         className="admin-field-error"
                         role="alert"
-                        style={{ marginTop: "0.45rem" }}
+                        style={{ marginTop: "0.45rem", marginBottom: 0 }}
                       >
                         {String(fieldErrors.publicConfirmed)}
                       </p>
@@ -1865,7 +1896,11 @@ export default function AdminPage() {
             </section>
 
             {formError ? (
-              <p className="admin-alert-error" role="alert">
+              <p
+                className="admin-alert-error"
+                role="alert"
+                data-testid="create-event-form-error"
+              >
                 {formError}
               </p>
             ) : null}
@@ -1948,6 +1983,17 @@ export default function AdminPage() {
                   l’événement reste optionnelle.
                 </p>
               </section>
+
+              {formError ? (
+                <p
+                  className="admin-alert-error"
+                  role="alert"
+                  data-testid="create-event-form-error-desktop"
+                  style={{ marginBottom: 0 }}
+                >
+                  {formError}
+                </p>
+              ) : null}
 
               <button
                 type="submit"

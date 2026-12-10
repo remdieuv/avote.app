@@ -55,8 +55,13 @@ export function MiniSiteHome({ slug, payload }) {
     typeof payload.joinPath === "string" && payload.joinPath.startsWith("/")
       ? payload.joinPath
       : `/join/${encodeURIComponent(slug)}`;
+  const participationLocked = payload.participationLocked === true;
   const ctaHref =
-    publicStatus.ctaHrefKind === "home" ? `/e/${encodeURIComponent(slug)}` : joinHref;
+    publicStatus.ctaHrefKind === "home"
+      ? `/e/${encodeURIComponent(slug)}`
+      : participationLocked
+        ? participateHref
+        : joinHref;
 
   const showStats = payload.miniSiteShowKeyStats !== false;
   const stats =

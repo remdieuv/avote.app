@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
 import {
@@ -12,6 +13,7 @@ import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
 import { votedPollLocalStorageKey } from "@/lib/startRealResetClient";
 import { isSelfServiceMode } from "@/lib/consultationMode";
 import { shouldShowJoinHistoriqueResultsLink } from "@/lib/leadContestLiveFlow";
+import { isPublicTestParticipationLocked } from "@/lib/publicTestParticipation";
 
 /**
  * Onglet Participer — états + CTA vers /join et /p (pas d’iframe).
@@ -118,13 +120,31 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
     String(hub?.liveState || "").toLowerCase() === "finished" ||
     hub?.isLocked === true;
 
+  const participationLocked =
+    isPublicTestParticipationLocked(landingPayload) ||
+    isPublicTestParticipationLocked(hub) ||
+    hub?.participationLocked === true ||
+    landingPayload?.participationLocked === true;
+
+  const waitingStartsAt =
+    (typeof hub?.startsAt === "string" && hub.startsAt) ||
+    (typeof landingPayload?.startsAt === "string" && landingPayload.startsAt) ||
+    null;
+  const waitingMessage =
+    (typeof hub?.message === "string" && hub.message) ||
+    (typeof landingPayload?.message === "string" &&
+      landingPayload.message) ||
+    null;
+
   const catalog = useMemo(() => {
+    if (participationLocked) return [];
     if (!ssMode || !Array.isArray(hub?.catalogPolls)) return [];
     return hub.catalogPolls.filter((p) => p && p.id);
-  }, [hub, ssMode]);
+  }, [hub, ssMode, participationLocked]);
 
-  const statusLabel =
-    typeof publicStatus.statusLabel === "string"
+  const statusLabel = participationLocked
+    ? "Participation"
+    : typeof publicStatus.statusLabel === "string"
       ? publicStatus.statusLabel
       : "Participation";
   const statusHint =
@@ -140,13 +160,15 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
   const resultsHref = `/e/${encodeURIComponent(slug)}/resultats`;
   const homeHref = `/e/${encodeURIComponent(slug)}`;
 
-  const statusDescription = finished
-    ? "La participation est désormais terminée. Retrouvez les questions proposées lors de cet événement."
-    : statusHint
-      ? statusHint
-      : ssMode
-        ? "Répondez à votre rythme aux questions proposées."
-        : "Rejoignez le live pour voter en direct depuis la salle de participation.";
+  const statusDescription = participationLocked
+    ? "L’événement est annoncé, mais la participation publique n’est pas encore ouverte."
+    : finished
+      ? "La participation est désormais terminée. Retrouvez les questions proposées lors de cet événement."
+      : statusHint
+        ? statusHint
+        : ssMode
+          ? "Répondez à votre rythme aux questions proposées."
+          : "Rejoignez le live pour voter en direct depuis la salle de participation.";
 
   const primaryCtaLabel = finished
     ? resultsTabVisible
@@ -208,6 +230,33 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
         <p style={{ color: "#b91c1c", fontSize: "0.92rem" }}>{hubError}</p>
       ) : null}
 
+      {participationLocked && !finished ? (
+        <>
+          <PublicTestWaitingPanel
+            startsAt={waitingStartsAt}
+            message={waitingMessage}
+            accent={accent}
+          />
+          <div style={{ marginTop: "1.1rem" }}>
+            <Link
+              href={homeHref}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                padding: "0.85rem 1.15rem",
+                borderRadius: "999px",
+                border: "1px solid #e2e8f0",
+                background: "#fff",
+                color: "#334155",
+                fontWeight: 650,
+                textDecoration: "none",
+              }}
+            >
+              Retour à l’accueil
+            </Link>
+          </div>
+        </>
+      ) : (
       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
         <Link
           href={primaryHref}
@@ -243,6 +292,7 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
           </Link>
         ) : null}
       </div>
+      )}
 
       {ssMode && catalog.length > 0 ? (
         <section style={{ marginTop: "1.75rem" }}>
@@ -353,7 +403,7 @@ export function MiniSiteParticipate({ slug, landingPayload }) {
         </section>
       ) : null}
 
-      {!ssMode && !finished ? (
+      {!participationLocked && !ssMode && !finished ? (
         <p
           style={{
             marginTop: "1.5rem",

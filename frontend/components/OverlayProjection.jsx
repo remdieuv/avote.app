@@ -23,6 +23,7 @@ import {
   LIVE_UX_LOCAL,
   getLiveStateLabel,
 } from "@/lib/liveStateUx";
+import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 
 const FADE_MS = 260;
@@ -307,7 +308,11 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
   useEffect(() => {
     if (typeof window === "undefined" || !slugPublic) return;
     setJoinUrl(
-      `${window.location.origin}/join/${encodeURIComponent(slugPublic)}`,
+      buildParticipantAbsoluteUrl({
+        origin: window.location.origin,
+        slug: slugPublic,
+        search: window.location.search,
+      }),
     );
   }, [slugPublic]);
 

@@ -25,6 +25,7 @@
     "test:organizer-profiles": "node scripts/test-organizer-profiles.mjs",
     "test:favorites-follows": "node scripts/test-favorites-follows.mjs",
     "test:event-invites": "node scripts/test-event-invites.mjs",
+    "test:public-test-participation": "node scripts/test-public-test-participation.mjs",
     "test:password-reset-mail": "node scripts/test-password-reset-mail.mjs",
     "test:upload-middleware-startup": "node scripts/test-upload-middleware-startup.mjs",
     "test:vote-rate-limit-keys": "node scripts/test-vote-rate-limit-keys.mjs",
