@@ -4,20 +4,21 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import {
+  AccountDashboardInsights,
+  accountDashboardCss,
+} from "@/components/accountDashboard/AccountDashboardPanels";
+import { IconShareLink } from "@/components/accountDashboard/AccountDashboardIcons";
+import {
   ADMIN_CONTENT_PADDING,
   adminContentMaxWidth,
 } from "@/lib/adminLayout";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
-  ACCOUNT_DASHBOARD_ACCENT,
   PERIOD_PRESETS,
+  accountPeriodLabelFr,
   buildAccountDashboardQuery,
-  formatFrNumber,
-  formatFrPercent,
   normalizeAccountDashboardResponse,
 } from "@/lib/accountDashboard";
-
-const ACCENT = ACCOUNT_DASHBOARD_ACCENT;
 
 function mapApiError(body, status) {
   const code = String(body?.error || "").trim();
@@ -41,6 +42,7 @@ export default function AdminAccountAnalyticsPage() {
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const exportRef = useRef(null);
 
   useEffect(() => {
@@ -107,6 +109,9 @@ export default function AdminAccountAnalyticsPage() {
       ? opts
       : events.map((e) => ({ id: e.id, title: e.title, createdAt: e.createdAt }));
   }, [data.eventOptions, events]);
+
+  const activeFiltersCount =
+    (periodPreset && periodPreset !== "all" ? 1 : 0) + (eventId ? 1 : 0);
 
   const resetFilters = () => {
     setPeriodPreset("all");
@@ -196,30 +201,10 @@ export default function AdminAccountAnalyticsPage() {
     }
   };
 
-  const kpiCards = [
-    { label: "Événements", value: formatFrNumber(summary.totalEvents), icon: "Ev" },
-    {
-      label: "Participants cumulés",
-      value: formatFrNumber(summary.totalParticipants),
-      icon: "Pa",
-    },
-    { label: "Votes enregistrés", value: formatFrNumber(summary.totalVotes), icon: "Vo" },
-    {
-      label: "Contacts collectés",
-      value: formatFrNumber(summary.totalContacts),
-      icon: "Co",
-    },
-    {
-      label: "Taux moyen de participation",
-      value: formatFrPercent(summary.avgParticipationPct),
-      icon: "%",
-    },
-    {
-      label: "Taux de collecte de contacts",
-      value: formatFrPercent(summary.avgCollectionPct),
-      icon: "@",
-    },
-  ];
+  const periodLabel = accountPeriodLabelFr(periodPreset);
+  const eventLabel = eventId
+    ? eventOptions.find((e) => e.id === eventId)?.title || "Événement sélectionné"
+    : "Tous les événements";
 
   return (
     <div className="av-dash">
@@ -254,35 +239,63 @@ export default function AdminAccountAnalyticsPage() {
         </p>
       ) : null}
 
-      <section className="av-dash-filters" aria-label="Filtres">
-        <label className="av-dash-field">
-          <span>Période</span>
-          <select
-            value={periodPreset}
-            onChange={(e) => setPeriodPreset(e.target.value)}
-          >
-            {PERIOD_PRESETS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="av-dash-field">
-          <span>Événement</span>
-          <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
-            <option value="">Tous les événements</option>
-            {eventOptions.map((ev) => (
-              <option key={ev.id} value={ev.id}>
-                {ev.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className="av-dash-ghost" onClick={resetFilters}>
-          Réinitialiser
+      <section
+        className={`av-dash-filters${filtersOpen ? " is-open" : ""}`}
+        aria-label="Filtres"
+      >
+        <button
+          type="button"
+          className="av-dash-filters-toggle"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((v) => !v)}
+        >
+          <span>{filtersOpen ? "Masquer les filtres" : "Filtres"}</span>
+          {activeFiltersCount > 0 ? (
+            <span
+              className="av-dash-filter-badge"
+              aria-label={`${activeFiltersCount} filtres actifs`}
+            >
+              {activeFiltersCount}
+            </span>
+          ) : null}
         </button>
+        <div className="av-dash-filters-body">
+          <label className="av-dash-field">
+            <span>Période</span>
+            <select
+              value={periodPreset}
+              onChange={(e) => setPeriodPreset(e.target.value)}
+            >
+              {PERIOD_PRESETS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="av-dash-field">
+            <span>Événement</span>
+            <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
+              <option value="">Tous les événements</option>
+              {eventOptions.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  {ev.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="av-dash-ghost" onClick={resetFilters}>
+            Réinitialiser
+          </button>
+        </div>
       </section>
+
+      {activeFiltersCount > 0 ? (
+        <div className="av-dash-scope" aria-label="Périmètre actif">
+          <span className="av-dash-scope-chip">Période : {periodLabel}</span>
+          <span className="av-dash-scope-chip">Événement : {eventLabel}</span>
+        </div>
+      ) : null}
 
       {loading ? <p className="av-dash-muted">Chargement…</p> : null}
       {error ? (
@@ -292,137 +305,22 @@ export default function AdminAccountAnalyticsPage() {
       ) : null}
 
       {!loading && !error ? (
-        <>
-          <section className="av-dash-kpi-grid" aria-label="Indicateurs">
-            {kpiCards.map((card) => (
-              <article key={card.label} className="av-dash-kpi">
-                <div className="av-dash-kpi-icon" aria-hidden>
-                  {card.icon}
-                </div>
-                <div>
-                  <p className="av-dash-kpi-label">{card.label}</p>
-                  <p className="av-dash-kpi-value">{card.value}</p>
-                </div>
-              </article>
-            ))}
-          </section>
-
-          <section
-            className="av-dash-charts"
-            style={{ gridTemplateColumns: isMobile ? "1fr" : "1.35fr 1fr" }}
-          >
-            <article className="av-dash-card">
-              <h2 className="av-dash-card-title">Évolution de l&apos;activité</h2>
-              <p className="av-dash-card-sub">
-                Participants, votes et contacts collectés dans le temps.
-              </p>
-              <ActivityChart rows={monthly} />
-            </article>
-            <article className="av-dash-card">
-              <h2 className="av-dash-card-title">Analyse par type de question</h2>
-              <p className="av-dash-card-sub">
-                Répartition des questions et taux de participation.
-              </p>
-              <TypeAnalysis rows={typeRows} />
-            </article>
-          </section>
-
-          <section className="av-dash-card av-dash-table-card">
-            <h2 className="av-dash-card-title">Comparaison des événements</h2>
-            <p className="av-dash-card-sub">
-              Classement par participation moyenne. Accédez aux statistiques
-              détaillées de chaque événement.
-            </p>
-
-            {!isMobile ? (
-              <div className="av-dash-table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <Th>Événement</Th>
-                      <Th>Date</Th>
-                      <Th>Questions</Th>
-                      <Th>Participants</Th>
-                      <Th>Votes</Th>
-                      <Th>Contacts</Th>
-                      <Th>Participation</Th>
-                      <Th>Collecte</Th>
-                      <Th>Actions</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {events.map((e) => (
-                      <tr key={e.id}>
-                        <Td>
-                          <span className="av-dash-strong">{e.title}</span>
-                        </Td>
-                        <Td>
-                          {new Date(e.createdAt).toLocaleDateString("fr-FR")}
-                        </Td>
-                        <Td>{e.pollCount}</Td>
-                        <Td>{formatFrNumber(e.participants)}</Td>
-                        <Td>{formatFrNumber(e.voteCount)}</Td>
-                        <Td>{formatFrNumber(e.contactsCount)}</Td>
-                        <Td>{formatFrPercent(e.participationPct)}</Td>
-                        <Td>{formatFrPercent(e.collectionPct)}</Td>
-                        <Td>
-                          <Link
-                            href={`/admin/event/${encodeURIComponent(e.id)}/analytics`}
-                            className="av-dash-row-action"
-                          >
-                            Voir les statistiques
-                          </Link>
-                        </Td>
-                      </tr>
-                    ))}
-                    {events.length === 0 ? (
-                      <tr>
-                        <Td colSpan={9}>
-                          Aucun événement hors mode TEST dans ce périmètre.
-                        </Td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="av-dash-mobile-list">
-                {events.map((e) => (
-                  <article key={e.id} className="av-dash-mobile-card">
-                    <p className="av-dash-strong">{e.title}</p>
-                    <p className="av-dash-muted-sm">
-                      {new Date(e.createdAt).toLocaleDateString("fr-FR")} ·{" "}
-                      {e.pollCount} questions
-                    </p>
-                    <div className="av-dash-mini-grid">
-                      <MiniStat label="Participants" value={formatFrNumber(e.participants)} />
-                      <MiniStat label="Votes" value={formatFrNumber(e.voteCount)} />
-                      <MiniStat label="Contacts" value={formatFrNumber(e.contactsCount)} />
-                      <MiniStat label="Participation" value={formatFrPercent(e.participationPct)} />
-                    </div>
-                    <Link
-                      href={`/admin/event/${encodeURIComponent(e.id)}/analytics`}
-                      className="av-dash-row-action av-dash-row-action-block"
-                    >
-                      Voir les statistiques
-                    </Link>
-                  </article>
-                ))}
-                {events.length === 0 ? (
-                  <p className="av-dash-muted">
-                    Aucun événement hors mode TEST dans ce périmètre.
-                  </p>
-                ) : null}
-              </div>
-            )}
-          </section>
-        </>
+        <AccountDashboardInsights
+          summary={summary}
+          activityEvolution={monthly}
+          activityGranularity={data.activityGranularity}
+          questionTypeAnalysis={typeRows}
+          events={events}
+          isMobile={isMobile}
+          showEventActions
+          expandableCharts
+        />
       ) : null}
 
       <section className="av-dash-share">
         <div className="av-dash-share-main">
           <div className="av-dash-share-icon" aria-hidden>
-            Lien
+            <IconShareLink />
           </div>
           <div>
             <h2 className="av-dash-card-title" style={{ marginBottom: "0.2rem" }}>
@@ -539,308 +437,12 @@ export default function AdminAccountAnalyticsPage() {
         </section>
       ) : null}
 
-      <style>{dashStyles}</style>
+      <style>
+        {accountDashboardCss(
+          adminContentMaxWidth("workspace"),
+          ADMIN_CONTENT_PADDING,
+        )}
+      </style>
     </div>
   );
 }
-
-function Th({ children }) {
-  return <th>{children}</th>;
-}
-
-function Td({ children, colSpan }) {
-  return <td colSpan={colSpan}>{children}</td>;
-}
-
-function MiniStat({ label, value }) {
-  return (
-    <div className="av-dash-mini">
-      <p>{label}</p>
-      <strong>{value}</strong>
-    </div>
-  );
-}
-
-function ActivityChart({ rows }) {
-  if (!rows?.length) {
-    return <p className="av-dash-muted">Aucune activité sur la période.</p>;
-  }
-  const max = Math.max(
-    1,
-    ...rows.map((r) =>
-      Math.max(
-        Number(r.participants || 0),
-        Number(r.votes || 0),
-        Number(r.contacts || 0),
-      ),
-    ),
-  );
-  return (
-    <div className="av-dash-activity">
-      <div className="av-dash-legend">
-        <span>
-          <i style={{ background: "#5b21b6" }} /> Participants
-        </span>
-        <span>
-          <i style={{ background: "#7c3aed" }} /> Votes
-        </span>
-        <span>
-          <i style={{ background: "#c4b5fd" }} /> Contacts
-        </span>
-      </div>
-      <div className="av-dash-bars">
-        {rows.map((r) => (
-          <div key={r.month} className="av-dash-bar-col">
-            <div className="av-dash-bar-stack">
-              <div
-                title={`Participants ${r.participants}`}
-                style={{
-                  height: `${Math.max(2, Math.round((Number(r.participants || 0) / max) * 100))}%`,
-                  background: "#5b21b6",
-                }}
-              />
-              <div
-                title={`Votes ${r.votes}`}
-                style={{
-                  height: `${Math.max(2, Math.round((Number(r.votes || 0) / max) * 100))}%`,
-                  background: "#7c3aed",
-                }}
-              />
-              <div
-                title={`Contacts ${r.contacts}`}
-                style={{
-                  height: `${Math.max(2, Math.round((Number(r.contacts || 0) / max) * 100))}%`,
-                  background: "#c4b5fd",
-                }}
-              />
-            </div>
-            <span>{r.month}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TypeAnalysis({ rows }) {
-  if (!rows?.length) {
-    return <p className="av-dash-muted">Aucune donnée.</p>;
-  }
-  const icons = {
-    single: "◉",
-    multiple: "☑",
-    quiz: "🏆",
-    lead: "☰",
-    contest: "★",
-  };
-  return (
-    <div className="av-dash-types">
-      {rows.map((r) => (
-        <div key={r.type} className="av-dash-type-row">
-          <span className="av-dash-type-icon" aria-hidden>
-            {icons[r.type] || "•"}
-          </span>
-          <strong>{r.label || r.type}</strong>
-          <span className="av-dash-type-count">
-            {formatFrNumber(r.participants ?? 0)}
-          </span>
-          <span className="av-dash-type-pct">
-            {formatFrPercent(r.avgParticipationPct)}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-const dashStyles = `
-  .av-dash {
-    width: 100%;
-    max-width: ${adminContentMaxWidth("workspace")};
-    margin: 0 auto;
-    padding: ${ADMIN_CONTENT_PADDING};
-    box-sizing: border-box;
-    font-family: "Segoe UI", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
-    background:
-      radial-gradient(1200px 480px at 8% -10%, rgba(124, 58, 237, 0.10), transparent 60%),
-      radial-gradient(900px 420px at 100% 0%, rgba(139, 92, 246, 0.08), transparent 55%),
-      linear-gradient(180deg, #faf8ff 0%, #f8fafc 42%, #f1f5f9 100%);
-    min-height: 100%;
-  }
-  .av-dash-back {
-    font-size: 0.86rem; font-weight: 600; color: #64748b; text-decoration: none;
-  }
-  .av-dash-back:hover { text-decoration: underline; color: ${ACCENT}; }
-  .av-dash-header-actions { position: relative; }
-  .av-dash-export {
-    display: inline-flex; align-items: center; justify-content: center;
-    min-height: 40px; padding: 0.5rem 0.95rem; border-radius: 10px;
-    border: 1px solid #c4b5fd; background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
-    color: #fff; font-weight: 700; font-size: 0.875rem; cursor: pointer;
-    box-shadow: 0 8px 18px rgba(124, 58, 237, 0.22);
-  }
-  .av-dash-export:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
-  .av-dash-filters {
-    display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end;
-    background: rgba(255,255,255,0.94); border: 1px solid #e9e0ff; border-radius: 14px;
-    padding: 0.85rem 1rem; margin-bottom: 1rem;
-  }
-  .av-dash-field { display: grid; gap: 0.3rem; min-width: 180px; flex: 1; }
-  .av-dash-field span { font-size: 0.72rem; font-weight: 700; color: #475569; }
-  .av-dash-field select {
-    min-height: 40px; padding: 0.4rem 0.55rem; border-radius: 9px;
-    border: 1px solid #cbd5e1; font-size: 0.84rem; background: #fff; width: 100%;
-  }
-  .av-dash-ghost {
-    padding: 0.45rem 0.75rem; min-height: 40px; font-size: 0.82rem; font-weight: 700;
-    border-radius: 10px; border: 1px solid #e2e8f0; background: #fff;
-    color: #334155; cursor: pointer; text-decoration: none;
-    display: inline-flex; align-items: center; justify-content: center;
-  }
-  .av-dash-ghost:disabled { opacity: 0.5; cursor: not-allowed; }
-  .av-dash-danger { border-color: #fecaca; color: #b91c1c; margin-left: auto; }
-  .av-dash-kpi-grid {
-    display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-bottom: 1rem;
-  }
-  .av-dash-kpi {
-    display: flex; gap: 0.75rem; align-items: center;
-    background: rgba(255,255,255,0.92); border: 1px solid #e9e0ff; border-radius: 14px;
-    padding: 0.95rem 1rem;
-  }
-  .av-dash-kpi-icon {
-    width: 42px; height: 42px; border-radius: 12px; flex: 0 0 auto;
-    display: grid; place-items: center; background: #f5f3ff; color: ${ACCENT};
-    font-size: 1.05rem; font-weight: 800;
-  }
-  .av-dash-kpi-label {
-    margin: 0 0 0.2rem; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em;
-    text-transform: uppercase; color: #64748b;
-  }
-  .av-dash-kpi-value {
-    margin: 0; color: #1e1b4b; font-size: clamp(1.35rem, 2.2vw, 1.85rem);
-    font-weight: 800; letter-spacing: -0.03em; line-height: 1.1;
-  }
-  .av-dash-charts {
-    display: grid; gap: 0.85rem; margin-bottom: 1rem;
-  }
-  .av-dash-card {
-    background: rgba(255,255,255,0.96); border: 1px solid #e9e0ff; border-radius: 14px;
-    padding: 1rem 1.05rem;
-  }
-  .av-dash-card-title {
-    margin: 0 0 0.25rem; color: #0f172a; font-size: 1rem; font-weight: 800;
-  }
-  .av-dash-card-sub {
-    margin: 0 0 0.85rem; color: #64748b; font-size: 0.82rem; font-weight: 600;
-  }
-  .av-dash-legend {
-    display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.7rem;
-    font-size: 0.74rem; font-weight: 700; color: #475569;
-  }
-  .av-dash-legend i {
-    display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 0.3rem;
-  }
-  .av-dash-bars {
-    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(42px, 1fr);
-    gap: 0.45rem; align-items: end; min-height: 160px;
-  }
-  .av-dash-bar-col { display: grid; gap: 0.35rem; justify-items: center; }
-  .av-dash-bar-stack {
-    width: 100%; max-width: 36px; height: 140px; display: flex; align-items: end; gap: 2px;
-  }
-  .av-dash-bar-stack > div { flex: 1; border-radius: 4px 4px 0 0; min-height: 2px; }
-  .av-dash-bar-col > span { font-size: 0.65rem; color: #64748b; font-weight: 700; }
-  .av-dash-types { display: grid; gap: 0.45rem; }
-  .av-dash-type-row {
-    display: grid; grid-template-columns: 28px 1fr auto auto; gap: 0.55rem; align-items: center;
-    padding: 0.55rem 0.6rem; border: 1px solid #ede9fe; border-radius: 10px;
-  }
-  .av-dash-type-icon {
-    width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
-    background: #f5f3ff; color: ${ACCENT}; font-size: 0.85rem;
-  }
-  .av-dash-type-row strong { font-size: 0.86rem; color: #1e1b4b; }
-  .av-dash-type-count, .av-dash-type-pct {
-    font-size: 0.8rem; font-weight: 800; color: #475569; text-align: right;
-  }
-  .av-dash-type-pct { color: ${ACCENT}; min-width: 3.5rem; }
-  .av-dash-table-card { margin-bottom: 1rem; overflow: hidden; }
-  .av-dash-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .av-dash-table-card table { width: 100%; border-collapse: collapse; min-width: 920px; }
-  .av-dash-table-card th {
-    text-align: left; padding: 0.72rem 0.85rem; font-size: 0.7rem; font-weight: 800;
-    color: #64748b; letter-spacing: 0.04em; text-transform: uppercase;
-    border-bottom: 1px solid #e2e8f0; background: #f8fafc;
-  }
-  .av-dash-table-card td {
-    padding: 0.7rem 0.85rem; font-size: 0.85rem; color: #0f172a;
-    border-bottom: 1px solid #f1f5f9;
-  }
-  .av-dash-strong { font-weight: 750; color: #1e1b4b; }
-  .av-dash-row-action {
-    display: inline-flex; align-items: center; min-height: 34px; padding: 0.35rem 0.65rem;
-    border-radius: 9px; border: 1px solid #ddd6fe; background: #faf5ff; color: #5b21b6;
-    font-size: 0.78rem; font-weight: 750; text-decoration: none;
-  }
-  .av-dash-row-action:hover { background: #f3e8ff; }
-  .av-dash-row-action-block { width: 100%; justify-content: center; margin-top: 0.55rem; }
-  .av-dash-mobile-list { display: grid; gap: 0.65rem; }
-  .av-dash-mobile-card {
-    border: 1px solid #e9e0ff; border-radius: 12px; padding: 0.8rem; background: #fff;
-  }
-  .av-dash-mini-grid {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin: 0.5rem 0;
-  }
-  .av-dash-mini {
-    border: 1px solid #ede9fe; border-radius: 8px; padding: 0.35rem 0.45rem; background: #fcfdff;
-  }
-  .av-dash-mini p { margin: 0 0 0.1rem; font-size: 0.68rem; color: #64748b; font-weight: 700; }
-  .av-dash-mini strong { font-size: 0.84rem; color: #1e1b4b; }
-  .av-dash-share {
-    display: flex; flex-wrap: wrap; gap: 0.85rem; align-items: center; justify-content: space-between;
-    background: #fff; border: 1px solid #e9e0ff; border-radius: 14px; padding: 1rem 1.1rem;
-    margin-bottom: 0.75rem;
-  }
-  .av-dash-share-main { display: flex; gap: 0.75rem; align-items: flex-start; min-width: 0; flex: 1; }
-  .av-dash-share-icon {
-    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
-    background: #f5f3ff; flex: 0 0 auto;
-  }
-  .av-dash-share-btn {
-    min-height: 40px; padding: 0.5rem 0.9rem; border-radius: 10px;
-    border: 1px solid #c4b5fd; background: #fff; color: ${ACCENT};
-    font-weight: 750; font-size: 0.84rem; cursor: pointer;
-  }
-  .av-dash-share-panel { margin-bottom: 1rem; }
-  .av-dash-share-controls {
-    display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: end; margin-bottom: 0.65rem;
-  }
-  .av-dash-share-list-title {
-    margin: 0.85rem 0 0.45rem; font-size: 0.86rem; font-weight: 800; color: #1e1b4b;
-  }
-  .av-dash-share-list { display: grid; gap: 0.45rem; }
-  .av-dash-share-item {
-    display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
-    border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.55rem 0.65rem;
-  }
-  .av-dash-badge {
-    font-size: 0.72rem; font-weight: 800; padding: 0.18rem 0.46rem; border-radius: 999px; border: 1px solid;
-  }
-  .av-dash-badge.is-active { color: #166534; background: #ecfdf5; border-color: #86efac; }
-  .av-dash-badge.is-expired { color: #92400e; background: #fffbeb; border-color: #fde68a; }
-  .av-dash-badge.is-revoked { color: #9f1239; background: #fff1f2; border-color: #fecdd3; }
-  .av-dash-muted { color: #64748b; font-weight: 600; }
-  .av-dash-muted-sm { margin: 0; color: #64748b; font-size: 0.78rem; font-weight: 650; }
-  .av-dash-error { color: #b91c1c; font-weight: 700; margin: 0 0 0.75rem; }
-  @media (max-width: 960px) {
-    .av-dash-kpi-grid { grid-template-columns: 1fr 1fr; }
-  }
-  @media (max-width: 720px) {
-    .av-dash-kpi-grid { grid-template-columns: 1fr; }
-    .av-dash-filters { flex-direction: column; align-items: stretch; }
-    .av-dash-field { min-width: 0; }
-    .av-dash-export, .av-dash-share-btn { width: 100%; }
-    .av-dash-share { flex-direction: column; align-items: stretch; }
-  }
-`;

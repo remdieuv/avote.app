@@ -285,6 +285,86 @@ test("server.js — routes mutualisées + garde-fous", () => {
   assert.doesNotMatch(src, /async function buildAccountAnalyticsPayload\(userId/);
 });
 
+test("période active — n’inclut que les events avec activité (≥1 vote ou ≥1 collecte)", () => {
+  const from = parseParisDayStart("2026-03-04");
+  const to = parseParisDayEnd("2026-03-10");
+  const payload = computeAccountAnalyticsPayload({
+    events: [
+      {
+        id: "active",
+        title: "Actif",
+        createdAt: "2026-01-01T10:00:00.000Z",
+        polls: [{ id: "p1", type: "SINGLE" }],
+      },
+      {
+        id: "silent",
+        title: "Sans activité période",
+        createdAt: "2026-02-01T10:00:00.000Z",
+        polls: [{ id: "p2", type: "SINGLE" }],
+      },
+      {
+        id: "lead-only",
+        title: "Collecte seule",
+        createdAt: "2026-02-15T10:00:00.000Z",
+        polls: [{ id: "p3", type: "LEAD", leadEnabled: true }],
+      },
+    ],
+    // Votes/leads déjà bornés à la période côté caller (comme buildAccountAnalyticsPayload)
+    votes: [
+      { pollId: "p1", voterSessionId: "s1", createdAt: "2026-03-05T10:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "s2", createdAt: "2026-03-06T10:00:00.000Z" },
+    ],
+    leads: [
+      { eventId: "lead-only", voterSessionId: "c1", createdAt: "2026-03-07T10:00:00.000Z" },
+    ],
+    requireActivityInPeriod: true,
+    range: {
+      from,
+      to,
+      fromYmd: "2026-03-04",
+      toYmd: "2026-03-10",
+      preset: "7d",
+    },
+    eventOptions: [
+      { id: "active", title: "Actif", createdAt: "2026-01-01T10:00:00.000Z" },
+      { id: "silent", title: "Sans activité période", createdAt: "2026-02-01T10:00:00.000Z" },
+      { id: "lead-only", title: "Collecte seule", createdAt: "2026-02-15T10:00:00.000Z" },
+    ],
+  });
+  assert.equal(payload.summary.totalEvents, 2);
+  assert.equal(payload.summary.totalParticipants, 2);
+  assert.equal(payload.summary.totalVotes, 2);
+  assert.equal(payload.summary.totalContacts, 1);
+  assert.ok(payload.events.every((e) => e.id !== "silent"));
+  assert.equal(payload.activityGranularity, "day");
+  assert.equal(payload.activityEvolution.length, 7);
+  assert.ok(payload.activityEvolution.every((r) => typeof r.period === "string"));
+  // Jours sans activité à 0 (pas omis)
+  assert.ok(payload.activityEvolution.some((r) => r.votes === 0 && r.contacts === 0));
+  assert.equal(payload.eventOptions.length, 3);
+  assert.match(payload.scope.periodLabel, /7 derniers jours/);
+});
+
+test("sans filtre temporel — events LIVE sans activité restent listés", () => {
+  const payload = computeAccountAnalyticsPayload({
+    events: [
+      {
+        id: "empty",
+        title: "Vide",
+        createdAt: "2026-01-01T10:00:00.000Z",
+        polls: [{ id: "p1", type: "SINGLE" }],
+      },
+    ],
+    votes: [],
+    leads: [],
+    requireActivityInPeriod: false,
+    range: { preset: "all" },
+  });
+  assert.equal(payload.summary.totalEvents, 1);
+  assert.equal(payload.summary.totalVotes, 0);
+  assert.equal(payload.scope.periodLabel, "Toutes les périodes");
+});
+
 if (failed) {
   console.error(`\n${failed} test(s) failed`);
   process.exit(1);
