@@ -256,12 +256,16 @@ function averageParticipationPct(pollStats, participantsUnique) {
 }
 
 /**
- * @param {number} contacts
+ * Taux de collecte = participants distincts ayant fourni des coordonnées
+ * (identité = voterSessionId LeadCapture) / participants du même périmètre.
+ * Pas de dédup e-mail/téléphone. Pas de plafond artificiel à 100 %.
+ *
+ * @param {number} contactParticipants distinct sessions avec ≥1 collecte
  * @param {number} participants
  * @returns {number}
  */
-function contactCollectionPct(contacts, participants) {
-  const c = Math.max(0, Number(contacts) || 0);
+function contactCollectionPct(contactParticipants, participants) {
+  const c = Math.max(0, Number(contactParticipants) || 0);
   const p = Math.max(0, Number(participants) || 0);
   if (p <= 0) return 0;
   return Math.round((c / p) * 1000) / 10;
@@ -278,7 +282,7 @@ function contactCollectionPct(contacts, participants) {
  *     polls: Array<{ id: string, type?: string, leadEnabled?: boolean }>,
  *   }>,
  *   votes: Array<{ pollId: string, voterSessionId: string, createdAt: Date|string }>,
- *   leads: Array<{ eventId: string, createdAt: Date|string }>,
+ *   leads: Array<{ eventId: string, voterSessionId: string, createdAt: Date|string }>,
  *   eventOptions?: Array<{ id: string, title: string, createdAt: Date|string }>,
  * }} input
  */
@@ -348,10 +352,15 @@ function computeAccountAnalyticsPayload(input) {
 
   /** @type {Map<string, number>} */
   const leadsByEvent = new Map();
+  /** @type {Map<string, Set<string>>} */
+  const contactParticipantsByEvent = new Map();
+  for (const ev of events) contactParticipantsByEvent.set(ev.id, new Set());
   for (const lead of leads) {
     const eid = String(lead.eventId || "");
     if (!eid) continue;
     leadsByEvent.set(eid, (leadsByEvent.get(eid) || 0) + 1);
+    const sid = String(lead.voterSessionId || "").trim();
+    if (sid) contactParticipantsByEvent.get(eid)?.add(sid);
     const month = parisMonthKey(new Date(lead.createdAt));
     const m = monthly.get(month) || {
       participants: new Set(),
@@ -366,13 +375,14 @@ function computeAccountAnalyticsPayload(input) {
     const participants = participantsByEvent.get(ev.id)?.size || 0;
     const voteCount = votesByEvent.get(ev.id) || 0;
     const contactsCount = leadsByEvent.get(ev.id) || 0;
+    const contactParticipants = contactParticipantsByEvent.get(ev.id)?.size || 0;
     const pollMap = participantsByEventPoll.get(ev.id) || new Map();
     const pollStats = (ev.polls || []).map((p) => ({
       id: p.id,
       participants: pollMap.get(p.id)?.size || 0,
     }));
     const participationPct = averageParticipationPct(pollStats, participants);
-    const collectionPct = contactCollectionPct(contactsCount, participants);
+    const collectionPct = contactCollectionPct(contactParticipants, participants);
     return {
       id: ev.id,
       title: ev.title,
@@ -381,6 +391,7 @@ function computeAccountAnalyticsPayload(input) {
       participants,
       voteCount,
       contactsCount,
+      contactParticipants,
       participationPct,
       collectionPct,
     };
@@ -390,6 +401,10 @@ function computeAccountAnalyticsPayload(input) {
   const totalVotes = eventRows.reduce((s, e) => s + e.voteCount, 0);
   const totalParticipants = eventRows.reduce((s, e) => s + e.participants, 0);
   const totalContacts = eventRows.reduce((s, e) => s + e.contactsCount, 0);
+  const totalContactParticipants = eventRows.reduce(
+    (s, e) => s + (e.contactParticipants || 0),
+    0,
+  );
 
   const eventsWithQuestions = eventRows.filter((e) => e.pollCount > 0);
   const avgParticipationPct =
@@ -400,7 +415,10 @@ function computeAccountAnalyticsPayload(input) {
             10,
         ) / 10
       : 0;
-  const avgCollectionPct = contactCollectionPct(totalContacts, totalParticipants);
+  const avgCollectionPct = contactCollectionPct(
+    totalContactParticipants,
+    totalParticipants,
+  );
 
   const activityEvolution = [...monthly.entries()]
     .map(([month, x]) => ({
@@ -570,7 +588,7 @@ async function buildAccountAnalyticsPayload(prisma, userId, filters = {}) {
     eventIds.length
       ? prisma.leadCapture.findMany({
           where: leadWhere,
-          select: { eventId: true, createdAt: true },
+          select: { eventId: true, voterSessionId: true, createdAt: true },
         })
       : Promise.resolve([]),
   ]);
@@ -605,6 +623,7 @@ function buildAccountAnalyticsCsv(payload) {
       "participants",
       "votes",
       "contacts",
+      "contact_participants",
       "participation_pct",
       "collection_pct",
     ].join(";"),
@@ -619,6 +638,7 @@ function buildAccountAnalyticsCsv(payload) {
         String(ev.participants ?? 0),
         String(ev.voteCount ?? 0),
         String(ev.contactsCount ?? 0),
+        String(ev.contactParticipants ?? 0),
         String(ev.participationPct ?? 0),
         String(ev.collectionPct ?? 0),
       ].join(";"),
@@ -669,6 +689,7 @@ function toReadonlyAccountAnalyticsPayload(payload) {
           participants: e.participants,
           voteCount: e.voteCount,
           contactsCount: e.contactsCount,
+          contactParticipants: e.contactParticipants,
           participationPct: e.participationPct,
           collectionPct: e.collectionPct,
         }))

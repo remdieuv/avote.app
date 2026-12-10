@@ -80,9 +80,11 @@ test("taux participation = moyenne des taux question (Stats event)", () => {
   assert.equal(averageParticipationPct([{ participants: 3 }], 0), 0);
 });
 
-test("taux collecte contacts = contacts / participants", () => {
+test("taux collecte = participants distincts avec coords / participants (pas de plafond 100%)", () => {
   assert.equal(contactCollectionPct(127, 3110), 4.1);
   assert.equal(contactCollectionPct(1, 0), 0);
+  // Pas de plafond artificiel
+  assert.equal(contactCollectionPct(3, 2), 150);
 });
 
 test("agrégats — participants cumulés + exclusion logique TEST côté caller", () => {
@@ -113,8 +115,8 @@ test("agrégats — participants cumulés + exclusion logique TEST côté caller
       { pollId: "p3", voterSessionId: "s3", createdAt: "2026-05-02T11:00:00.000Z" },
     ],
     leads: [
-      { eventId: "e1", createdAt: "2026-04-04T10:00:00.000Z" },
-      { eventId: "e1", createdAt: "2026-04-05T10:00:00.000Z" },
+      { eventId: "e1", voterSessionId: "s1", createdAt: "2026-04-04T10:00:00.000Z" },
+      { eventId: "e1", voterSessionId: "s2", createdAt: "2026-04-05T10:00:00.000Z" },
     ],
     eventOptions: [
       { id: "e1", title: "A", createdAt: "2026-04-01T10:00:00.000Z" },
@@ -127,12 +129,51 @@ test("agrégats — participants cumulés + exclusion logique TEST côté caller
   // e1: s1,s2 = 2 ; e2: s1,s3 = 2 → cumul 4
   assert.equal(payload.summary.totalParticipants, 4);
   assert.equal(payload.summary.totalContacts, 2);
+  // 2 participants avec coords (e1) / 4 participants cumulés → 50 %
   assert.equal(payload.summary.avgCollectionPct, 50);
   assert.ok(payload.activityEvolution.length >= 1);
   assert.ok(payload.questionTypeAnalysis.some((x) => x.type === "single"));
   assert.equal(payload.events.length, 2);
   // Pas de bestPerformer
   assert.equal("bestPerformer" in payload, false);
+});
+
+test("plusieurs collectes même participant → contacts++, taux sur distinct session", () => {
+  const payload = computeAccountAnalyticsPayload({
+    events: [
+      {
+        id: "e1",
+        title: "Multi",
+        createdAt: "2026-04-01T10:00:00.000Z",
+        polls: [
+          { id: "p1", type: "SINGLE" },
+          { id: "p2", type: "LEAD", leadEnabled: true },
+          { id: "p3", type: "CONTEST_ENTRY" },
+        ],
+      },
+    ],
+    votes: [
+      { pollId: "p1", voterSessionId: "s1", createdAt: "2026-04-02T10:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "s2", createdAt: "2026-04-02T11:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "s3", createdAt: "2026-04-02T12:00:00.000Z" },
+      { pollId: "p1", voterSessionId: "s4", createdAt: "2026-04-02T13:00:00.000Z" },
+    ],
+    leads: [
+      // 3 collectes pour s1 (multi-questions) + 1 pour s2
+      { eventId: "e1", voterSessionId: "s1", createdAt: "2026-04-03T10:00:00.000Z" },
+      { eventId: "e1", voterSessionId: "s1", createdAt: "2026-04-03T11:00:00.000Z" },
+      { eventId: "e1", voterSessionId: "s1", createdAt: "2026-04-03T12:00:00.000Z" },
+      { eventId: "e1", voterSessionId: "s2", createdAt: "2026-04-03T13:00:00.000Z" },
+    ],
+  });
+  const row = payload.events[0];
+  assert.equal(row.contactsCount, 4);
+  assert.equal(row.contactParticipants, 2);
+  assert.equal(row.participants, 4);
+  // 2 / 4 = 50 % — pas 4/4
+  assert.equal(row.collectionPct, 50);
+  assert.equal(payload.summary.totalContacts, 4);
+  assert.equal(payload.summary.avgCollectionPct, 50);
 });
 
 test("CSV aligné sur contacts/participation", () => {
@@ -151,8 +192,7 @@ test("CSV aligné sur contacts/participation", () => {
     leads: [],
   });
   const csv = buildAccountAnalyticsCsv(payload);
-  assert.match(csv, /participation_pct;collection_pct/);
-  assert.match(csv, /contacts/);
+  assert.match(csv, /contacts;contact_participants;participation_pct;collection_pct/);
   assert.doesNotMatch(csv, /lead_conversion/);
   assert.match(csv, /Soirée ""test"";/);
 });
@@ -168,7 +208,9 @@ test("readonly — pas de PII / pas d’options events", () => {
       },
     ],
     votes: [],
-    leads: [{ eventId: "e1", createdAt: "2026-04-02T10:00:00.000Z" }],
+    leads: [
+      { eventId: "e1", voterSessionId: "s1", createdAt: "2026-04-02T10:00:00.000Z" },
+    ],
     eventOptions: [{ id: "e1", title: "Public", createdAt: "2026-04-01T10:00:00.000Z" }],
   });
   const ro = toReadonlyAccountAnalyticsPayload(payload);
@@ -176,6 +218,20 @@ test("readonly — pas de PII / pas d’options events", () => {
   assert.doesNotMatch(blob, /email|phone|firstName|lastName|eventOptions/i);
   assert.equal(ro.summary.totalContacts, 1);
   assert.ok(Array.isArray(ro.events));
+});
+
+test("périodes cohérentes — votes et leads filtrés sur createdAt (même range)", () => {
+  const src = readFileSync(join(__dirname, "../lib/accountAnalytics.js"), "utf8");
+  assert.match(src, /const voteWhere = \{/);
+  assert.match(src, /const leadWhere = \{/);
+  assert.match(src, /pollId: \{ in: pollIds \},\s*\n\s*\.\.\.\(from \|\| to/);
+  assert.match(src, /eventId: \{ in: eventIds \},\s*\n\s*\.\.\.\(from \|\| to/);
+  assert.match(src, /isLiveConsumed:\s*true/);
+  // Events listés hors filtre createdAt (activité = votes/leads).
+  assert.match(
+    src,
+    /where: \{\s*\n\s*userId,\s*\n\s*isLiveConsumed: true,\s*\n\s*\.\.\.\(eventId \? \{ id: eventId \} : \{\}\),\s*\n\s*\}/,
+  );
 });
 
 test("server.js — routes mutualisées + garde-fous", () => {
