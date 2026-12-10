@@ -160,6 +160,94 @@ function parisMonthKey(date) {
 }
 
 /**
+ * @param {Date} date
+ * @returns {string} YYYY-MM-DD (Europe/Paris)
+ */
+function parisDayKey(date) {
+  const p = parisParts(date);
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+}
+
+/**
+ * Granularité auto : jour pour ≤ 31 j (7/30 j), mois sinon.
+ * @param {Date|null|undefined} from
+ * @param {Date|null|undefined} to
+ * @returns {"day"|"month"}
+ */
+function resolveActivityGranularity(from, to) {
+  if (!(from instanceof Date) || Number.isNaN(from.getTime())) return "month";
+  if (!(to instanceof Date) || Number.isNaN(to.getTime())) return "month";
+  const ms = Math.max(0, to.getTime() - from.getTime());
+  const days = Math.floor(ms / (24 * 60 * 60 * 1000)) + 1;
+  return days <= 31 ? "day" : "month";
+}
+
+/**
+ * Enumère les buckets jour ou mois inclusifs (Europe/Paris).
+ * @param {Date} from
+ * @param {Date} to
+ * @param {"day"|"month"} granularity
+ * @returns {string[]}
+ */
+function enumerateActivityBuckets(from, to, granularity) {
+  if (!(from instanceof Date) || !(to instanceof Date)) return [];
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return [];
+  /** @type {string[]} */
+  const keys = [];
+  if (granularity === "day") {
+    let cursor = parisDayKey(from);
+    const end = parisDayKey(to);
+    let guard = 0;
+    while (cursor <= end && guard < 400) {
+      keys.push(cursor);
+      const [y, m, d] = cursor.split("-").map(Number);
+      const next = new Date(Date.UTC(y, m - 1, d + 1));
+      cursor = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(2, "0")}`;
+      guard += 1;
+    }
+    return keys;
+  }
+  let cursor = parisMonthKey(from);
+  const end = parisMonthKey(to);
+  let guard = 0;
+  while (cursor <= end && guard < 240) {
+    keys.push(cursor);
+    const [y, m] = cursor.split("-").map(Number);
+    const nextMonth = m === 12 ? 1 : m + 1;
+    const nextYear = m === 12 ? y + 1 : y;
+    cursor = `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
+    guard += 1;
+  }
+  return keys;
+}
+
+/**
+ * Libellé FR de période pour UI / rapport partagé.
+ * @param {string|null|undefined} preset
+ * @param {string|null|undefined} fromYmd
+ * @param {string|null|undefined} toYmd
+ */
+function accountPeriodLabelFr(preset, fromYmd, toYmd) {
+  const p = String(preset || "all").trim().toLowerCase();
+  if (p === "7d") return "7 derniers jours";
+  if (p === "30d") return "30 derniers jours";
+  if (p === "month") return "Mois en cours";
+  if (p === "year") return "Année en cours";
+  if (p === "all" || !p) return "Toutes les périodes";
+  if (fromYmd && toYmd) {
+    const fmt = (ymd) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd));
+      if (!m) return String(ymd);
+      return `${m[3]}/${m[2]}/${m[1]}`;
+    };
+    return `Du ${fmt(fromYmd)} au ${fmt(toYmd)}`;
+  }
+  if (fromYmd) return `Depuis le ${fromYmd}`;
+  if (toYmd) return `Jusqu’au ${toYmd}`;
+  return "Période personnalisée";
+}
+
+/**
  * @param {Date} [now]
  * @returns {{ from: Date, to: Date, fromYmd: string, toYmd: string }}
  */
@@ -284,12 +372,54 @@ function contactCollectionPct(contactParticipants, collectionScope) {
  *   votes: Array<{ pollId: string, voterSessionId: string, createdAt: Date|string }>,
  *   leads: Array<{ eventId: string, voterSessionId: string, createdAt: Date|string }>,
  *   eventOptions?: Array<{ id: string, title: string, createdAt: Date|string }>,
+ *   range?: {
+ *     from?: Date|null,
+ *     to?: Date|null,
+ *     fromYmd?: string|null,
+ *     toYmd?: string|null,
+ *     preset?: string|null,
+ *   },
+ *   requireActivityInPeriod?: boolean,
  * }} input
  */
 function computeAccountAnalyticsPayload(input) {
-  const events = Array.isArray(input?.events) ? input.events : [];
-  const votes = Array.isArray(input?.votes) ? input.votes : [];
-  const leads = Array.isArray(input?.leads) ? input.leads : [];
+  const allEvents = Array.isArray(input?.events) ? input.events : [];
+  const votesIn = Array.isArray(input?.votes) ? input.votes : [];
+  const leadsIn = Array.isArray(input?.leads) ? input.leads : [];
+  const range = input?.range && typeof input.range === "object" ? input.range : {};
+  const rangeFrom =
+    range.from instanceof Date && !Number.isNaN(range.from.getTime()) ? range.from : null;
+  const rangeTo =
+    range.to instanceof Date && !Number.isNaN(range.to.getTime()) ? range.to : null;
+  const periodActive = Boolean(
+    input?.requireActivityInPeriod === true || rangeFrom || rangeTo,
+  );
+
+  /** @type {Map<string, string>} */
+  const pollToEventAll = new Map();
+  for (const ev of allEvents) {
+    for (const p of ev.polls || []) pollToEventAll.set(p.id, ev.id);
+  }
+
+  /** Events avec ≥1 vote OU ≥1 collecte dans le jeu filtré (période déjà appliquée côté caller). */
+  /** @type {Set<string>} */
+  const activeEventIds = new Set();
+  for (const v of votesIn) {
+    const eid = pollToEventAll.get(v.pollId);
+    if (eid) activeEventIds.add(eid);
+  }
+  for (const lead of leadsIn) {
+    const eid = String(lead.eventId || "");
+    if (eid) activeEventIds.add(eid);
+  }
+
+  const events = periodActive
+    ? allEvents.filter((ev) => activeEventIds.has(ev.id))
+    : allEvents;
+  /** @type {Set<string>} */
+  const eventIdSet = new Set(events.map((e) => e.id));
+  const votes = votesIn.filter((v) => eventIdSet.has(pollToEventAll.get(v.pollId) || ""));
+  const leads = leadsIn.filter((l) => eventIdSet.has(String(l.eventId || "")));
 
   /** @type {Map<string, string>} */
   const pollToEvent = new Map();
@@ -311,7 +441,9 @@ function computeAccountAnalyticsPayload(input) {
   /** @type {Map<string, { votes: number, participants: Set<string>, questions: Set<string> }>} */
   const byType = new Map();
   /** @type {Map<string, { participants: Set<string>, votes: number, contacts: number }>} */
-  const monthly = new Map();
+  const activityBuckets = new Map();
+  const activityGranularity = resolveActivityGranularity(rangeFrom, rangeTo);
+  const activityKeyFn = activityGranularity === "day" ? parisDayKey : parisMonthKey;
 
   for (const ev of events) {
     participantsByEvent.set(ev.id, new Set());
@@ -339,15 +471,15 @@ function computeAccountAnalyticsPayload(input) {
     bucket.participants.add(v.voterSessionId);
     byType.set(type, bucket);
 
-    const month = parisMonthKey(new Date(v.createdAt));
-    const m = monthly.get(month) || {
+    const period = activityKeyFn(new Date(v.createdAt));
+    const m = activityBuckets.get(period) || {
       participants: new Set(),
       votes: 0,
       contacts: 0,
     };
     m.votes += 1;
     m.participants.add(`${eid}:${v.voterSessionId}`);
-    monthly.set(month, m);
+    activityBuckets.set(period, m);
   }
 
   /** @type {Map<string, number>} */
@@ -361,14 +493,14 @@ function computeAccountAnalyticsPayload(input) {
     leadsByEvent.set(eid, (leadsByEvent.get(eid) || 0) + 1);
     const sid = String(lead.voterSessionId || "").trim();
     if (sid) contactParticipantsByEvent.get(eid)?.add(sid);
-    const month = parisMonthKey(new Date(lead.createdAt));
-    const m = monthly.get(month) || {
+    const period = activityKeyFn(new Date(lead.createdAt));
+    const m = activityBuckets.get(period) || {
       participants: new Set(),
       votes: 0,
       contacts: 0,
     };
     m.contacts += 1;
-    monthly.set(month, m);
+    activityBuckets.set(period, m);
   }
 
   const eventRows = events.map((ev) => {
@@ -429,22 +561,49 @@ function computeAccountAnalyticsPayload(input) {
     totalCollectionScope,
   );
 
-  const activityEvolution = [...monthly.entries()]
-    .map(([month, x]) => ({
-      month,
-      participants: x.participants.size,
+  /** Remplit les périodes sans activité pour ne pas déformer le timeline. */
+  let bucketKeys = [...activityBuckets.keys()].sort((a, b) => a.localeCompare(b));
+  if (rangeFrom && rangeTo) {
+    bucketKeys = enumerateActivityBuckets(rangeFrom, rangeTo, activityGranularity);
+  } else if (bucketKeys.length >= 2) {
+    const first = bucketKeys[0];
+    const last = bucketKeys[bucketKeys.length - 1];
+    const synFrom =
+      activityGranularity === "day"
+        ? parseParisDayStart(first)
+        : parseParisDayStart(`${first}-01`);
+    let synTo = null;
+    if (activityGranularity === "day") {
+      synTo = parseParisDayEnd(last);
+    } else {
+      const [y, m] = last.split("-").map(Number);
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      synTo = parseParisDayEnd(
+        `${y}-${String(m).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`,
+      );
+    }
+    if (synFrom && synTo) {
+      bucketKeys = enumerateActivityBuckets(synFrom, synTo, activityGranularity);
+    }
+  }
+
+  const activityEvolution = bucketKeys.map((period) => {
+    const x = activityBuckets.get(period) || {
+      participants: new Set(),
+      votes: 0,
+      contacts: 0,
+    };
+    return {
+      period,
+      /** Compat lecture ancienne (mois). */
+      month: period,
+      participants: x.participants instanceof Set ? x.participants.size : 0,
       votes: x.votes,
       contacts: x.contacts,
-    }))
-    .sort((a, b) => a.month.localeCompare(b.month));
+    };
+  });
 
-  // Dénominateur type = participants uniques sur l'ensemble des events (somme sessions
-  // distinctes par event déjà dans totalParticipants n'est pas le bon dénominateur pour
-  // un type transverse). Alignement Stats event segments : moyenne des taux question
-  // du type vs participants uniques de l'event — ici on approxime par
-  // participantsType / max(participantsType,1) n'a pas de sens. On utilise :
-  // avgParticipationPct = moyenne (participants sur questions du type / participants
-  // event) pour chaque question du type, agrégé.
+  // Alignement Stats event : moyenne des taux question du type vs participants event.
   /** @type {Map<string, number[]>} */
   const typeRates = new Map();
   for (const ev of events) {
@@ -490,11 +649,16 @@ function computeAccountAnalyticsPayload(input) {
         createdAt:
           e.createdAt instanceof Date ? e.createdAt.toISOString() : String(e.createdAt || ""),
       }))
-    : eventRows.map((e) => ({
+    : allEvents.map((e) => ({
         id: e.id,
         title: e.title,
-        createdAt: e.createdAt,
+        createdAt:
+          e.createdAt instanceof Date ? e.createdAt.toISOString() : String(e.createdAt || ""),
       }));
+
+  const preset = typeof range.preset === "string" ? range.preset : periodActive ? "custom" : "all";
+  const fromYmd = typeof range.fromYmd === "string" ? range.fromYmd : null;
+  const toYmd = typeof range.toYmd === "string" ? range.toYmd : null;
 
   return {
     summary: {
@@ -505,17 +669,32 @@ function computeAccountAnalyticsPayload(input) {
       avgParticipationPct,
       avgCollectionPct,
     },
+    activityGranularity,
     activityEvolution,
     questionTypeAnalysis,
     events: sortedEvents,
     eventOptions,
+    scope: {
+      periodActive,
+      periodLabel: accountPeriodLabelFr(preset, fromYmd, toYmd),
+      preset,
+      from: fromYmd,
+      to: toYmd,
+    },
   };
 }
 
 /**
  * @param {import('@prisma/client').PrismaClient} prisma
  * @param {string} userId
- * @param {{ from?: Date|null, to?: Date|null, eventId?: string|null }} [filters]
+ * @param {{
+ *   from?: Date|null,
+ *   to?: Date|null,
+ *   eventId?: string|null,
+ *   preset?: string|null,
+ *   fromYmd?: string|null,
+ *   toYmd?: string|null,
+ * }} [filters]
  */
 async function buildAccountAnalyticsPayload(prisma, userId, filters = {}) {
   const from = filters.from instanceof Date && !Number.isNaN(filters.from.getTime()) ? filters.from : null;
@@ -524,6 +703,7 @@ async function buildAccountAnalyticsPayload(prisma, userId, filters = {}) {
     typeof filters.eventId === "string" && filters.eventId.trim()
       ? filters.eventId.trim()
       : null;
+  const periodActive = Boolean(from || to);
 
   const eventOptions = await prisma.event.findMany({
     where: {
@@ -602,12 +782,36 @@ async function buildAccountAnalyticsPayload(prisma, userId, filters = {}) {
       : Promise.resolve([]),
   ]);
 
-  return computeAccountAnalyticsPayload({
+  const payload = computeAccountAnalyticsPayload({
     events,
     votes,
     leads,
     eventOptions,
+    requireActivityInPeriod: periodActive,
+    range: {
+      from,
+      to,
+      fromYmd:
+        typeof filters.fromYmd === "string" && filters.fromYmd
+          ? filters.fromYmd
+          : null,
+      toYmd: typeof filters.toYmd === "string" && filters.toYmd ? filters.toYmd : null,
+      preset: typeof filters.preset === "string" ? filters.preset : periodActive ? "custom" : "all",
+    },
   });
+
+  const eventTitle = eventId
+    ? eventOptions.find((e) => e.id === eventId)?.title ||
+      payload.events.find((e) => e.id === eventId)?.title ||
+      null
+    : null;
+  payload.scope = {
+    ...(payload.scope || {}),
+    eventId: eventId || null,
+    eventTitle,
+    eventLabel: eventTitle || "Tous les événements",
+  };
+  return payload;
 }
 
 /**
@@ -664,6 +868,7 @@ function buildAccountAnalyticsCsv(payload) {
  */
 function toReadonlyAccountAnalyticsPayload(payload) {
   const summary = payload?.summary || {};
+  const scope = payload?.scope && typeof payload.scope === "object" ? payload.scope : {};
   return {
     summary: {
       totalEvents: summary.totalEvents ?? 0,
@@ -673,9 +878,14 @@ function toReadonlyAccountAnalyticsPayload(payload) {
       avgParticipationPct: summary.avgParticipationPct ?? 0,
       avgCollectionPct: summary.avgCollectionPct ?? 0,
     },
+    activityGranularity:
+      payload?.activityGranularity === "day" || payload?.activityGranularity === "month"
+        ? payload.activityGranularity
+        : "month",
     activityEvolution: Array.isArray(payload?.activityEvolution)
       ? payload.activityEvolution.map((r) => ({
-          month: r.month,
+          period: r.period || r.month,
+          month: r.month || r.period,
           participants: r.participants,
           votes: r.votes,
           contacts: r.contacts,
@@ -706,6 +916,17 @@ function toReadonlyAccountAnalyticsPayload(payload) {
           collectionPct: e.collectionPct,
         }))
       : [],
+    scope: {
+      periodActive: Boolean(scope.periodActive),
+      periodLabel: typeof scope.periodLabel === "string" ? scope.periodLabel : "Toutes les périodes",
+      preset: typeof scope.preset === "string" ? scope.preset : "all",
+      from: scope.from || null,
+      to: scope.to || null,
+      eventId: scope.eventId || null,
+      eventTitle: scope.eventTitle || null,
+      eventLabel:
+        typeof scope.eventLabel === "string" ? scope.eventLabel : "Tous les événements",
+    },
   };
 }
 
@@ -720,6 +941,10 @@ module.exports = {
   parseParisDayEnd,
   parseAccountAnalyticsBound,
   parisMonthKey,
+  parisDayKey,
+  resolveActivityGranularity,
+  enumerateActivityBuckets,
+  accountPeriodLabelFr,
   currentParisMonthRange,
   lastNDaysParisRange,
   currentParisYearRange,

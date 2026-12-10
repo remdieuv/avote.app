@@ -13406,6 +13406,9 @@ app.get("/analytics/account", requireAuth, async (req, res) => {
       from: filters.from,
       to: filters.to,
       eventId: filters.eventId,
+      preset: filters.preset,
+      fromYmd: filters.fromRaw,
+      toYmd: filters.toRaw,
     });
     return res.json({
       filters: {
@@ -13413,6 +13416,8 @@ app.get("/analytics/account", requireAuth, async (req, res) => {
         from: filters.fromRaw,
         to: filters.toRaw,
         eventId: filters.eventId,
+        periodLabel: payload?.scope?.periodLabel || null,
+        eventLabel: payload?.scope?.eventLabel || null,
         timeZone: "Europe/Paris",
         excludeTestEvents: true,
       },
@@ -13438,6 +13443,9 @@ app.post("/analytics/account/share-link", requireAuth, async (req, res) => {
       from: filters.from,
       to: filters.to,
       eventId: filters.eventId,
+      preset: filters.preset,
+      fromYmd: filters.fromRaw,
+      toYmd: filters.toRaw,
     });
     const exp = Date.now() + expiresInHours * 60 * 60 * 1000;
     const shareId = crypto.randomUUID();
@@ -13529,6 +13537,9 @@ app.get(
         from: filters.from,
         to: filters.to,
         eventId: filters.eventId,
+        preset: filters.preset,
+        fromYmd: filters.fromRaw,
+        toYmd: filters.toRaw,
       });
       const readonly = toReadonlyAccountAnalyticsPayload(data);
       return res.json({
@@ -13539,8 +13550,11 @@ app.get(
           from: filters.fromRaw,
           to: filters.toRaw,
           eventId: filters.eventId,
+          periodLabel: readonly?.scope?.periodLabel || null,
+          eventLabel: readonly?.scope?.eventLabel || null,
           timeZone: "Europe/Paris",
           excludeTestEvents: true,
+          locked: true,
         },
         ...readonly,
       });
@@ -13619,6 +13633,9 @@ app.get("/analytics/account/export.csv", requireAuth, async (req, res) => {
       from: filters.from,
       to: filters.to,
       eventId: filters.eventId,
+      preset: filters.preset,
+      fromYmd: filters.fromRaw,
+      toYmd: filters.toRaw,
     });
     const csv = buildAccountAnalyticsCsv(payload);
     const filename = "avote-tableau-de-bord.csv";
