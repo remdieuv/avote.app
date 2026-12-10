@@ -167,7 +167,7 @@ model Event {
   infoShowOnFinished Boolean @default(true)
   slug         String      @unique
   status       EventStatus @default(DRAFT)
-  /** Privé par défaut. N’altère pas /join ni le vote. Landing non gateée en Lot A. */
+  /** Persistance PRIVATE tant que non publié (confirmPublic). N’altère pas /join ni le vote. */
   visibility   EventVisibility @default(PRIVATE)
   /** Ville structurée (Discover) — ne pas dériver automatiquement de landingVenue. */
   city         String?

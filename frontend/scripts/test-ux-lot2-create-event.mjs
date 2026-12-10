@@ -68,7 +68,8 @@ test("dates FR : format + parse roundtrip", () => {
 test("checklist non bloquante et progressive", () => {
   const empty = buildCreateEventPrepChecklist({});
   assert.equal(empty.length, 4);
-  assert.equal(empty.filter((i) => i.done).length, 1); // private visibility default
+  /** Sans intent passé : normalize → private (brouillon legacy), donc done. */
+  assert.equal(empty.filter((i) => i.done).length, 1);
   assert.ok(empty.some((i) => i.id === "after" && i.optional === true && !i.done));
 
   const q = createBlankQuestion("q-1");
@@ -83,6 +84,14 @@ test("checklist non bloquante et progressive", () => {
   assert.equal(filled.find((i) => i.id === "questions")?.done, true);
   assert.equal(filled.find((i) => i.id === "visibility")?.done, true);
   assert.equal(filled.find((i) => i.id === "after")?.done, false);
+  assert.match(
+    String(filled.find((i) => i.id === "visibility")?.label || ""),
+    /privé/i,
+  );
+  assert.doesNotMatch(
+    String(filled.find((i) => i.id === "visibility")?.label || ""),
+    /par défaut/i,
+  );
 
   const pub = buildCreateEventPrepChecklist({
     eventTitle: "Pub",
@@ -91,12 +100,20 @@ test("checklist non bloquante et progressive", () => {
     publicConfirmed: false,
   });
   assert.equal(pub.find((i) => i.id === "visibility")?.done, false);
+
+  const pubOk = buildCreateEventPrepChecklist({
+    eventTitle: "Pub",
+    questions: [q],
+    visibilityIntent: "public",
+    publicConfirmed: true,
+  });
+  assert.equal(pubOk.find((i) => i.id === "visibility")?.done, true);
 });
 
-test("libellés Page de l’événement (plus de Landing UI clé)", () => {
-  assert.match(EVENT_PAGE_LABEL, /Page de l’événement|Page de l'événement/);
-  assert.match(EVENT_PAGE_NAV_EMOJI, /Page/);
-  assert.match(EVENT_PAGE_VIEW_CTA, /page/i);
+test("libellés Mini-site (plus de Landing UI clé)", () => {
+  assert.match(EVENT_PAGE_LABEL, /Mini-site de l’événement|Mini-site de l'événement|Page de l’événement|Page de l'événement/);
+  assert.match(EVENT_PAGE_NAV_EMOJI, /Mini-site|Page/);
+  assert.match(EVENT_PAGE_VIEW_CTA, /mini-site|page/i);
   assert.doesNotMatch(EVENT_PAGE_LABEL, /Landing/i);
 
   for (const line of PUBLISH_PUBLIC_WARNING_LINES) {

@@ -29,6 +29,7 @@ import {
   listCreatePublicDiscoverGaps,
   loadCreateEventDraft,
   moveItem,
+  DEFAULT_CREATE_VISIBILITY_INTENT,
   normalizeContestWinnerCount,
   normalizeCreateVisibilityIntent,
   saveCreateEventDraft,
@@ -168,7 +169,7 @@ export default function AdminPage() {
   const [eventDescription, setEventDescription] = useState("");
   /** @type {["private" | "public", Function]} */
   const [visibilityIntent, setVisibilityIntent] = useState(
-    /** @type {"private" | "public"} */ ("private"),
+    /** @type {"private" | "public"} */ (DEFAULT_CREATE_VISIBILITY_INTENT),
   );
   const [publicConfirmed, setPublicConfirmed] = useState(false);
   /** @type {[Array<{ id?: string; isPublic?: boolean; displayName?: string }>, Function]} */
@@ -323,7 +324,7 @@ export default function AdminPage() {
     skipNextDraftSaveRef.current = true;
     setEventTitle("");
     setEventDescription("");
-    setVisibilityIntent("private");
+    setVisibilityIntent(DEFAULT_CREATE_VISIBILITY_INTENT);
     setPublicConfirmed(false);
     setStructuredInfo(blankEventStructuredInfo());
     setQuestions([{ ...blank }]);
@@ -957,7 +958,7 @@ export default function AdminPage() {
                 }}
               >
                 <legend className="admin-label" style={{ padding: 0 }}>
-                  Visibilité
+                  Visibilité de votre événement
                 </legend>
                 <p
                   style={{
@@ -967,16 +968,12 @@ export default function AdminPage() {
                     lineHeight: 1.4,
                   }}
                 >
-                  <strong style={{ color: "#334155" }}>Privé</strong> (défaut) :
-                  hors annuaire, non indexé — idéal pour un premier test. Le live
-                  reste accessible par lien / QR sans compte.{" "}
-                  <strong style={{ color: "#334155" }}>Public</strong> : peut
-                  apparaître dans « Les événements » si date, thème et profil
-                  public sont renseignés (confirmation requise).
+                  Choisissez comment vous souhaitez partager votre événement avec
+                  votre public.
                 </p>
                 <div
                   role="radiogroup"
-                  aria-label="Visibilité de l’événement"
+                  aria-label="Visibilité de votre événement"
                   style={{
                     display: "flex",
                     flexWrap: "wrap",
@@ -986,14 +983,18 @@ export default function AdminPage() {
                 >
                   {[
                     {
-                      value: "private",
-                      label: "Privé",
-                      help: "Test rapide · lien / QR seuls",
-                    },
-                    {
                       value: "public",
                       label: "Public",
-                      help: "Annuaire si éligible",
+                      recommended: true,
+                      help: "Donnez plus de visibilité à votre événement et permettez au public de le découvrir dans l’annuaire AVOTE.",
+                      icon: "globe",
+                    },
+                    {
+                      value: "private",
+                      label: "Privé",
+                      recommended: false,
+                      help: "Votre événement n’apparaît pas dans l’annuaire. Partagez-le uniquement avec votre public grâce au lien ou au QR code.",
+                      icon: "lock",
                     },
                   ].map((opt) => {
                     const selected = visibilityIntent === opt.value;
@@ -1003,10 +1004,11 @@ export default function AdminPage() {
                         style={{
                           display: "flex",
                           flexDirection: "column",
-                          gap: "0.15rem",
-                          flex: "1 1 140px",
-                          maxWidth: "220px",
-                          padding: "0.65rem 0.75rem",
+                          gap: "0.35rem",
+                          flex: "1 1 160px",
+                          minWidth: "min(100%, 160px)",
+                          maxWidth: "100%",
+                          padding: "0.7rem 0.8rem",
                           borderRadius: "10px",
                           border: selected
                             ? "1.5px solid #7c3aed"
@@ -1022,7 +1024,7 @@ export default function AdminPage() {
                           style={{
                             display: "inline-flex",
                             alignItems: "center",
-                            gap: "0.4rem",
+                            gap: "0.45rem",
                             fontWeight: 750,
                             fontSize: "0.9rem",
                             color: "#0f172a",
@@ -1052,12 +1054,76 @@ export default function AdminPage() {
                               }
                             }}
                           />
+                          <span
+                            aria-hidden
+                            style={{
+                              display: "inline-flex",
+                              color: selected ? "#7c3aed" : "#64748b",
+                              flexShrink: 0,
+                            }}
+                          >
+                            {opt.icon === "globe" ? (
+                              <svg
+                                width="16"
+                                height="16"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <circle cx="12" cy="12" r="10" />
+                                <path d="M2 12h20" />
+                                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                              </svg>
+                            ) : (
+                              <svg
+                                width="16"
+                                height="16"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <rect
+                                  x="3"
+                                  y="11"
+                                  width="18"
+                                  height="11"
+                                  rx="2"
+                                  ry="2"
+                                />
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                              </svg>
+                            )}
+                          </span>
                           {opt.label}
+                          {opt.recommended ? (
+                            <span
+                              style={{
+                                marginLeft: "0.1rem",
+                                fontSize: "0.65rem",
+                                fontWeight: 800,
+                                letterSpacing: "0.04em",
+                                textTransform: "uppercase",
+                                color: "#7c3aed",
+                                background: "rgba(124, 58, 237, 0.1)",
+                                borderRadius: "999px",
+                                padding: "0.12rem 0.45rem",
+                              }}
+                            >
+                              Recommandé
+                            </span>
+                          ) : null}
                         </span>
                         <span
                           style={{
                             fontSize: "0.72rem",
                             color: "#64748b",
+                            lineHeight: 1.4,
                             paddingLeft: "1.35rem",
                           }}
                         >
@@ -1067,6 +1133,18 @@ export default function AdminPage() {
                     );
                   })}
                 </div>
+                <p
+                  style={{
+                    margin: "0 0 0.65rem",
+                    fontSize: "0.72rem",
+                    color: "#64748b",
+                    lineHeight: 1.4,
+                  }}
+                >
+                  La publication dans l’annuaire nécessite une date de début, un
+                  thème principal, un profil organisateur public et votre
+                  confirmation.
+                </p>
 
                 {visibilityIntent === "public" ? (
                   <div

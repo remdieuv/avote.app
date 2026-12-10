@@ -120,7 +120,7 @@ export function EventVisibilityControls({
       >
         {isPublic
           ? "Un événement public peut apparaître dans l’annuaire AVOTE lorsque toutes les conditions de publication sont remplies."
-          : "Privé par défaut : hors annuaire AVOTE et noindex. Le live par lien/QR reste ouvert."}
+          : "Privé : hors annuaire AVOTE et noindex. Le live par lien/QR reste ouvert."}
       </p>
 
       {modal ? (

@@ -44,6 +44,17 @@ export const LEAD_DEFAULT_OPTIONS = ["Oui", "Non"];
 /** @typedef {"private" | "public"} CreateVisibilityIntent */
 
 /**
+ * Intention initiale du formulaire de création (événement neuf, hors brouillon).
+ * Public ≠ publié : la confirmation explicite reste obligatoire avant PATCH PUBLIC.
+ */
+export const DEFAULT_CREATE_VISIBILITY_INTENT =
+  /** @type {CreateVisibilityIntent} */ ("public");
+
+/**
+ * Normalise une intention enregistrée (brouillon / payload).
+ * Valeur absente ou inconnue → private : les anciens brouillons sans champ
+ * restent privés (ne pas rétro-publier une intention manquante).
+ *
  * @param {unknown} raw
  * @returns {CreateVisibilityIntent}
  */
@@ -773,7 +784,7 @@ export function buildCreateEventPrepChecklist(args = {}) {
       label:
         intent === "public"
           ? "Visibilité public confirmée"
-          : "Visibilité choisie (privé par défaut)",
+          : "Visibilité choisie (privé)",
       done: visibilityDone,
     },
     {
