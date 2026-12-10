@@ -22,7 +22,7 @@ export const PUBLIC_NAV_ITEMS = Object.freeze([
 export const PERSONAL_NAV_ITEMS = Object.freeze([
   { href: "/admin/events", label: "Mes événements", match: "prefix" },
   { href: "/admin/leads", label: "Mes contacts", match: "prefix" },
-  { href: "/admin/analytics", label: "Analytics", match: "prefix" },
+  { href: "/admin/analytics", label: "Tableau de bord", match: "prefix" },
   { href: "/admin", label: "Créer", match: "exact" },
 ]);
 
