@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CREATE_EVENT_DRAFT_KEY,
+  DEFAULT_CREATE_VISIBILITY_INTENT,
   LEAD_DEFAULT_OPTIONS,
   QUESTION_TYPE_META,
   CONTEST_DEFAULT_QUESTION,
@@ -265,7 +266,42 @@ test("brouillon localStorage save/load/clear", () => {
   assert.equal(parseCreateEventDraft("not-json"), null);
   assert.ok(serializeCreateEventDraft(draft).includes('"v":1'));
   assert.equal(normalizeCreateVisibilityIntent("PUBLIC"), "public");
+  /** Brouillon sans champ / inconnu → private (pas de rétro-publication). */
   assert.equal(normalizeCreateVisibilityIntent(""), "private");
+  assert.equal(normalizeCreateVisibilityIntent(undefined), "private");
+
+  const privateDraft = parseCreateEventDraft(
+    JSON.stringify({
+      eventTitle: "Ancien brouillon",
+      eventDescription: "",
+      visibilityIntent: "private",
+      questions: [
+        {
+          id: "q-1",
+          question: "Q",
+          type: "SINGLE_CHOICE",
+          options: ["A", "B"],
+        },
+      ],
+    }),
+  );
+  assert.equal(privateDraft?.visibilityIntent, "private");
+
+  const legacyDraft = parseCreateEventDraft(
+    JSON.stringify({
+      eventTitle: "Legacy",
+      eventDescription: "",
+      questions: [
+        {
+          id: "q-1",
+          question: "Q",
+          type: "SINGLE_CHOICE",
+          options: ["A", "B"],
+        },
+      ],
+    }),
+  );
+  assert.equal(legacyDraft?.visibilityIntent, "private");
 });
 
 test("intention Public exige confirmation (pas d’auto-publish)", () => {
@@ -285,6 +321,14 @@ test("intention Public exige confirmation (pas d’auto-publish)", () => {
       publicConfirmed: true,
     }).ok,
     true,
+  );
+  /** Public par défaut UI ≠ publié sans case à cocher. */
+  assert.equal(
+    validateCreateVisibilityIntent({
+      visibilityIntent: DEFAULT_CREATE_VISIBILITY_INTENT,
+      publicConfirmed: false,
+    }).ok,
+    false,
   );
 });
 
@@ -333,6 +377,21 @@ test("page création : patterns UX présents", () => {
   assert.match(src, /confirmPublic:\s*true/);
   assert.match(src, /PUBLISH_PUBLIC_WARNING_LINES|listCreatePublicDiscoverGaps/);
   assert.doesNotMatch(src, /visibility:\s*["']public["']\s*,\s*confirmPublic:\s*false/);
+  assert.equal(DEFAULT_CREATE_VISIBILITY_INTENT, "public");
+  assert.match(src, /DEFAULT_CREATE_VISIBILITY_INTENT/);
+  assert.match(src, /Visibilité de votre événement/);
+  assert.match(
+    src,
+    /publication dans l[’']annuaire nécessite une date de début/,
+  );
+  assert.match(src, /value:\s*["']public["']/);
+  assert.match(src, /value:\s*["']private["']/);
+  assert.ok(
+    src.indexOf('value: "public"') < src.indexOf('value: "private"') ||
+      src.indexOf("value: 'public'") < src.indexOf("value: 'private'"),
+  );
+  assert.doesNotMatch(src, /Privé<\/strong>\s*\(défaut\)/);
+  assert.doesNotMatch(src, /Privé par défaut/);
 });
 
 test("EventLivePreview sync + fidélité Lead/Quiz", () => {

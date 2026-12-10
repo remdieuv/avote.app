@@ -160,6 +160,7 @@ test("Mes événements : panneau Infos déplacé vers config mini-site + termin�
     /Un événement public peut apparaître dans l’annuaire AVOTE|Un événement public peut apparaître dans l'annuaire AVOTE/,
   );
   assert.doesNotMatch(vis, /Intention publique \/ SEO/);
+  assert.doesNotMatch(vis, /Privé par défaut/);
   const eventsPage = read("app/admin/events/page.js");
   assert.match(eventsPage, /primaryThemeId|startsAt|city/);
   assert.match(eventsPage, /visibility/);
