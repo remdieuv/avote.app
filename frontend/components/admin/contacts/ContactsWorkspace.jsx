@@ -4,12 +4,18 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { LeadAnswersDetail } from "@/components/admin/LeadAnswersDetail";
-import { ADMIN_CONTENT_PADDING } from "@/lib/adminLayout";
+import {
+  ADMIN_CONTENT_PADDING,
+  adminContentMaxWidth,
+} from "@/lib/adminLayout";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
   CONTACTS_DEFAULT_PAGE_SIZE,
   CONTACTS_PAGE_SIZES,
   contactSourceLabel,
+  formatContactName,
+  marketingConsentStatus,
+  marketingConsentStatusLabel,
   normalizeLeadsListResponse,
 } from "@/lib/forms/contactsList";
 import { buildLeadsCsv, leadSourceFromPollType } from "@/lib/forms/leadsCrm";
@@ -17,7 +23,7 @@ import { buildLeadsCsv, leadSourceFromPollType } from "@/lib/forms/leadsCrm";
 const ACCENT = "#7c3aed";
 
 /**
- * Interface commune Contacts (Lot 1) — scopes `global` | `event`.
+ * Interface commune Contacts (Lot 1 / 1 bis) — scopes `global` | `event`.
  *
  * @param {{
  *   scope: "global" | "event";
@@ -51,7 +57,19 @@ export function ContactsWorkspace({ scope, eventId = null }) {
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState("");
   const [detailLead, setDetailLead] = useState(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const debounceRef = useRef(null);
+
+  const activeFilterCount = useMemo(() => {
+    let n = 0;
+    if (isGlobal && eventFilter) n += 1;
+    if (!isGlobal && questionId !== "all") n += 1;
+    if (source !== "all") n += 1;
+    if (consent !== "all") n += 1;
+    if (from) n += 1;
+    if (to) n += 1;
+    return n;
+  }, [isGlobal, eventFilter, questionId, source, consent, from, to]);
 
   const buildParams = useCallback(
     (opts = {}) => {
@@ -255,6 +273,13 @@ export function ContactsWorkspace({ scope, eventId = null }) {
     ? "Tous les contacts collectés sur vos événements (hors mode TEST). Filtrez, consultez et exportez."
     : "Contacts issus des questions de collecte pour cet événement uniquement.";
 
+  function consentStatusOf(row) {
+    if (typeof row.marketingConsentStatus === "string") {
+      return row.marketingConsentStatus;
+    }
+    return marketingConsentStatus(row.consents);
+  }
+
   return (
     <div className="av-contacts">
       <AdminPageHeader
@@ -286,12 +311,7 @@ export function ContactsWorkspace({ scope, eventId = null }) {
             type="button"
             className="av-contacts-export"
             onClick={() => void exportCsv()}
-            disabled={
-              loading ||
-              exporting ||
-              total === 0 ||
-              !exportAllowed
-            }
+            disabled={loading || exporting || total === 0 || !exportAllowed}
           >
             {exporting ? "Export…" : "Exporter CSV"}
           </button>
@@ -319,151 +339,184 @@ export function ContactsWorkspace({ scope, eventId = null }) {
       <section className="av-contacts-kpi-grid" aria-label="Indicateurs">
         {kpiCards.map((card) => (
           <article key={card.label} className="av-contacts-kpi">
-            <p>{card.label}</p>
-            <strong>
+            <p className="av-contacts-kpi-label">{card.label}</p>
+            <p className="av-contacts-kpi-value">
               {loading ? "…" : card.value}
               {card.hint && !loading ? (
                 <span className="av-contacts-kpi-hint"> · {card.hint}</span>
               ) : null}
-            </strong>
+            </p>
           </article>
         ))}
       </section>
 
       <section className="av-contacts-filters">
-        <p className="av-contacts-eyebrow">Filtres</p>
-        <div className="av-contacts-filters-grid">
-          {isGlobal ? (
-            <label className="av-contacts-field">
-              <span>Événement</span>
-              <select
-                value={eventFilter}
-                onChange={(e) => {
-                  setEventFilter(e.target.value);
-                  setPage(1);
-                }}
+        <div className="av-contacts-filters-head">
+          <p className="av-contacts-eyebrow">Filtres</p>
+          <div className="av-contacts-filters-mobile-tools">
+            <button
+              type="button"
+              className="av-contacts-ghost av-contacts-filters-toggle"
+              onClick={() => setFiltersOpen((o) => !o)}
+              aria-expanded={filtersOpen}
+            >
+              {filtersOpen ? "Masquer" : "Plus de filtres"}
+              {activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            </button>
+            {activeFilterCount > 0 ? (
+              <button
+                type="button"
+                className="av-contacts-ghost"
+                onClick={resetFilters}
               >
-                <option value="">Tous mes événements</option>
-                {events.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.title}
-                    {ev.isTestMode ? " (TEST)" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
+                Réinit.
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <label className="av-contacts-field av-contacts-search">
+          <span>Recherche</span>
+          <input
+            type="search"
+            value={qInput}
+            onChange={(e) => setQInput(e.target.value)}
+            placeholder="Prénom, nom, téléphone, e-mail…"
+            autoComplete="off"
+          />
+        </label>
+
+        <div
+          className={`av-contacts-filters-more${filtersOpen ? " is-open" : ""}`}
+        >
+          <div className="av-contacts-filters-grid">
+            {isGlobal ? (
+              <label className="av-contacts-field">
+                <span>Événement</span>
+                <select
+                  value={eventFilter}
+                  onChange={(e) => {
+                    setEventFilter(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">Tous mes événements</option>
+                  {events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.title}
+                      {ev.isTestMode ? " (TEST)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label className="av-contacts-field">
+                <span>Question</span>
+                <select
+                  value={questionId}
+                  onChange={(e) => {
+                    setQuestionId(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="all">Toutes</option>
+                  {questions.map((q) => (
+                    <option key={q.id} value={q.id}>
+                      {q.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="av-contacts-field">
-              <span>Question</span>
+              <span>Source</span>
               <select
-                value={questionId}
+                value={source}
                 onChange={(e) => {
-                  setQuestionId(e.target.value);
+                  setSource(e.target.value);
                   setPage(1);
                 }}
               >
                 <option value="all">Toutes</option>
-                {questions.map((q) => (
-                  <option key={q.id} value={q.id}>
-                    {q.label}
-                  </option>
-                ))}
+                <option value="lead">Formulaire</option>
+                <option value="contest">Concours</option>
               </select>
             </label>
-          )}
-          <label className="av-contacts-field">
-            <span>Recherche</span>
-            <input
-              type="search"
-              value={qInput}
-              onChange={(e) => setQInput(e.target.value)}
-              placeholder="Prénom, nom, téléphone, e-mail…"
-              autoComplete="off"
-            />
-          </label>
-          <label className="av-contacts-field">
-            <span>Source</span>
-            <select
-              value={source}
-              onChange={(e) => {
-                setSource(e.target.value);
+            <label className="av-contacts-field">
+              <span>Consentement marketing</span>
+              <select
+                value={consent}
+                onChange={(e) => {
+                  setConsent(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="all">Tous</option>
+                <option value="accepted">Accord</option>
+                <option value="refused">Refus</option>
+                <option value="not_collected">Non recueilli</option>
+              </select>
+            </label>
+            <label className="av-contacts-field">
+              <span>Du</span>
+              <input
+                type="date"
+                value={from}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
+            <label className="av-contacts-field">
+              <span>Au</span>
+              <input
+                type="date"
+                value={to}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
+          </div>
+          <div className="av-contacts-presets">
+            <button
+              type="button"
+              className="av-contacts-ghost"
+              onClick={() => {
+                const end = new Date();
+                const start = new Date();
+                start.setUTCDate(start.getUTCDate() - 7);
+                setFrom(start.toISOString().slice(0, 10));
+                setTo(end.toISOString().slice(0, 10));
                 setPage(1);
               }}
             >
-              <option value="all">Toutes</option>
-              <option value="lead">Formulaire</option>
-              <option value="contest">Concours</option>
-            </select>
-          </label>
-          <label className="av-contacts-field">
-            <span>Consentement marketing</span>
-            <select
-              value={consent}
-              onChange={(e) => {
-                setConsent(e.target.value);
+              7 jours
+            </button>
+            <button
+              type="button"
+              className="av-contacts-ghost"
+              onClick={() => {
+                const end = new Date();
+                const start = new Date();
+                start.setUTCDate(start.getUTCDate() - 30);
+                setFrom(start.toISOString().slice(0, 10));
+                setTo(end.toISOString().slice(0, 10));
                 setPage(1);
               }}
             >
-              <option value="all">Tous</option>
-              <option value="accepted">Accepté</option>
-              <option value="not_accepted">Non accepté / absent</option>
-            </select>
-          </label>
-          <label className="av-contacts-field">
-            <span>Du</span>
-            <input
-              type="date"
-              value={from}
-              onChange={(e) => {
-                setFrom(e.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
-          <label className="av-contacts-field">
-            <span>Au</span>
-            <input
-              type="date"
-              value={to}
-              onChange={(e) => {
-                setTo(e.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
-        </div>
-        <div className="av-contacts-presets">
-          <button
-            type="button"
-            className="av-contacts-ghost"
-            onClick={() => {
-              const end = new Date();
-              const start = new Date();
-              start.setUTCDate(start.getUTCDate() - 7);
-              setFrom(start.toISOString().slice(0, 10));
-              setTo(end.toISOString().slice(0, 10));
-              setPage(1);
-            }}
-          >
-            7 jours
-          </button>
-          <button
-            type="button"
-            className="av-contacts-ghost"
-            onClick={() => {
-              const end = new Date();
-              const start = new Date();
-              start.setUTCDate(start.getUTCDate() - 30);
-              setFrom(start.toISOString().slice(0, 10));
-              setTo(end.toISOString().slice(0, 10));
-              setPage(1);
-            }}
-          >
-            30 jours
-          </button>
-          <button type="button" className="av-contacts-ghost" onClick={resetFilters}>
-            Réinitialiser
-          </button>
+              30 jours
+            </button>
+            <button
+              type="button"
+              className="av-contacts-ghost av-contacts-reset-desktop"
+              onClick={resetFilters}
+            >
+              Réinitialiser
+            </button>
+          </div>
         </div>
       </section>
 
@@ -509,8 +562,7 @@ export function ContactsWorkspace({ scope, eventId = null }) {
                 <Th>Source</Th>
                 {isGlobal ? <Th>Événement</Th> : null}
                 <Th>Question</Th>
-                <Th>Prénom</Th>
-                <Th>Nom</Th>
+                <Th>Contact</Th>
                 <Th>Téléphone</Th>
                 <Th>E-mail</Th>
                 <Th>Consent.</Th>
@@ -518,64 +570,77 @@ export function ContactsWorkspace({ scope, eventId = null }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <Td>{formatDateTime(r.createdAt)}</Td>
-                  <Td>
-                    <SourceBadge type={r.pollType} />
-                  </Td>
-                  {isGlobal ? (
+              {rows.map((r) => {
+                const name = formatContactName(r.firstName, r.lastName);
+                const phone = String(r.phone || "").trim();
+                const email = String(r.email || "").trim();
+                const status = consentStatusOf(r);
+                return (
+                  <tr key={r.id}>
+                    <Td>{formatDateTime(r.createdAt)}</Td>
                     <Td>
-                      <span className="av-contacts-strong">{r.eventTitle}</span>
+                      <SourceBadge type={r.pollType} />
                     </Td>
-                  ) : null}
-                  <Td title={r.pollQuestion}>
-                    {r.pollQuestion || `Question ${Number(r.pollOrder ?? 0) + 1}`}
-                  </Td>
-                  <Td>{r.firstName || "—"}</Td>
-                  <Td>{r.lastName || "—"}</Td>
-                  <Td>{r.phone || "—"}</Td>
-                  <Td subtle>{r.email || "—"}</Td>
-                  <Td>
-                    <ConsentBadge accepted={r.marketingConsentAccepted === true} />
-                  </Td>
-                  <Td>
-                    <div className="av-contacts-actions">
-                      <button
-                        type="button"
-                        className="av-contacts-mini"
-                        onClick={() => copyValue(r.phone, "Téléphone")}
-                        disabled={!String(r.phone || "").trim()}
-                      >
-                        Copier tel
-                      </button>
-                      <button
-                        type="button"
-                        className="av-contacts-mini"
-                        onClick={() => copyValue(r.email, "E-mail")}
-                        disabled={!String(r.email || "").trim()}
-                      >
-                        Copier e-mail
-                      </button>
-                      <button
-                        type="button"
-                        className="av-contacts-link-btn"
-                        onClick={() => setDetailLead(r)}
-                      >
-                        Détail
-                      </button>
-                      {isGlobal && r.eventId ? (
-                        <Link
-                          href={`/admin/event/${encodeURIComponent(String(r.eventId))}/leads`}
-                          className="av-contacts-link"
+                    {isGlobal ? (
+                      <Td>
+                        {r.eventId ? (
+                          <Link
+                            href={`/admin/event/${encodeURIComponent(String(r.eventId))}/leads`}
+                            className="av-contacts-event-link"
+                          >
+                            {r.eventTitle || "Événement"}
+                          </Link>
+                        ) : (
+                          <span className="av-contacts-strong">
+                            {r.eventTitle || "—"}
+                          </span>
+                        )}
+                      </Td>
+                    ) : null}
+                    <Td title={r.pollQuestion}>
+                      {r.pollQuestion ||
+                        `Question ${Number(r.pollOrder ?? 0) + 1}`}
+                    </Td>
+                    <Td>
+                      <span className="av-contacts-strong">{name || "—"}</span>
+                    </Td>
+                    <Td>{phone || "—"}</Td>
+                    <Td subtle>{email || "—"}</Td>
+                    <Td>
+                      <ConsentBadge status={status} />
+                    </Td>
+                    <Td>
+                      <div className="av-contacts-actions">
+                        {phone ? (
+                          <button
+                            type="button"
+                            className="av-contacts-mini"
+                            onClick={() => copyValue(phone, "Téléphone")}
+                          >
+                            Copier tel
+                          </button>
+                        ) : null}
+                        {email ? (
+                          <button
+                            type="button"
+                            className="av-contacts-mini"
+                            onClick={() => copyValue(email, "E-mail")}
+                          >
+                            Copier e-mail
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="av-contacts-link-btn"
+                          onClick={() => setDetailLead(r)}
                         >
-                          Événement
-                        </Link>
-                      ) : null}
-                    </div>
-                  </Td>
-                </tr>
-              ))}
+                          Détail
+                        </button>
+                      </div>
+                    </Td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -587,37 +652,46 @@ export function ContactsWorkspace({ scope, eventId = null }) {
       </div>
 
       <div className="av-contacts-mobile">
-        {rows.map((r) => (
-          <article key={`m-${r.id}`} className="av-contacts-card">
-            <p className="av-contacts-card-date">{formatDateTime(r.createdAt)}</p>
-            {isGlobal ? (
-              <p className="av-contacts-card-event">{r.eventTitle}</p>
-            ) : null}
-            <div className="av-contacts-card-badges">
-              <SourceBadge type={r.pollType} />
-              <ConsentBadge accepted={r.marketingConsentAccepted === true} />
-            </div>
-            <p className="av-contacts-card-q">
-              {r.pollQuestion || `Question ${Number(r.pollOrder ?? 0) + 1}`}
-            </p>
-            <div className="av-contacts-card-grid">
-              <span>
-                {r.firstName || "—"} {r.lastName || ""}
-              </span>
-              <span>Tél. {r.phone || "—"}</span>
-              <span>E-mail {r.email || "—"}</span>
-            </div>
-            <div className="av-contacts-actions">
-              <button
-                type="button"
-                className="av-contacts-mini"
-                onClick={() => setDetailLead(r)}
-              >
-                Détail
-              </button>
-            </div>
-          </article>
-        ))}
+        {rows.map((r) => {
+          const name = formatContactName(r.firstName, r.lastName);
+          const phone = String(r.phone || "").trim();
+          const email = String(r.email || "").trim();
+          const status = consentStatusOf(r);
+          return (
+            <article key={`m-${r.id}`} className="av-contacts-card">
+              <p className="av-contacts-card-date">{formatDateTime(r.createdAt)}</p>
+              {isGlobal && r.eventId ? (
+                <Link
+                  href={`/admin/event/${encodeURIComponent(String(r.eventId))}/leads`}
+                  className="av-contacts-card-event"
+                >
+                  {r.eventTitle || "Événement"}
+                </Link>
+              ) : null}
+              <div className="av-contacts-card-badges">
+                <SourceBadge type={r.pollType} />
+                <ConsentBadge status={status} />
+              </div>
+              <p className="av-contacts-card-q">
+                {r.pollQuestion || `Question ${Number(r.pollOrder ?? 0) + 1}`}
+              </p>
+              <div className="av-contacts-card-grid">
+                {name ? <span className="av-contacts-strong">{name}</span> : null}
+                {phone ? <span>Tél. {phone}</span> : null}
+                {email ? <span>E-mail {email}</span> : null}
+              </div>
+              <div className="av-contacts-actions">
+                <button
+                  type="button"
+                  className="av-contacts-mini"
+                  onClick={() => setDetailLead(r)}
+                >
+                  Détail
+                </button>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
       {pageCount > 1 ? (
@@ -677,10 +751,13 @@ function SourceBadge({ type }) {
   );
 }
 
-function ConsentBadge({ accepted }) {
+function ConsentBadge({ status }) {
+  const s = status || "not_collected";
+  const cls =
+    s === "accepted" ? "is-yes" : s === "refused" ? "is-no" : "is-unknown";
   return (
-    <span className={`av-contacts-badge ${accepted ? "is-yes" : "is-no"}`}>
-      {accepted ? "Oui" : "Non"}
+    <span className={`av-contacts-badge ${cls}`}>
+      {marketingConsentStatusLabel(s)}
     </span>
   );
 }
@@ -700,8 +777,8 @@ function Td({ children, subtle, title: titleAttr }) {
 const contactsStyles = `
   .av-contacts {
     width: 100%;
-    max-width: 100%;
-    margin: 0;
+    max-width: ${adminContentMaxWidth("workspace")};
+    margin: 0 auto;
     padding: ${ADMIN_CONTENT_PADDING};
     box-sizing: border-box;
     font-family: "Segoe UI", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
@@ -711,11 +788,13 @@ const contactsStyles = `
       linear-gradient(180deg, #faf8ff 0%, #f8fafc 42%, #f1f5f9 100%);
     min-height: 100%;
   }
-  .av-contacts-back, .av-contacts-link {
+  .av-contacts-back, .av-contacts-link, .av-contacts-event-link {
     font-size: 0.86rem; font-weight: 600; color: #64748b; text-decoration: none;
   }
-  .av-contacts-link { color: ${ACCENT}; }
-  .av-contacts-link:hover, .av-contacts-back:hover { text-decoration: underline; }
+  .av-contacts-link, .av-contacts-event-link { color: ${ACCENT}; font-weight: 700; }
+  .av-contacts-link:hover, .av-contacts-back:hover, .av-contacts-event-link:hover {
+    text-decoration: underline;
+  }
   .av-contacts-sep { color: #e2e8f0; margin: 0 0.35rem; }
   .av-contacts-export {
     display: inline-flex; align-items: center; justify-content: center;
@@ -742,42 +821,50 @@ const contactsStyles = `
   }
   .av-contacts-kpi {
     background: rgba(255,255,255,0.92); border: 1px solid #e9e0ff; border-radius: 12px;
-    padding: 0.75rem 0.85rem;
+    padding: 0.85rem 0.95rem;
   }
-  .av-contacts-kpi p {
-    margin: 0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em;
+  .av-contacts-kpi-label {
+    margin: 0 0 0.28rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em;
     text-transform: uppercase; color: #64748b;
   }
-  .av-contacts-kpi strong {
-    display: block; margin-top: 0.2rem; font-size: 1.15rem; color: #1e1b4b;
+  .av-contacts-kpi-value {
+    margin: 0; color: #1e1b4b; font-size: clamp(1.85rem, 2.6vw, 2.25rem);
+    font-weight: 800; letter-spacing: -0.03em; line-height: 1.1;
   }
-  .av-contacts-kpi-hint { font-size: 0.85rem; color: #7c3aed; font-weight: 700; }
+  .av-contacts-kpi-hint { font-size: 0.95rem; color: #7c3aed; font-weight: 700; }
   .av-contacts-filters {
     background: rgba(255,255,255,0.94); border: 1px solid #e9e0ff; border-radius: 14px;
-    padding: 1rem; margin-bottom: 0.9rem;
+    padding: 0.85rem 1rem; margin-bottom: 0.9rem;
+  }
+  .av-contacts-filters-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    margin-bottom: 0.55rem;
   }
   .av-contacts-eyebrow {
-    margin: 0 0 0.75rem; font-size: 0.72rem; font-weight: 800;
+    margin: 0; font-size: 0.72rem; font-weight: 800;
     letter-spacing: 0.06em; text-transform: uppercase; color: #64748b;
   }
+  .av-contacts-filters-mobile-tools { display: none; gap: 0.4rem; align-items: center; }
   .av-contacts-filters-grid {
-    display: grid; gap: 0.75rem;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: grid; gap: 0.65rem;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin-top: 0.55rem;
   }
+  .av-contacts-search { display: grid; gap: 0.3rem; }
   .av-contacts-field { display: grid; gap: 0.3rem; min-width: 0; }
-  .av-contacts-field span { font-size: 0.78rem; font-weight: 700; color: #475569; }
+  .av-contacts-field span { font-size: 0.72rem; font-weight: 700; color: #475569; }
   .av-contacts-field input, .av-contacts-field select,
   .av-contacts-pagesize select {
-    min-height: 40px; padding: 0.5rem 0.65rem; border-radius: 10px;
-    border: 1px solid #cbd5e1; font-size: 0.88rem; background: #fff; width: 100%;
+    min-height: 36px; padding: 0.4rem 0.55rem; border-radius: 9px;
+    border: 1px solid #cbd5e1; font-size: 0.84rem; background: #fff; width: 100%;
     box-sizing: border-box;
   }
   .av-contacts-presets {
-    margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.45rem;
+    margin-top: 0.65rem; display: flex; flex-wrap: wrap; gap: 0.4rem;
   }
   .av-contacts-ghost {
-    padding: 0.35rem 0.7rem; font-size: 0.78rem; font-weight: 700;
-    border-radius: 10px; border: 1px solid #e2e8f0; background: #fff;
+    padding: 0.32rem 0.65rem; font-size: 0.76rem; font-weight: 700;
+    border-radius: 9px; border: 1px solid #e2e8f0; background: #fff;
     color: #334155; cursor: pointer;
   }
   .av-contacts-ghost:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -796,9 +883,9 @@ const contactsStyles = `
   .av-contacts-table-wrap {
     background: #fff; border: 1px solid #e9e0ff; border-radius: 14px; overflow: hidden;
   }
-  .av-contacts-table-scroll { overflow-x: auto; }
+  .av-contacts-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .av-contacts-table-wrap table {
-    width: 100%; border-collapse: collapse; min-width: 980px;
+    width: 100%; border-collapse: collapse; min-width: 920px;
   }
   .av-contacts-table-wrap th {
     text-align: left; padding: 0.72rem 0.85rem; font-size: 0.72rem; font-weight: 800;
@@ -818,7 +905,6 @@ const contactsStyles = `
     font-size: 0.74rem; font-weight: 700; border-radius: 8px;
     padding: 0.32rem 0.46rem; cursor: pointer;
   }
-  .av-contacts-mini:disabled { opacity: 0.45; cursor: not-allowed; }
   .av-contacts-link-btn {
     background: none; border: none; padding: 0; cursor: pointer;
     font-size: 0.78rem; font-weight: 700; color: ${ACCENT};
@@ -831,7 +917,8 @@ const contactsStyles = `
   .av-contacts-badge.is-form { border-color: #86efac; background: #f0fdf4; color: #166534; }
   .av-contacts-badge.is-contest { border-color: #fdba74; background: #fff7ed; color: #9a3412; }
   .av-contacts-badge.is-yes { border-color: #a5b4fc; background: #eef2ff; color: #3730a3; }
-  .av-contacts-badge.is-no { border-color: #e2e8f0; background: #f8fafc; color: #64748b; }
+  .av-contacts-badge.is-no { border-color: #fecdd3; background: #fff1f2; color: #9f1239; }
+  .av-contacts-badge.is-unknown { border-color: #e2e8f0; background: #f8fafc; color: #64748b; }
   .av-contacts-empty {
     padding: 2rem 1.25rem; text-align: center; color: #64748b; font-size: 0.92rem;
   }
@@ -843,23 +930,39 @@ const contactsStyles = `
   .av-contacts-footnote {
     margin: 1rem 0 0; font-size: 0.75rem; color: #94a3b8;
   }
+  @media (min-width: 721px) {
+    .av-contacts-filters-more { display: block !important; }
+    .av-contacts-filters-toggle { display: none; }
+  }
   @media (max-width: 960px) {
     .av-contacts-kpi-grid { grid-template-columns: 1fr 1fr; }
     .av-contacts-filters-grid { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 720px) {
-    .av-contacts-kpi-grid { grid-template-columns: 1fr; }
+    .av-contacts-kpi-grid { grid-template-columns: 1fr 1fr; }
+    .av-contacts-kpi-value { font-size: 1.45rem; }
+    .av-contacts-filters-mobile-tools { display: inline-flex; }
+    .av-contacts-filters-more { display: none; }
+    .av-contacts-filters-more.is-open { display: block; }
     .av-contacts-filters-grid { grid-template-columns: 1fr; }
     .av-contacts-export { width: 100%; }
+    .av-contacts-reset-desktop { display: none; }
     .av-contacts-table-wrap { display: none; }
     .av-contacts-mobile { display: grid; gap: 0.7rem; }
     .av-contacts-card {
       background: #fff; border: 1px solid #e9e0ff; border-radius: 14px; padding: 0.85rem;
     }
     .av-contacts-card-date { margin: 0; font-size: 0.72rem; font-weight: 700; color: ${ACCENT}; }
-    .av-contacts-card-event { margin: 0.25rem 0 0; font-weight: 700; color: #0f172a; }
+    .av-contacts-card-event {
+      display: inline-block; margin: 0.25rem 0 0; font-weight: 700; color: ${ACCENT};
+      text-decoration: none; font-size: 0.9rem;
+    }
+    .av-contacts-card-event:hover { text-decoration: underline; }
     .av-contacts-card-badges { display: flex; gap: 0.35rem; margin-top: 0.35rem; flex-wrap: wrap; }
     .av-contacts-card-q { margin: 0.4rem 0; font-size: 0.82rem; color: #64748b; }
     .av-contacts-card-grid { display: grid; gap: 0.25rem; font-size: 0.82rem; color: #334155; }
+  }
+  @media (max-width: 380px) {
+    .av-contacts-kpi-grid { grid-template-columns: 1fr; }
   }
 `;

@@ -44,8 +44,11 @@ function parseLeadsListQuery(query) {
       : null;
   const consentRaw =
     typeof q.consent === "string" ? q.consent.trim().toLowerCase() : "";
+  /** accepted | refused | not_collected (+ alias not_accepted → refused+absent côté where) */
   const consentFilter =
     consentRaw === "accepted" ||
+    consentRaw === "refused" ||
+    consentRaw === "not_collected" ||
     consentRaw === "not_accepted" ||
     consentRaw === "unknown"
       ? consentRaw
@@ -176,11 +179,26 @@ function buildLeadsWhere(opts = {}) {
 
   if (opts.consentFilter === "accepted") {
     andParts.push(marketingAcceptedWhere());
+  } else if (opts.consentFilter === "refused") {
+    andParts.push({
+      consents: { path: ["marketing", "accepted"], equals: false },
+    });
+  } else if (
+    opts.consentFilter === "not_collected" ||
+    opts.consentFilter === "unknown"
+  ) {
+    // Pas de preuve marketing (null ou objet sans acceptation true/false exploitable).
+    andParts.push({
+      NOT: {
+        OR: [
+          marketingAcceptedWhere(),
+          { consents: { path: ["marketing", "accepted"], equals: false } },
+        ],
+      },
+    });
   } else if (opts.consentFilter === "not_accepted") {
-    // Tout sauf acceptation explicite true (null / false / marketing absent).
+    // Alias historique : tout sauf accord explicite.
     andParts.push({ NOT: marketingAcceptedWhere() });
-  } else if (opts.consentFilter === "unknown") {
-    andParts.push({ consents: { equals: null } });
   }
 
   if (andParts.length) {
@@ -282,6 +300,15 @@ function mapLeadRow(x, resolvePollFormDefinition, resolveAnswersForDisplay, opts
       typeof x.consents === "object" &&
       /** @type {{ marketing?: { accepted?: boolean } }} */ (x.consents).marketing
         ?.accepted === true,
+    marketingConsentStatus: (() => {
+      const c = x.consents;
+      if (!c || typeof c !== "object") return "not_collected";
+      const m = /** @type {{ marketing?: { accepted?: boolean } }} */ (c).marketing;
+      if (!m || typeof m !== "object") return "not_collected";
+      if (m.accepted === true) return "accepted";
+      if (m.accepted === false) return "refused";
+      return "not_collected";
+    })(),
     createdAt:
       x.createdAt instanceof Date
         ? x.createdAt.toISOString()

@@ -3,6 +3,10 @@
  */
 
 import { leadSourceFromPollType } from "./leadsCrm.js";
+import {
+  marketingConsentStatus,
+  marketingConsentStatusLabel,
+} from "./rgpdConsent.js";
 
 export const CONTACTS_PAGE_SIZES = Object.freeze([25, 50, 100]);
 export const CONTACTS_DEFAULT_PAGE_SIZE = 50;
@@ -14,6 +18,20 @@ export const CONTACTS_DEFAULT_PAGE_SIZE = 50;
 export function contactSourceLabel(type) {
   return leadSourceFromPollType(type) === "contest" ? "Concours" : "Formulaire";
 }
+
+/**
+ * @param {unknown} firstName
+ * @param {unknown} lastName
+ * @returns {string}
+ */
+export function formatContactName(firstName, lastName) {
+  return [firstName, lastName]
+    .map((x) => String(x || "").trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
+export { marketingConsentStatus, marketingConsentStatusLabel };
 
 /**
  * Normalise la réponse GET leads (objet Lot 1 ou ancien tableau).

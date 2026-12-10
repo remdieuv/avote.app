@@ -145,6 +145,33 @@ export function normalizeConsentsProof(raw) {
 }
 
 /**
+ * Statut marketing organisateur (Lot 1 bis) — 3 états distincts.
+ * Ne jamais présenter l’absence de preuve comme un refus.
+ * @param {unknown} consents
+ * @returns {"accepted"|"refused"|"not_collected"}
+ */
+export function marketingConsentStatus(consents) {
+  const proof = normalizeConsentsProof(consents);
+  if (!proof || !proof.marketing) return "not_collected";
+  if (proof.marketing.accepted === true) return "accepted";
+  // marketing présent avec accepted !== true → refus explicite enregistré
+  if (Object.prototype.hasOwnProperty.call(proof.marketing, "accepted")) {
+    return "refused";
+  }
+  return "not_collected";
+}
+
+/**
+ * @param {"accepted"|"refused"|"not_collected"|string} status
+ * @returns {string}
+ */
+export function marketingConsentStatusLabel(status) {
+  if (status === "accepted") return "Accord";
+  if (status === "refused") return "Refus";
+  return "Non recueilli";
+}
+
+/**
  * Lignes affichables preuve consent (Détail CRM).
  * @param {unknown} consents
  * @returns {{ label: string; value: string }[]}
@@ -172,8 +199,8 @@ export function consentsProofDetailRows(consents) {
         proof.marketing.labelSnapshot ||
         FORM_RGPD_MARKETING_CONSENT_LABEL,
       value: proof.marketing.accepted
-        ? `Accepté · ${formatFrDate(proof.marketing.acceptedAt)}`
-        : "Non accepté",
+        ? `Accord · ${formatFrDate(proof.marketing.acceptedAt)}`
+        : "Refus",
     });
   }
   rows.push({

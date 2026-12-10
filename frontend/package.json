@@ -105,6 +105,7 @@
     "test:forms-l4": "node scripts/test-forms-l4.mjs",
     "test:forms-l5": "node scripts/test-forms-l5.mjs",
     "test:contacts-lot1": "node scripts/test-contacts-lot1.mjs",
+    "test:contacts-lot1-bis": "node scripts/test-contacts-lot1-bis.mjs",
     "test:forms-l6": "node scripts/test-forms-l6.mjs",
     "test:regie-option-stats": "node scripts/test-regie-option-stats.mjs",
     "test:poll-patch-guards": "node ../backend/scripts/test-poll-patch-guards.mjs",
