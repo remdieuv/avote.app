@@ -18,7 +18,7 @@ import {
   marketingConsentStatusLabel,
   normalizeLeadsListResponse,
 } from "@/lib/forms/contactsList";
-import { buildLeadsCsv, leadSourceFromPollType } from "@/lib/forms/leadsCrm";
+import { leadSourceFromPollType } from "@/lib/forms/leadsCrm";
 
 const ACCENT = "#7c3aed";
 
@@ -47,6 +47,7 @@ export function ContactsWorkspace({ scope, eventId = null }) {
   const [questions, setQuestions] = useState([]);
   const [kpis, setKpis] = useState(null);
   const [total, setTotal] = useState(0);
+  const [scopeTotal, setScopeTotal] = useState(0);
   const [pageCount, setPageCount] = useState(1);
   const [excludedTestCount, setExcludedTestCount] = useState(0);
   const [exportAllowed, setExportAllowed] = useState(true);
@@ -54,11 +55,13 @@ export function ContactsWorkspace({ scope, eventId = null }) {
   const [eventTitle, setEventTitle] = useState("");
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState("");
   const [detailLead, setDetailLead] = useState(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const debounceRef = useRef(null);
+  const exportRef = useRef(null);
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
@@ -68,8 +71,9 @@ export function ContactsWorkspace({ scope, eventId = null }) {
     if (consent !== "all") n += 1;
     if (from) n += 1;
     if (to) n += 1;
+    if (debouncedQ.trim()) n += 1;
     return n;
-  }, [isGlobal, eventFilter, questionId, source, consent, from, to]);
+  }, [isGlobal, eventFilter, questionId, source, consent, from, to, debouncedQ]);
 
   const buildParams = useCallback(
     (opts = {}) => {
@@ -125,6 +129,7 @@ export function ContactsWorkspace({ scope, eventId = null }) {
       const norm = normalizeLeadsListResponse(body);
       setRows(norm.leads);
       setTotal(norm.total);
+      setScopeTotal(norm.scopeTotal);
       setPageCount(norm.pageCount);
       setKpis(norm.kpis);
       setExcludedTestCount(norm.excludedTestCount);
@@ -162,6 +167,25 @@ export function ContactsWorkspace({ scope, eventId = null }) {
     return () => window.clearTimeout(t);
   }, [copied]);
 
+  useEffect(() => {
+    if (!exportOpen) return undefined;
+    function onDoc(e) {
+      if (!exportRef.current) return;
+      if (!exportRef.current.contains(/** @type {Node} */ (e.target))) {
+        setExportOpen(false);
+      }
+    }
+    function onKey(e) {
+      if (e.key === "Escape") setExportOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [exportOpen]);
+
   function resetFilters() {
     setEventFilter("");
     setSource("all");
@@ -185,39 +209,78 @@ export function ContactsWorkspace({ scope, eventId = null }) {
     }
   }
 
-  async function exportCsv() {
-    if (!exportAllowed) return;
+  /**
+   * @param {"csv"|"xlsx"} kind
+   * @param {"complet"|"filtres"} scope
+   */
+  function buildExportUrl(kind, scope) {
+    const base = isGlobal
+      ? `${apiBaseBrowser()}/me/leads/export.${kind}`
+      : `${apiBaseBrowser()}/events/${encodeURIComponent(eventId || "")}/leads/export.${kind}`;
+    const params = new URLSearchParams();
+    if (scope === "complet") {
+      params.set("scope", "complet");
+    } else {
+      if (isGlobal && eventFilter) params.set("eventId", eventFilter);
+      if (source !== "all") params.set("source", source);
+      if (consent !== "all") params.set("consent", consent);
+      if (!isGlobal && questionId !== "all") params.set("questionId", questionId);
+      if (debouncedQ.trim()) params.set("q", debouncedQ.trim());
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
+    }
+    const qs = params.toString();
+    return qs ? `${base}?${qs}` : base;
+  }
+
+  /**
+   * @param {"csv"|"xlsx"} kind
+   * @param {"complet"|"filtres"} scope
+   */
+  async function downloadExport(kind, scope) {
+    if (!exportAllowed || exporting) return;
     setExporting(true);
+    setExportOpen(false);
     setError(null);
     try {
-      const res = await adminFetch(
-        `${endpoint}?${buildParams({ exportMode: true }).toString()}`,
-      );
-      const body = await res.json().catch(() => ({}));
+      const res = await adminFetch(buildExportUrl(kind, scope));
+      const contentType = String(res.headers.get("content-type") || "");
       if (!res.ok) {
+        const body = contentType.includes("json")
+          ? await res.json().catch(() => ({}))
+          : {};
         throw new Error(
-          body?.error || body?.message || `Export impossible (${res.status})`,
+          (typeof body?.message === "string" && body.message) ||
+            body?.error ||
+            `Export impossible (${res.status})`,
         );
       }
-      const norm = normalizeLeadsListResponse(body);
-      if (norm.leads.length === 0) {
-        throw new Error("Aucun contact à exporter avec ces filtres.");
+      if (contentType.includes("json")) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.error || "Export impossible.");
       }
-      const csv = buildLeadsCsv(norm.leads, {
-        includeEventTitle: isGlobal,
-        separator: ";",
+      const blob = await res.blob();
+      const disp = res.headers.get("content-disposition") || "";
+      const match = /filename="?([^";]+)"?/i.exec(disp);
+      const fallbackStamp = new Date().toLocaleDateString("en-CA", {
+        timeZone: "Europe/Paris",
       });
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const filename =
+        match?.[1] ||
+        (kind === "xlsx"
+          ? `avote-contacts-${fallbackStamp}.xlsx`
+          : `avote-contacts-${fallbackStamp}.csv`);
+      const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      const stamp = new Date().toISOString().slice(0, 10);
-      a.download = isGlobal
-        ? `avote-leads-${stamp}.csv`
-        : `leads-event-${eventId || "unknown"}.csv`;
+      a.href = objectUrl;
+      a.download = filename;
+      a.rel = "noopener";
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(a.href);
+      a.remove();
+      URL.revokeObjectURL(objectUrl);
     } catch (e) {
-      setError(e?.message || "Export CSV impossible.");
+      setError(e?.message || "Export impossible.");
     } finally {
       setExporting(false);
     }
@@ -307,20 +370,102 @@ export function ContactsWorkspace({ scope, eventId = null }) {
           )
         }
         actions={
-          <button
-            type="button"
-            className="av-contacts-export"
-            onClick={() => void exportCsv()}
-            disabled={loading || exporting || total === 0 || !exportAllowed}
-          >
-            {exporting ? "Export…" : "Exporter CSV"}
-          </button>
+          <div className="av-contacts-header-actions" ref={exportRef}>
+            <button
+              type="button"
+              className="av-contacts-export"
+              aria-expanded={exportOpen}
+              aria-haspopup="menu"
+              onClick={() => setExportOpen((v) => !v)}
+              disabled={
+                loading ||
+                exporting ||
+                !exportAllowed ||
+                (activeFilterCount > 0 ? scopeTotal === 0 : total === 0)
+              }
+            >
+              {exporting ? "Export…" : "Exporter"}
+              <span aria-hidden style={{ marginLeft: "0.35rem" }}>
+                ▾
+              </span>
+            </button>
+            {exportOpen ? (
+              <div className="av-contacts-export-menu" role="menu">
+                <div className="av-contacts-export-group">
+                  <p className="av-contacts-export-group-title">
+                    Excel (.xlsx)
+                  </p>
+                  {activeFilterCount > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={exporting || scopeTotal === 0}
+                        onClick={() => void downloadExport("xlsx", "complet")}
+                      >
+                        Tous ({scopeTotal})
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={exporting || total === 0}
+                        onClick={() => void downloadExport("xlsx", "filtres")}
+                      >
+                        Correspondant aux filtres ({total})
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={exporting || total === 0}
+                      onClick={() => void downloadExport("xlsx", "complet")}
+                    >
+                      Télécharger
+                    </button>
+                  )}
+                </div>
+                <div className="av-contacts-export-group">
+                  <p className="av-contacts-export-group-title">CSV (.csv)</p>
+                  {activeFilterCount > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={exporting || scopeTotal === 0}
+                        onClick={() => void downloadExport("csv", "complet")}
+                      >
+                        Tous ({scopeTotal})
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={exporting || total === 0}
+                        onClick={() => void downloadExport("csv", "filtres")}
+                      >
+                        Correspondant aux filtres ({total})
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={exporting || total === 0}
+                      onClick={() => void downloadExport("csv", "complet")}
+                    >
+                      Télécharger
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
         }
       />
 
       {!exportAllowed || isTestMode ? (
         <p className="av-contacts-banner av-contacts-banner-warn" role="status">
-          Mode TEST : export CSV désactivé. Les contacts restent consultables ici.
+          Mode TEST : export désactivé. Les contacts restent consultables ici.
         </p>
       ) : null}
 
@@ -796,6 +941,7 @@ const contactsStyles = `
     text-decoration: underline;
   }
   .av-contacts-sep { color: #e2e8f0; margin: 0 0.35rem; }
+  .av-contacts-header-actions { position: relative; }
   .av-contacts-export {
     display: inline-flex; align-items: center; justify-content: center;
     min-height: 40px; padding: 0.5rem 0.95rem; border-radius: 10px;
@@ -804,6 +950,31 @@ const contactsStyles = `
     box-shadow: 0 8px 18px rgba(124, 58, 237, 0.22);
   }
   .av-contacts-export:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+  .av-contacts-export-menu {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
+    min-width: 240px; padding: 0.35rem; border-radius: 12px;
+    border: 1px solid #e9e0ff; background: #fff;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
+    display: grid; gap: 0.15rem;
+  }
+  .av-contacts-export-group {
+    padding: 0.35rem 0; border-bottom: 1px solid #ede9fe;
+  }
+  .av-contacts-export-group:last-child { border-bottom: 0; }
+  .av-contacts-export-group-title {
+    margin: 0; padding: 0.35rem 0.85rem 0.15rem;
+    font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em;
+    text-transform: uppercase; color: ${ACCENT};
+  }
+  .av-contacts-export-menu button {
+    display: block; width: 100%; text-align: left; border: 0; background: transparent;
+    padding: 0.55rem 0.65rem; border-radius: 8px; cursor: pointer;
+    color: #1e1b4b; font-size: 0.875rem; font-weight: 650;
+  }
+  .av-contacts-export-menu button:hover:not(:disabled) {
+    background: #f5f3ff; color: ${ACCENT};
+  }
+  .av-contacts-export-menu button:disabled { opacity: 0.5; cursor: not-allowed; }
   .av-contacts-banner {
     margin: 0 0 0.85rem; padding: 0.65rem 0.8rem; border-radius: 10px;
     border: 1px solid #e9e0ff; background: #f5f3ff; color: #4c1d95;

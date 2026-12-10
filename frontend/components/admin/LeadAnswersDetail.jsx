@@ -4,7 +4,11 @@ import {
   leadDetailSections,
   leadSourceFromPollType,
 } from "@/lib/forms/leadsCrm";
-import { consentsProofDetailRows } from "@/lib/forms/rgpdConsent";
+import {
+  consentsProofDetailRows,
+  marketingConsentStatus,
+  marketingConsentStatusLabel,
+} from "@/lib/forms/rgpdConsent";
 
 /**
  * Panneau Détail — fiche contact (Lot 1 bis).
@@ -27,13 +31,18 @@ export function LeadAnswersDetail({
 
   const { primary, complementary } = leadDetailSections(lead);
   const consentRows = consentsProofDetailRows(lead.consents);
+  const consentStatus =
+    typeof lead.marketingConsentStatus === "string"
+      ? lead.marketingConsentStatus
+      : marketingConsentStatus(lead.consents);
+  const consentStatusLabel = marketingConsentStatusLabel(consentStatus);
   const source =
     leadSourceFromPollType(lead.pollType) === "contest" ? "Concours" : "Formulaire";
   const when =
     lead.createdAt != null
       ? new Date(/** @type {string|number|Date} */ (lead.createdAt)).toLocaleString(
           "fr-FR",
-          { dateStyle: "short", timeStyle: "short" },
+          { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" },
         )
       : "—";
   const fullName = [lead.firstName, lead.lastName]
@@ -93,6 +102,10 @@ export function LeadAnswersDetail({
                   ? `Question ${lead.pollOrder + 1}`
                   : "—")}
             </dd>
+          </div>
+          <div>
+            <dt>Consentement</dt>
+            <dd>{consentStatusLabel}</dd>
           </div>
         </dl>
 

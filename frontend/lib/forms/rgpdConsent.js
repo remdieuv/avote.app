@@ -205,7 +205,9 @@ export function consentsProofDetailRows(consents) {
   }
   rows.push({
     label: "Cases précochées",
-    value: proof.neverPrechecked ? "Non (conforme D7)" : "Attention",
+    value: proof.neverPrechecked
+      ? "Les cases de consentement n'étaient pas précochées."
+      : "Attention",
   });
   return rows;
 }
