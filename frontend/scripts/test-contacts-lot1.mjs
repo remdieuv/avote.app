@@ -135,6 +135,15 @@ test("nav + carte événement — Mes contacts / Contacts", () => {
   assert.match(card, /nouveaux contacts/);
 });
 
+test("régie — tuile Contacts + Voir les contacts", () => {
+  const regie = read("app/admin/event/[eventId]/page.jsx");
+  assert.match(regie, /Contacts de l&apos;événement|Contacts de l'événement/);
+  assert.match(regie, /regie-universe-tile--contacts/);
+  assert.match(regie, /\/leads/);
+  assert.match(regie, /Voir les contacts/);
+  assert.doesNotMatch(regie, /Voir les leads/);
+});
+
 test("fiche LeadAnswersDetail — Fiche contact + Formulaire", () => {
   const src = read("components/admin/LeadAnswersDetail.jsx");
   assert.match(src, /Fiche contact/);

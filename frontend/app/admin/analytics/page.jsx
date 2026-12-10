@@ -49,6 +49,18 @@ export default function AdminAccountAnalyticsPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const exportRef = useRef(null);
 
+  /** Init légère depuis ?eventId=&preset= (lien stats événement → tableau de bord). */
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const eid = String(params.get("eventId") || "").trim();
+    if (eid) setEventId(eid);
+    const preset = String(params.get("preset") || "").trim().toLowerCase();
+    if (PERIOD_PRESETS.some((p) => p.value === preset)) {
+      setPeriodPreset(preset);
+    }
+  }, []);
+
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const m = window.matchMedia("(max-width: 960px)");

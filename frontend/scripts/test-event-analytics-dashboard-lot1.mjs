@@ -50,6 +50,9 @@ test("4 onglets FR + défaut Vue d'ensemble", () => {
 
 test("En-tête nom+statut, retour admin, Exporter unique", () => {
   assert.match(page, /Administration de l’événement|Administration de l'événement/);
+  assert.match(page, /Tableau de bord/);
+  assert.match(page, /\/admin\/analytics\?eventId=/);
+  assert.match(page, /av-analytics-nav/);
   assert.match(page, /getEventUxState/);
   assert.match(page, /Exporter/);
   assert.match(page, /av-analytics-export/);
