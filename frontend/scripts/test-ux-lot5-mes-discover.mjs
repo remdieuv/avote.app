@@ -63,12 +63,14 @@ test("Discover URL : parse / build / href", () => {
     q: "soirée",
     city: "Lyon",
     theme: "sport",
+    favorites: false,
   });
   const built = buildDiscoverSearchParams(parsed);
   assert.equal(built.get("category"), "finished");
   assert.equal(built.get("q"), "soirée");
   assert.equal(built.get("city"), "Lyon");
   assert.equal(built.get("theme"), "sport");
+  assert.equal(built.get("favorites"), null);
   assert.equal(
     discoverHrefFromParams(built),
     "/discover?category=finished&q=soir%C3%A9e&city=Lyon&theme=sport",
@@ -84,6 +86,15 @@ test("Discover URL : parse / build / href", () => {
   assert.equal(
     discoverHrefFromParams(buildDiscoverSearchParams({ category: "all", q: "" })),
     "/discover",
+  );
+  const withFav = parseDiscoverSearchParams(
+    new URLSearchParams("favorites=1&city=Nantes"),
+  );
+  assert.equal(withFav.favorites, true);
+  assert.equal(withFav.city, "Nantes");
+  assert.equal(
+    discoverHrefFromParams(buildDiscoverSearchParams(withFav)),
+    "/discover?city=Nantes&favorites=1",
   );
 });
 

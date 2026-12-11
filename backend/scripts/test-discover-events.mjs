@@ -19,6 +19,7 @@ const {
   filterDiscoverRowsByCategory,
   validateEventThemes,
   mapDiscoverEventCard,
+  parseDiscoverFavoritesFlag,
   parseDiscoverLimit,
 } = require("../lib/discoverEvents.js");
 const {
@@ -221,6 +222,37 @@ test("buildDiscoverEventsQuery category invalide", () => {
   assert.equal(q.code, "INVALID_CATEGORY");
 });
 
+test("buildDiscoverEventsQuery favorites exige userId + intersecte", () => {
+  const denied = buildDiscoverEventsQuery({
+    favorites: true,
+    now: NOW,
+  });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.code, "AUTH_REQUIRED_FAVORITES");
+  assert.equal(denied.status, 401);
+
+  const q = buildDiscoverEventsQuery({
+    favorites: "1",
+    favoriteUserId: "user_abc",
+    city: "Lyon",
+    theme: "sport",
+    now: NOW,
+  });
+  assert.equal(q.ok, true);
+  assert.equal(q.favorites, true);
+  assert.equal(q.city, "Lyon");
+  const and = Array.isArray(q.prismaWhere.AND) ? q.prismaWhere.AND : [];
+  assert.ok(
+    and.some(
+      (clause) =>
+        clause &&
+        clause.eventFavorites &&
+        clause.eventFavorites.some &&
+        clause.eventFavorites.some.userId === "user_abc",
+    ),
+  );
+});
+
 test("validateEventThemes : max 2 distincts", () => {
   const ok = validateEventThemes({
     primaryThemeId: "theme_sport",
@@ -287,6 +319,13 @@ test("mapDiscoverEventCard ne fuit pas de champs privés", () => {
 
 test("DISCOVER_CATEGORIES constants", () => {
   assert.equal(DISCOVER_CATEGORIES.OVERDUE, "overdue");
+});
+
+test("parseDiscoverFavoritesFlag", () => {
+  assert.equal(parseDiscoverFavoritesFlag("1"), true);
+  assert.equal(parseDiscoverFavoritesFlag("true"), true);
+  assert.equal(parseDiscoverFavoritesFlag("0"), false);
+  assert.equal(parseDiscoverFavoritesFlag(""), false);
 });
 
 if (failed > 0) {

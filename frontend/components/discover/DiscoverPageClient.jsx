@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import { DiscoverEventCard } from "@/components/discover/DiscoverEventCard";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import { rememberDiscoverReturnHref } from "@/lib/discoverReturn";
 import {
   DISCOVER_ACCENT,
   DISCOVER_CATEGORY_TABS,
@@ -16,16 +17,16 @@ import {
 import {
   buildDiscoverSearchParams,
   discoverHrefFromParams,
+  hasActiveDiscoverFilters,
   parseDiscoverSearchParams,
 } from "@/lib/discoverUrlState";
 import { marketingContentShellStyle } from "@/lib/marketingLayout";
 
 const PAGE_SIZE = 12;
-const LOGIN_NEXT = "/discover";
+const THEMES_MOBILE_MQ = "(max-width: 799px)";
 
 /**
- * Lot A — socle UI Découvrir (bandeau, thèmes, onglets Tous, cartes, live).
- * Sync URL existante conservée (Lot 5) ; reset global / lien retour = Lot B.
+ * Lot A socle + Lot B parcours/filtres (URL, reset, favoris, thèmes chevrons, retour).
  */
 function DiscoverPageClientInner() {
   const router = useRouter();
@@ -39,6 +40,7 @@ function DiscoverPageClientInner() {
   const [city, setCity] = useState(initial.city);
   const [cityDebounced, setCityDebounced] = useState(initial.city);
   const [theme, setTheme] = useState(initial.theme);
+  const [favoritesOnly, setFavoritesOnly] = useState(initial.favorites);
   const [themes, setThemes] = useState(
     /** @type {Array<{id:string,slug:string,label:string}>} */ ([]),
   );
@@ -67,6 +69,9 @@ function DiscoverPageClientInner() {
   const [favoriteBusyId, setFavoriteBusyId] = useState(
     /** @type {string|null} */ (null),
   );
+  const themesScrollRef = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const [themesCanScrollLeft, setThemesCanScrollLeft] = useState(false);
+  const [themesCanScrollRight, setThemesCanScrollRight] = useState(false);
   const skipUrlWriteRef = useRef(true);
   const lastWrittenHrefRef = useRef(
     discoverHrefFromParams(
@@ -75,9 +80,27 @@ function DiscoverPageClientInner() {
         q: initial.q,
         city: initial.city,
         theme: initial.theme,
+        favorites: initial.favorites,
       }),
     ),
   );
+  const currentDiscoverHref = discoverHrefFromParams(
+    buildDiscoverSearchParams({
+      category,
+      q: qDebounced,
+      city: cityDebounced,
+      theme,
+      favorites: favoritesOnly,
+    }),
+  );
+  const loginNext = currentDiscoverHref;
+  const filtersActive = hasActiveDiscoverFilters({
+    category,
+    q: qDebounced,
+    city: cityDebounced,
+    theme,
+    favorites: favoritesOnly,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -109,6 +132,7 @@ function DiscoverPageClientInner() {
   useEffect(() => {
     if (skipUrlWriteRef.current) {
       skipUrlWriteRef.current = false;
+      rememberDiscoverReturnHref(lastWrittenHrefRef.current);
       return;
     }
     const href = discoverHrefFromParams(
@@ -117,24 +141,28 @@ function DiscoverPageClientInner() {
         q: qDebounced,
         city: cityDebounced,
         theme,
+        favorites: favoritesOnly,
       }),
     );
     if (href === lastWrittenHrefRef.current) return;
     lastWrittenHrefRef.current = href;
+    rememberDiscoverReturnHref(href);
     router.replace(href, { scroll: false });
-  }, [category, qDebounced, cityDebounced, theme, router]);
+  }, [category, qDebounced, cityDebounced, theme, favoritesOnly, router]);
 
   useEffect(() => {
     const next = parseDiscoverSearchParams(searchParams);
     const href = discoverHrefFromParams(buildDiscoverSearchParams(next));
     if (href === lastWrittenHrefRef.current) return;
     lastWrittenHrefRef.current = href;
+    rememberDiscoverReturnHref(href);
     setCategory(next.category);
     setQ(next.q);
     setQDebounced(next.q);
     setCity(next.city);
     setCityDebounced(next.city);
     setTheme(next.theme);
+    setFavoritesOnly(next.favorites);
   }, [searchParams]);
 
   useEffect(() => {
@@ -166,9 +194,10 @@ function DiscoverPageClientInner() {
       if (qDebounced) params.set("q", qDebounced);
       if (cityDebounced) params.set("city", cityDebounced);
       if (theme) params.set("theme", theme);
+      if (favoritesOnly) params.set("favorites", "1");
       return params;
     },
-    [qDebounced, cityDebounced, theme],
+    [qDebounced, cityDebounced, theme, favoritesOnly],
   );
 
   const fetchCategoryPage = useCallback(
@@ -178,6 +207,20 @@ function DiscoverPageClientInner() {
         { cache: "no-store" },
       );
       const body = await res.json().catch(() => ({}));
+      if (res.status === 401 && favoritesOnly) {
+        setIsAuthed(false);
+        const nextHref = discoverHrefFromParams(
+          buildDiscoverSearchParams({
+            category,
+            q: qDebounced,
+            city: cityDebounced,
+            theme,
+            favorites: true,
+          }),
+        );
+        router.push(`/login?next=${encodeURIComponent(nextHref)}`);
+        throw new Error("Connexion requise pour filtrer vos favoris.");
+      }
       if (!res.ok) {
         throw new Error(body?.error || `Erreur ${res.status}`);
       }
@@ -190,7 +233,15 @@ function DiscoverPageClientInner() {
             : null,
       };
     },
-    [buildParams],
+    [
+      buildParams,
+      category,
+      cityDebounced,
+      favoritesOnly,
+      qDebounced,
+      router,
+      theme,
+    ],
   );
 
   const fetchPage = useCallback(
@@ -282,7 +333,63 @@ function DiscoverPageClientInner() {
   useEffect(() => {
     void fetchPage({ offset: 0, append: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recharger sur filtres / onglet
-  }, [category, qDebounced, cityDebounced, theme]);
+  }, [category, qDebounced, cityDebounced, theme, favoritesOnly]);
+
+  const updateThemesScrollHints = useCallback(() => {
+    const el = themesScrollRef.current;
+    if (!el || typeof window === "undefined") {
+      setThemesCanScrollLeft(false);
+      setThemesCanScrollRight(false);
+      return;
+    }
+    if (!window.matchMedia(THEMES_MOBILE_MQ).matches) {
+      setThemesCanScrollLeft(false);
+      setThemesCanScrollRight(false);
+      return;
+    }
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 2) {
+      setThemesCanScrollLeft(false);
+      setThemesCanScrollRight(false);
+      return;
+    }
+    setThemesCanScrollLeft(el.scrollLeft > 2);
+    setThemesCanScrollRight(el.scrollLeft < maxScroll - 2);
+  }, []);
+
+  const scrollThemesBy = useCallback(
+    (direction) => {
+      const el = themesScrollRef.current;
+      if (!el) return;
+      const delta = Math.max(120, Math.round(el.clientWidth * 0.65));
+      el.scrollBy({ left: direction * delta, behavior: "smooth" });
+      window.setTimeout(updateThemesScrollHints, 220);
+    },
+    [updateThemesScrollHints],
+  );
+
+  useEffect(() => {
+    const el = themesScrollRef.current;
+    if (!el || typeof window === "undefined") return undefined;
+    const onScroll = () => updateThemesScrollHints();
+    const onResize = () => updateThemesScrollHints();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize);
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => updateThemesScrollHints())
+        : null;
+    ro?.observe(el);
+    const t = window.setTimeout(updateThemesScrollHints, 80);
+    const t2 = window.setTimeout(updateThemesScrollHints, 320);
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+      ro?.disconnect();
+      window.clearTimeout(t);
+      window.clearTimeout(t2);
+    };
+  }, [themes.length, updateThemesScrollHints]);
 
   const patchFavoriteInList = (list, eventId, value) =>
     list.map((row) =>
@@ -294,7 +401,7 @@ function DiscoverPageClientInner() {
       const eventId = typeof event?.id === "string" ? event.id : "";
       if (!eventId) return;
       if (!isAuthed) {
-        router.push(`/login?next=${encodeURIComponent(LOGIN_NEXT)}`);
+        router.push(`/login?next=${encodeURIComponent(loginNext)}`);
         return;
       }
       const currently = Boolean(event?.isFavorite || event?.favorited);
@@ -310,7 +417,7 @@ function DiscoverPageClientInner() {
           setIsAuthed(false);
           setEvents((prev) => patchFavoriteInList(prev, eventId, currently));
           setLiveNow((prev) => patchFavoriteInList(prev, eventId, currently));
-          router.push(`/login?next=${encodeURIComponent(LOGIN_NEXT)}`);
+          router.push(`/login?next=${encodeURIComponent(loginNext)}`);
           return;
         }
         const body = await res.json().catch(() => ({}));
@@ -320,6 +427,10 @@ function DiscoverPageClientInner() {
         const nextFav = Boolean(body?.favorited);
         setEvents((prev) => patchFavoriteInList(prev, eventId, nextFav));
         setLiveNow((prev) => patchFavoriteInList(prev, eventId, nextFav));
+        if (favoritesOnly && !nextFav) {
+          setEvents((prev) => prev.filter((row) => row.id !== eventId));
+          setLiveNow((prev) => prev.filter((row) => row.id !== eventId));
+        }
       } catch (e) {
         setEvents((prev) => patchFavoriteInList(prev, eventId, currently));
         setLiveNow((prev) => patchFavoriteInList(prev, eventId, currently));
@@ -328,13 +439,54 @@ function DiscoverPageClientInner() {
         setFavoriteBusyId(null);
       }
     },
-    [isAuthed, router],
+    [favoritesOnly, isAuthed, loginNext, router],
   );
+
+  const resetFilters = useCallback(() => {
+    setCategory("all");
+    setQ("");
+    setQDebounced("");
+    setCity("");
+    setCityDebounced("");
+    setTheme("");
+    setFavoritesOnly(false);
+  }, []);
+
+  const onToggleFavoritesOnly = useCallback(() => {
+    if (!favoritesOnly && !isAuthed) {
+      const nextHref = discoverHrefFromParams(
+        buildDiscoverSearchParams({
+          category,
+          q: qDebounced,
+          city: cityDebounced,
+          theme,
+          favorites: true,
+        }),
+      );
+      router.push(`/login?next=${encodeURIComponent(nextHref)}`);
+      return;
+    }
+    setFavoritesOnly((v) => !v);
+  }, [
+    category,
+    cityDebounced,
+    favoritesOnly,
+    isAuthed,
+    qDebounced,
+    router,
+    theme,
+  ]);
 
   const showLiveSection = category === "all" && liveNow.length > 0;
   const gridEvents = events;
 
   const emptyHint = (() => {
+    if (favoritesOnly && (qDebounced || cityDebounced || theme || category !== "all")) {
+      return "Aucun favori ne correspond à ces filtres. Élargissez la recherche, changez de thème ou d’onglet, ou désactivez « Uniquement favoris ».";
+    }
+    if (favoritesOnly) {
+      return "Vous n’avez pas encore de favoris publics. Parcourez l’annuaire et touchez le cœur sur une carte pour en ajouter.";
+    }
     if (qDebounced || cityDebounced || theme) {
       return "Aucun événement ne correspond à votre recherche. Essayez un autre thème, une autre ville, ou élargissez les mots-clés.";
     }
@@ -349,6 +501,12 @@ function DiscoverPageClientInner() {
     }
     return "Aucun événement public pour l’instant. Les organisateurs AVOTE publieront bientôt leurs prochains rendez-vous.";
   })();
+
+  const emptyTitle = favoritesOnly
+    ? "Aucun favori ici"
+    : qDebounced || cityDebounced || theme
+      ? "Aucun résultat"
+      : "Rien à afficher ici";
 
   const onLoadMore = () => {
     if (category === "all") {
@@ -410,79 +568,132 @@ function DiscoverPageClientInner() {
         </section>
 
         <div className="av-discover-themes-wrap">
-          <p className="av-discover-themes-label">Thèmes</p>
-          <div
-            className="av-discover-themes"
-            role="list"
-            aria-label="Thèmes"
-          >
-            <button
-              type="button"
-              role="listitem"
-              className={
-                !theme
-                  ? "av-discover-theme is-active"
-                  : "av-discover-theme"
-              }
-              aria-pressed={!theme}
-              onClick={() => setTheme("")}
+          <div className="av-discover-themes-head">
+            <p className="av-discover-themes-label">Thèmes</p>
+            {filtersActive ? (
+              <button
+                type="button"
+                className="av-discover-reset"
+                onClick={resetFilters}
+              >
+                Réinitialiser les filtres
+              </button>
+            ) : null}
+          </div>
+          <div className="av-discover-themes-rail">
+            {themesCanScrollLeft ? (
+              <button
+                type="button"
+                className="av-discover-themes-chevron av-discover-themes-chevron--left"
+                aria-label="Thèmes précédents"
+                onClick={() => scrollThemesBy(-1)}
+              >
+                ‹
+              </button>
+            ) : null}
+            <div
+              ref={themesScrollRef}
+              className="av-discover-themes"
+              role="list"
+              aria-label="Thèmes"
             >
-              Tous les thèmes
-            </button>
-            {themes.map((t) => {
-              const value = t.slug || t.id;
-              const active = theme === value;
+              <button
+                type="button"
+                role="listitem"
+                className={
+                  !theme
+                    ? "av-discover-theme is-active"
+                    : "av-discover-theme"
+                }
+                aria-pressed={!theme}
+                onClick={() => setTheme("")}
+              >
+                Tous les thèmes
+              </button>
+              {themes.map((t) => {
+                const value = t.slug || t.id;
+                const active = theme === value;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="listitem"
+                    className={
+                      active
+                        ? "av-discover-theme is-active"
+                        : "av-discover-theme"
+                    }
+                    aria-pressed={active}
+                    onClick={() => setTheme(active ? "" : value)}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+            {themesCanScrollRight ? (
+              <button
+                type="button"
+                className="av-discover-themes-chevron av-discover-themes-chevron--right"
+                aria-label="Thèmes suivants"
+                onClick={() => scrollThemesBy(1)}
+              >
+                ›
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="av-discover-toolbar">
+          <div
+            className="av-discover-tabs"
+            role="tablist"
+            aria-label="Statut des événements"
+          >
+            {DISCOVER_CATEGORY_TABS.map((tab) => {
+              const active = category === tab.id;
               return (
                 <button
-                  key={t.id}
+                  key={tab.id}
                   type="button"
-                  role="listitem"
-                  className={
-                    active ? "av-discover-theme is-active" : "av-discover-theme"
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={
+                    tab.id === "finished"
+                      ? "Terminés — souvenirs des événements publics clôturés"
+                      : tab.label
                   }
-                  aria-pressed={active}
-                  onClick={() => setTheme(active ? "" : value)}
+                  className={
+                    active ? "av-discover-tab is-active" : "av-discover-tab"
+                  }
+                  onClick={() =>
+                    setCategory(
+                      /** @type {"all"|"upcoming"|"live"|"finished"} */ (
+                        normalizeDiscoverTab(tab.id)
+                      ),
+                    )
+                  }
                 >
-                  {t.label}
+                  {tab.label}
                 </button>
               );
             })}
           </div>
-        </div>
-
-        <div
-          className="av-discover-tabs"
-          role="tablist"
-          aria-label="Statut des événements"
-        >
-          {DISCOVER_CATEGORY_TABS.map((tab) => {
-            const active = category === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-label={
-                  tab.id === "finished"
-                    ? "Terminés — souvenirs des événements publics clôturés"
-                    : tab.label
-                }
-                className={
-                  active ? "av-discover-tab is-active" : "av-discover-tab"
-                }
-                onClick={() =>
-                  setCategory(
-                    /** @type {"all"|"upcoming"|"live"|"finished"} */ (
-                      normalizeDiscoverTab(tab.id)
-                    ),
-                  )
-                }
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            className={
+              favoritesOnly
+                ? "av-discover-fav-filter is-active"
+                : "av-discover-fav-filter"
+            }
+            aria-pressed={favoritesOnly}
+            onClick={onToggleFavoritesOnly}
+          >
+            <span aria-hidden className="av-discover-fav-filter-icon">
+              ♥
+            </span>
+            Uniquement favoris
+          </button>
         </div>
 
         {error ? (
@@ -519,8 +730,17 @@ function DiscoverPageClientInner() {
 
         {!loading && !error && gridEvents.length === 0 && !showLiveSection ? (
           <div className="av-discover-empty">
-            <p className="av-discover-empty-title">Rien à afficher ici</p>
+            <p className="av-discover-empty-title">{emptyTitle}</p>
             <p className="av-discover-empty-body">{emptyHint}</p>
+            {filtersActive ? (
+              <button
+                type="button"
+                className="av-discover-reset av-discover-reset--empty"
+                onClick={resetFilters}
+              >
+                Réinitialiser les filtres
+              </button>
+            ) : null}
           </div>
         ) : null}
 
@@ -757,22 +977,52 @@ const discoverPageCss = `
     margin: 0.35rem 0 0.75rem;
     min-width: 0;
   }
-  .av-discover-themes-label {
+  .av-discover-themes-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
     margin: 0 0 0.45rem;
+  }
+  .av-discover-themes-label {
+    margin: 0;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: #94a3b8;
   }
+  .av-discover-reset {
+    border: none;
+    background: transparent;
+    color: ${DISCOVER_ACCENT};
+    font-weight: 750;
+    font-size: 0.78rem;
+    cursor: pointer;
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    white-space: nowrap;
+  }
+  .av-discover-reset--empty {
+    margin-top: 0.85rem;
+  }
+  .av-discover-themes-rail {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+  }
   .av-discover-themes {
     display: flex;
+    flex: 1 1 auto;
     flex-wrap: nowrap;
     gap: 0.45rem;
+    min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
     padding-bottom: 0;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
@@ -781,11 +1031,44 @@ const discoverPageCss = `
     width: 0;
     height: 0;
   }
+  .av-discover-themes-chevron {
+    display: none;
+    flex: 0 0 2.1rem;
+    width: 2.1rem;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: color-mix(in srgb, ${DISCOVER_ACCENT} 8%, #f8fafc);
+    color: #334155;
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+  }
+  .av-discover-themes-chevron--left {
+    border-right: 1px solid #e2e8f0;
+    border-radius: 10px 0 0 10px;
+  }
+  .av-discover-themes-chevron--right {
+    border-left: 1px solid #e2e8f0;
+    border-radius: 0 10px 10px 0;
+  }
+  @media (max-width: 799px) {
+    .av-discover-themes-chevron {
+      display: inline-flex;
+    }
+  }
   @media (min-width: 800px) {
+    .av-discover-themes-rail {
+      display: block;
+    }
     .av-discover-themes {
       flex-wrap: wrap;
       overflow-x: visible;
       overflow-y: visible;
+    }
+    .av-discover-themes-chevron {
+      display: none !important;
     }
   }
   .av-discover-theme {
@@ -804,18 +1087,20 @@ const discoverPageCss = `
     background: color-mix(in srgb, ${DISCOVER_ACCENT} 12%, #fff);
     color: ${DISCOVER_ACCENT};
   }
-  .av-discover-tabs {
+  .av-discover-toolbar {
     position: sticky;
     top: 0;
     z-index: 30;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0;
     margin: 0 0 1.1rem;
     padding: 0.15rem 0 0;
     background: color-mix(in srgb, #ffffff 92%, transparent);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid #e2e8f0;
+  }
+  .av-discover-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
   }
   .av-discover-tab {
     min-width: 0;
@@ -832,6 +1117,49 @@ const discoverPageCss = `
   .av-discover-tab.is-active {
     color: ${DISCOVER_ACCENT};
     border-bottom-color: ${DISCOVER_ACCENT};
+  }
+  .av-discover-fav-filter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    width: 100%;
+    margin: 0.15rem 0 0.35rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    color: #475569;
+    font-weight: 750;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+  .av-discover-fav-filter-icon {
+    color: #94a3b8;
+    font-size: 0.9rem;
+  }
+  .av-discover-fav-filter.is-active {
+    border-color: color-mix(in srgb, ${DISCOVER_ACCENT} 45%, #e2e8f0);
+    background: color-mix(in srgb, ${DISCOVER_ACCENT} 12%, #fff);
+    color: ${DISCOVER_ACCENT};
+  }
+  .av-discover-fav-filter.is-active .av-discover-fav-filter-icon {
+    color: ${DISCOVER_ACCENT};
+  }
+  @media (min-width: 800px) {
+    .av-discover-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .av-discover-tabs {
+      flex: 1 1 auto;
+    }
+    .av-discover-fav-filter {
+      width: auto;
+      flex: 0 0 auto;
+      margin: 0 0 0.15rem;
+    }
   }
   .av-discover-grid {
     display: grid;

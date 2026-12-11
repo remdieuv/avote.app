@@ -42,7 +42,9 @@ test("DiscoverPageClient : login au moment de l’ajout uniquement", () => {
   );
   assert.match(src, /\/events\/\$\{encodeURIComponent\(eventId\)\}\/favorite/);
   assert.match(src, /\/login\?next=/);
-  assert.match(src, /LOGIN_NEXT = "\/discover"/);
+  // Lot B : next conserve les filtres Discover (pas de constante /discover seule).
+  assert.match(src, /encodeURIComponent\(loginNext\)/);
+  assert.doesNotMatch(src, /LOGIN_NEXT = "\/discover"/);
   assert.doesNotMatch(src, /router\.push\("\/login"\);\s*\n\s*return;\s*\n\s*\}/);
 });
 
