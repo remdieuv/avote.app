@@ -119,10 +119,16 @@ function setRehearsalGrantCookie(res, eventId) {
   const token = buildRehearsalAccessToken(eventId);
   if (!token || !res) return null;
   const secure = process.env.NODE_ENV === "production";
+  /**
+   * Prod : front Vercel (www) → API Railway (autre site). SameSite=Lax
+   * n’envoie pas le cookie sur les fetch XHR cross-site → 403 après
+   * échange ?reh=. SameSite=None; Secure est requis pour ce flux.
+   * Local HTTP : Lax (None exige Secure).
+   */
   res.cookie(cookieNameForEvent(eventId), token, {
     httpOnly: true,
     secure,
-    sameSite: "lax",
+    sameSite: secure ? "none" : "lax",
     path: "/",
     maxAge: COOKIE_MAX_AGE_MS,
   });

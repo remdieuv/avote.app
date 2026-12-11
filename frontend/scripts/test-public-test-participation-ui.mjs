@@ -8,10 +8,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   PUBLIC_TEST_PARTICIPATION_LOCKED_CODE,
+  REHEARSAL_HEADER_NAME,
   buildPublicTestWaitingCopy,
+  buildRehearsalAuthHeaders,
+  isPublicTestLockedHttpResponse,
   isPublicTestParticipationLocked,
+  participantFetchInit,
   withRehearsalQuery,
   readRehearsalTokenFromSearch,
+  resolveRehearsalTokenForSlug,
+  rehearsalTokenStorageKey,
 } from "../lib/publicTestParticipation.js";
 import {
   resolveDiscoverPrimaryCta,
@@ -104,11 +110,54 @@ test("rehearsal query helpers", () => {
   assert.equal(PUBLIC_TEST_PARTICIPATION_LOCKED_CODE, "PUBLIC_TEST_PARTICIPATION_LOCKED");
 });
 
+test("header + fetch init répétition (cross-site)", () => {
+  assert.equal(REHEARSAL_HEADER_NAME, "x-avote-reh");
+  assert.deepEqual(buildRehearsalAuthHeaders("abc"), {
+    "x-avote-reh": "abc",
+  });
+  assert.deepEqual(buildRehearsalAuthHeaders(""), {});
+  const init = participantFetchInit("tok", {
+    method: "GET",
+    headers: { Accept: "application/json" },
+  });
+  assert.equal(init.credentials, "include");
+  assert.equal(
+    /** @type {Headers} */ (init.headers).get("x-avote-reh"),
+    "tok",
+  );
+  assert.equal(
+    /** @type {Headers} */ (init.headers).get("Accept"),
+    "application/json",
+  );
+  assert.equal(rehearsalTokenStorageKey("e-c2834a07"), "avote_reh_tok_e-c2834a07");
+  assert.equal(resolveRehearsalTokenForSlug("x", "?reh=from-url"), "from-url");
+  assert.equal(
+    isPublicTestLockedHttpResponse(403, {
+      code: PUBLIC_TEST_PARTICIPATION_LOCKED_CODE,
+    }),
+    true,
+  );
+  assert.equal(isPublicTestLockedHttpResponse(403, { code: "OTHER" }), false);
+  assert.equal(
+    isPublicTestLockedHttpResponse(200, {
+      code: PUBLIC_TEST_PARTICIPATION_LOCKED_CODE,
+    }),
+    false,
+  );
+});
+
 test("composants câblés", () => {
   assert.match(read("components/PublicTestWaitingPanel.jsx"), /public-test-waiting/);
   assert.match(read("components/minisite/MiniSiteParticipate.jsx"), /PublicTestWaitingPanel/);
   assert.match(read("components/minisite/MiniSiteResultsList.jsx"), /PUBLIC_TEST_PARTICIPATION_LOCKED/);
-  assert.match(read("components/JoinLiveHub.jsx"), /rehearsal-access|participationLocked/);
+  const join = read("components/JoinLiveHub.jsx");
+  assert.match(join, /rehearsal-access|participationLocked/);
+  assert.match(join, /!participationLocked/);
+  assert.match(join, /participantFetchInit|resolveRehearsalTokenForSlug/);
+  const poll = read("components/PollExperience.jsx");
+  assert.match(poll, /PublicTestWaitingPanel/);
+  assert.match(poll, /isPublicTestLockedHttpResponse/);
+  assert.match(poll, /participantFetchInit/);
   assert.match(read("app/admin/page.js"), /create-public-confirm-block/);
   assert.match(read("components/admin/FrDatetimeLocalField.jsx"), /parent\.dateIso/);
 });

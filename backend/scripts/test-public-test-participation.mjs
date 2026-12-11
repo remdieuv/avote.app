@@ -157,6 +157,15 @@ test("withRehearsalQuery", () => {
   );
 });
 
+test("cookie répétition : SameSite=None en production (cross-site Vercel→Railway)", () => {
+  const src = readFileSync(
+    join(root, "lib/publicTestParticipation.js"),
+    "utf8",
+  );
+  assert.match(src, /sameSite:\s*secure\s*\?\s*[\"']none[\"']\s*:\s*[\"']lax[\"']/);
+  assert.match(src, /Cross-site|cross-site|SameSite=None/);
+});
+
 test("server.js câble le gate + endpoint rehearsal-access", () => {
   const src = readFileSync(join(root, "server.js"), "utf8");
   assert.match(src, /publicTestParticipation/);

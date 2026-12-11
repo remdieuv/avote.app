@@ -55,7 +55,14 @@ async function proxy(request, { params }) {
 
   const forward = new Headers();
   const incoming = request.headers;
-  for (const name of ["content-type", "authorization", "cookie", "accept"]) {
+  for (const name of [
+    "content-type",
+    "authorization",
+    "cookie",
+    "accept",
+    // Jeton répétition PUBLIC+TEST (Join / mini-site via proxy same-origin).
+    "x-avote-reh",
+  ]) {
     const v = incoming.get(name);
     if (v) forward.set(name, v);
   }

@@ -8,6 +8,11 @@ export const PUBLIC_TEST_PARTICIPATION_LOCKED_CODE =
 
 export const REHEARSAL_QUERY_PARAM = "reh";
 
+/** Aligné sur backend HEADER_NAME — survivance cross-site si cookie bloqué. */
+export const REHEARSAL_HEADER_NAME = "x-avote-reh";
+
+const REHEARSAL_STORAGE_PREFIX = "avote_reh_tok_";
+
 /**
  * @param {{
  *   visibility?: unknown;
@@ -95,4 +100,100 @@ export function readRehearsalTokenFromSearch(search) {
   } catch {
     return null;
   }
+}
+
+/**
+ * @param {unknown} slug
+ */
+export function rehearsalTokenStorageKey(slug) {
+  const s = String(slug || "").trim();
+  return s ? `${REHEARSAL_STORAGE_PREFIX}${s}` : null;
+}
+
+/**
+ * Mémorise le jeton après lecture ?reh= (session navigateur, pas httpOnly).
+ * @param {unknown} slug
+ * @param {unknown} token
+ */
+export function rememberRehearsalToken(slug, token) {
+  if (typeof window === "undefined") return;
+  const key = rehearsalTokenStorageKey(slug);
+  const t = typeof token === "string" ? token.trim() : "";
+  if (!key || !t) return;
+  try {
+    window.sessionStorage.setItem(key, t);
+  } catch {
+    /* private mode / quota */
+  }
+}
+
+/**
+ * @param {unknown} slug
+ * @returns {string | null}
+ */
+export function readRememberedRehearsalToken(slug) {
+  if (typeof window === "undefined") return null;
+  const key = rehearsalTokenStorageKey(slug);
+  if (!key) return null;
+  try {
+    const t = window.sessionStorage.getItem(key);
+    return t && t.trim() ? t.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * URL (?reh=) prioritaire, puis sessionStorage.
+ * @param {unknown} slug
+ * @param {string | null | undefined} search
+ */
+export function resolveRehearsalTokenForSlug(slug, search) {
+  const fromUrl = readRehearsalTokenFromSearch(search);
+  if (fromUrl) {
+    rememberRehearsalToken(slug, fromUrl);
+    return fromUrl;
+  }
+  return readRememberedRehearsalToken(slug);
+}
+
+/**
+ * @param {unknown} token
+ * @returns {Record<string, string>}
+ */
+export function buildRehearsalAuthHeaders(token) {
+  const t = typeof token === "string" ? token.trim() : "";
+  if (!t) return {};
+  return { [REHEARSAL_HEADER_NAME]: t };
+}
+
+/**
+ * Init fetch participant : credentials + en-tête répétition.
+ * @param {unknown} token
+ * @param {RequestInit} [init]
+ * @returns {RequestInit}
+ */
+export function participantFetchInit(token, init = {}) {
+  const headers = new Headers(init.headers || undefined);
+  const rehHeaders = buildRehearsalAuthHeaders(token);
+  for (const [k, v] of Object.entries(rehHeaders)) {
+    headers.set(k, v);
+  }
+  return {
+    ...init,
+    credentials:
+      init.credentials === undefined ? "include" : init.credentials,
+    headers,
+  };
+}
+
+/**
+ * @param {number} status
+ * @param {unknown} body
+ */
+export function isPublicTestLockedHttpResponse(status, body) {
+  if (status !== 403) return false;
+  if (!body || typeof body !== "object") return false;
+  const code = /** @type {{ code?: unknown }} */ (body).code;
+  return code === PUBLIC_TEST_PARTICIPATION_LOCKED_CODE;
 }
