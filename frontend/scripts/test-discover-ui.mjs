@@ -1,5 +1,5 @@
 /**
- * Lot C — helpers UI Découvrir.
+ * Discover Lot A — helpers UI Découvrir.
  * Exécution : node scripts/test-discover-ui.mjs
  */
 import assert from "node:assert/strict";
@@ -11,8 +11,12 @@ import {
   discoverCategoryLabel,
   formatDiscoverStartsAt,
   normalizeDiscoverCategory,
+  normalizeDiscoverTab,
   resolveDiscoverPrimaryCta,
   resolveDiscoverSecondaryCta,
+  resolveDiscoverThemeFallback,
+  sortDiscoverEventsForAll,
+  truncateDiscoverDescription,
 } from "../lib/discoverUi.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -32,17 +36,20 @@ function test(name, fn) {
   }
 }
 
-test("trois onglets catégorie", () => {
-  assert.equal(DISCOVER_CATEGORY_TABS.length, 3);
+test("quatre onglets dont Tous", () => {
+  assert.equal(DISCOVER_CATEGORY_TABS.length, 4);
   assert.deepEqual(
     DISCOVER_CATEGORY_TABS.map((t) => t.id),
-    ["upcoming", "live", "finished"],
+    ["all", "upcoming", "live", "finished"],
   );
 });
 
-test("normalizeDiscoverCategory", () => {
+test("normalizeDiscoverCategory / Tab", () => {
   assert.equal(normalizeDiscoverCategory("LIVE"), "live");
   assert.equal(normalizeDiscoverCategory("foo"), null);
+  assert.equal(normalizeDiscoverTab(""), "all");
+  assert.equal(normalizeDiscoverTab("tous"), "all");
+  assert.equal(normalizeDiscoverTab("upcoming"), "upcoming");
 });
 
 test("labels FR", () => {
@@ -56,13 +63,19 @@ test("formatDiscoverStartsAt", () => {
   assert.ok(formatDiscoverStartsAt("2026-12-15T18:00:00.000Z"));
 });
 
-test("CTA live → Participer via join", () => {
-  const cta = resolveDiscoverPrimaryCta({
+test("CTA live → Participer + Voir le mini-site", () => {
+  const event = {
     discoverCategory: "live",
     joinPath: "/join/e-abc",
     landingPath: "/e/e-abc",
-  });
+    isLiveConsumed: true,
+  };
+  const cta = resolveDiscoverPrimaryCta(event);
   assert.deepEqual(cta, { href: "/join/e-abc", label: "Participer" });
+  assert.deepEqual(resolveDiscoverSecondaryCta(event, cta), {
+    href: "/e/e-abc",
+    label: "Voir le mini-site",
+  });
 });
 
 test("CTA finished sans landing → null", () => {
@@ -77,53 +90,52 @@ test("CTA finished sans landing → null", () => {
   );
 });
 
-test("CTA finished avec landing → souvenirs", () => {
+test("CTA finished avec landing → Revoir", () => {
   assert.deepEqual(
     resolveDiscoverPrimaryCta({
       discoverCategory: "finished",
       landingPath: "/e/e-abc",
     }),
-    { href: "/e/e-abc", label: "Voir les souvenirs" },
+    { href: "/e/e-abc", label: "Revoir" },
   );
 });
 
-test("CTA upcoming préfère landing puis join", () => {
-  assert.equal(
-    resolveDiscoverPrimaryCta({
-      discoverCategory: "upcoming",
-      landingPath: "/e/e-abc",
-      joinPath: "/join/e-abc",
-    })?.label,
-    "Voir l'événement",
-  );
-  assert.equal(
-    resolveDiscoverPrimaryCta({
-      discoverCategory: "upcoming",
-      landingPath: null,
-      joinPath: "/join/e-abc",
-    })?.href,
-    "/join/e-abc",
-  );
-});
-
-test("secondary Rejoindre si landing est le CTA upcoming", () => {
-  const primary = resolveDiscoverPrimaryCta({
+test("CTA upcoming → Découvrir (pas de secondaire join)", () => {
+  const event = {
     discoverCategory: "upcoming",
     landingPath: "/e/e-abc",
     joinPath: "/join/e-abc",
-  });
-  const sec = resolveDiscoverSecondaryCta(
-    {
-      discoverCategory: "upcoming",
-      joinPath: "/join/e-abc",
-      landingPath: "/e/e-abc",
-    },
-    primary,
-  );
-  assert.deepEqual(sec, { href: "/join/e-abc", label: "Rejoindre" });
+    isLiveConsumed: false,
+  };
+  const primary = resolveDiscoverPrimaryCta(event);
+  assert.deepEqual(primary, { href: "/e/e-abc", label: "Découvrir" });
+  assert.equal(resolveDiscoverSecondaryCta(event, primary), null);
 });
 
-test("page discover + nav Les événements présents", () => {
+test("ordre Tous : live → upcoming ↑ → finished ↓", () => {
+  const sorted = sortDiscoverEventsForAll([
+    { id: "f2", discoverCategory: "finished", startsAt: "2024-01-01T00:00:00.000Z" },
+    { id: "u2", discoverCategory: "upcoming", startsAt: "2027-06-01T00:00:00.000Z" },
+    { id: "l1", discoverCategory: "live", startsAt: "2026-01-01T00:00:00.000Z" },
+    { id: "f1", discoverCategory: "finished", startsAt: "2025-01-01T00:00:00.000Z" },
+    { id: "u1", discoverCategory: "upcoming", startsAt: "2026-06-01T00:00:00.000Z" },
+  ]);
+  assert.deepEqual(
+    sorted.map((e) => e.id),
+    ["l1", "u1", "u2", "f1", "f2"],
+  );
+});
+
+test("fallback thème + truncate description", () => {
+  assert.match(
+    resolveDiscoverThemeFallback({ slug: "sport" }).gradient,
+    /linear-gradient/,
+  );
+  assert.equal(truncateDiscoverDescription("  hello   world  "), "hello world");
+  assert.equal(truncateDiscoverDescription("x".repeat(200)).endsWith("…"), true);
+});
+
+test("page discover + bandeau Lot A", () => {
   const page = readFileSync(join(root, "app/discover/page.jsx"), "utf8");
   assert.match(page, /robots:\s*\{[\s\S]*index:\s*true/);
   assert.match(page, /DiscoverPageClient/);
@@ -131,13 +143,33 @@ test("page discover + nav Les événements présents", () => {
     join(root, "components/discover/DiscoverPageClient.jsx"),
     "utf8",
   );
-  assert.match(client, /Découvrez les événements/);
+  assert.match(client, /Découvrez les événements participatifs/);
+  assert.match(client, /En direct maintenant/);
+  assert.match(client, /Tous les thèmes/);
+  assert.match(client, /Créer mon événement/);
+  assert.match(client, /DISCOVER_ACCENT/);
+  assert.match(
+    readFileSync(join(root, "lib/discoverUi.js"), "utf8"),
+    /DISCOVER_ACCENT\s*=\s*"#7c3aed"/,
+  );
   const header = readFileSync(
     join(root, "components/landing/LandingHeader.jsx"),
     "utf8",
   );
   assert.match(header, /SiteHeader/);
   assert.match(header, /MARKETING_CONTENT_MAX/);
+});
+
+test("carte Discover anatomie Lot A", () => {
+  const card = readFileSync(
+    join(root, "components/discover/DiscoverEventCard.jsx"),
+    "utf8",
+  );
+  assert.match(card, /resolveDiscoverLandingHref/);
+  assert.match(card, /truncateDiscoverDescription/);
+  assert.match(card, /resolveDiscoverThemeFallback/);
+  assert.match(card, /Mini-site indisponible/);
+  assert.doesNotMatch(card, /compte-rendu|rapport/i);
 });
 
 test("Lot 5 — persistence URL Discover (helpers + client)", async () => {
@@ -154,6 +186,11 @@ test("Lot 5 — persistence URL Discover (helpers + client)", async () => {
   assert.equal(
     discoverHrefFromParams(buildDiscoverSearchParams(parsed)),
     "/discover?category=live&city=Paris",
+  );
+  assert.equal(parseDiscoverSearchParams(new URLSearchParams("")).category, "all");
+  assert.equal(
+    discoverHrefFromParams(buildDiscoverSearchParams({ category: "all" })),
+    "/discover",
   );
   const client = readFileSync(
     join(root, "components/discover/DiscoverPageClient.jsx"),
