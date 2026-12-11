@@ -644,7 +644,8 @@ const discoverPageCss = `
   }
   .av-discover-bandeau {
     padding: 1.35rem 0 1.1rem;
-    max-width: 760px;
+    width: 100%;
+    max-width: none;
     min-height: 0;
   }
   @media (min-width: 900px) {
@@ -664,6 +665,7 @@ const discoverPageCss = `
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: ${DISCOVER_ACCENT};
+    max-width: 760px;
   }
   .av-discover-h1 {
     margin: 0.35rem 0 0.45rem;
@@ -672,6 +674,7 @@ const discoverPageCss = `
     letter-spacing: -0.03em;
     line-height: 1.15;
     color: #0f172a;
+    max-width: 760px;
   }
   .av-discover-lead {
     margin: 0 0 1rem;
@@ -684,10 +687,14 @@ const discoverPageCss = `
     display: grid;
     gap: 0.65rem;
     align-items: stretch;
+    width: 100%;
   }
   @media (min-width: 800px) {
     .av-discover-search-row {
-      grid-template-columns: minmax(0, 1fr) minmax(140px, 200px) auto;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .av-discover-search-row > .av-discover-cta {
+      width: 100%;
     }
   }
   .av-discover-search,
@@ -707,6 +714,14 @@ const discoverPageCss = `
     font-size: 0.92rem;
     color: #0f172a;
     box-sizing: border-box;
+    text-overflow: clip;
+    overflow: visible;
+  }
+  .av-discover-search input::placeholder,
+  .av-discover-city input::placeholder {
+    text-overflow: clip;
+    overflow: visible;
+    white-space: nowrap;
   }
   .av-discover-search input:focus,
   .av-discover-city input:focus {
@@ -752,12 +767,26 @@ const discoverPageCss = `
   }
   .av-discover-themes {
     display: flex;
+    flex-wrap: nowrap;
     gap: 0.45rem;
     overflow-x: auto;
     overflow-y: hidden;
-    padding-bottom: 0.25rem;
+    padding-bottom: 0;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .av-discover-themes::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  @media (min-width: 800px) {
+    .av-discover-themes {
+      flex-wrap: wrap;
+      overflow-x: visible;
+      overflow-y: visible;
+    }
   }
   .av-discover-theme {
     flex: 0 0 auto;
