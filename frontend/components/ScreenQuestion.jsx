@@ -19,6 +19,7 @@ import {
   sortScreenOptions,
 } from "@/lib/diffusionUx";
 import { formatAutoRevealCountdownLabel } from "@/lib/participantLiveFlow";
+import { RehearsalSupportBadge } from "@/components/RehearsalSupportBadge";
 import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 import { useEventMode } from "@/lib/useEventMode";
 
@@ -71,6 +72,7 @@ function BlocQrSecondaire({ slug }) {
         boxShadow: "0 10px 28px rgba(0,0,0,0.28)",
       }}
     >
+      <RehearsalSupportBadge url={joinUrl} compact />
       <QRCodeSVG
         value={joinUrl}
         size={cotePx}

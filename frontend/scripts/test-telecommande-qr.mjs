@@ -126,7 +126,12 @@ test("Auth existante réutilisée (AdminAuthShell → login?next=)", () => {
 
 test("QR participant inchangé (PanneauQrParticipant distinct)", () => {
   assert.match(pageSrc, /function PanneauQrParticipant/);
-  assert.match(pageSrc, /Accès audience/);
+  assert.match(pageSrc, /RegieQrParticipantPanel/);
+  const partageBlocks = readFileSync(
+    join(here, "../components/admin/RegiePartageAccesBlocks.jsx"),
+    "utf8",
+  );
+  assert.match(partageBlocks, /Accès audience/);
   assert.match(pageSrc, /telecommandeQrOpen/);
   assert.notEqual(
     "telecommandeQrOpen",

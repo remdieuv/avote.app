@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
 import { io } from "socket.io-client";
 import {
   QUESTION_TIMER_MAX_SEC,
@@ -82,6 +81,11 @@ import {
   messageForStartRealErrorCode,
 } from "@/lib/testModeActivationCopy";
 import { withRehearsalQuery } from "@/lib/publicTestParticipation";
+import {
+  PartageAccessBlockShell,
+  RegieLiensDiffusionCompact,
+  RegieQrParticipantPanel,
+} from "@/components/admin/RegiePartageAccesBlocks";
 import { adminFetch, apiBaseBrowser, SOCKET_URL as SOCKET } from "@/lib/config";
 import {
   LANDING_PHOTO_TOO_HEAVY_MESSAGE,
@@ -243,94 +247,6 @@ function normalizeRegieLiveStateForUx(raw) {
   const s = String(raw).trim();
   if (s === "" || s === "—") return undefined;
   return s;
-}
-
-const QR_EXPORT_SOURCE_SIZE = 1024;
-
-function downloadBlobFile(blob, filename) {
-  const href = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = href;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
-}
-
-function parseSvgMarkup(svgMarkup) {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(svgMarkup, "image/svg+xml");
-  return doc.documentElement;
-}
-
-function buildPrintableQrSvg({ qrSvgMarkup, mirror = false }) {
-  const qrRoot = parseSvgMarkup(qrSvgMarkup);
-  const sourceViewBox =
-    qrRoot.getAttribute("viewBox") || `0 0 ${QR_EXPORT_SOURCE_SIZE} ${QR_EXPORT_SOURCE_SIZE}`;
-  const pageW = 1600;
-  const pageH = 2000;
-  const qrSize = 1240;
-  const qrX = Math.round((pageW - qrSize) / 2);
-  const qrY = 180;
-  const qrInnerMarkup = qrRoot.innerHTML || "";
-  const qrGroupTransform = `translate(${qrX} ${qrY})`;
-  const quietZone = 92;
-
-  const quietRect = `<rect x="${qrX - quietZone}" y="${qrY - quietZone}" width="${qrSize + quietZone * 2}" height="${qrSize + quietZone * 2}" fill="#ffffff" />`;
-  const qrGroup = [
-    `<g transform="${qrGroupTransform}">`,
-    `<svg width="${qrSize}" height="${qrSize}" viewBox="${sourceViewBox}" preserveAspectRatio="xMidYMid meet">`,
-    qrInnerMarkup,
-    `</svg>`,
-    `</g>`,
-  ].join("");
-  const labelText = `<text x="${pageW / 2}" y="${qrY + qrSize + 160}" text-anchor="middle" fill="#0f172a" font-size="84" font-family="Arial, Helvetica, sans-serif" font-weight="700">Scannez pour participer</text>`;
-  const printableBody = `${quietRect}${qrGroup}${labelText}`;
-
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${pageW}" height="${pageH}" viewBox="0 0 ${pageW} ${pageH}">`,
-    `<rect x="0" y="0" width="${pageW}" height="${pageH}" fill="#ffffff" />`,
-    mirror
-      ? `<g transform="translate(${pageW} 0) scale(-1 1)">${printableBody}</g>`
-      : printableBody,
-    `</svg>`,
-  ].join("");
-}
-
-async function svgToPngBlob(svgMarkup, size = 2400) {
-  const svgBlob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
-  const url = URL.createObjectURL(svgBlob);
-  try {
-    const img = await new Promise((resolve, reject) => {
-      const el = new Image();
-      el.onload = async () => {
-        try {
-          if (typeof el.decode === "function") await el.decode();
-        } catch {
-          // decode optional
-        }
-        resolve(el);
-      };
-      el.onerror = reject;
-      el.src = url;
-    });
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = Math.round((img.height / img.width) * size);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas indisponible.");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) =>
-      canvas.toBlob(resolve, "image/png", 1),
-    );
-    if (!blob) throw new Error("PNG indisponible.");
-    return blob;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 /** ≥1024px : dashboard 3 colonnes (équivalent lg) */
@@ -1693,17 +1609,20 @@ function BlocProjectionEcran({
   }, [slug]);
 
   const enc = encodeURIComponent(slug);
-  const pathScreenA = withRehearsalQuery(
-    `/screen/${enc}?pm=${encodeURIComponent(projectionMode)}`,
-    typeof rehearsalToken === "string" ? rehearsalToken : null,
-  );
-  const pathScreenB = withRehearsalQuery(
-    buildScreenBPath(slug, {
-      independent: screenBIndependent,
-      projectionMode,
-    }),
-    typeof rehearsalToken === "string" ? rehearsalToken : null,
-  );
+  const hasRehearsal =
+    typeof rehearsalToken === "string" && rehearsalToken.trim().length > 0;
+  const pathScreenABase = `/screen/${enc}?pm=${encodeURIComponent(projectionMode)}`;
+  const pathScreenBBase = buildScreenBPath(slug, {
+    independent: screenBIndependent,
+    projectionMode,
+  });
+  /** Supports répétition : avec jeton. Supports publics : sans jeton (QR officiel). */
+  const pathScreenATest = withRehearsalQuery(pathScreenABase, hasRehearsal ? rehearsalToken : null);
+  const pathScreenBTest = withRehearsalQuery(pathScreenBBase, hasRehearsal ? rehearsalToken : null);
+  const pathScreenAPublic = pathScreenABase;
+  const pathScreenBPublic = pathScreenBBase;
+  const pathScreenA = hasRehearsal ? pathScreenATest : pathScreenAPublic;
+  const pathScreenB = hasRehearsal ? pathScreenBTest : pathScreenBPublic;
   function ouvrirEcran(path) {
     const url = lienDiffusionAbsolu(path);
     if (url) window.open(url, "_blank", "noopener,noreferrer");
@@ -1926,10 +1845,32 @@ function BlocProjectionEcran({
             type="button"
             onClick={() => ouvrirEcran(pathScreenA)}
             style={btnOuvrir}
-            title="Ouvrir l’écran principal dans un nouvel onglet"
+            title={
+              hasRehearsal
+                ? "Ouvrir l’écran principal en mode répétition (TEST)"
+                : "Ouvrir l’écran principal dans un nouvel onglet"
+            }
           >
-            Ouvrir
+            {hasRehearsal ? "Ouvrir (TEST)" : "Ouvrir"}
           </button>
+          {hasRehearsal ? (
+            <button
+              type="button"
+              onClick={() => ouvrirEcran(pathScreenAPublic)}
+              data-testid="proj-open-screen-a-public"
+              style={{
+                ...btnOuvrir,
+                marginTop: "0.35rem",
+                background: "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)",
+                border: "1px solid #15803d",
+                boxShadow: "0 10px 22px rgba(22, 163, 74, 0.18)",
+                fontSize: "0.82rem",
+              }}
+              title="Ouvrir l’écran principal public (QR officiel, sans jeton répétition)"
+            >
+              Ouvrir (public)
+            </button>
+          ) : null}
         </div>
 
         <div
@@ -1974,10 +1915,32 @@ function BlocProjectionEcran({
             type="button"
             onClick={() => ouvrirEcran(pathScreenB)}
             style={btnOuvrir}
-            title="Ouvrir l’écran B (?sid=b) dans un nouvel onglet"
+            title={
+              hasRehearsal
+                ? "Ouvrir l’écran B en mode répétition (TEST)"
+                : "Ouvrir l’écran B (?sid=b) dans un nouvel onglet"
+            }
           >
-            Ouvrir
+            {hasRehearsal ? "Ouvrir (TEST)" : "Ouvrir"}
           </button>
+          {hasRehearsal ? (
+            <button
+              type="button"
+              onClick={() => ouvrirEcran(pathScreenBPublic)}
+              data-testid="proj-open-screen-b-public"
+              style={{
+                ...btnOuvrir,
+                marginTop: "0.35rem",
+                background: "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)",
+                border: "1px solid #15803d",
+                boxShadow: "0 10px 22px rgba(22, 163, 74, 0.18)",
+                fontSize: "0.82rem",
+              }}
+              title="Ouvrir l’écran B public (QR officiel, sans jeton répétition)"
+            >
+              Ouvrir (public)
+            </button>
+          ) : null}
           <label
             style={{
               display: "flex",
@@ -2442,8 +2405,8 @@ function BlocProjectionEcran({
 
 /**
  * Panneau droit / mobile : QR + lien rapide uniquement (pas d’écran ni liste technique).
- * Toggle Ma salle ↔ Vote direct.
- * @param {{ slug: string; liveState: string; stateLabel: string; variant: "rail" | "mobile"; embedded?: boolean; sceneBadge?: { label: string; bg: string; color: string; border: string } | null }} props
+ * Toggle Ma salle ↔ Vote direct. Tone TEST / PUBLIC via accessTone.
+ * @param {{ slug: string; liveState: string; stateLabel: string; variant: "rail" | "mobile"; embedded?: boolean; sceneBadge?: { label: string; bg: string; color: string; border: string } | null; rehearsalToken?: string | null; accessTone?: "test" | "public" | "neutral"; showExports?: boolean; openLabel?: string; copyLabel?: string; statusHint?: string | null; testId?: string }} props
  */
 function PanneauQrParticipant({
   slug,
@@ -2453,540 +2416,31 @@ function PanneauQrParticipant({
   embedded = false,
   sceneBadge = null,
   rehearsalToken = null,
+  accessTone = "neutral",
+  showExports = true,
+  openLabel = "Ouvrir",
+  copyLabel = "Copier le lien",
+  statusHint = null,
+  testId = "regie-qr-participant",
 }) {
-  const [mode, setMode] = useState(/** @type {"join" | "vote"} */ ("join"));
-  const [exportOrientation, setExportOrientation] = useState(
-    /** @type {"normal" | "mirror"} */ ("normal"),
-  );
-  const [exportBusy, setExportBusy] = useState(
-    /** @type {null | "png" | "pdf" | "svg"} */ (null),
-  );
-  const [targetUrl, setTargetUrl] = useState("");
-  const [copied, setCopied] = useState(false);
-  const exportQrHostRef = useRef(null);
-  const rail = variant === "rail";
-
-  const enc = encodeURIComponent(slug);
-  const pathJoin = withRehearsalQuery(`/join/${enc}`, rehearsalToken);
-  const pathVote = withRehearsalQuery(`/p/${enc}`, rehearsalToken);
-  const pathActif = mode === "join" ? pathJoin : pathVote;
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !slug) return;
-    setTargetUrl(`${window.location.origin}${pathActif}`);
-  }, [slug, pathActif]);
-
-  useEffect(() => {
-    if (!copied) return;
-    const id = window.setTimeout(() => setCopied(false), 2000);
-    return () => window.clearTimeout(id);
-  }, [copied]);
-
-  async function copierLien() {
-    const url = lienDiffusionAbsolu(pathActif);
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      // ignore
-    }
-  }
-
-  function ouvrirLien() {
-    const url = lienDiffusionAbsolu(pathActif);
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
-  }
-
-  function getExportSourceSvgMarkup() {
-    const host = exportQrHostRef.current;
-    const svg = host?.querySelector("svg");
-    return typeof svg?.outerHTML === "string" ? svg.outerHTML : "";
-  }
-
-  async function exportSvgFile() {
-    const raw = getExportSourceSvgMarkup();
-    if (!raw || !slug) return;
-    const printable = buildPrintableQrSvg({
-      qrSvgMarkup: raw,
-      mirror: exportOrientation === "mirror",
-    });
-    downloadBlobFile(
-      new Blob([printable], { type: "image/svg+xml;charset=utf-8" }),
-      `avote-qr-${slug}-${exportOrientation}.svg`,
-    );
-  }
-
-  async function exportPngFile() {
-    const raw = getExportSourceSvgMarkup();
-    if (!raw || !slug) return;
-    const printable = buildPrintableQrSvg({
-      qrSvgMarkup: raw,
-      mirror: exportOrientation === "mirror",
-    });
-    const pngBlob = await svgToPngBlob(printable, 2600);
-    downloadBlobFile(pngBlob, `avote-qr-${slug}-${exportOrientation}.png`);
-  }
-
-  async function exportPdfFile() {
-    const raw = getExportSourceSvgMarkup();
-    if (!raw || !slug) return;
-    const printable = buildPrintableQrSvg({
-      qrSvgMarkup: raw,
-      mirror: exportOrientation === "mirror",
-    });
-    const pngBlob = await svgToPngBlob(printable, 2600);
-    const pngUrl = URL.createObjectURL(pngBlob);
-    try {
-      const imgData = await new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => {
-          const c = document.createElement("canvas");
-          c.width = img.width;
-          c.height = img.height;
-          const ctx = c.getContext("2d");
-          if (!ctx) return reject(new Error("Canvas indisponible."));
-          ctx.fillStyle = "#fff";
-          ctx.fillRect(0, 0, c.width, c.height);
-          ctx.drawImage(img, 0, 0);
-          resolve(c.toDataURL("image/png", 1));
-        };
-        img.onerror = reject;
-        img.src = pngUrl;
-      });
-      const { jsPDF } = await import("jspdf");
-      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      const pageW = pdf.internal.pageSize.getWidth();
-      const pageH = pdf.internal.pageSize.getHeight();
-      const qrW = 170;
-      const qrH = 212;
-      const x = (pageW - qrW) / 2;
-      const y = (pageH - qrH) / 2 - 8;
-      pdf.setFillColor(255, 255, 255);
-      pdf.rect(0, 0, pageW, pageH, "F");
-      pdf.addImage(imgData, "PNG", x, y, qrW, qrH, undefined, "FAST");
-      pdf.save(`avote-qr-${slug}-${exportOrientation}.pdf`);
-    } finally {
-      URL.revokeObjectURL(pngUrl);
-    }
-  }
-
-  async function runExport(type) {
-    try {
-      setExportBusy(type);
-      if (type === "svg") await exportSvgFile();
-      if (type === "png") await exportPngFile();
-      if (type === "pdf") await exportPdfFile();
-    } catch {
-      // ignore: keeps regie flow intact
-    } finally {
-      setExportBusy(null);
-    }
-  }
-
-  const qrSize = rail ? 224 : 196;
-  const badge =
-    sceneBadge ??
-    getEventUxSceneBadge({ liveState: normalizeRegieLiveStateForUx(liveState) });
-  const hasDuplicateStateLabel =
-    String(stateLabel || "").trim().toLowerCase() ===
-    String(badge?.label || "").trim().toLowerCase();
-
-  const wrap = {
-    ...CARD,
-    padding: rail ? "1rem" : "0.95rem",
-    ...(rail && !embedded
-      ? {
-          position: "sticky",
-          top: "1.25rem",
-          alignSelf: "start",
-          maxWidth: "292px",
-          width: "100%",
-        }
-      : {}),
-    background: "rgba(255,255,255,0.78)",
-    backdropFilter: "blur(16px)",
-    boxShadow: "0 18px 34px rgba(15, 23, 42, 0.07)",
-  };
-
-  const toggleWrap = {
-    display: "flex",
-    gap: "3px",
-    padding: "3px",
-    borderRadius: "12px",
-    background: "rgba(15, 23, 42, 0.05)",
-    marginBottom: "0.85rem",
-  };
-
-  /** @param {"join" | "vote"} m */
-  function styleSeg(m) {
-    const on = mode === m;
-    return {
-      flex: 1,
-      padding: "0.42rem 0.5rem",
-      fontSize: "0.74rem",
-      fontWeight: 700,
-      border: "none",
-      borderRadius: "8px",
-      cursor: "pointer",
-      background: on ? "#fff" : "transparent",
-      color: on ? "#0f172a" : "#64748b",
-      boxShadow: on ? "0 1px 2px rgba(15,23,42,0.08)" : "none",
-    };
-  }
-
   return (
-    <aside style={wrap} aria-label="Accès audience rapide">
-      {embedded ? null : (
-        <>
-          <h3
-            style={{
-              margin: "0 0 0.2rem 0",
-              fontSize: "0.92rem",
-              fontWeight: 800,
-              color: "#0f172a",
-              letterSpacing: "-0.02em",
-            }}
-          >
-            Accès audience
-          </h3>
-          <p
-            style={{
-              margin: "0 0 0.75rem 0",
-              fontSize: "0.72rem",
-              color: "#64748b",
-              fontWeight: 500,
-            }}
-          >
-            QR et lien de participation
-          </p>
-        </>
-      )}
-
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: "0.4rem",
-          marginBottom: "0.65rem",
-        }}
-      >
-        <span
-          style={{
-            fontSize: "0.62rem",
-            fontWeight: 800,
-            letterSpacing: "0.06em",
-            padding: "0.18rem 0.46rem",
-            borderRadius: "999px",
-            background: "rgba(139, 92, 246, 0.08)",
-            color: "#6d28d9",
-            border: "1px solid rgba(167, 139, 250, 0.2)",
-          }}
-        >
-          Participation
-        </span>
-        {!hasDuplicateStateLabel ? (
-          <span
-            style={{
-              fontSize: "0.78rem",
-              fontWeight: 600,
-              color: "#475569",
-              lineHeight: 1.3,
-            }}
-          >
-            {stateLabel}
-          </span>
-        ) : null}
-      </div>
-
-      <div style={toggleWrap} role="group" aria-label="Type de lien pour le QR">
-        <button
-          type="button"
-          aria-pressed={mode === "join"}
-          onClick={() => setMode("join")}
-          style={styleSeg("join")}
-        >
-          Ma salle
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === "vote"}
-          onClick={() => setMode("vote")}
-          style={styleSeg("vote")}
-        >
-          Vote direct
-        </button>
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "center",
-          padding: rail ? "1rem 0.75rem" : "0.9rem 0.7rem",
-          background: "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)",
-          borderRadius: "20px",
-          border: PREMIUM_BORDER,
-          marginBottom: "0.65rem",
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.8), 0 12px 24px rgba(15, 23, 42, 0.04)",
-        }}
-      >
-        {targetUrl ? (
-          <QRCodeSVG
-            value={targetUrl}
-            size={qrSize}
-            level="M"
-            marginSize={2}
-            bgColor="#ffffff"
-            fgColor="#0f172a"
-          />
-        ) : (
-          <p style={{ margin: 0, fontSize: "0.8rem", color: "#94a3b8" }}>
-            Chargement…
-          </p>
-        )}
-      </div>
-      <div
-        ref={exportQrHostRef}
-        style={{
-          position: "absolute",
-          width: 0,
-          height: 0,
-          overflow: "hidden",
-          opacity: 0,
-          pointerEvents: "none",
-        }}
-        aria-hidden
-      >
-        <QRCodeSVG
-          value={lienDiffusionAbsolu(pathJoin) || pathJoin}
-          size={QR_EXPORT_SOURCE_SIZE}
-          level="H"
-          marginSize={4}
-          bgColor="#ffffff"
-          fgColor="#000000"
-        />
-      </div>
-
-      {targetUrl ? (
-        <p
-          title={targetUrl}
-          style={{
-            margin: "0 0 0.55rem 0",
-            textAlign: "center",
-            fontFamily: "ui-monospace, monospace",
-            fontSize: "0.72rem",
-            fontWeight: 600,
-            color: "#64748b",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
-          {pathActif}
-        </p>
-      ) : null}
-
-      <div
-        style={{
-          margin: "0.25rem 0 0.8rem",
-          border: PREMIUM_BORDER,
-          borderRadius: "16px",
-          background: "rgba(255,255,255,0.72)",
-          padding: "0.72rem",
-        }}
-      >
-        <p
-          style={{
-            margin: "0 0 0.5rem",
-            fontSize: "0.78rem",
-            fontWeight: 800,
-            color: "#0f172a",
-          }}
-        >
-          Export QR code
-        </p>
-        <div style={{ display: "grid", gap: "0.28rem", marginBottom: "0.5rem" }}>
-          <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.75rem", color: "#334155", fontWeight: 600 }}>
-            <input
-              type="radio"
-              name={`qr-export-orientation-${variant}`}
-              checked={exportOrientation === "normal"}
-              onChange={() => setExportOrientation("normal")}
-            />
-            QR normal
-          </label>
-          <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.75rem", color: "#334155", fontWeight: 600 }}>
-            <input
-              type="radio"
-              name={`qr-export-orientation-${variant}`}
-              checked={exportOrientation === "mirror"}
-              onChange={() => setExportOrientation("mirror")}
-            />
-            QR miroir textile (Transfert)
-          </label>
-          {exportOrientation === "mirror" ? (
-            <p style={{ margin: "0.1rem 0 0", fontSize: "0.68rem", color: "#64748b", fontWeight: 600 }}>
-              Copie prête impression textile
-            </p>
-          ) : null}
-        </div>
-        <p
-          style={{
-            margin: "0 0 0.42rem",
-            fontSize: "0.74rem",
-            fontWeight: 800,
-            color: "#334155",
-            letterSpacing: "-0.01em",
-          }}
-        >
-          Télécharger le QR code
-        </p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.4rem" }}>
-          <button
-            type="button"
-            onClick={() => void runExport("png")}
-            disabled={exportBusy !== null}
-            style={qrExportBtnStyle}
-          >
-            {exportBusy === "png" ? (
-              "..."
-            ) : (
-              <span style={qrExportBtnLabelWrap}>
-                <span style={qrExportBtnFormat}>PNG</span>
-                <span style={qrExportBtnHint}>HD</span>
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => void runExport("pdf")}
-            disabled={exportBusy !== null}
-            style={qrExportBtnStyle}
-          >
-            {exportBusy === "pdf" ? (
-              "..."
-            ) : (
-              <span style={qrExportBtnLabelWrap}>
-                <span style={qrExportBtnFormat}>PDF</span>
-                <span style={qrExportBtnHint}>A4</span>
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => void runExport("svg")}
-            disabled={exportBusy !== null}
-            style={qrExportBtnStyle}
-          >
-            {exportBusy === "svg" ? (
-              "..."
-            ) : (
-              <span style={qrExportBtnLabelWrap}>
-                <span style={qrExportBtnFormat}>SVG</span>
-                <span style={qrExportBtnHint}>Vectoriel</span>
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "center",
-          gap: "0.55rem",
-        }}
-      >
-        <button
-          type="button"
-          onClick={ouvrirLien}
-          style={{
-            padding: "0.46rem 0.95rem",
-            fontSize: "0.76rem",
-            fontWeight: 700,
-            borderRadius: "12px",
-            border: "1px solid rgba(167, 139, 250, 0.28)",
-            background: "rgba(139, 92, 246, 0.08)",
-            color: "#5b21b6",
-            cursor: "pointer",
-            flex: rail ? undefined : 1,
-            minWidth: "5rem",
-          }}
-        >
-          Ouvrir
-        </button>
-        <button
-          type="button"
-          onClick={copierLien}
-          style={{
-            padding: "0.46rem 0.85rem",
-            fontSize: "0.76rem",
-            fontWeight: 600,
-            borderRadius: "12px",
-            border: PREMIUM_BORDER,
-            background: "rgba(255,255,255,0.7)",
-            color: "#475569",
-            cursor: "pointer",
-            flex: rail ? undefined : 1,
-            minWidth: "5rem",
-          }}
-        >
-          Copier le lien
-        </button>
-        {copied ? (
-          <span
-            style={{
-              fontSize: "0.72rem",
-              fontWeight: 600,
-              color: "#15803d",
-              alignSelf: "center",
-            }}
-          >
-            Copié
-          </span>
-        ) : null}
-      </div>
-    </aside>
+    <RegieQrParticipantPanel
+      slug={slug}
+      liveState={liveState}
+      stateLabel={stateLabel}
+      variant={variant}
+      embedded={embedded}
+      sceneBadge={sceneBadge}
+      rehearsalToken={rehearsalToken}
+      accessTone={accessTone}
+      showExports={showExports}
+      openLabel={openLabel}
+      copyLabel={copyLabel}
+      statusHint={statusHint}
+      testId={testId}
+    />
   );
 }
-
-const qrExportBtnStyle = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minHeight: "42px",
-  border: PREMIUM_BORDER,
-  borderRadius: "12px",
-  background: "rgba(255,255,255,0.8)",
-  color: "#334155",
-  fontSize: "0.72rem",
-  fontWeight: 700,
-  padding: "0.4rem 0.28rem",
-  cursor: "pointer",
-  boxShadow: "0 8px 18px rgba(15, 23, 42, 0.04)",
-};
-
-const qrExportBtnLabelWrap = {
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "center",
-  gap: "0.06rem",
-  lineHeight: 1.1,
-};
-
-const qrExportBtnFormat = {
-  fontSize: "0.72rem",
-  fontWeight: 800,
-  letterSpacing: "0.02em",
-};
-
-const qrExportBtnHint = {
-  fontSize: "0.62rem",
-  fontWeight: 600,
-  color: "#64748b",
-};
 
 /** Copie du lien /screen — discret, colonne partage */
 function CopierLienEcranLeger({ slug }) {
@@ -3310,170 +2764,18 @@ function LiensDiffusionCompact({
   /** N’afficher que Screen + Overlay (contenu de « Diffusion avancée »). */
   onlyScreenOverlay = false,
   rehearsalToken = null,
+  accessTone = "neutral",
+  testId = "regie-liens-diffusion",
 }) {
-  const [clientPret, setClientPret] = useState(false);
-  const [copied, setCopied] = useState(
-    /** @type {null | "join" | "vote" | "screen" | "overlay"} */ (null),
-  );
-
-  useEffect(() => {
-    if (typeof window !== "undefined") setClientPret(true);
-  }, []);
-
-  useEffect(() => {
-    if (!copied) return;
-    const id = window.setTimeout(() => setCopied(null), 1800);
-    return () => window.clearTimeout(id);
-  }, [copied]);
-
-  const enc = encodeURIComponent(slug);
-  const pathJoin = withRehearsalQuery(`/join/${enc}`, rehearsalToken);
-  const pathVote = withRehearsalQuery(`/p/${enc}`, rehearsalToken);
-  const pathScreen = withRehearsalQuery(`/screen/${enc}`, rehearsalToken);
-  const pathOverlay = withRehearsalQuery(`/overlay/${enc}`, rehearsalToken);
-
-  const linkAct = {
-    fontSize: "0.68rem",
-    fontWeight: 700,
-    color: "#0f766e",
-    background: "rgba(13, 148, 136, 0.08)",
-    border: "1px solid rgba(13, 148, 136, 0.22)",
-    padding: "0.28rem 0.55rem",
-    borderRadius: "999px",
-    cursor: "pointer",
-  };
-
-  async function copier(path, key) {
-    const url = lienDiffusionAbsolu(path);
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(key);
-    } catch {
-      // ignore
-    }
-  }
-
-  function ouvrir(path) {
-    const url = lienDiffusionAbsolu(path);
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
-  }
-
-  /** @param {{ titre: string; path: string; k: string; hint: string; openLabel?: string; copyLabel?: string }} p */
-  function cell(p) {
-    const abs = clientPret ? lienDiffusionAbsolu(p.path) : "";
-    const openLabel = p.openLabel ?? "Ouvrir";
-    const copyLabel = p.copyLabel ?? "Copier";
-    return (
-      <div
-        style={{
-          padding: "0.62rem 0.68rem",
-          borderRadius: "14px",
-          border: PREMIUM_BORDER,
-          background: "rgba(255,255,255,0.78)",
-          minWidth: 0,
-        }}
-      >
-        <p
-          style={{
-            margin: "0 0 0.25rem 0",
-            fontSize: "0.7rem",
-            fontWeight: 700,
-            color: "#0f172a",
-            lineHeight: 1.25,
-          }}
-        >
-          {p.titre}
-        </p>
-        <p
-          title={abs || undefined}
-          style={{
-            margin: "0 0 0.4rem 0",
-            fontSize: "0.62rem",
-            color: "#94a3b8",
-            fontFamily: "ui-monospace, monospace",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
-          {p.hint}
-        </p>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", alignItems: "center" }}>
-          <button type="button" onClick={() => ouvrir(p.path)} style={linkAct}>
-            {openLabel}
-          </button>
-          <button type="button" onClick={() => copier(p.path, p.k)} style={linkAct}>
-            {copyLabel}
-          </button>
-          {copied === p.k ? (
-            <span style={{ fontSize: "0.62rem", fontWeight: 600, color: "#15803d" }}>OK</span>
-          ) : null}
-        </div>
-      </div>
-    );
-  }
-
-  const showParticipant = !onlyScreenOverlay;
-  const showAdvanced = onlyScreenOverlay || showScreenOverlay;
-
   return (
-    <div
-      aria-label="Liens utiles"
-      style={{
-        display: "grid",
-        gridTemplateColumns: "1fr",
-        gap: "0.45rem",
-      }}
-      className="liens-partage-grid"
-    >
-      {showParticipant
-        ? cell({
-            titre: "Lien participant",
-            path: pathJoin,
-            k: "join",
-            hint: pathJoin,
-            openLabel: "Ouvrir",
-            copyLabel: "Copier",
-          })
-        : null}
-      {showAdvanced
-        ? cell({
-            titre: "Screen (salle)",
-            path: pathScreen,
-            k: "screen",
-            hint: pathScreen,
-            openLabel: "Ouvrir",
-            copyLabel: "Copier",
-          })
-        : null}
-      {showAdvanced
-        ? cell({
-            titre: "Overlay OBS",
-            path: pathOverlay,
-            k: "overlay",
-            hint: pathOverlay,
-            openLabel: "Ouvrir",
-            copyLabel: "Copier",
-          })
-        : null}
-      {showParticipant
-        ? cell({
-            titre: "Vote /p (deep-link)",
-            path: pathVote,
-            k: "vote",
-            hint: pathVote,
-          })
-        : null}
-      <style>{`
-        @media (min-width: 260px) {
-          .liens-partage-grid {
-            grid-template-columns: 1fr 1fr;
-            gap: 0.5rem;
-          }
-        }
-      `}</style>
-    </div>
+    <RegieLiensDiffusionCompact
+      slug={slug}
+      showScreenOverlay={showScreenOverlay}
+      onlyScreenOverlay={onlyScreenOverlay}
+      rehearsalToken={rehearsalToken}
+      accessTone={accessTone}
+      testId={testId}
+    />
   );
 }
 
@@ -3644,7 +2946,9 @@ function SectionPartageLandingEvenement({ slug, landingEnabled, eventId }) {
 
 /**
  * Colonne droite desktop : QR + liens diffusion.
- * @param {{ slug: string; liveState: string; stateLabel: string; showHeader?: boolean; noSticky?: boolean; qrVariant?: "rail" | "mobile"; sceneBadge?: { label: string; bg: string; color: string; border: string } | null; onQuickLandingPhoto?: () => void; landingPhotoUploading?: boolean; landingPhotoUploadLabel?: string; landingPhotosCount?: number; landingEnabled?: boolean; eventId?: string | null }} props
+ * MODE TEST PUBLIC : deux blocs (Répétition privée orange / Participation publique verte).
+ * MODE RÉEL ou privé : un seul panneau (QR officiel, exports inclus).
+ * @param {{ slug: string; liveState: string; stateLabel: string; showHeader?: boolean; noSticky?: boolean; qrVariant?: "rail" | "mobile"; sceneBadge?: { label: string; bg: string; color: string; border: string } | null; onQuickLandingPhoto?: () => void; landingPhotoUploading?: boolean; landingPhotoUploadLabel?: string; landingPhotosCount?: number; landingEnabled?: boolean; eventId?: string | null; isSelfService?: boolean; rehearsalToken?: string | null }} props
  */
 function SidebarPartageDroit({
   slug,
@@ -3663,11 +2967,199 @@ function SidebarPartageDroit({
   eventId = null,
   /** Libre-service : pas de mention télécommande ; Screen/Overlay en Diffusion avancée. */
   isSelfService = false,
-  /** Jeton répétition PUBLIC+TEST — inclus dans les liens / QR participants. */
+  /** Jeton répétition PUBLIC+TEST — présent uniquement tant que MODE TEST. */
   rehearsalToken = null,
 }) {
+  const hasRehearsal =
+    typeof rehearsalToken === "string" && rehearsalToken.trim().length > 0;
+  const sceneForQr = isSelfService ? null : sceneBadge;
+
+  const advancedOptions = (
+    <details
+      style={{
+        border: PREMIUM_BORDER,
+        borderRadius: "14px",
+        background: "rgba(255,255,255,0.78)",
+        padding: "0.65rem 0.75rem",
+      }}
+    >
+      <summary
+        style={{
+          cursor: "pointer",
+          fontWeight: 800,
+          fontSize: "0.76rem",
+          color: "#0f172a",
+          listStyle: "none",
+        }}
+      >
+        Options avancées
+      </summary>
+      <div style={{ marginTop: "0.65rem", display: "grid", gap: "0.65rem" }}>
+        {!isSelfService ? (
+          <BlocOverlayStreamPresets slug={slug} onCopied={onOverlayCopied} />
+        ) : null}
+        <section
+          style={{
+            border: PREMIUM_BORDER,
+            borderRadius: "14px",
+            background: "rgba(255,255,255,0.9)",
+            padding: "0.7rem 0.75rem",
+          }}
+        >
+          <p
+            style={{
+              margin: 0,
+              fontSize: "0.78rem",
+              fontWeight: 800,
+              color: "#0f172a",
+            }}
+          >
+            Galerie live
+          </p>
+          <p
+            style={{
+              margin: "0.28rem 0 0 0",
+              fontSize: "0.72rem",
+              color: "#64748b",
+              lineHeight: 1.35,
+            }}
+          >
+            Ajoutez des photos en direct pendant l’événement.
+          </p>
+          <button
+            type="button"
+            disabled={landingPhotoUploading}
+            onClick={() => onQuickLandingPhoto?.()}
+            style={{
+              marginTop: "0.55rem",
+              width: "100%",
+              minHeight: "2.1rem",
+              padding: "0.4rem 0.65rem",
+              borderRadius: "12px",
+              border: "1px solid rgba(251, 146, 60, 0.22)",
+              background:
+                "linear-gradient(180deg, rgba(255,247,237,0.98) 0%, rgba(255,237,213,0.9) 100%)",
+              color: "#9a3412",
+              fontSize: "0.78rem",
+              fontWeight: 800,
+              cursor: landingPhotoUploading ? "not-allowed" : "pointer",
+            }}
+          >
+            {landingPhotoUploadLabel}
+          </button>
+          <p
+            style={{
+              margin: "0.38rem 0 0 0",
+              fontSize: "0.68rem",
+              color: "#64748b",
+              fontWeight: 600,
+            }}
+          >
+            {landingPhotosCount} photo{landingPhotosCount > 1 ? "s" : ""}{" "}
+            publiée{landingPhotosCount > 1 ? "s" : ""}
+          </p>
+        </section>
+        <SectionPartageLandingEvenement
+          slug={slug}
+          landingEnabled={Boolean(landingEnabled)}
+          eventId={eventId}
+        />
+      </div>
+    </details>
+  );
+
+  const selfServiceAdvanced = isSelfService ? (
+    <details
+      data-testid="regie-diffusion-avancee"
+      style={{
+        border: PREMIUM_BORDER,
+        borderRadius: "14px",
+        background: "rgba(255,255,255,0.78)",
+        padding: "0.65rem 0.75rem",
+      }}
+    >
+      <summary
+        style={{
+          cursor: "pointer",
+          fontWeight: 800,
+          fontSize: "0.76rem",
+          color: "#0f172a",
+          listStyle: "none",
+        }}
+      >
+        Diffusion avancée
+      </summary>
+      <div style={{ marginTop: "0.65rem", display: "grid", gap: "0.65rem" }}>
+        <p
+          style={{
+            margin: 0,
+            fontSize: "0.68rem",
+            color: "#64748b",
+            lineHeight: 1.35,
+          }}
+        >
+          Screen salle et Overlay OBS — optionnels en Libre-service.
+          {hasRehearsal
+            ? " Utilisez le bloc Répétition pour tester, le bloc Public pour le QR officiel."
+            : ""}
+        </p>
+        {hasRehearsal ? (
+          <>
+            <p
+              style={{
+                margin: 0,
+                fontSize: "0.65rem",
+                fontWeight: 700,
+                color: "#9a3412",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+              }}
+            >
+              Supports répétition (TEST)
+            </p>
+            <LiensDiffusionCompact
+              slug={slug}
+              onlyScreenOverlay
+              rehearsalToken={rehearsalToken}
+              accessTone="test"
+              testId="regie-liens-diffusion-ss-test"
+            />
+            <p
+              style={{
+                margin: 0,
+                fontSize: "0.65rem",
+                fontWeight: 700,
+                color: "#166534",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+              }}
+            >
+              Supports publics (sans jeton)
+            </p>
+            <LiensDiffusionCompact
+              slug={slug}
+              onlyScreenOverlay
+              rehearsalToken={null}
+              accessTone="public"
+              testId="regie-liens-diffusion-ss-public"
+            />
+          </>
+        ) : (
+          <LiensDiffusionCompact
+            slug={slug}
+            onlyScreenOverlay
+            rehearsalToken={null}
+          />
+        )}
+        <BlocOverlayStreamPresets slug={slug} onCopied={onOverlayCopied} />
+      </div>
+    </details>
+  ) : null;
+
   return (
     <aside
+      data-testid="regie-partage-acces"
+      data-has-rehearsal={hasRehearsal ? "1" : "0"}
       style={{
         position: noSticky ? "static" : "sticky",
         top: noSticky ? undefined : "1.5rem",
@@ -3694,178 +3186,151 @@ function SidebarPartageDroit({
             Partage & accès
           </h2>
           <p style={{ margin: 0, fontSize: "0.66rem", color: "#64748b", lineHeight: 1.35 }}>
-            {isSelfService
-              ? "QR participants · liens salle · page événement"
-              : "QR participants · écran /screen · télécommande · Overlay OBS"}
+            {hasRehearsal
+              ? "Répétition privée (TEST) · QR officiel public · pas de jeton sur les supports com"
+              : isSelfService
+                ? "QR participants · liens salle · page événement"
+                : "QR participants · écran /screen · télécommande · Overlay OBS"}
           </p>
         </div>
       ) : null}
-      <PanneauQrParticipant
-        slug={slug}
-        liveState={liveState}
-        stateLabel={stateLabel}
-        variant={qrVariant}
-        embedded
-        sceneBadge={isSelfService ? null : sceneBadge}
-        rehearsalToken={rehearsalToken}
-      />
-      <div
-        style={{
-          paddingTop: "0.35rem",
-        }}
-      >
-        <p
-          style={{
-            margin: "0 0 0.45rem 0",
-            fontSize: "0.65rem",
-            fontWeight: 700,
-            letterSpacing: "0.06em",
-            textTransform: "uppercase",
-            color: "#64748b",
-          }}
-        >
-          {isSelfService
-            ? "Liens participants"
-            : "Liens participant · Screen · Overlay"}
-        </p>
-        <LiensDiffusionCompact
-          slug={slug}
-          showScreenOverlay={!isSelfService}
-          rehearsalToken={rehearsalToken}
-        />
-      </div>
-      {isSelfService ? (
-        <details
-          data-testid="regie-diffusion-avancee"
-          style={{
-            border: PREMIUM_BORDER,
-            borderRadius: "14px",
-            background: "rgba(255,255,255,0.78)",
-            padding: "0.65rem 0.75rem",
-          }}
-        >
-          <summary
-            style={{
-              cursor: "pointer",
-              fontWeight: 800,
-              fontSize: "0.76rem",
-              color: "#0f172a",
-              listStyle: "none",
-            }}
+
+      {hasRehearsal ? (
+        <>
+          <PartageAccessBlockShell
+            tone="test"
+            title="Répétition privée"
+            badgeLabel="MODE TEST"
+            description="Testez votre événement avec votre équipe avant son lancement officiel."
+            warning="Ne pas diffuser au public."
+            testId="partage-bloc-repetition"
           >
-            Diffusion avancée
-          </summary>
-          <div style={{ marginTop: "0.65rem", display: "grid", gap: "0.65rem" }}>
+            <PanneauQrParticipant
+              slug={slug}
+              liveState={liveState}
+              stateLabel={stateLabel}
+              variant={qrVariant}
+              embedded
+              sceneBadge={sceneForQr}
+              rehearsalToken={rehearsalToken}
+              accessTone="test"
+              showExports={false}
+              openLabel="Ouvrir le test"
+              copyLabel="Copier le lien TEST"
+              testId="regie-qr-participant-test"
+            />
+            <div style={{ paddingTop: "0.25rem" }}>
+              <p
+                style={{
+                  margin: "0 0 0.45rem 0",
+                  fontSize: "0.65rem",
+                  fontWeight: 700,
+                  letterSpacing: "0.06em",
+                  textTransform: "uppercase",
+                  color: "#9a3412",
+                }}
+              >
+                {isSelfService
+                  ? "Liens participants TEST"
+                  : "Liens TEST · Screen · Overlay"}
+              </p>
+              <LiensDiffusionCompact
+                slug={slug}
+                showScreenOverlay={!isSelfService}
+                rehearsalToken={rehearsalToken}
+                accessTone="test"
+                testId="regie-liens-diffusion-test"
+              />
+            </div>
+          </PartageAccessBlockShell>
+
+          <PartageAccessBlockShell
+            tone="public"
+            title="Participation publique"
+            badgeLabel="En attente du lancement"
+            description="QR code officiel à diffuser sur vos affiches, invitations et réseaux sociaux."
+            testId="partage-bloc-public"
+          >
+            <PanneauQrParticipant
+              slug={slug}
+              liveState={liveState}
+              stateLabel={stateLabel}
+              variant={qrVariant}
+              embedded
+              sceneBadge={sceneForQr}
+              rehearsalToken={null}
+              accessTone="public"
+              showExports
+              openLabel="Ouvrir la salle"
+              copyLabel="Copier le lien public"
+              statusHint="En attente du lancement — visiteurs publics en salle d’attente."
+              testId="regie-qr-participant-public"
+            />
+            <div style={{ paddingTop: "0.25rem" }}>
+              <p
+                style={{
+                  margin: "0 0 0.45rem 0",
+                  fontSize: "0.65rem",
+                  fontWeight: 700,
+                  letterSpacing: "0.06em",
+                  textTransform: "uppercase",
+                  color: "#166534",
+                }}
+              >
+                {isSelfService
+                  ? "Liens participants publics"
+                  : "Liens publics · Screen · Overlay"}
+              </p>
+              <LiensDiffusionCompact
+                slug={slug}
+                showScreenOverlay={!isSelfService}
+                rehearsalToken={null}
+                accessTone="public"
+                testId="regie-liens-diffusion-public"
+              />
+            </div>
+          </PartageAccessBlockShell>
+        </>
+      ) : (
+        <>
+          <PanneauQrParticipant
+            slug={slug}
+            liveState={liveState}
+            stateLabel={stateLabel}
+            variant={qrVariant}
+            embedded
+            sceneBadge={sceneForQr}
+            rehearsalToken={null}
+            accessTone="neutral"
+            showExports
+            testId="regie-qr-participant"
+          />
+          <div style={{ paddingTop: "0.35rem" }}>
             <p
               style={{
-                margin: 0,
-                fontSize: "0.68rem",
+                margin: "0 0 0.45rem 0",
+                fontSize: "0.65rem",
+                fontWeight: 700,
+                letterSpacing: "0.06em",
+                textTransform: "uppercase",
                 color: "#64748b",
-                lineHeight: 1.35,
               }}
             >
-              Screen salle et Overlay OBS — optionnels en Libre-service.
+              {isSelfService
+                ? "Liens participants"
+                : "Liens participant · Screen · Overlay"}
             </p>
             <LiensDiffusionCompact
               slug={slug}
-              onlyScreenOverlay
-              rehearsalToken={rehearsalToken}
+              showScreenOverlay={!isSelfService}
+              rehearsalToken={null}
             />
-            <BlocOverlayStreamPresets slug={slug} onCopied={onOverlayCopied} />
           </div>
-        </details>
-      ) : null}
-      <details
-        style={{
-          border: PREMIUM_BORDER,
-          borderRadius: "14px",
-          background: "rgba(255,255,255,0.78)",
-          padding: "0.65rem 0.75rem",
-        }}
-      >
-        <summary
-          style={{
-            cursor: "pointer",
-            fontWeight: 800,
-            fontSize: "0.76rem",
-            color: "#0f172a",
-            listStyle: "none",
-          }}
-        >
-          Options avancées
-        </summary>
-        <div style={{ marginTop: "0.65rem", display: "grid", gap: "0.65rem" }}>
-          {!isSelfService ? (
-            <BlocOverlayStreamPresets slug={slug} onCopied={onOverlayCopied} />
-          ) : null}
-          <section
-            style={{
-              border: PREMIUM_BORDER,
-              borderRadius: "14px",
-              background: "rgba(255,255,255,0.9)",
-              padding: "0.7rem 0.75rem",
-            }}
-          >
-            <p
-              style={{
-                margin: 0,
-                fontSize: "0.78rem",
-                fontWeight: 800,
-                color: "#0f172a",
-              }}
-            >
-              Galerie live
-            </p>
-            <p
-              style={{
-                margin: "0.28rem 0 0 0",
-                fontSize: "0.72rem",
-                color: "#64748b",
-                lineHeight: 1.35,
-              }}
-            >
-              Ajoutez des photos en direct pendant l’événement.
-            </p>
-            <button
-              type="button"
-              disabled={landingPhotoUploading}
-              onClick={() => onQuickLandingPhoto?.()}
-              style={{
-                marginTop: "0.55rem",
-                width: "100%",
-                minHeight: "2.1rem",
-                padding: "0.4rem 0.65rem",
-                borderRadius: "12px",
-                border: "1px solid rgba(251, 146, 60, 0.22)",
-                background:
-                  "linear-gradient(180deg, rgba(255,247,237,0.98) 0%, rgba(255,237,213,0.9) 100%)",
-                color: "#9a3412",
-                fontSize: "0.78rem",
-                fontWeight: 800,
-                cursor: landingPhotoUploading ? "not-allowed" : "pointer",
-              }}
-            >
-              {landingPhotoUploadLabel}
-            </button>
-            <p
-              style={{
-                margin: "0.38rem 0 0 0",
-                fontSize: "0.68rem",
-                color: "#64748b",
-                fontWeight: 600,
-              }}
-            >
-              {landingPhotosCount} photo{landingPhotosCount > 1 ? "s" : ""}{" "}
-              publiée{landingPhotosCount > 1 ? "s" : ""}
-            </p>
-          </section>
-          <SectionPartageLandingEvenement
-            slug={slug}
-            landingEnabled={Boolean(landingEnabled)}
-            eventId={eventId}
-          />
-        </div>
-      </details>
+        </>
+      )}
+
+      {selfServiceAdvanced}
+      {advancedOptions}
     </aside>
   );
 }
@@ -9943,18 +9408,70 @@ export default function RegieEventPage() {
           onCloseQr={() => setTelecommandeQrOpen(false)}
           qrChildren={
             eventData.slug ? (
-              <PanneauQrParticipant
-                slug={eventData.slug}
-                liveState={liveState}
-                stateLabel={stateLabel}
-                variant="mobile"
-                sceneBadge={sceneBadge}
-                rehearsalToken={
-                  typeof eventData.rehearsalAccessToken === "string"
-                    ? eventData.rehearsalAccessToken
-                    : null
-                }
-              />
+              typeof eventData.rehearsalAccessToken === "string" &&
+              eventData.rehearsalAccessToken.trim() ? (
+                <div
+                  data-testid="telecommande-partage-dual"
+                  style={{ display: "grid", gap: "0.75rem" }}
+                >
+                  <PartageAccessBlockShell
+                    tone="test"
+                    title="Répétition privée"
+                    badgeLabel="MODE TEST"
+                    description="Testez votre événement avec votre équipe avant son lancement officiel."
+                    warning="Ne pas diffuser au public."
+                    testId="telecommande-bloc-repetition"
+                  >
+                    <PanneauQrParticipant
+                      slug={eventData.slug}
+                      liveState={liveState}
+                      stateLabel={stateLabel}
+                      variant="mobile"
+                      embedded
+                      sceneBadge={sceneBadge}
+                      rehearsalToken={eventData.rehearsalAccessToken}
+                      accessTone="test"
+                      showExports={false}
+                      openLabel="Ouvrir le test"
+                      copyLabel="Copier le lien TEST"
+                      testId="telecommande-qr-test"
+                    />
+                  </PartageAccessBlockShell>
+                  <PartageAccessBlockShell
+                    tone="public"
+                    title="Participation publique"
+                    badgeLabel="En attente du lancement"
+                    description="QR code officiel à diffuser sur vos affiches, invitations et réseaux sociaux."
+                    testId="telecommande-bloc-public"
+                  >
+                    <PanneauQrParticipant
+                      slug={eventData.slug}
+                      liveState={liveState}
+                      stateLabel={stateLabel}
+                      variant="mobile"
+                      embedded
+                      sceneBadge={sceneBadge}
+                      rehearsalToken={null}
+                      accessTone="public"
+                      showExports
+                      openLabel="Ouvrir la salle"
+                      copyLabel="Copier le lien public"
+                      statusHint="En attente du lancement"
+                      testId="telecommande-qr-public"
+                    />
+                  </PartageAccessBlockShell>
+                </div>
+              ) : (
+                <PanneauQrParticipant
+                  slug={eventData.slug}
+                  liveState={liveState}
+                  stateLabel={stateLabel}
+                  variant="mobile"
+                  sceneBadge={sceneBadge}
+                  rehearsalToken={null}
+                  showExports
+                />
+              )
             ) : (
               <p style={{ margin: 0, color: "#64748b" }}>
                 Slug événement indisponible.

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { RehearsalSupportBadge } from "@/components/RehearsalSupportBadge";
 import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 
 /**
@@ -57,6 +58,7 @@ export function QrAccesVoteEcran({ slug, compact = false }) {
           : "0 8px 32px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(15, 23, 42, 0.08)",
       }}
     >
+      <RehearsalSupportBadge url={joinUrl} compact={compact} />
       <QRCodeSVG
         value={joinUrl}
         size={qrSize}

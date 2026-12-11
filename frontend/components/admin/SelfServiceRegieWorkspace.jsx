@@ -124,9 +124,15 @@ export function SelfServiceRegieWorkspace({
 
   const finished = eventFinished || eventLocked;
   const disabled = busy || finished || pending;
-  const joinHref = slug
-    ? withRehearsalQuery(`/join/${encodeURIComponent(slug)}`, rehearsalToken)
+  const hasRehearsal =
+    typeof rehearsalToken === "string" && rehearsalToken.trim().length > 0;
+  const joinPublicHref = slug
+    ? `/join/${encodeURIComponent(slug)}`
     : null;
+  const joinTestHref =
+    slug && hasRehearsal
+      ? withRehearsalQuery(joinPublicHref, rehearsalToken)
+      : null;
   const canFinish =
     typeof onRequestFinish === "function" && !finished && !busy && !pending;
   const resultsPoll = useMemo(
@@ -471,27 +477,61 @@ export function SelfServiceRegieWorkspace({
           }}
         >
           <div style={{ display: "grid", gap: "0.25rem", minWidth: 0 }}>
-            <h3 style={titleStyle}>Aperçu de la salle publique</h3>
+            <h3 style={titleStyle}>
+              {hasRehearsal
+                ? "Aperçu salle — TEST ou public"
+                : "Aperçu de la salle publique"}
+            </h3>
             <p style={{ ...mutedStyle, margin: 0 }}>
-              Voyez exactement ce que voient les participants.
+              {hasRehearsal
+                ? "TEST : essais d’équipe. Public : salle d’attente tant que MODE TEST."
+                : "Voyez exactement ce que voient les participants."}
             </p>
           </div>
-          {joinHref ? (
-            <a
-              href={joinHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                ...primaryBtnStyle,
-                background:
-                  "linear-gradient(180deg, #6366f1 0%, #4f46e5 100%)",
-                borderColor: "#4338ca",
-                textDecoration: "none",
-              }}
-            >
-              Ouvrir la salle ↗
-            </a>
-          ) : null}
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.45rem",
+              justifyContent: "flex-end",
+            }}
+          >
+            {joinTestHref ? (
+              <a
+                href={joinTestHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="self-service-open-test"
+                style={{
+                  ...primaryBtnStyle,
+                  background:
+                    "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)",
+                  borderColor: "#c2410c",
+                  textDecoration: "none",
+                }}
+              >
+                Ouvrir le test ↗
+              </a>
+            ) : null}
+            {joinPublicHref ? (
+              <a
+                href={joinPublicHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="self-service-open-public"
+                style={{
+                  ...primaryBtnStyle,
+                  background: hasRehearsal
+                    ? "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)"
+                    : "linear-gradient(180deg, #6366f1 0%, #4f46e5 100%)",
+                  borderColor: hasRehearsal ? "#15803d" : "#4338ca",
+                  textDecoration: "none",
+                }}
+              >
+                {hasRehearsal ? "Ouvrir la salle publique ↗" : "Ouvrir la salle ↗"}
+              </a>
+            ) : null}
+          </div>
         </div>
       </section>
 
