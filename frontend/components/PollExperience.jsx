@@ -114,10 +114,9 @@ import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 import { useEventMode } from "@/lib/useEventMode";
 import {
-  REHEARSAL_QUERY_PARAM,
+  exchangeRehearsalAccess,
   isPublicTestLockedHttpResponse,
   participantFetchInit,
-  rememberRehearsalToken,
   resolveRehearsalTokenForSlug,
 } from "@/lib/publicTestParticipation";
 
@@ -360,6 +359,11 @@ export function PollExperience({
   const [poll, setPoll] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  /**
+   * Salle embedded : Join a déjà échangé ?reh=. Standalone /p : attendre
+   * exchangeRehearsalAccess avant le 1er GET (évite 403 flash cookie-only).
+   */
+  const [rehearsalReady, setRehearsalReady] = useState(() => Boolean(embedded));
   const [pollFetch404Slug, setPollFetch404Slug] = useState(false);
   const [participationLocked, setParticipationLocked] = useState(false);
   const [waitingStartsAt, setWaitingStartsAt] = useState(
@@ -948,49 +952,34 @@ export function PollExperience({
     [getPollUrl, slugPublic],
   );
 
+  /** Échange ?reh= avant le 1er GET /p (standalone) ; embedded = déjà fait par Join. */
   useEffect(() => {
-    void loadPoll();
-  }, [loadPoll]);
-
-  /** Échange ?reh= → cookie (+ sessionStorage) pour fiches /p standalone. */
-  useEffect(() => {
-    if (embedded) return;
-    const slug =
-      typeof slugPublic === "string" && slugPublic.trim()
-        ? slugPublic.trim()
-        : "";
-    if (!slug || typeof window === "undefined") return;
-    const reh = resolveRehearsalTokenForSlug(slug, window.location.search);
-    if (!reh) return;
-    rememberRehearsalToken(slug, reh);
+    if (embedded) {
+      setRehearsalReady(true);
+      return;
+    }
     let cancelled = false;
+    setRehearsalReady(false);
+    setLoading(true);
     (async () => {
-      try {
-        const unlockRes = await fetch(
-          `${API_URL}/events/slug/${encodeURIComponent(slug)}/rehearsal-access`,
-          participantFetchInit(reh, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ token: reh }),
-          }),
-        );
-        if (!cancelled && unlockRes.ok) {
-          const url = new URL(window.location.href);
-          if (url.searchParams.has(REHEARSAL_QUERY_PARAM)) {
-            url.searchParams.delete(REHEARSAL_QUERY_PARAM);
-            window.history.replaceState({}, "", url.pathname + url.search);
-          }
-          void loadPoll({ silent: true });
-          void loadEventMetaForBranding();
-        }
-      } catch {
-        /* header sessionStorage suffit si cookie cross-site échoue */
+      const slug =
+        typeof slugPublic === "string" && slugPublic.trim()
+          ? slugPublic.trim()
+          : "";
+      if (slug) {
+        await exchangeRehearsalAccess(slug);
       }
+      if (!cancelled) setRehearsalReady(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [embedded, slugPublic, loadPoll, loadEventMetaForBranding]);
+  }, [embedded, slugPublic]);
+
+  useEffect(() => {
+    if (!rehearsalReady) return;
+    void loadPoll();
+  }, [rehearsalReady, loadPoll]);
 
   /** Salle : sync question via GET /p quand Join bump la révision live (pas de 2ᵉ socket). */
   useEffect(() => {

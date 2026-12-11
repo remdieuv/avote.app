@@ -11,6 +11,7 @@ import {
   REHEARSAL_HEADER_NAME,
   buildPublicTestWaitingCopy,
   buildRehearsalAuthHeaders,
+  exchangeRehearsalAccess,
   isPublicTestLockedHttpResponse,
   isPublicTestParticipationLocked,
   participantFetchInit,
@@ -151,15 +152,38 @@ test("composants câblés", () => {
   assert.match(read("components/minisite/MiniSiteParticipate.jsx"), /PublicTestWaitingPanel/);
   assert.match(read("components/minisite/MiniSiteResultsList.jsx"), /PUBLIC_TEST_PARTICIPATION_LOCKED/);
   const join = read("components/JoinLiveHub.jsx");
-  assert.match(join, /rehearsal-access|participationLocked/);
+  assert.match(join, /exchangeRehearsalAccess|rehearsal-access|participationLocked/);
   assert.match(join, /!participationLocked/);
   assert.match(join, /participantFetchInit|resolveRehearsalTokenForSlug/);
   const poll = read("components/PollExperience.jsx");
   assert.match(poll, /PublicTestWaitingPanel/);
   assert.match(poll, /isPublicTestLockedHttpResponse/);
   assert.match(poll, /participantFetchInit/);
+  assert.match(poll, /exchangeRehearsalAccess/);
+  assert.match(poll, /rehearsalReady/);
+  const screen = read("components/ScreenProjection.jsx");
+  assert.match(screen, /exchangeRehearsalAccess/);
+  assert.match(screen, /participantFetchInit/);
+  assert.match(screen, /rehearsalReady/);
+  const overlay = read("components/OverlayProjection.jsx");
+  assert.match(overlay, /exchangeRehearsalAccess/);
+  assert.match(overlay, /participantFetchInit/);
+  assert.match(overlay, /rehearsalReady/);
+  assert.match(read("lib/publicTestParticipation.js"), /export async function exchangeRehearsalAccess/);
   assert.match(read("app/admin/page.js"), /create-public-confirm-block/);
   assert.match(read("components/admin/FrDatetimeLocalField.jsx"), /parent\.dateIso/);
+});
+
+test("exchangeRehearsalAccess est async et partage le header", () => {
+  assert.match(
+    read("lib/publicTestParticipation.js"),
+    /rehearsal-access/,
+  );
+  assert.match(
+    read("lib/publicTestParticipation.js"),
+    /REHEARSAL_QUERY_PARAM/,
+  );
+  assert.equal(typeof exchangeRehearsalAccess, "function");
 });
 
 if (failed > 0) {

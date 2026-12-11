@@ -64,11 +64,10 @@ import {
 } from "@/lib/consultationMode";
 import {
   PUBLIC_TEST_PARTICIPATION_LOCKED_CODE,
-  REHEARSAL_QUERY_PARAM,
+  exchangeRehearsalAccess,
   isPublicTestLockedHttpResponse,
   participantFetchInit,
   resolveRehearsalTokenForSlug,
-  rememberRehearsalToken,
 } from "@/lib/publicTestParticipation";
 
 /**
@@ -673,34 +672,7 @@ export function JoinLiveHub({ slug }) {
       setLoading(true);
       setError(null);
       try {
-        const reh =
-          typeof window !== "undefined"
-            ? resolveRehearsalTokenForSlug(slug, window.location.search)
-            : null;
-        if (reh) {
-          rememberRehearsalToken(slug, reh);
-          try {
-            const unlockRes = await fetch(
-              `${API_URL}/events/slug/${encodeURIComponent(slug)}/rehearsal-access`,
-              participantFetchInit(reh, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ token: reh }),
-              }),
-            );
-            // Ne retirer ?reh= qu’après succès : le header / sessionStorage
-            // reste la source de vérité même si le cookie cross-site échoue.
-            if (unlockRes.ok && typeof window !== "undefined") {
-              const url = new URL(window.location.href);
-              if (url.searchParams.has(REHEARSAL_QUERY_PARAM)) {
-                url.searchParams.delete(REHEARSAL_QUERY_PARAM);
-                window.history.replaceState({}, "", url.pathname + url.search);
-              }
-            }
-          } catch {
-            /* cookie optionnel — header + fetchMeta tranchent */
-          }
-        }
+        await exchangeRehearsalAccess(slug);
         await fetchMeta();
       } catch {
         if (!cancelled) setError("Impossible de joindre le serveur.");

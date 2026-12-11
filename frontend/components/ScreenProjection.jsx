@@ -42,6 +42,12 @@ import {
 } from "@/lib/liveStateVisual";
 import { normalizeConsultationModeUi } from "@/lib/consultationMode";
 import {
+  exchangeRehearsalAccess,
+  isPublicTestLockedHttpResponse,
+  participantFetchInit,
+  resolveRehearsalTokenForSlug,
+} from "@/lib/publicTestParticipation";
+import {
   applyMainDisplayToClientState,
   applyScreenBModeToClientState,
   applyScreenUpdateToClientState,
@@ -162,6 +168,11 @@ export function ScreenProjection({
   const [poll, setPoll] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  /**
+   * false tant que l’échange ?reh= (cookie + sessionStorage) n’est pas tenté.
+   * Évite un 403 transitoire GET /p avant l’autorisation répétition.
+   */
+  const [rehearsalReady, setRehearsalReady] = useState(false);
   /** Slug événement introuvable / inaccessible — jamais de QR trompeur (P8). */
   const [eventInvalid, setEventInvalid] = useState(false);
   /** GET /p/:slug → 404 alors que le slug événement est valide (contenu pas encore servi). */
@@ -328,9 +339,13 @@ export function ScreenProjection({
       const silent = opts.silent === true;
       if (!slugPublic) return;
       try {
+        const reh =
+          typeof window !== "undefined"
+            ? resolveRehearsalTokenForSlug(slugPublic, window.location.search)
+            : null;
         const res = await fetch(
           `${API_URL}/events/slug/${encodeURIComponent(slugPublic)}`,
-          { cache: "no-store" },
+          participantFetchInit(reh, { cache: "no-store" }),
         );
         if (res.status === 404) {
           evenementInvalideRef.current = true;
@@ -369,6 +384,22 @@ export function ScreenProjection({
   );
 
   useEffect(() => {
+    let cancelled = false;
+    setRehearsalReady(false);
+    setLoading(true);
+    (async () => {
+      if (slugPublic) {
+        await exchangeRehearsalAccess(slugPublic);
+      }
+      if (!cancelled) setRehearsalReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [slugPublic]);
+
+  useEffect(() => {
+    if (!rehearsalReady) return;
     if (!slugPublic) {
       evenementInvalideRef.current = false;
       setEventInvalid(false);
@@ -377,7 +408,7 @@ export function ScreenProjection({
     evenementInvalideRef.current = false;
     setEventInvalid(false);
     void fetchEventSlugMeta();
-  }, [slugPublic, fetchEventSlugMeta]);
+  }, [rehearsalReady, slugPublic, fetchEventSlugMeta]);
 
   const loadPoll = useCallback(
     async (opts = {}) => {
@@ -399,10 +430,14 @@ export function ScreenProjection({
       }
 
       try {
-        const res = await fetch(getPollUrl(), {
-          cache: "no-store",
-          signal,
-        });
+        const reh =
+          typeof window !== "undefined" && slugPublic
+            ? resolveRehearsalTokenForSlug(slugPublic, window.location.search)
+            : null;
+        const res = await fetch(
+          getPollUrl(),
+          participantFetchInit(reh, { cache: "no-store", signal }),
+        );
 
         if (signal?.aborted) return;
 
@@ -422,6 +457,17 @@ export function ScreenProjection({
             setError("Ce sondage n’existe pas ou n’est plus actif.");
           }
           return;
+        }
+        if (res.status === 403) {
+          const lockedBody = await res.json().catch(() => ({}));
+          if (isPublicTestLockedHttpResponse(res.status, lockedBody)) {
+            throw new Error(
+              (typeof lockedBody.message === "string" && lockedBody.message) ||
+                (typeof lockedBody.error === "string" && lockedBody.error) ||
+                "Accès répétition refusé.",
+            );
+          }
+          throw new Error(`Erreur ${res.status}`);
         }
         if (!res.ok) {
           throw new Error(`Erreur ${res.status}`);
@@ -508,8 +554,9 @@ export function ScreenProjection({
   );
 
   useEffect(() => {
+    if (!rehearsalReady) return;
     void loadPoll();
-  }, [loadPoll]);
+  }, [rehearsalReady, loadPoll]);
 
   const chronometreApi = poll?.questionTimer;
   useEffect(() => {

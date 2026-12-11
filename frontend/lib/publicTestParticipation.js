@@ -3,6 +3,8 @@
  * Miroir léger de backend/lib/publicTestParticipation.js (pas de crypto ici).
  */
 
+import { API_URL } from "./config.js";
+
 export const PUBLIC_TEST_PARTICIPATION_LOCKED_CODE =
   "PUBLIC_TEST_PARTICIPATION_LOCKED";
 
@@ -185,6 +187,44 @@ export function participantFetchInit(token, init = {}) {
       init.credentials === undefined ? "include" : init.credentials,
     headers,
   };
+}
+
+/**
+ * Échange ?reh= / sessionStorage → cookie httpOnly (+ strip URL après succès).
+ * À appeler avant les premières requêtes qui exigent l’autorisation répétition
+ * (projection Screen/OBS, /p, /join). Le header x-avote-reh reste la source
+ * de vérité si le cookie cross-site échoue.
+ *
+ * @param {unknown} slug
+ * @returns {Promise<string | null>} jeton résolu, ou null si absent
+ */
+export async function exchangeRehearsalAccess(slug) {
+  if (typeof window === "undefined") return null;
+  const s = String(slug || "").trim();
+  if (!s) return null;
+  const reh = resolveRehearsalTokenForSlug(s, window.location.search);
+  if (!reh) return null;
+  rememberRehearsalToken(s, reh);
+  try {
+    const unlockRes = await fetch(
+      `${API_URL}/events/slug/${encodeURIComponent(s)}/rehearsal-access`,
+      participantFetchInit(reh, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: reh }),
+      }),
+    );
+    if (unlockRes.ok) {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has(REHEARSAL_QUERY_PARAM)) {
+        url.searchParams.delete(REHEARSAL_QUERY_PARAM);
+        window.history.replaceState({}, "", url.pathname + url.search);
+      }
+    }
+  } catch {
+    /* cookie optionnel — header + sessionStorage tranchent */
+  }
+  return reh;
 }
 
 /**

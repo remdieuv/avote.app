@@ -173,8 +173,15 @@ test("non-régression hooks #180/#181 participation", () => {
   assert.match(ui, /PUBLIC_TEST_PARTICIPATION_LOCKED/);
   assert.match(ui, /withRehearsalQuery/);
   assert.match(ui, /participantFetchInit/);
+  assert.match(ui, /exchangeRehearsalAccess/);
+  assert.match(ui, /rehearsal-access/);
   assert.match(read("components/PublicTestWaitingPanel.jsx"), /public-test-waiting/);
-  assert.match(read("components/JoinLiveHub.jsx"), /rehearsal-access/);
+  assert.match(
+    read("components/JoinLiveHub.jsx"),
+    /exchangeRehearsalAccess|rehearsal-access/,
+  );
+  assert.match(read("components/ScreenProjection.jsx"), /exchangeRehearsalAccess/);
+  assert.match(read("components/OverlayProjection.jsx"), /exchangeRehearsalAccess/);
 });
 
 if (failed > 0) {

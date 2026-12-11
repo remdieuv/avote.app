@@ -24,6 +24,12 @@ import {
   getLiveStateLabel,
 } from "@/lib/liveStateUx";
 import { RehearsalSupportBadge } from "@/components/RehearsalSupportBadge";
+import {
+  exchangeRehearsalAccess,
+  isPublicTestLockedHttpResponse,
+  participantFetchInit,
+  resolveRehearsalTokenForSlug,
+} from "@/lib/publicTestParticipation";
 import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 
@@ -251,6 +257,11 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
   const [poll, setPoll] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  /**
+   * false tant que l’échange ?reh= n’est pas tenté — pas de fetch /p prématuré
+   * (évite 403 flash) ; overlay reste transparent OBS pendant l’init.
+   */
+  const [rehearsalReady, setRehearsalReady] = useState(false);
   /** Slug introuvable — rester transparent OBS (P8), pas de panneau glass. */
   const [eventInvalid, setEventInvalid] = useState(false);
   const [overlayNoPoll404, setOverlayNoPoll404] = useState(false);
@@ -338,9 +349,13 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
       const silent = opts.silent === true;
       if (!slugPublic) return;
       try {
+        const reh =
+          typeof window !== "undefined"
+            ? resolveRehearsalTokenForSlug(slugPublic, window.location.search)
+            : null;
         const res = await fetch(
           `${API_URL}/events/slug/${encodeURIComponent(slugPublic)}`,
-          { cache: "no-store" },
+          participantFetchInit(reh, { cache: "no-store" }),
         );
         if (res.status === 404) {
           evenementInvalideRef.current = true;
@@ -373,6 +388,22 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
   );
 
   useEffect(() => {
+    let cancelled = false;
+    setRehearsalReady(false);
+    setLoading(true);
+    (async () => {
+      if (slugPublic) {
+        await exchangeRehearsalAccess(slugPublic);
+      }
+      if (!cancelled) setRehearsalReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [slugPublic]);
+
+  useEffect(() => {
+    if (!rehearsalReady) return;
     if (!slugPublic) {
       evenementInvalideRef.current = false;
       setEventInvalid(false);
@@ -381,7 +412,7 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
     evenementInvalideRef.current = false;
     setEventInvalid(false);
     void fetchEventSlugMeta();
-  }, [slugPublic, fetchEventSlugMeta]);
+  }, [rehearsalReady, slugPublic, fetchEventSlugMeta]);
 
   const loadPoll = useCallback(
     async (opts = {}) => {
@@ -402,10 +433,14 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
       }
 
       try {
-        const res = await fetch(getPollUrl(), {
-          cache: "no-store",
-          signal,
-        });
+        const reh =
+          typeof window !== "undefined" && slugPublic
+            ? resolveRehearsalTokenForSlug(slugPublic, window.location.search)
+            : null;
+        const res = await fetch(
+          getPollUrl(),
+          participantFetchInit(reh, { cache: "no-store", signal }),
+        );
 
         if (signal?.aborted) return;
 
@@ -425,6 +460,17 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
             setError("Sondage introuvable.");
           }
           return;
+        }
+        if (res.status === 403) {
+          const lockedBody = await res.json().catch(() => ({}));
+          if (isPublicTestLockedHttpResponse(res.status, lockedBody)) {
+            throw new Error(
+              (typeof lockedBody.message === "string" && lockedBody.message) ||
+                (typeof lockedBody.error === "string" && lockedBody.error) ||
+                "Accès répétition refusé.",
+            );
+          }
+          throw new Error(`Erreur ${res.status}`);
         }
         if (!res.ok) {
           throw new Error(`Erreur ${res.status}`);
@@ -484,8 +530,9 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
   );
 
   useEffect(() => {
+    if (!rehearsalReady) return;
     void loadPoll();
-  }, [loadPoll]);
+  }, [rehearsalReady, loadPoll]);
 
   const chronometreApi = poll?.questionTimer;
   useEffect(() => {
@@ -680,9 +727,17 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
     (async () => {
       try {
         const qs = new URLSearchParams({ pollId: String(poll.id) });
+        const rehSlug =
+          (typeof poll.eventSlug === "string" && poll.eventSlug.trim()) ||
+          slugPublic ||
+          null;
+        const reh =
+          typeof window !== "undefined" && rehSlug
+            ? resolveRehearsalTokenForSlug(rehSlug, window.location.search)
+            : null;
         const res = await fetch(
           `${API_URL}/p/${encodeURIComponent(poll.eventSlug)}/contest-status?${qs.toString()}`,
-          { cache: "no-store" },
+          participantFetchInit(reh, { cache: "no-store" }),
         );
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
@@ -695,7 +750,7 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
     return () => {
       cancelled = true;
     };
-  }, [poll?.id, poll?.eventSlug, poll?.options, poll?.contestWinnersCount]);
+  }, [poll?.id, poll?.eventSlug, poll?.options, poll?.contestWinnersCount, slugPublic]);
 
   const fadeKey = `${effectivePanel}|${pollId}|${variant}|${theme}|${position}|only:${onlyQr ? "qr" : "0"}|brand:${eventPrimaryHex || ""}`;
 
