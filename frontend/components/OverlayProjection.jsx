@@ -23,6 +23,7 @@ import {
   LIVE_UX_LOCAL,
   getLiveStateLabel,
 } from "@/lib/liveStateUx";
+import { RehearsalSupportBadge } from "@/components/RehearsalSupportBadge";
 import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 
@@ -891,14 +892,24 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
     return (
       <main style={shell}>
         {wrapGlass(
-          <QRCodeSVG
-            value={joinUrl}
-            size={qrSoloPixelSize}
-            level="M"
-            marginSize={1}
-            bgColor={th.qrBg}
-            fgColor={th.qrFg}
-          />,
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: "0.45rem",
+            }}
+          >
+            <RehearsalSupportBadge url={joinUrl} compact />
+            <QRCodeSVG
+              value={joinUrl}
+              size={qrSoloPixelSize}
+              level="M"
+              marginSize={1}
+              bgColor={th.qrBg}
+              fgColor={th.qrFg}
+            />
+          </div>,
           { qrOnly: true },
         )}
       </main>
@@ -1291,34 +1302,47 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
                   paddingTop: "0.65rem",
                   borderTop: `1px solid ${theme === "light" ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.1)"}`,
                   display: "flex",
-                  alignItems: "center",
-                  justifyContent:
+                  flexDirection: "column",
+                  alignItems:
                     variant === "compact" || variant === "minimal"
                       ? "center"
                       : "flex-start",
-                  gap: v.gap,
+                  gap: "0.4rem",
                 }}
               >
-                <QRCodeSVG
-                  value={joinUrl}
-                  size={v.qrResults}
-                  level="M"
-                  marginSize={1}
-                  bgColor={th.qrBg}
-                  fgColor={th.qrFg}
-                />
-                {variant !== "compact" && variant !== "minimal" ? (
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: v.muted,
-                      color: th.textMuted,
-                      fontWeight: 500,
-                    }}
-                  >
-                    Voter / détail
-                  </p>
-                ) : null}
+                <RehearsalSupportBadge url={joinUrl} compact />
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent:
+                      variant === "compact" || variant === "minimal"
+                        ? "center"
+                        : "flex-start",
+                    gap: v.gap,
+                  }}
+                >
+                  <QRCodeSVG
+                    value={joinUrl}
+                    size={v.qrResults}
+                    level="M"
+                    marginSize={1}
+                    bgColor={th.qrBg}
+                    fgColor={th.qrFg}
+                  />
+                  {variant !== "compact" && variant !== "minimal" ? (
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: v.muted,
+                        color: th.textMuted,
+                        fontWeight: 500,
+                      }}
+                    >
+                      Voter / détail
+                    </p>
+                  ) : null}
+                </div>
               </div>
             ) : null}
           </>,
@@ -1388,8 +1412,13 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
                   flexShrink: 0,
                   alignSelf: questionStack ? "center" : undefined,
                   order: questionStack ? -1 : 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  gap: "0.35rem",
                 }}
               >
+                <RehearsalSupportBadge url={joinUrl} compact />
                 <QRCodeSVG
                   value={joinUrl}
                   size={v.qrQuestion}

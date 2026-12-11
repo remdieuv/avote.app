@@ -8,6 +8,7 @@ import {
   getScreenDiffusionLabel,
   getScreenWaitingDiffusionLabel,
 } from "@/lib/diffusionUx";
+import { RehearsalSupportBadge } from "@/components/RehearsalSupportBadge";
 import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 
 /**
@@ -121,21 +122,31 @@ export function ScreenWaiting({
       {joinUrl ? (
         <div
           style={{
-            padding: "clamp(0.65rem, 1.6vw, 1.1rem)",
-            borderRadius: "clamp(18px, 3vw, 28px)",
-            background: "#ffffff",
-            boxShadow: "0 24px 64px rgba(0,0,0,0.45)",
-            lineHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: "0.55rem",
           }}
         >
-          <QRCodeSVG
-            value={joinUrl}
-            size={cotePx}
-            level="M"
-            marginSize={2}
-            bgColor="#ffffff"
-            fgColor="#0f172a"
-          />
+          <RehearsalSupportBadge url={joinUrl} />
+          <div
+            style={{
+              padding: "clamp(0.65rem, 1.6vw, 1.1rem)",
+              borderRadius: "clamp(18px, 3vw, 28px)",
+              background: "#ffffff",
+              boxShadow: "0 24px 64px rgba(0,0,0,0.45)",
+              lineHeight: 0,
+            }}
+          >
+            <QRCodeSVG
+              value={joinUrl}
+              size={cotePx}
+              level="M"
+              marginSize={2}
+              bgColor="#ffffff"
+              fgColor="#0f172a"
+            />
+          </div>
         </div>
       ) : null}
     </main>

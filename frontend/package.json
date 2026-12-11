@@ -94,6 +94,7 @@
     "test:create-event-form": "node scripts/test-create-event-form.mjs",
     "test:ux-lot2-create-event": "node scripts/test-ux-lot2-create-event.mjs",
     "test:public-test-participation-ui": "node scripts/test-public-test-participation-ui.mjs",
+    "test:partage-test-public": "node scripts/test-partage-test-public-distinction.mjs",
     "test:ux-lot3-landing-feed": "node scripts/test-ux-lot3-landing-feed.mjs",
     "test:ux-lot4-regie-flow": "node scripts/test-ux-lot4-regie-flow.mjs",
     "test:ux-lot5-mes-discover": "node scripts/test-ux-lot5-mes-discover.mjs",
