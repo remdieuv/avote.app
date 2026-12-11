@@ -241,6 +241,7 @@ test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async (
     parseDiscoverSearchParams,
   } = await import("../lib/discoverUrlState.js");
   const {
+    clearDiscoverReturnHref,
     rememberDiscoverReturnHref,
     readDiscoverReturnHref,
     sanitizeDiscoverReturnHref,
@@ -287,10 +288,22 @@ test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async (
     sessionStorage: {
       setItem: (k, v) => mem.set(k, String(v)),
       getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      removeItem: (k) => {
+        mem.delete(k);
+      },
     },
   };
   rememberDiscoverReturnHref("/discover?theme=sport&favorites=1");
   assert.equal(readDiscoverReturnHref(), "/discover?theme=sport&favorites=1");
+  // Lot B ter — recherches successives écrasent l’ancienne mémorisation.
+  rememberDiscoverReturnHref("/discover?q=beta&city=Lyon");
+  assert.equal(readDiscoverReturnHref(), "/discover?q=beta&city=Lyon");
+  rememberDiscoverReturnHref("/discover?q=gamma");
+  assert.equal(readDiscoverReturnHref(), "/discover?q=gamma");
+  clearDiscoverReturnHref();
+  assert.equal(readDiscoverReturnHref(), "/discover");
+  rememberDiscoverReturnHref("/discover");
+  assert.equal(readDiscoverReturnHref(), "/discover");
   delete globalThis.window;
 
   const client = readFileSync(
@@ -301,6 +314,10 @@ test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async (
   assert.match(client, /Réinitialiser les filtres/);
   assert.match(client, /av-discover-themes-chevron/);
   assert.match(client, /rememberDiscoverReturnHref/);
+  assert.match(client, /clearDiscoverReturnHref/);
+  assert.match(client, /persistReturnHrefNow/);
+  assert.match(client, /useLayoutEffect/);
+  assert.match(client, /onNavigateToMiniSite/);
   assert.match(client, /favoritesOnly/);
   assert.match(client, /THEMES_MOBILE_MQ/);
   // Desktop thèmes inchangés (wrap + pas de chevrons)
@@ -313,6 +330,13 @@ test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async (
     /@media \(min-width: 800px\)\s*\{[\s\S]*?\.av-discover-themes-chevron\s*\{[\s\S]*?display:\s*none\s*!important/,
   );
 
+  const card = readFileSync(
+    join(root, "components/discover/DiscoverEventCard.jsx"),
+    "utf8",
+  );
+  assert.match(card, /onNavigateToMiniSite/);
+  assert.match(card, /persistReturnBeforeMiniSite/);
+
   const shell = readFileSync(
     join(root, "components/minisite/MiniSiteShell.jsx"),
     "utf8",
@@ -322,6 +346,8 @@ test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async (
   assert.match(shell, /ms-footer-discover/);
   assert.match(shell, /← Retour aux événements/);
   assert.match(shell, /data-testid=["']ms-discover-back["']/);
+  assert.match(shell, /data-testid=["']ms-footer-discover["']/);
+  assert.match(shell, /useLayoutEffect/);
   // Lien retour au-dessus du bandeau (compact ou hero enfants), hors header global.
   const backIdx = shell.indexOf('data-testid="ms-discover-back"');
   const compactIdx = shell.indexOf("<MiniSiteCompactBanner");
@@ -336,6 +362,11 @@ test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async (
     footerLinkIdx > childrenIdx,
     "pied « Tous les événements » conservé",
   );
+  // Haut et pied partagent la même variable d’état discoverReturnHref.
+  const footerTestIdIdx = shell.indexOf('data-testid="ms-footer-discover"');
+  assert.ok(footerTestIdIdx > childrenIdx, "footer testid après contenu");
+  const hrefMatches = shell.match(/href=\{discoverReturnHref\}/g) || [];
+  assert.equal(hrefMatches.length, 2, "même href haut + pied");
   assert.doesNotMatch(
     readFileSync(join(root, "components/event/EventLandingNav.jsx"), "utf8"),
     /Retour aux événements/,

@@ -1,12 +1,22 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import { DiscoverEventCard } from "@/components/discover/DiscoverEventCard";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
-import { rememberDiscoverReturnHref } from "@/lib/discoverReturn";
+import {
+  clearDiscoverReturnHref,
+  rememberDiscoverReturnHref,
+} from "@/lib/discoverReturn";
 import {
   DISCOVER_ACCENT,
   DISCOVER_CATEGORY_TABS,
@@ -129,10 +139,14 @@ function DiscoverPageClientInner() {
     return () => clearTimeout(t);
   }, [city]);
 
+  // Lot B ter — mémorisation découplée de la sync URL (évite href obsolète).
+  useLayoutEffect(() => {
+    rememberDiscoverReturnHref(currentDiscoverHref);
+  }, [currentDiscoverHref]);
+
   useEffect(() => {
     if (skipUrlWriteRef.current) {
       skipUrlWriteRef.current = false;
-      rememberDiscoverReturnHref(lastWrittenHrefRef.current);
       return;
     }
     const href = discoverHrefFromParams(
@@ -146,7 +160,6 @@ function DiscoverPageClientInner() {
     );
     if (href === lastWrittenHrefRef.current) return;
     lastWrittenHrefRef.current = href;
-    rememberDiscoverReturnHref(href);
     router.replace(href, { scroll: false });
   }, [category, qDebounced, cityDebounced, theme, favoritesOnly, router]);
 
@@ -155,7 +168,6 @@ function DiscoverPageClientInner() {
     const href = discoverHrefFromParams(buildDiscoverSearchParams(next));
     if (href === lastWrittenHrefRef.current) return;
     lastWrittenHrefRef.current = href;
-    rememberDiscoverReturnHref(href);
     setCategory(next.category);
     setQ(next.q);
     setQDebounced(next.q);
@@ -164,6 +176,20 @@ function DiscoverPageClientInner() {
     setTheme(next.theme);
     setFavoritesOnly(next.favorites);
   }, [searchParams]);
+
+  /** Snapshot synchrone des filtres actifs juste avant d’ouvrir un mini-site. */
+  const persistReturnHrefNow = useCallback(() => {
+    const href = discoverHrefFromParams(
+      buildDiscoverSearchParams({
+        category,
+        q: qDebounced,
+        city: cityDebounced,
+        theme,
+        favorites: favoritesOnly,
+      }),
+    );
+    rememberDiscoverReturnHref(href);
+  }, [category, qDebounced, cityDebounced, theme, favoritesOnly]);
 
   useEffect(() => {
     let cancelled = false;
@@ -443,6 +469,8 @@ function DiscoverPageClientInner() {
   );
 
   const resetFilters = useCallback(() => {
+    clearDiscoverReturnHref();
+    rememberDiscoverReturnHref("/discover");
     setCategory("all");
     setQ("");
     setQDebounced("");
@@ -722,6 +750,7 @@ function DiscoverPageClientInner() {
                   isFavorite={Boolean(ev.isFavorite)}
                   favoriteBusy={favoriteBusyId === ev.id}
                   onToggleFavorite={toggleFavorite}
+                  onNavigateToMiniSite={persistReturnHrefNow}
                 />
               ))}
             </div>
@@ -753,6 +782,7 @@ function DiscoverPageClientInner() {
                 isFavorite={Boolean(ev.isFavorite)}
                 favoriteBusy={favoriteBusyId === ev.id}
                 onToggleFavorite={toggleFavorite}
+                onNavigateToMiniSite={persistReturnHrefNow}
               />
             ))}
           </div>
