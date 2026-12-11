@@ -147,14 +147,29 @@ function parseDiscoverOffset(raw) {
 }
 
 /**
+ * @param {unknown} raw
+ * @returns {boolean}
+ */
+function parseDiscoverFavoritesFlag(raw) {
+  if (raw === true || raw === 1) return true;
+  const v = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  return v === "1" || v === "true" || v === "yes" || v === "on";
+}
+
+/**
  * Construit le filtre Prisma + post-filtre catégorie pour Discover.
  * Les privés ne sont jamais inclus (visibility PUBLIC obligatoire).
+ * Favoris : intersection optionnelle via `favoriteUserId` (Lot B parcours).
  *
  * @param {{
  *   category?: unknown;
  *   q?: unknown;
  *   city?: unknown;
  *   theme?: unknown;
+ *   favorites?: unknown;
+ *   favoriteUserId?: unknown;
  *   now?: Date;
  * }} query
  * @returns {{
@@ -165,6 +180,7 @@ function parseDiscoverOffset(raw) {
  *   q: string;
  *   city: string | null;
  *   themeRef: string | null;
+ *   favorites: boolean;
  *   now: Date;
  * } | {
  *   ok: false;
@@ -210,6 +226,20 @@ function buildDiscoverEventsQuery(query) {
 
   const q =
     typeof query?.q === "string" ? query.q.trim().slice(0, 120) : "";
+  const favorites = parseDiscoverFavoritesFlag(query?.favorites);
+  const favoriteUserId =
+    typeof query?.favoriteUserId === "string"
+      ? query.favoriteUserId.trim()
+      : "";
+
+  if (favorites && !favoriteUserId) {
+    return {
+      ok: false,
+      status: 401,
+      error: "Connexion requise pour filtrer vos favoris.",
+      code: "AUTH_REQUIRED_FAVORITES",
+    };
+  }
 
   /** @type {Record<string, unknown>} */
   const prismaWhere = {
@@ -290,6 +320,23 @@ function buildDiscoverEventsQuery(query) {
     }
   }
 
+  // Lot B — intersection favoris (événements encore PUBLIC via where de base).
+  if (favorites && favoriteUserId) {
+    const favFilter = {
+      eventFavorites: { some: { userId: favoriteUserId } },
+    };
+    if (prismaWhere.AND) {
+      prismaWhere.AND = [
+        ...(Array.isArray(prismaWhere.AND)
+          ? prismaWhere.AND
+          : [prismaWhere.AND]),
+        favFilter,
+      ];
+    } else {
+      prismaWhere.AND = [favFilter];
+    }
+  }
+
   return {
     ok: true,
     category: categoryParsed ?? null,
@@ -298,6 +345,7 @@ function buildDiscoverEventsQuery(query) {
     q,
     city: cityNorm ?? null,
     themeRef: themeRef ?? null,
+    favorites,
     now,
   };
 }
@@ -462,6 +510,7 @@ module.exports = {
   isEventReallyLaunched,
   resolveDiscoverCategory,
   parseDiscoverCategory,
+  parseDiscoverFavoritesFlag,
   parseDiscoverLimit,
   parseDiscoverOffset,
   buildDiscoverEventsQuery,

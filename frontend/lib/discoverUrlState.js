@@ -1,6 +1,7 @@
 /**
- * Persistence URL des filtres Découvrir (Lot 5 + Lot A onglet Tous).
- * Params : category | q | city | theme — category omise = Tous.
+ * Persistence URL des filtres Découvrir (Lot 5 + Lot A onglet Tous + Lot B favoris).
+ * Params : category | q | city | theme | favorites — category omise = Tous ;
+ * favorites=1 uniquement si actif.
  */
 
 import {
@@ -9,12 +10,25 @@ import {
 } from "./discoverUi.js";
 
 /**
+ * @param {unknown} raw
+ * @returns {boolean}
+ */
+export function parseDiscoverFavoritesFlag(raw) {
+  if (raw === true || raw === 1) return true;
+  const v = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  return v === "1" || v === "true" || v === "yes" || v === "on";
+}
+
+/**
  * @param {URLSearchParams | { get?: (k: string) => string | null } | null | undefined} sp
  * @returns {{
  *   category: "all"|"upcoming"|"live"|"finished";
  *   q: string;
  *   city: string;
  *   theme: string;
+ *   favorites: boolean;
  * }}
  */
 export function parseDiscoverSearchParams(sp) {
@@ -24,14 +38,13 @@ export function parseDiscoverSearchParams(sp) {
     return "";
   };
   const rawCat = get("category").trim();
-  const cat = rawCat
-    ? normalizeDiscoverTab(rawCat)
-    : "all";
+  const cat = rawCat ? normalizeDiscoverTab(rawCat) : "all";
   return {
     category: cat,
     q: get("q").trim(),
     city: get("city").trim(),
     theme: get("theme").trim(),
+    favorites: parseDiscoverFavoritesFlag(get("favorites")),
   };
 }
 
@@ -41,6 +54,7 @@ export function parseDiscoverSearchParams(sp) {
  *   q?: unknown;
  *   city?: unknown;
  *   theme?: unknown;
+ *   favorites?: unknown;
  * }} state
  * @returns {URLSearchParams}
  */
@@ -58,6 +72,9 @@ export function buildDiscoverSearchParams(state = {}) {
   if (q) params.set("q", q);
   if (city) params.set("city", city);
   if (theme) params.set("theme", theme);
+  if (parseDiscoverFavoritesFlag(state.favorites)) {
+    params.set("favorites", "1");
+  }
   return params;
 }
 
@@ -68,4 +85,24 @@ export function buildDiscoverSearchParams(state = {}) {
 export function discoverHrefFromParams(params) {
   const qs = params?.toString?.() || "";
   return qs ? `/discover?${qs}` : "/discover";
+}
+
+/**
+ * Filtre « actif » pour afficher le reset (hors défaut Tous sans critère).
+ * @param {{
+ *   category?: unknown;
+ *   q?: unknown;
+ *   city?: unknown;
+ *   theme?: unknown;
+ *   favorites?: unknown;
+ * }} state
+ */
+export function hasActiveDiscoverFilters(state = {}) {
+  const tab = normalizeDiscoverTab(state.category);
+  if (tab !== "all") return true;
+  if (String(state.q || "").trim()) return true;
+  if (String(state.city || "").trim()) return true;
+  if (String(state.theme || "").trim()) return true;
+  if (parseDiscoverFavoritesFlag(state.favorites)) return true;
+  return false;
 }

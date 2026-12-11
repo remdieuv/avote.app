@@ -114,6 +114,7 @@ const {
   filterDiscoverRowsByCategory,
   validateEventThemes,
   mapDiscoverEventCard,
+  parseDiscoverFavoritesFlag,
   parseDiscoverLimit,
   parseDiscoverOffset,
 } = require("./lib/discoverEvents");
@@ -2685,11 +2686,14 @@ app.get("/discover/themes", async (_req, res) => {
  */
 app.get("/discover/events", optionalAuth, async (req, res) => {
   try {
+    const favoritesFlag = parseDiscoverFavoritesFlag(req.query.favorites);
     const built = buildDiscoverEventsQuery({
       category: req.query.category,
       q: req.query.q,
       city: req.query.city,
       theme: req.query.theme,
+      favorites: favoritesFlag,
+      favoriteUserId: favoritesFlag ? req.userId : null,
     });
     if (!built.ok) {
       return res.status(built.status).json({
@@ -2822,6 +2826,7 @@ app.get("/discover/events", optionalAuth, async (req, res) => {
         q: built.q || null,
         city: built.city,
         theme: built.themeRef,
+        favorites: Boolean(built.favorites),
       },
     });
   } catch (e) {

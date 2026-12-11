@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EventLandingNav } from "@/components/event/EventLandingNav";
 import { MiniSiteCompactBanner } from "@/components/minisite/MiniSiteCompactBanner";
+import { readDiscoverReturnHref } from "@/lib/discoverReturn";
 import {
   miniSiteTabHref,
   resolveMiniSiteAccent,
@@ -45,6 +46,11 @@ export function MiniSiteShell({
   const activeTabRef = useRef(/** @type {HTMLElement | null} */ (null));
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [discoverReturnHref, setDiscoverReturnHref] = useState("/discover");
+
+  useEffect(() => {
+    setDiscoverReturnHref(readDiscoverReturnHref());
+  }, []);
 
   const updateScrollHints = useCallback(() => {
     const nav = tabsNavRef.current;
@@ -227,6 +233,19 @@ export function MiniSiteShell({
           text-decoration: none;
         }
         .ms-footer-brand a:hover { color: var(--ms-accent, #0f766e); }
+        .ms-footer-discover {
+          display: block;
+          margin: 0 auto 0.65rem;
+          color: #94a3b8;
+          font-weight: 650;
+          font-size: 0.8rem;
+          text-decoration: none;
+        }
+        .ms-footer-discover:hover {
+          color: var(--ms-accent, #0f766e);
+          text-decoration: underline;
+          text-underline-offset: 2px;
+        }
       `}</style>
 
       <EventLandingNav />
@@ -286,6 +305,13 @@ export function MiniSiteShell({
       {children}
 
       <footer className="ms-footer-brand">
+        <Link
+          href={discoverReturnHref}
+          prefetch={false}
+          className="ms-footer-discover"
+        >
+          Tous les événements
+        </Link>
         Propulsé par{" "}
         <Link href="/" prefetch={false}>
           AVOTE

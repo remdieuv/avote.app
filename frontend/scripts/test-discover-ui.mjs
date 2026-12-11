@@ -214,6 +214,7 @@ test("Lot 5 — persistence URL Discover (helpers + client)", async () => {
   );
   assert.equal(parsed.category, "live");
   assert.equal(parsed.city, "Paris");
+  assert.equal(parsed.favorites, false);
   assert.equal(
     discoverHrefFromParams(buildDiscoverSearchParams(parsed)),
     "/discover?category=live&city=Paris",
@@ -229,6 +230,96 @@ test("Lot 5 — persistence URL Discover (helpers + client)", async () => {
   );
   assert.match(client, /discoverUrlState/);
   assert.match(client, /router\.replace/);
+});
+
+test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async () => {
+  const {
+    buildDiscoverSearchParams,
+    discoverHrefFromParams,
+    hasActiveDiscoverFilters,
+    parseDiscoverFavoritesFlag,
+    parseDiscoverSearchParams,
+  } = await import("../lib/discoverUrlState.js");
+  const {
+    rememberDiscoverReturnHref,
+    readDiscoverReturnHref,
+    sanitizeDiscoverReturnHref,
+  } = await import("../lib/discoverReturn.js");
+
+  assert.equal(parseDiscoverFavoritesFlag("1"), true);
+  assert.equal(parseDiscoverFavoritesFlag("0"), false);
+  assert.equal(
+    hasActiveDiscoverFilters({ category: "all", q: "", city: "", theme: "" }),
+    false,
+  );
+  assert.equal(
+    hasActiveDiscoverFilters({ category: "live" }),
+    true,
+  );
+  assert.equal(
+    hasActiveDiscoverFilters({ favorites: true }),
+    true,
+  );
+  assert.equal(
+    discoverHrefFromParams(
+      buildDiscoverSearchParams({
+        category: "all",
+        q: "quiz",
+        city: "Lyon",
+        theme: "sport",
+        favorites: true,
+      }),
+    ),
+    "/discover?q=quiz&city=Lyon&theme=sport&favorites=1",
+  );
+  assert.equal(
+    parseDiscoverSearchParams(
+      new URLSearchParams("favorites=true&theme=sport"),
+    ).favorites,
+    true,
+  );
+
+  assert.equal(sanitizeDiscoverReturnHref("/discover?city=Paris"), "/discover?city=Paris");
+  assert.equal(sanitizeDiscoverReturnHref("https://evil.example/phish"), null);
+  assert.equal(sanitizeDiscoverReturnHref("/admin"), null);
+  const mem = new Map();
+  globalThis.window = {
+    sessionStorage: {
+      setItem: (k, v) => mem.set(k, String(v)),
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    },
+  };
+  rememberDiscoverReturnHref("/discover?theme=sport&favorites=1");
+  assert.equal(readDiscoverReturnHref(), "/discover?theme=sport&favorites=1");
+  delete globalThis.window;
+
+  const client = readFileSync(
+    join(root, "components/discover/DiscoverPageClient.jsx"),
+    "utf8",
+  );
+  assert.match(client, /Uniquement favoris/);
+  assert.match(client, /Réinitialiser les filtres/);
+  assert.match(client, /av-discover-themes-chevron/);
+  assert.match(client, /rememberDiscoverReturnHref/);
+  assert.match(client, /favoritesOnly/);
+  assert.match(client, /THEMES_MOBILE_MQ/);
+  // Desktop thèmes inchangés (wrap + pas de chevrons)
+  assert.match(
+    client,
+    /@media \(min-width: 800px\)\s*\{[\s\S]*?\.av-discover-themes\s*\{[\s\S]*?flex-wrap:\s*wrap/,
+  );
+  assert.match(
+    client,
+    /@media \(min-width: 800px\)\s*\{[\s\S]*?\.av-discover-themes-chevron\s*\{[\s\S]*?display:\s*none\s*!important/,
+  );
+
+  const shell = readFileSync(
+    join(root, "components/minisite/MiniSiteShell.jsx"),
+    "utf8",
+  );
+  assert.match(shell, /Tous les événements/);
+  assert.match(shell, /readDiscoverReturnHref/);
+  assert.match(shell, /ms-footer-discover/);
 });
 
 if (failed > 0) {
