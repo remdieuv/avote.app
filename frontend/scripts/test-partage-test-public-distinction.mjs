@@ -46,10 +46,17 @@ test("composant blocs Partage exporté", () => {
   assert.match(blocks, /RegieLiensDiffusionCompact/);
   assert.match(blocks, /openLabel = "Ouvrir"/);
   assert.match(blocks, /copyLabel = "Copier le lien"/);
-  assert.match(blocks, /Export QR officiel/);
+  assert.match(blocks, /Téléchargements QR|Export QR officiel/);
   assert.match(blocks, /QR miroir textile/);
-  assert.match(blocks, /Usage : \{usageLabel\}/);
   assert.match(blocks, /Ma salle \(TEST\)|Ma salle \(PUBLIC\)/);
+  assert.match(blocks, /data-qr-path="join"/);
+});
+
+test("pas de sélecteur permanent Ma salle / Vote direct au-dessus du QR", () => {
+  assert.doesNotMatch(blocks, /aria-pressed=\{mode === "join"\}/);
+  assert.doesNotMatch(blocks, /setMode\("vote"\)/);
+  assert.doesNotMatch(blocks, /Usage : \{usageLabel\}/);
+  assert.match(blocks, /QR \{salleLabel\}/);
 });
 
 test("libellés CTA TEST / PUBLIC dans la régie", () => {
@@ -59,18 +66,25 @@ test("libellés CTA TEST / PUBLIC dans la régie", () => {
   assert.match(page, /Copier le lien public/);
 });
 
-test("SidebarPartageDroit : dual blocs MODE TEST", () => {
+test("SidebarPartageDroit : dual blocs MODE TEST + dépliables fermés", () => {
   assert.match(page, /function SidebarPartageDroit/);
   assert.match(page, /partage-bloc-repetition/);
   assert.match(page, /partage-bloc-public/);
   assert.match(page, /Répétition privée/);
   assert.match(page, /Participation publique/);
-  assert.match(page, /Ne pas diffuser au public/);
-  assert.match(page, /QR code officiel à diffuser/);
+  assert.match(page, /Ne pas diffuser/);
+  assert.match(page, /QR officiel/);
   assert.match(page, /En attente du lancement/);
   assert.match(page, /hasRehearsal/);
   assert.match(page, /showExports=\{false\}/);
   assert.match(page, /showExports\b/);
+  assert.match(page, /Liens et diffusion TEST/);
+  assert.match(page, /Liens et diffusion PUBLIC/);
+  assert.match(page, /partage-details-diffusion-test/);
+  assert.match(page, /partage-details-diffusion-public/);
+  assert.match(page, /PartageLiensDiffusionDetails/);
+  assert.match(page, /includeJoin=\{false\}/);
+  assert.match(page, /includeVote/);
 });
 
 test("PanneauQrParticipant wrapper conserve le nom", () => {
@@ -122,6 +136,12 @@ test("QR officiel = sans reh ; répétition = avec reh", () => {
   assert.match(page, /rehearsalToken=\{null\}/);
   assert.match(page, /accessTone="public"/);
   assert.match(page, /accessTone="test"/);
+});
+
+test("Vote direct conservé dans les dépliables (pas de suppression)", () => {
+  assert.match(blocks, /Vote direct \(TEST\)|Vote direct/);
+  assert.match(blocks, /includeVote/);
+  assert.match(blocks, /pathVote/);
 });
 
 test("mini-site / annuaire : pas de jeton répétition", () => {

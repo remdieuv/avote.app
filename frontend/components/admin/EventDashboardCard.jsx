@@ -10,7 +10,7 @@ import {
   TelecommandeQrModal,
 } from "@/components/admin/TelecommandeQrModal";
 import { EVENT_PAGE_NAV_SHORT_EMOJI } from "@/lib/eventPageLabels";
-import { isPublicVisibility } from "@/lib/eventVisibility";
+import { resolvePublicationVisibilityStatus } from "@/lib/eventDiscoverMeta";
 import { landingAdminHref } from "@/lib/landingAdminSections";
 import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
 
@@ -38,6 +38,7 @@ import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
  *     startsAt?: string | null;
  *     primaryThemeId?: string | null;
  *     secondaryThemeId?: string | null;
+ *     discoverEligible?: boolean;
  *     _localOnly?: boolean;
  *   };
  *   featured?: boolean;
@@ -47,6 +48,7 @@ import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
  *   onDuplicate?: (eventId: string) => void;
  *   onDelete?: (eventId: string) => void;
  *   onRename?: (eventId: string, title: string) => Promise<void>;
+ *   organizerProfiles?: Array<{ id?: string; isPublic?: boolean } | null> | null;
  * }} props
  */
 const EVENT_TITLE_MAX_LEN = 200;
@@ -60,6 +62,7 @@ export function EventDashboardCard({
   onDuplicate,
   onDelete,
   onRename,
+  organizerProfiles = null,
 }) {
   const ev = event;
   const ux = getEventUxState(ev);
@@ -83,8 +86,17 @@ export function EventDashboardCard({
   const isLiveUx = ux.key === "voting";
   const canRename = Boolean(onRename) && !ev._localOnly && Boolean(ev.id);
   const canShowTelecommandeQr = !ev._localOnly && Boolean(ev.id);
-  const isPublic = isPublicVisibility(ev.visibility);
-  const visibilityLabel = isPublic ? "Public" : "Privé";
+  const publication = resolvePublicationVisibilityStatus({
+    visibility: ev.visibility,
+    startsAt: ev.startsAt,
+    primaryThemeId: ev.primaryThemeId,
+    organizerProfileId: ev.organizerProfileId,
+    profiles: organizerProfiles,
+    discoverEligible: ev.discoverEligible,
+  });
+  const isPublic = publication.key !== "private";
+  const isPublicIncomplete = publication.key === "public-incomplete";
+  const visibilityLabel = publication.label;
   const generalConfigHref = landingAdminHref(ev.id, "general");
   /** Aligné backend create-topup-session : réel + non terminé (avant/après saturation). */
   const canTopupCapacity =
@@ -487,8 +499,19 @@ export function EventDashboardCard({
           <span
             className="avote-event-visibility-badge"
             data-testid="event-card-visibility-badge"
-            data-visibility={isPublic ? "public" : "private"}
-            title={visibilityLabel}
+            data-visibility={
+              publication.key === "private"
+                ? "private"
+                : publication.key === "public-incomplete"
+                  ? "public-incomplete"
+                  : "public"
+            }
+            data-publication-status={publication.key}
+            title={
+              isPublicIncomplete
+                ? "Public — conditions annuaire à compléter"
+                : visibilityLabel
+            }
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -499,13 +522,21 @@ export function EventDashboardCard({
               textTransform: "uppercase",
               padding: "0.32rem 0.58rem",
               borderRadius: "999px",
-              border: isPublic
-                ? "1px solid rgba(22, 163, 74, 0.35)"
-                : "1px solid rgba(100, 116, 139, 0.35)",
-              background: isPublic
-                ? "rgba(22, 163, 74, 0.12)"
-                : "rgba(100, 116, 139, 0.12)",
-              color: isPublic ? "#166534" : "#475569",
+              border: isPublicIncomplete
+                ? "1px solid rgba(245, 158, 11, 0.45)"
+                : isPublic
+                  ? "1px solid rgba(22, 163, 74, 0.35)"
+                  : "1px solid rgba(100, 116, 139, 0.35)",
+              background: isPublicIncomplete
+                ? "rgba(245, 158, 11, 0.14)"
+                : isPublic
+                  ? "rgba(22, 163, 74, 0.12)"
+                  : "rgba(100, 116, 139, 0.12)",
+              color: isPublicIncomplete
+                ? "#92400e"
+                : isPublic
+                  ? "#166534"
+                  : "#475569",
             }}
           >
             {isPublic ? <GlobeIcon /> : <LockIcon />}
@@ -561,6 +592,54 @@ export function EventDashboardCard({
           >
             {dateSummary}
           </p>
+          {isPublicIncomplete && !ev._localOnly ? (
+            <div
+              data-testid="event-card-publish-gaps-collapsed"
+              style={{
+                marginTop: "0.2rem",
+                padding: "0.45rem 0.55rem",
+                borderRadius: "8px",
+                border: "1px solid rgba(245, 158, 11, 0.4)",
+                background: "rgba(255, 251, 235, 0.9)",
+              }}
+            >
+              <p
+                style={{
+                  margin: "0 0 0.25rem",
+                  fontSize: "0.74rem",
+                  fontWeight: 750,
+                  color: "#92400e",
+                }}
+              >
+                Pour l’annuaire, il manque :
+              </p>
+              <ul
+                style={{
+                  margin: "0 0 0.4rem",
+                  paddingLeft: "1rem",
+                  fontSize: "0.72rem",
+                  color: "#92400e",
+                  lineHeight: 1.35,
+                }}
+              >
+                {publication.gaps.map((g) => (
+                  <li key={g}>{g}</li>
+                ))}
+              </ul>
+              <Link
+                href={generalConfigHref}
+                data-testid="event-card-edit-info-link-collapsed"
+                style={{
+                  fontSize: "0.74rem",
+                  fontWeight: 750,
+                  color: "#b45309",
+                  textDecoration: "underline",
+                }}
+              >
+                Compléter dans la config
+              </Link>
+            </div>
+          ) : null}
           {participantsSummary || votesSummary ? (
             <p
               style={{
@@ -600,8 +679,12 @@ export function EventDashboardCard({
             margin: "0 0 0.85rem",
             padding: "0.7rem 0.75rem 0.75rem",
             borderRadius: "10px",
-            border: "1px solid #e2e8f0",
-            background: "#f8fafc",
+            border: isPublicIncomplete
+              ? "1px solid rgba(245, 158, 11, 0.4)"
+              : "1px solid #e2e8f0",
+            background: isPublicIncomplete
+              ? "rgba(255, 251, 235, 0.85)"
+              : "#f8fafc",
           }}
         >
           <h3
@@ -628,6 +711,25 @@ export function EventDashboardCard({
             Retrouvez les informations générales et les paramètres de visibilité
             de votre événement dans la configuration du mini-site.
           </p>
+          {isPublicIncomplete ? (
+            <div
+              data-testid="event-card-publish-gaps"
+              style={{
+                margin: "0 0 0.55rem",
+                fontSize: "0.74rem",
+                color: "#92400e",
+              }}
+            >
+              <p style={{ margin: "0 0 0.25rem", fontWeight: 750 }}>
+                Pour apparaître dans l’annuaire AVOTE, il manque :
+              </p>
+              <ul style={{ margin: 0, paddingLeft: "1rem" }}>
+                {publication.gaps.map((g) => (
+                  <li key={g}>{g}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <Link
             href={generalConfigHref}
             data-testid="event-card-edit-info-link"
@@ -636,11 +738,13 @@ export function EventDashboardCard({
               alignItems: "center",
               fontSize: "0.8rem",
               fontWeight: 750,
-              color: "#1d4ed8",
+              color: isPublicIncomplete ? "#b45309" : "#1d4ed8",
               textDecoration: "none",
             }}
           >
-            Modifier les informations de l’événement
+            {isPublicIncomplete
+              ? "Compléter la configuration"
+              : "Modifier les informations de l’événement"}
           </Link>
         </div>
       ) : null}
