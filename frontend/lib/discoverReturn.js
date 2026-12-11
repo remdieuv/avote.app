@@ -1,5 +1,5 @@
 /**
- * Discover Lot B — conserver les filtres au retour depuis un mini-site.
+ * Discover Lot B / B ter — conserver les filtres au retour depuis un mini-site.
  * sessionStorage (même onglet) ; fallback /discover si absent ou invalide.
  */
 
@@ -43,6 +43,18 @@ export function rememberDiscoverReturnHref(href) {
   if (!safe) return;
   try {
     window.sessionStorage.setItem(DISCOVER_RETURN_STORAGE_KEY, safe);
+  } catch {
+    /* quota / mode privé */
+  }
+}
+
+/**
+ * Efface la mémorisation (retour sans filtre → /discover).
+ */
+export function clearDiscoverReturnHref() {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(DISCOVER_RETURN_STORAGE_KEY);
   } catch {
     /* quota / mode privé */
   }

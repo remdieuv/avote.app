@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EventLandingNav } from "@/components/event/EventLandingNav";
 import { MiniSiteCompactBanner } from "@/components/minisite/MiniSiteCompactBanner";
 import { readDiscoverReturnHref } from "@/lib/discoverReturn";
@@ -46,9 +46,10 @@ export function MiniSiteShell({
   const activeTabRef = useRef(/** @type {HTMLElement | null} */ (null));
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  // Même href pour le lien haut et le pied — snapshot lu à l’ouverture du mini-site.
   const [discoverReturnHref, setDiscoverReturnHref] = useState("/discover");
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setDiscoverReturnHref(readDiscoverReturnHref());
   }, []);
 
@@ -341,6 +342,7 @@ export function MiniSiteShell({
           href={discoverReturnHref}
           prefetch={false}
           className="ms-footer-discover"
+          data-testid="ms-footer-discover"
         >
           Tous les événements
         </Link>

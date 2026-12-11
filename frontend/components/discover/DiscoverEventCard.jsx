@@ -19,6 +19,7 @@ import {
  *   isFavorite?: boolean;
  *   favoriteBusy?: boolean;
  *   onToggleFavorite?: (event: Record<string, any>) => void;
+ *   onNavigateToMiniSite?: () => void;
  *   compact?: boolean;
  * }} props
  */
@@ -27,6 +28,7 @@ export function DiscoverEventCard({
   isFavorite = false,
   favoriteBusy = false,
   onToggleFavorite,
+  onNavigateToMiniSite,
   compact = false,
 }) {
   const cat = normalizeDiscoverCategory(event?.discoverCategory);
@@ -63,6 +65,9 @@ export function DiscoverEventCard({
       ? organizer.imageUrl.trim()
       : null;
   const favorited = Boolean(isFavorite || event?.isFavorite || event?.favorited);
+  const persistReturnBeforeMiniSite = () => {
+    if (typeof onNavigateToMiniSite === "function") onNavigateToMiniSite();
+  };
 
   const badgeBg =
     cat === "live" ? "#dc2626" : cat === "upcoming" ? "#0f172a" : "#94a3b8";
@@ -142,6 +147,7 @@ export function DiscoverEventCard({
           <Link
             href={landingHref}
             aria-label={`Ouvrir le mini-site — ${event?.title || "événement"}`}
+            onClick={persistReturnBeforeMiniSite}
             style={{ display: "block", width: "100%", height: "100%" }}
           >
             {coverInner}
@@ -228,7 +234,11 @@ export function DiscoverEventCard({
         }}
       >
         {landingHref ? (
-          <Link href={landingHref} style={{ textDecoration: "none", color: "inherit" }}>
+          <Link
+            href={landingHref}
+            onClick={persistReturnBeforeMiniSite}
+            style={{ textDecoration: "none", color: "inherit" }}
+          >
             {titleNode}
           </Link>
         ) : (
@@ -371,6 +381,11 @@ export function DiscoverEventCard({
           {primary ? (
             <Link
               href={primary.href}
+              onClick={
+                landingHref && primary.href === landingHref
+                  ? persistReturnBeforeMiniSite
+                  : undefined
+              }
               style={
                 cat === "live" && primary.label === "Participer"
                   ? btnPrimary
@@ -386,7 +401,15 @@ export function DiscoverEventCard({
             </span>
           )}
           {secondary ? (
-            <Link href={secondary.href} style={btnGhostText}>
+            <Link
+              href={secondary.href}
+              onClick={
+                landingHref && secondary.href === landingHref
+                  ? persistReturnBeforeMiniSite
+                  : undefined
+              }
+              style={btnGhostText}
+            >
               {secondary.label}
             </Link>
           ) : null}
