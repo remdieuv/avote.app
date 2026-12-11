@@ -246,6 +246,29 @@ export function MiniSiteShell({
           text-decoration: underline;
           text-underline-offset: 2px;
         }
+        .ms-discover-back {
+          display: block;
+          max-width: ${marketingContentMaxWidth()};
+          margin: 0 auto;
+          padding: 0.65rem 1rem 0.55rem;
+          box-sizing: border-box;
+          color: #64748b;
+          font-size: 0.88rem;
+          font-weight: 650;
+          text-decoration: none;
+          line-height: 1.3;
+        }
+        .ms-discover-back:hover {
+          color: var(--ms-accent, #0f766e);
+          text-decoration: underline;
+          text-underline-offset: 2px;
+        }
+        @media (max-width: 719px) {
+          .ms-discover-back {
+            padding: 0.55rem 0.85rem 0.45rem;
+            font-size: 0.84rem;
+          }
+        }
       `}</style>
 
       <EventLandingNav />
@@ -297,6 +320,15 @@ export function MiniSiteShell({
           </button>
         ) : null}
       </div>
+
+      <Link
+        href={discoverReturnHref}
+        prefetch={false}
+        className="ms-discover-back"
+        data-testid="ms-discover-back"
+      >
+        ← Retour aux événements
+      </Link>
 
       {showCompactBanner ? (
         <MiniSiteCompactBanner payload={landingPayload} />

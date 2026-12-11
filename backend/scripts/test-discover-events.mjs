@@ -246,9 +246,37 @@ test("buildDiscoverEventsQuery favorites exige userId + intersecte", () => {
     and.some(
       (clause) =>
         clause &&
-        clause.eventFavorites &&
-        clause.eventFavorites.some &&
-        clause.eventFavorites.some.userId === "user_abc",
+        clause.favorites &&
+        clause.favorites.some &&
+        clause.favorites.some.userId === "user_abc",
+    ),
+  );
+
+  // Cumul filtres : city + theme + favoris cohabitent ; zéro favori = filtre valide.
+  assert.equal(q.themeRef, "sport");
+  assert.ok(
+    q.prismaWhere.city &&
+      q.prismaWhere.city.equals === "Lyon" &&
+      q.prismaWhere.city.mode === "insensitive",
+  );
+});
+
+test("buildDiscoverEventsQuery favorites seul (sans autres filtres)", () => {
+  const q = buildDiscoverEventsQuery({
+    favorites: true,
+    favoriteUserId: "user_empty",
+    now: NOW,
+  });
+  assert.equal(q.ok, true);
+  assert.equal(q.favorites, true);
+  const and = Array.isArray(q.prismaWhere.AND) ? q.prismaWhere.AND : [];
+  assert.ok(
+    and.some(
+      (clause) =>
+        clause &&
+        clause.favorites &&
+        clause.favorites.some &&
+        clause.favorites.some.userId === "user_empty",
     ),
   );
 });

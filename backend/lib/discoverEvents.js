@@ -321,9 +321,11 @@ function buildDiscoverEventsQuery(query) {
   }
 
   // Lot B — intersection favoris (événements encore PUBLIC via where de base).
+  // Relation Event → EventFavorite = `favorites` (pas `eventFavorites`, côté User).
+  // Zéro favori → `some` ne matche rien → liste vide (200), pas d’erreur.
   if (favorites && favoriteUserId) {
     const favFilter = {
-      eventFavorites: { some: { userId: favoriteUserId } },
+      favorites: { some: { userId: favoriteUserId } },
     };
     if (prismaWhere.AND) {
       prismaWhere.AND = [
