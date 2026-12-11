@@ -160,6 +160,37 @@ test("page discover + bandeau Lot A", () => {
   assert.match(header, /MARKETING_CONTENT_MAX/);
 });
 
+test("Lot A bis — barre 50/25/25, thèmes wrap desktop, scrollbar mobile masquée", () => {
+  const client = readFileSync(
+    join(root, "components/discover/DiscoverPageClient.jsx"),
+    "utf8",
+  );
+  assert.match(
+    client,
+    /grid-template-columns:\s*minmax\(0,\s*2fr\)\s+minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/,
+  );
+  assert.match(
+    client,
+    /Rechercher un événement, un lieu, un mot-clé…/,
+  );
+  assert.match(client, /text-overflow:\s*clip/);
+  assert.match(client, /\.av-discover-themes\s*\{[\s\S]*?scrollbar-width:\s*none/);
+  assert.match(client, /\.av-discover-themes::-webkit-scrollbar/);
+  assert.match(
+    client,
+    /@media \(min-width: 800px\)\s*\{[\s\S]*?\.av-discover-themes\s*\{[\s\S]*?flex-wrap:\s*wrap/,
+  );
+  assert.match(
+    client,
+    /@media \(min-width: 800px\)\s*\{[\s\S]*?\.av-discover-themes\s*\{[\s\S]*?overflow-x:\s*visible/,
+  );
+  // Mobile conserve le scroll H (nowrap + overflow-x auto hors media desktop)
+  assert.match(
+    client,
+    /\.av-discover-themes\s*\{[\s\S]*?flex-wrap:\s*nowrap[\s\S]*?overflow-x:\s*auto/,
+  );
+});
+
 test("carte Discover anatomie Lot A", () => {
   const card = readFileSync(
     join(root, "components/discover/DiscoverEventCard.jsx"),
