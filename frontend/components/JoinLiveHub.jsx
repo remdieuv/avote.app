@@ -63,8 +63,12 @@ import {
   normalizeConsultationModeUi,
 } from "@/lib/consultationMode";
 import {
-  readRehearsalTokenFromSearch,
+  PUBLIC_TEST_PARTICIPATION_LOCKED_CODE,
   REHEARSAL_QUERY_PARAM,
+  isPublicTestLockedHttpResponse,
+  participantFetchInit,
+  resolveRehearsalTokenForSlug,
+  rememberRehearsalToken,
 } from "@/lib/publicTestParticipation";
 
 /**
@@ -263,9 +267,13 @@ export function JoinLiveHub({ slug }) {
   const [previewCustomization, setPreviewCustomization] = useState(null);
 
   const fetchMeta = useCallback(async () => {
+    const reh =
+      typeof window !== "undefined"
+        ? resolveRehearsalTokenForSlug(slug, window.location.search)
+        : null;
     const res = await fetch(
       `${API_URL}/events/slug/${encodeURIComponent(slug)}`,
-      { cache: "no-store", credentials: "include" },
+      participantFetchInit(reh, { cache: "no-store" }),
     );
     if (res.status === 404) {
       setError("Événement introuvable.");
@@ -304,6 +312,36 @@ export function JoinLiveHub({ slug }) {
       setCatalogPolls([]);
       setSelectedSelfServicePollId(null);
       setPreviewCustomization(null);
+      return;
+    }
+    if (res.status === 403) {
+      const lockedBody = await res.json().catch(() => ({}));
+      if (
+        isPublicTestLockedHttpResponse(res.status, lockedBody) ||
+        lockedBody?.code === PUBLIC_TEST_PARTICIPATION_LOCKED_CODE ||
+        lockedBody?.participationLocked === true
+      ) {
+        setError(null);
+        setParticipationLocked(true);
+        setWaitingStartsAt(
+          typeof lockedBody.startsAt === "string" && lockedBody.startsAt.trim()
+            ? lockedBody.startsAt.trim()
+            : null,
+        );
+        setWaitingMessage(
+          typeof lockedBody.message === "string" && lockedBody.message.trim()
+            ? lockedBody.message.trim()
+            : typeof lockedBody.error === "string" && lockedBody.error.trim()
+              ? lockedBody.error.trim()
+              : null,
+        );
+        if (typeof lockedBody.id === "string") setEventId(lockedBody.id);
+        if (typeof lockedBody.title === "string" && lockedBody.title.trim()) {
+          setEventTitle(lockedBody.title.trim());
+        }
+        return;
+      }
+      setError(`Erreur ${res.status}`);
       return;
     }
     if (!res.ok) {
@@ -637,20 +675,22 @@ export function JoinLiveHub({ slug }) {
       try {
         const reh =
           typeof window !== "undefined"
-            ? readRehearsalTokenFromSearch(window.location.search)
+            ? resolveRehearsalTokenForSlug(slug, window.location.search)
             : null;
         if (reh) {
+          rememberRehearsalToken(slug, reh);
           try {
-            await fetch(
+            const unlockRes = await fetch(
               `${API_URL}/events/slug/${encodeURIComponent(slug)}/rehearsal-access`,
-              {
+              participantFetchInit(reh, {
                 method: "POST",
-                credentials: "include",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ token: reh }),
-              },
+              }),
             );
-            if (typeof window !== "undefined") {
+            // Ne retirer ?reh= qu’après succès : le header / sessionStorage
+            // reste la source de vérité même si le cookie cross-site échoue.
+            if (unlockRes.ok && typeof window !== "undefined") {
               const url = new URL(window.location.href);
               if (url.searchParams.has(REHEARSAL_QUERY_PARAM)) {
                 url.searchParams.delete(REHEARSAL_QUERY_PARAM);
@@ -658,7 +698,7 @@ export function JoinLiveHub({ slug }) {
               }
             }
           } catch {
-            /* cookie optionnel — fetchMeta tranchera */
+            /* cookie optionnel — header + fetchMeta tranchent */
           }
         }
         await fetchMeta();
@@ -1013,6 +1053,7 @@ export function JoinLiveHub({ slug }) {
 
   /** Vote / confirmation / CLOSED / RESULTS — dans la Salle, sans quitter `/join`. */
   const embedPollSurface =
+    !participationLocked &&
     !selfServiceHub &&
     shouldEmbedPollSurfaceInRoom({
       uxState: scene,
@@ -1021,6 +1062,7 @@ export function JoinLiveHub({ slug }) {
     });
 
   const embedSelfServicePoll =
+    !participationLocked &&
     selfServiceHub &&
     !roomIsFull &&
     Boolean(selectedSelfServicePollId) &&
@@ -1165,9 +1207,13 @@ export function JoinLiveHub({ slug }) {
             pollId,
             voterSessionId,
           });
+          const reh =
+            typeof window !== "undefined"
+              ? resolveRehearsalTokenForSlug(slug, window.location.search)
+              : null;
           const res = await fetch(
             `${API_URL}/p/${encodeURIComponent(slug)}/contest-status?${qs.toString()}`,
-            { cache: "no-store" },
+            participantFetchInit(reh, { cache: "no-store" }),
           );
           if (!res.ok) continue;
           const body = await res.json().catch(() => null);
@@ -1900,7 +1946,7 @@ export function JoinLiveHub({ slug }) {
               (titre + ancien sous-texte redondant identique).
               En FINISHED : jamais d’eyebrow (contrat resolveJoinFinishedCardContent).
             */}
-            {!isFinishedUx ? (
+            {!isFinishedUx && !participationLocked ? (
               <div
                 className="text-center text-sm opacity-80 mb-2"
                 style={{

@@ -110,8 +110,16 @@ import {
   stateBadgeTypography,
 } from "@/lib/liveStateVisual";
 import { ExperienceHeader } from "@/components/navigation/ExperienceHeader";
+import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 import { useEventMode } from "@/lib/useEventMode";
+import {
+  REHEARSAL_QUERY_PARAM,
+  isPublicTestLockedHttpResponse,
+  participantFetchInit,
+  rememberRehearsalToken,
+  resolveRehearsalTokenForSlug,
+} from "@/lib/publicTestParticipation";
 
 const API_POLLS = `${API_URL}/polls`;
 
@@ -353,6 +361,13 @@ export function PollExperience({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [pollFetch404Slug, setPollFetch404Slug] = useState(false);
+  const [participationLocked, setParticipationLocked] = useState(false);
+  const [waitingStartsAt, setWaitingStartsAt] = useState(
+    /** @type {string | null} */ (null),
+  );
+  const [waitingMessage, setWaitingMessage] = useState(
+    /** @type {string | null} */ (null),
+  );
   const [activePollIdFromSlug, setActivePollIdFromSlug] = useState(
     /** @type {string | null} */ (null),
   );
@@ -443,9 +458,16 @@ export function PollExperience({
     if (slugPublic) evenementInvalideRef.current = false;
 
     try {
+      const reh =
+        typeof window !== "undefined"
+          ? resolveRehearsalTokenForSlug(
+              slugToFetch,
+              window.location.search,
+            )
+          : null;
       const res = await fetch(
         `${API_URL}/events/slug/${encodeURIComponent(slugToFetch)}`,
-        { cache: "no-store" },
+        participantFetchInit(reh, { cache: "no-store" }),
       );
 
       if (res.status === 404) {
@@ -457,11 +479,50 @@ export function PollExperience({
         }
         return;
       }
+      if (res.status === 403) {
+        const lockedBody = await res.json().catch(() => ({}));
+        if (isPublicTestLockedHttpResponse(res.status, lockedBody)) {
+          setParticipationLocked(true);
+          setWaitingStartsAt(
+            typeof lockedBody.startsAt === "string"
+              ? lockedBody.startsAt
+              : null,
+          );
+          setWaitingMessage(
+            typeof lockedBody.message === "string"
+              ? lockedBody.message
+              : typeof lockedBody.error === "string"
+                ? lockedBody.error
+                : null,
+          );
+          setError(null);
+          setPoll(null);
+          return;
+        }
+        if (slugPublic) setError(`Erreur ${res.status}`);
+        return;
+      }
       if (!res.ok) {
         if (slugPublic) setError(`Erreur ${res.status}`);
         return;
       }
       const meta = await res.json();
+      if (meta.participationLocked === true) {
+        setParticipationLocked(true);
+        setWaitingStartsAt(
+          typeof meta.startsAt === "string" ? meta.startsAt : null,
+        );
+        setWaitingMessage(
+          typeof meta.message === "string" ? meta.message : null,
+        );
+        setError(null);
+        setPoll(null);
+        if (meta.id) setEventId(meta.id);
+        return;
+      }
+      setParticipationLocked(false);
+      setWaitingStartsAt(null);
+      setWaitingMessage(null);
       setEventId(meta.id);
       if (typeof meta.activePollId === "string" && meta.activePollId.trim()) {
         setActivePollIdFromSlug(meta.activePollId.trim());
@@ -762,10 +823,20 @@ export function PollExperience({
       }
 
       try {
-        const res = await fetch(getPollUrl(), {
-          cache: "no-store",
-          signal,
-        });
+        const rehSlug =
+          (typeof slugPublic === "string" && slugPublic.trim()) ||
+          null;
+        const reh =
+          typeof window !== "undefined" && rehSlug
+            ? resolveRehearsalTokenForSlug(
+                rehSlug,
+                window.location.search,
+              )
+            : null;
+        const res = await fetch(
+          getPollUrl(),
+          participantFetchInit(reh, { cache: "no-store", signal }),
+        );
 
         if (signal.aborted || generation !== loadPollGenerationRef.current) {
           return;
@@ -784,9 +855,35 @@ export function PollExperience({
           }
           return;
         }
+        if (res.status === 403) {
+          const lockedBody = await res.json().catch(() => ({}));
+          if (isPublicTestLockedHttpResponse(res.status, lockedBody)) {
+            setParticipationLocked(true);
+            setWaitingStartsAt(
+              typeof lockedBody.startsAt === "string"
+                ? lockedBody.startsAt
+                : null,
+            );
+            setWaitingMessage(
+              typeof lockedBody.message === "string"
+                ? lockedBody.message
+                : typeof lockedBody.error === "string"
+                  ? lockedBody.error
+                  : null,
+            );
+            setError(null);
+            setPoll(null);
+            setPollFetch404Slug(false);
+            return;
+          }
+          throw new Error(`Erreur ${res.status}`);
+        }
         if (!res.ok) {
           throw new Error(`Erreur ${res.status}`);
         }
+        setParticipationLocked(false);
+        setWaitingStartsAt(null);
+        setWaitingMessage(null);
         const data = normalizePollJson(await res.json());
 
         if (signal.aborted || generation !== loadPollGenerationRef.current) {
@@ -854,6 +951,46 @@ export function PollExperience({
   useEffect(() => {
     void loadPoll();
   }, [loadPoll]);
+
+  /** Échange ?reh= → cookie (+ sessionStorage) pour fiches /p standalone. */
+  useEffect(() => {
+    if (embedded) return;
+    const slug =
+      typeof slugPublic === "string" && slugPublic.trim()
+        ? slugPublic.trim()
+        : "";
+    if (!slug || typeof window === "undefined") return;
+    const reh = resolveRehearsalTokenForSlug(slug, window.location.search);
+    if (!reh) return;
+    rememberRehearsalToken(slug, reh);
+    let cancelled = false;
+    (async () => {
+      try {
+        const unlockRes = await fetch(
+          `${API_URL}/events/slug/${encodeURIComponent(slug)}/rehearsal-access`,
+          participantFetchInit(reh, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: reh }),
+          }),
+        );
+        if (!cancelled && unlockRes.ok) {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has(REHEARSAL_QUERY_PARAM)) {
+            url.searchParams.delete(REHEARSAL_QUERY_PARAM);
+            window.history.replaceState({}, "", url.pathname + url.search);
+          }
+          void loadPoll({ silent: true });
+          void loadEventMetaForBranding();
+        }
+      } catch {
+        /* header sessionStorage suffit si cookie cross-site échoue */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [embedded, slugPublic, loadPoll, loadEventMetaForBranding]);
 
   /** Salle : sync question via GET /p quand Join bump la révision live (pas de 2ᵉ socket). */
   useEffect(() => {
@@ -1509,9 +1646,16 @@ export function PollExperience({
     let cancelled = false;
     (async () => {
       try {
+        const reh =
+          typeof window !== "undefined"
+            ? resolveRehearsalTokenForSlug(
+                poll.eventSlug,
+                window.location.search,
+              )
+            : null;
         const res = await fetch(
           `${API_URL}/p/${encodeURIComponent(poll.eventSlug)}/contest-status?${qs.toString()}`,
-          { cache: "no-store" },
+          participantFetchInit(reh, { cache: "no-store" }),
         );
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
@@ -1598,17 +1742,46 @@ export function PollExperience({
     setVoteSubmitting(true);
     setVoteError(null);
     try {
-      const res = await fetch(`${API_POLLS}/${pollId}/vote`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          optionIds,
-          voterSessionId: sessionId,
+      const rehSlug =
+        (typeof slugPublic === "string" && slugPublic.trim()) ||
+        (typeof poll?.eventSlug === "string" && poll.eventSlug.trim()) ||
+        null;
+      const reh =
+        typeof window !== "undefined" && rehSlug
+          ? resolveRehearsalTokenForSlug(rehSlug, window.location.search)
+          : null;
+      const res = await fetch(
+        `${API_POLLS}/${pollId}/vote`,
+        participantFetchInit(reh, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            optionIds,
+            voterSessionId: sessionId,
+          }),
         }),
-      });
+      );
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
         const code = extractParticipantErrorCode(errBody);
+        if (isPublicTestLockedHttpResponse(res.status, errBody)) {
+          setParticipationLocked(true);
+          setWaitingStartsAt(
+            typeof errBody.startsAt === "string" ? errBody.startsAt : null,
+          );
+          setWaitingMessage(
+            typeof errBody.message === "string"
+              ? errBody.message
+              : typeof errBody.error === "string"
+                ? errBody.error
+                : null,
+          );
+          throw new Error(
+            errBody.message ||
+              errBody.error ||
+              "L’événement n’a pas encore commencé.",
+          );
+        }
         if (code === "LIMIT_REACHED" || code === "EVENT_LOCKED") {
           setRoomFullLocal(true);
           throw new Error(code);
@@ -1736,20 +1909,31 @@ export function PollExperience({
     setLeadError(null);
     setLeadFieldErrors({});
     try {
-      const res = await fetch(`${API_POLLS}/${pollId}/leads`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          voterSessionId,
-          answers: validated.answers,
-          consents: validated.consents,
-          // Dual-write legacy (compat API / colonnes projetées).
-          firstName: validated.projected?.firstName ?? null,
-          lastName: validated.projected?.lastName ?? null,
-          phone: validated.projected?.phone ?? null,
-          email: validated.projected?.email ?? null,
+      const rehSlug =
+        (typeof slugPublic === "string" && slugPublic.trim()) ||
+        (typeof poll?.eventSlug === "string" && poll.eventSlug.trim()) ||
+        null;
+      const reh =
+        typeof window !== "undefined" && rehSlug
+          ? resolveRehearsalTokenForSlug(rehSlug, window.location.search)
+          : null;
+      const res = await fetch(
+        `${API_POLLS}/${pollId}/leads`,
+        participantFetchInit(reh, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            voterSessionId,
+            answers: validated.answers,
+            consents: validated.consents,
+            // Dual-write legacy (compat API / colonnes projetées).
+            firstName: validated.projected?.firstName ?? null,
+            lastName: validated.projected?.lastName ?? null,
+            phone: validated.projected?.phone ?? null,
+            email: validated.projected?.email ?? null,
+          }),
         }),
-      });
+      );
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
       try {
@@ -2402,7 +2586,12 @@ export function PollExperience({
         </div>
       ) : null}
 
-      {!showPollLoading && !error && !roomIsFull && !isStandaloneResultsSheet && topUxLabel ? (
+      {!showPollLoading &&
+      !participationLocked &&
+      !error &&
+      !roomIsFull &&
+      !isStandaloneResultsSheet &&
+      topUxLabel ? (
         <div
           className="text-center text-sm opacity-80 mb-2"
           style={{
@@ -2451,11 +2640,20 @@ export function PollExperience({
           </p>
         </div>
       ) : null}
-      {showPollLoading && (
+      {showPollLoading && !participationLocked && (
         <p style={{ color: palette.muted, marginTop: 0 }}>Chargement...</p>
       )}
 
-      {!showPollLoading && error && (
+      {!showPollLoading && participationLocked ? (
+        <PublicTestWaitingPanel
+          startsAt={waitingStartsAt}
+          message={waitingMessage}
+          accent={accent}
+          compact={Boolean(embedded)}
+        />
+      ) : null}
+
+      {!showPollLoading && !participationLocked && error && (
         <p
           style={{
             color: isDark ? "#fecaca" : "#991b1b",
@@ -2476,6 +2674,7 @@ export function PollExperience({
       )}
 
       {!showPollLoading &&
+        !participationLocked &&
         !error &&
         !poll &&
         !archiveLookup &&
@@ -2548,7 +2747,7 @@ export function PollExperience({
           </div>
         )}
 
-      {!showPollLoading && poll && (
+      {!showPollLoading && !participationLocked && poll && (
         <>
           {voteOuvert && !roomIsFull && (
             <div style={{ marginBottom: "1rem" }}>
