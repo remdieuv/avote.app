@@ -320,6 +320,26 @@ test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async (
   assert.match(shell, /Tous les événements/);
   assert.match(shell, /readDiscoverReturnHref/);
   assert.match(shell, /ms-footer-discover/);
+  assert.match(shell, /← Retour aux événements/);
+  assert.match(shell, /data-testid=["']ms-discover-back["']/);
+  // Lien retour au-dessus du bandeau (compact ou hero enfants), hors header global.
+  const backIdx = shell.indexOf('data-testid="ms-discover-back"');
+  const compactIdx = shell.indexOf("<MiniSiteCompactBanner");
+  const childrenIdx = shell.indexOf("{children}");
+  const footerLinkIdx = shell.indexOf("Tous les événements");
+  const headerIdx = shell.indexOf("<EventLandingNav");
+  assert.ok(backIdx > -1 && headerIdx > -1, "marqueurs shell présents");
+  assert.ok(backIdx > headerIdx, "retour après header global");
+  assert.ok(backIdx < compactIdx, "retour avant bandeau compact");
+  assert.ok(backIdx < childrenIdx, "retour avant contenu / hero Accueil");
+  assert.ok(
+    footerLinkIdx > childrenIdx,
+    "pied « Tous les événements » conservé",
+  );
+  assert.doesNotMatch(
+    readFileSync(join(root, "components/event/EventLandingNav.jsx"), "utf8"),
+    /Retour aux événements/,
+  );
 });
 
 if (failed > 0) {
