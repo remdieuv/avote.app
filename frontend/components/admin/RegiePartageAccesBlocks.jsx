@@ -218,7 +218,7 @@ export function PartageAccessBlockShell({
       data-partage-tone={tone}
       style={{
         ...PARTAGE_CARD,
-        padding: "0.85rem 0.8rem",
+        padding: "0.65rem 0.65rem",
         border: isTest
           ? "1px solid rgba(251, 146, 60, 0.42)"
           : "1px solid rgba(74, 222, 128, 0.42)",
@@ -227,7 +227,7 @@ export function PartageAccessBlockShell({
           : "linear-gradient(165deg, rgba(240,253,244,0.98) 0%, rgba(255,255,255,0.92) 100%)",
         display: "flex",
         flexDirection: "column",
-        gap: "0.55rem",
+        gap: "0.4rem",
       }}
     >
       <div
@@ -235,7 +235,7 @@ export function PartageAccessBlockShell({
           display: "flex",
           flexWrap: "wrap",
           alignItems: "center",
-          gap: "0.4rem",
+          gap: "0.35rem",
         }}
       >
         <h3
@@ -288,7 +288,8 @@ export function PartageAccessBlockShell({
 }
 
 /**
- * QR Ma salle / Vote direct — usage TEST ou PUBLIC.
+ * QR principal « Ma salle » (/join) — TEST ou PUBLIC.
+ * Vote direct (/p) est exposé dans le dépliable « Liens et diffusion ».
  * @param {{
  *   slug: string;
  *   variant: "rail" | "mobile";
@@ -320,7 +321,6 @@ export function RegieQrParticipantPanel({
   liveState: _liveState = "",
   testId = "regie-qr-participant",
 }) {
-  const [mode, setMode] = useState(/** @type {"join" | "vote"} */ ("join"));
   const [exportOrientation, setExportOrientation] = useState(
     /** @type {"normal" | "mirror"} */ ("normal"),
   );
@@ -334,8 +334,7 @@ export function RegieQrParticipantPanel({
 
   const enc = encodeURIComponent(slug);
   const pathJoin = withRehearsalQuery(`/join/${enc}`, rehearsalToken);
-  const pathVote = withRehearsalQuery(`/p/${enc}`, rehearsalToken);
-  const pathActif = mode === "join" ? pathJoin : pathVote;
+  const pathActif = pathJoin;
   const isTest = accessTone === "test";
   const isPublic = accessTone === "public";
 
@@ -452,43 +451,13 @@ export function RegieQrParticipantPanel({
     }
   }
 
-  const qrSize = rail ? 200 : 176;
+  const qrSize = rail ? 188 : 168;
   const hasDuplicateStateLabel =
     String(stateLabel || "").trim().toLowerCase() ===
     String(sceneBadge?.label || "").trim().toLowerCase();
 
-  const toggleWrap = {
-    display: "flex",
-    gap: "3px",
-    padding: "3px",
-    borderRadius: "12px",
-    background: isTest
-      ? "rgba(154, 52, 18, 0.08)"
-      : isPublic
-        ? "rgba(22, 101, 52, 0.08)"
-        : "rgba(15, 23, 42, 0.05)",
-    marginBottom: "0.65rem",
-  };
-
-  /** @param {"join" | "vote"} m */
-  function styleSeg(m) {
-    const on = mode === m;
-    return {
-      flex: 1,
-      padding: "0.42rem 0.5rem",
-      fontSize: "0.74rem",
-      fontWeight: 700,
-      border: "none",
-      borderRadius: "8px",
-      cursor: "pointer",
-      background: on ? "#fff" : "transparent",
-      color: on ? "#0f172a" : "#64748b",
-      boxShadow: on ? "0 1px 2px rgba(15,23,42,0.08)" : "none",
-    };
-  }
-
   const openBtnStyle = {
-    padding: "0.46rem 0.85rem",
+    padding: "0.42rem 0.75rem",
     fontSize: "0.74rem",
     fontWeight: 700,
     borderRadius: "12px",
@@ -508,30 +477,24 @@ export function RegieQrParticipantPanel({
     minWidth: "5rem",
   };
 
-  const usageLabel =
-    mode === "join"
-      ? isTest
-        ? "Ma salle (TEST)"
-        : isPublic
-          ? "Ma salle (PUBLIC)"
-          : "Ma salle"
-      : isTest
-        ? "Vote direct (TEST)"
-        : isPublic
-          ? "Vote direct (PUBLIC)"
-          : "Vote direct";
+  const salleLabel = isTest
+    ? "Ma salle (TEST)"
+    : isPublic
+      ? "Ma salle (PUBLIC)"
+      : "Ma salle";
 
   return (
     <aside
       data-testid={testId}
       data-access-tone={accessTone}
       data-has-reh={Boolean(rehearsalToken) ? "1" : "0"}
+      data-qr-path="join"
       aria-label={
         isTest
-          ? "Accès répétition privée"
+          ? "QR répétition — Ma salle"
           : isPublic
-            ? "Accès participation publique"
-            : "Accès audience rapide"
+            ? "QR officiel — Ma salle"
+            : "QR Ma salle"
       }
       style={{ minWidth: 0 }}
     >
@@ -539,7 +502,7 @@ export function RegieQrParticipantPanel({
         <>
           <h3
             style={{
-              margin: "0 0 0.2rem 0",
+              margin: "0 0 0.15rem 0",
               fontSize: "0.92rem",
               fontWeight: 800,
               color: "#0f172a",
@@ -550,13 +513,13 @@ export function RegieQrParticipantPanel({
           </h3>
           <p
             style={{
-              margin: "0 0 0.75rem 0",
+              margin: "0 0 0.5rem 0",
               fontSize: "0.72rem",
               color: "#64748b",
               fontWeight: 500,
             }}
           >
-            QR et lien de participation
+            QR Ma salle
           </p>
         </>
       )}
@@ -567,8 +530,8 @@ export function RegieQrParticipantPanel({
             display: "flex",
             flexWrap: "wrap",
             alignItems: "center",
-            gap: "0.4rem",
-            marginBottom: "0.65rem",
+            gap: "0.35rem",
+            marginBottom: "0.4rem",
           }}
         >
           <PartageAccessBadge label="Participation" tone="neutral" />
@@ -591,7 +554,7 @@ export function RegieQrParticipantPanel({
         <p
           data-testid={`${testId}-status`}
           style={{
-            margin: "0 0 0.55rem 0",
+            margin: "0 0 0.4rem 0",
             fontSize: "0.7rem",
             fontWeight: 700,
             color: isPublic ? "#166534" : "#9a3412",
@@ -602,51 +565,33 @@ export function RegieQrParticipantPanel({
         </p>
       ) : null}
 
-      <div style={toggleWrap} role="group" aria-label={`Type de lien — ${usageLabel}`}>
-        <button
-          type="button"
-          aria-pressed={mode === "join"}
-          onClick={() => setMode("join")}
-          style={styleSeg("join")}
-        >
-          Ma salle
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === "vote"}
-          onClick={() => setMode("vote")}
-          style={styleSeg("vote")}
-        >
-          Vote direct
-        </button>
-      </div>
       <p
         style={{
-          margin: "0 0 0.55rem 0",
+          margin: "0 0 0.35rem 0",
           fontSize: "0.65rem",
           fontWeight: 700,
           color: isTest ? "#9a3412" : isPublic ? "#166534" : "#64748b",
           letterSpacing: "0.02em",
         }}
       >
-        Usage : {usageLabel}
+        QR {salleLabel}
       </p>
 
       <div
         style={{
           display: "flex",
           justifyContent: "center",
-          padding: rail ? "0.85rem 0.65rem" : "0.75rem 0.55rem",
+          padding: rail ? "0.65rem 0.55rem" : "0.55rem 0.45rem",
           background: "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)",
-          borderRadius: "16px",
+          borderRadius: "14px",
           border: isTest
             ? "1px solid rgba(251, 146, 60, 0.35)"
             : isPublic
               ? "1px solid rgba(74, 222, 128, 0.35)"
               : PARTAGE_PREMIUM_BORDER,
-          marginBottom: "0.55rem",
+          marginBottom: "0.4rem",
           boxShadow:
-            "inset 0 1px 0 rgba(255,255,255,0.8), 0 12px 24px rgba(15, 23, 42, 0.04)",
+            "inset 0 1px 0 rgba(255,255,255,0.8), 0 8px 18px rgba(15, 23, 42, 0.04)",
         }}
       >
         {targetUrl ? (
@@ -694,10 +639,10 @@ export function RegieQrParticipantPanel({
           title={targetUrl}
           data-testid={`${testId}-path`}
           style={{
-            margin: "0 0 0.55rem 0",
+            margin: "0 0 0.4rem 0",
             textAlign: "center",
             fontFamily: "ui-monospace, monospace",
-            fontSize: "0.68rem",
+            fontSize: "0.65rem",
             fontWeight: 600,
             color: "#64748b",
             whiteSpace: "nowrap",
@@ -713,22 +658,22 @@ export function RegieQrParticipantPanel({
         <div
           data-testid={`${testId}-exports`}
           style={{
-            margin: "0.15rem 0 0.7rem",
+            margin: "0.1rem 0 0.45rem",
             border: PARTAGE_PREMIUM_BORDER,
-            borderRadius: "14px",
+            borderRadius: "12px",
             background: "rgba(255,255,255,0.72)",
-            padding: "0.65rem",
+            padding: "0.5rem",
           }}
         >
           <p
             style={{
-              margin: "0 0 0.45rem",
-              fontSize: "0.76rem",
+              margin: "0 0 0.35rem",
+              fontSize: "0.72rem",
               fontWeight: 800,
               color: "#0f172a",
             }}
           >
-            Export QR officiel
+            Téléchargements QR
           </p>
           <div style={{ display: "grid", gap: "0.28rem", marginBottom: "0.5rem" }}>
             <label
@@ -894,6 +839,8 @@ export function RegieQrParticipantPanel({
  *   slug: string;
  *   showScreenOverlay?: boolean;
  *   onlyScreenOverlay?: boolean;
+ *   includeJoin?: boolean;
+ *   includeVote?: boolean;
  *   rehearsalToken?: string | null;
  *   accessTone?: "test" | "public" | "neutral";
  *   testId?: string;
@@ -903,6 +850,8 @@ export function RegieLiensDiffusionCompact({
   slug,
   showScreenOverlay = true,
   onlyScreenOverlay = false,
+  includeJoin = true,
+  includeVote = true,
   rehearsalToken = null,
   accessTone = "neutral",
   testId = "regie-liens-diffusion",
@@ -1020,7 +969,8 @@ export function RegieLiensDiffusionCompact({
     );
   }
 
-  const showParticipant = !onlyScreenOverlay;
+  const showJoin = !onlyScreenOverlay && includeJoin;
+  const showVote = !onlyScreenOverlay && includeVote;
   const showAdvanced = onlyScreenOverlay || showScreenOverlay;
   const suffix = isTest ? " TEST" : isPublic ? " public" : "";
 
@@ -1033,13 +983,13 @@ export function RegieLiensDiffusionCompact({
       style={{
         display: "grid",
         gridTemplateColumns: "1fr",
-        gap: "0.45rem",
+        gap: "0.35rem",
       }}
       className="liens-partage-grid"
     >
-      {showParticipant
+      {showJoin
         ? cell({
-            titre: isTest ? "Lien participant (TEST)" : "Lien participant",
+            titre: isTest ? "Ma salle (TEST)" : "Ma salle",
             path: pathJoin,
             k: "join",
             hint: pathJoin,
@@ -1047,9 +997,19 @@ export function RegieLiensDiffusionCompact({
             copyLabel: isTest ? "Copier TEST" : isPublic ? "Copier public" : "Copier",
           })
         : null}
+      {showVote
+        ? cell({
+            titre: isTest ? "Vote direct (TEST)" : "Vote direct",
+            path: pathVote,
+            k: "vote",
+            hint: pathVote,
+            openLabel: isTest ? "Ouvrir le test" : "Ouvrir",
+            copyLabel: isTest ? "Copier TEST" : isPublic ? "Copier public" : "Copier",
+          })
+        : null}
       {showAdvanced
         ? cell({
-            titre: `Screen (salle)${suffix}`,
+            titre: `Projection salle${suffix}`,
             path: pathScreen,
             k: "screen",
             hint: pathScreen,
@@ -1065,16 +1025,6 @@ export function RegieLiensDiffusionCompact({
             hint: pathOverlay,
             openLabel: isTest ? "Ouvrir TEST" : "Ouvrir",
             copyLabel: isTest ? "Copier TEST" : "Copier",
-          })
-        : null}
-      {showParticipant
-        ? cell({
-            titre: isTest ? "Vote /p (TEST)" : "Vote /p (deep-link)",
-            path: pathVote,
-            k: "vote",
-            hint: pathVote,
-            openLabel: isTest ? "Ouvrir le test" : isPublic ? "Ouvrir" : "Ouvrir",
-            copyLabel: isTest ? "Copier TEST" : isPublic ? "Copier public" : "Copier",
           })
         : null}
       <style>{`

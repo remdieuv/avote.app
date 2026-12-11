@@ -1,3 +1,5 @@
+import { isPublicVisibility } from "./eventVisibility.js";
+
 /**
  * Métadonnées structurées Discover (ville, startsAt, thèmes, profil orga).
  * Distinctes des textes libres de la page de l’événement (venue / date affichée).
@@ -188,6 +190,67 @@ export function listDiscoverEligibilityGaps(args) {
   }
 
   return gaps;
+}
+
+/**
+ * Statut publication UI (Mes événements / config) — 3 états distincts du cycle live.
+ * Réutilise `listDiscoverEligibilityGaps` ; `discoverEligible` API comme filet si profils absents.
+ *
+ * @param {{
+ *   visibility?: unknown;
+ *   startsAt?: unknown;
+ *   startsAtLocal?: unknown;
+ *   primaryThemeId?: unknown;
+ *   organizerProfileId?: unknown;
+ *   profiles?: Array<{ id?: string; isPublic?: boolean } | null> | null;
+ *   discoverEligible?: boolean | null;
+ * }} args
+ * @returns {{
+ *   key: "private" | "public-incomplete" | "public-eligible";
+ *   label: string;
+ *   shortLabel: string;
+ *   gaps: string[];
+ * }}
+ */
+export function resolvePublicationVisibilityStatus(args) {
+  if (!isPublicVisibility(args?.visibility)) {
+    return {
+      key: "private",
+      label: "Privé",
+      shortLabel: "Privé",
+      gaps: [],
+    };
+  }
+
+  const gaps = listDiscoverEligibilityGaps({
+    startsAt: args?.startsAt,
+    startsAtLocal: args?.startsAtLocal,
+    primaryThemeId: args?.primaryThemeId,
+    organizerProfileId: args?.organizerProfileId,
+    profiles: args?.profiles,
+  });
+
+  const apiSaysIncomplete = args?.discoverEligible === false;
+  if (gaps.length > 0 || apiSaysIncomplete) {
+    return {
+      key: "public-incomplete",
+      label: "Public — À compléter",
+      shortLabel: "Public",
+      gaps:
+        gaps.length > 0
+          ? gaps
+          : [
+              "Des informations manquent pour l’annuaire (date, thème ou profil organisateur public).",
+            ],
+    };
+  }
+
+  return {
+    key: "public-eligible",
+    label: "Public",
+    shortLabel: "Public",
+    gaps: [],
+  };
 }
 
 /**

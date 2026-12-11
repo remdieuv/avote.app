@@ -7,6 +7,7 @@ import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
   buildDiscoverMetaPatchBody,
   listDiscoverEligibilityGaps,
+  resolvePublicationVisibilityStatus,
   structuredInfoFromEvent,
 } from "@/lib/eventDiscoverMeta";
 import { isPublicVisibility } from "@/lib/eventVisibility";
@@ -155,6 +156,23 @@ export function EventStructuredInfoPanel({
         profiles,
       }),
     [form, profiles],
+  );
+  const publicationStatus = useMemo(
+    () =>
+      resolvePublicationVisibilityStatus({
+        visibility: event?.visibility,
+        startsAtLocal: form.startsAtLocal,
+        primaryThemeId: form.primaryThemeId,
+        organizerProfileId: form.organizerProfileId,
+        profiles,
+      }),
+    [
+      event?.visibility,
+      form.startsAtLocal,
+      form.primaryThemeId,
+      form.organizerProfileId,
+      profiles,
+    ],
   );
 
   async function saveTitleIfNeeded() {
@@ -305,28 +323,23 @@ export function EventStructuredInfoPanel({
         </h3>
         <span
           data-testid="event-info-publish-status"
-          data-status={
-            !isPublic
-              ? "private"
-              : gaps.length > 0
-                ? "public-incomplete"
-                : "public-eligible"
-          }
+          data-status={publicationStatus.key}
           style={{
             fontSize: "0.72rem",
             fontWeight: 700,
-            color: !isPublic
-              ? "#475569"
-              : gaps.length > 0
-                ? "#92400e"
-                : "#166534",
+            color:
+              publicationStatus.key === "private"
+                ? "#475569"
+                : publicationStatus.key === "public-incomplete"
+                  ? "#92400e"
+                  : "#166534",
           }}
         >
-          {!isPublic
-            ? "Événement privé"
-            : gaps.length > 0
-              ? "Public — conditions manquantes"
-              : "Public — éligible annuaire"}
+          {publicationStatus.key === "private"
+            ? "Privé"
+            : publicationStatus.key === "public-incomplete"
+              ? "Public — À compléter"
+              : "Public"}
         </span>
       </div>
 

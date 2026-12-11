@@ -143,6 +143,9 @@ function AdminEventsPageInner() {
   const initial = parseMesEventsSearchParams(searchParams);
   const [section, setSection] = useState(/** @type {MesEventsSection} */ (initial.section));
   const [rows, setRows] = useState([]);
+  const [organizerProfiles, setOrganizerProfiles] = useState(
+    /** @type {Array<{ id: string; isPublic?: boolean }>} */ ([]),
+  );
   const [favorites, setFavorites] = useState(/** @type {Array<Record<string, any>>} */ ([]));
   const [favoritesLoading, setFavoritesLoading] = useState(false);
   const [favoriteBusyId, setFavoriteBusyId] = useState(/** @type {string|null} */ (null));
@@ -226,6 +229,27 @@ function AdminEventsPageInner() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await adminFetch(`${apiBaseBrowser()}/me/profiles`, {
+          cache: "no-store",
+        });
+        const body = await res.json().catch(() => ({}));
+        if (cancelled || !res.ok) return;
+        setOrganizerProfiles(
+          Array.isArray(body?.profiles) ? body.profiles : [],
+        );
+      } catch {
+        if (!cancelled) setOrganizerProfiles([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Lot 5 — persistence URL (section / statut / recherche / tri).
   useEffect(() => {
@@ -912,6 +936,7 @@ function AdminEventsPageInner() {
                   onDuplicate={duplicateEvent}
                   onDelete={deleteEvent}
                   onRename={renameEvent}
+                  organizerProfiles={organizerProfiles}
                 />
               </div>
             ))}

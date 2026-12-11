@@ -13,6 +13,7 @@ import {
   hasAnyStructuredInfo,
   isoToDatetimeLocal,
   listDiscoverEligibilityGaps,
+  resolvePublicationVisibilityStatus,
   structuredInfoFromEvent,
 } from "../lib/eventDiscoverMeta.js";
 import { listCreatePublicDiscoverGaps } from "../lib/createEventForm.js";
@@ -135,19 +136,53 @@ test("création : champs structurés sous Privé/Public + PATCH discover-meta", 
   assert.match(src, /datetime-local|startsAtLocal|primaryThemeId/);
 });
 
+test("publication : 3 états Privé / Public À compléter / Public", () => {
+  const privateStatus = resolvePublicationVisibilityStatus({
+    visibility: "private",
+    discoverEligible: false,
+  });
+  assert.equal(privateStatus.key, "private");
+  assert.equal(privateStatus.label, "Privé");
+
+  const incomplete = resolvePublicationVisibilityStatus({
+    visibility: "public",
+    startsAtLocal: "",
+    primaryThemeId: "",
+    organizerProfileId: "",
+    profiles: [],
+  });
+  assert.equal(incomplete.key, "public-incomplete");
+  assert.match(incomplete.label, /À compléter/i);
+  assert.ok(incomplete.gaps.length > 0);
+
+  const eligible = resolvePublicationVisibilityStatus({
+    visibility: "public",
+    startsAtLocal: "2026-12-01T12:00",
+    primaryThemeId: "th1",
+    organizerProfileId: "p1",
+    profiles: [{ id: "p1", isPublic: true }],
+    discoverEligible: true,
+  });
+  assert.equal(eligible.key, "public-eligible");
+  assert.equal(eligible.label, "Public");
+});
+
 test("Mes événements : panneau Infos déplacé vers config mini-site + terminés modifiables", () => {
   const panel = read("components/admin/EventStructuredInfoPanel.jsx");
   assert.match(panel, /Informations de l’événement|Informations de l'événement/);
   assert.match(panel, /discover-meta/);
-  assert.match(panel, /listDiscoverEligibilityGaps/);
+  assert.match(panel, /listDiscoverEligibilityGaps|resolvePublicationVisibilityStatus/);
   assert.match(panel, /includeTitle|includeVisibility/);
   assert.match(panel, /event-info-publish-status/);
   assert.match(panel, /public-incomplete|public-eligible|private/);
   assert.doesNotMatch(panel, /finished|isFinished|liveState\s*===\s*["']finished["']/);
   const card = read("components/admin/EventDashboardCard.jsx");
   assert.doesNotMatch(card, /EventStructuredInfoPanel/);
-  assert.match(card, /Modifier les informations de l’événement|Modifier les informations de l'événement/);
+  assert.match(card, /Modifier les informations de l’événement|Modifier les informations de l'événement|Compléter la configuration/);
   assert.match(card, /landingAdminHref|section=general/);
+  assert.match(card, /resolvePublicationVisibilityStatus/);
+  assert.match(card, /public-incomplete/);
+  assert.match(card, /event-card-publish-gaps/);
   assert.doesNotMatch(card, /EventOrganizerSelect/);
   const landingPage = read("app/admin/events/[eventId]/customization/page.jsx");
   assert.match(landingPage, /EventStructuredInfoPanel/);
@@ -165,6 +200,8 @@ test("Mes événements : panneau Infos déplacé vers config mini-site + termin�
   assert.match(eventsPage, /primaryThemeId|startsAt|city/);
   assert.match(eventsPage, /visibility/);
   assert.match(eventsPage, /isLiveConsumed/);
+  assert.match(eventsPage, /organizerProfiles/);
+  assert.match(eventsPage, /discoverEligible/);
 });
 
 test("pas de confusion page événement : copy structurée explicite", () => {

@@ -2763,6 +2763,10 @@ function LiensDiffusionCompact({
   showScreenOverlay = true,
   /** N’afficher que Screen + Overlay (contenu de « Diffusion avancée »). */
   onlyScreenOverlay = false,
+  /** Lien Ma salle — false si déjà exposé via le QR principal. */
+  includeJoin = true,
+  /** Vote direct /p — conservé dans les dépliables. */
+  includeVote = true,
   rehearsalToken = null,
   accessTone = "neutral",
   testId = "regie-liens-diffusion",
@@ -2772,10 +2776,49 @@ function LiensDiffusionCompact({
       slug={slug}
       showScreenOverlay={showScreenOverlay}
       onlyScreenOverlay={onlyScreenOverlay}
+      includeJoin={includeJoin}
+      includeVote={includeVote}
       rehearsalToken={rehearsalToken}
       accessTone={accessTone}
       testId={testId}
     />
+  );
+}
+
+/** Dépliable fermé par défaut — liens secondaires (Vote direct, projection, OBS). */
+function PartageLiensDiffusionDetails({
+  summaryLabel,
+  tone = "neutral",
+  testId,
+  children,
+}) {
+  const accent =
+    tone === "test" ? "#9a3412" : tone === "public" ? "#166534" : "#0f172a";
+  return (
+    <details
+      data-testid={testId}
+      style={{
+        border: PREMIUM_BORDER,
+        borderRadius: "12px",
+        background: "rgba(255,255,255,0.72)",
+        padding: "0.45rem 0.55rem",
+      }}
+    >
+      <summary
+        style={{
+          cursor: "pointer",
+          fontWeight: 800,
+          fontSize: "0.72rem",
+          color: accent,
+          listStyle: "none",
+        }}
+      >
+        {summaryLabel}
+      </summary>
+      <div style={{ marginTop: "0.45rem", display: "grid", gap: "0.4rem" }}>
+        {children}
+      </div>
+    </details>
   );
 }
 
@@ -3169,14 +3212,14 @@ function SidebarPartageDroit({
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
-        gap: "0.58rem",
+        gap: "0.45rem",
       }}
     >
       {showHeader ? (
         <div>
           <h2
             style={{
-              margin: "0 0 0.2rem 0",
+              margin: "0 0 0.15rem 0",
               fontSize: "0.82rem",
               fontWeight: 800,
               color: "#0f172a",
@@ -3185,12 +3228,12 @@ function SidebarPartageDroit({
           >
             Partage & accès
           </h2>
-          <p style={{ margin: 0, fontSize: "0.66rem", color: "#64748b", lineHeight: 1.35 }}>
+          <p style={{ margin: 0, fontSize: "0.64rem", color: "#64748b", lineHeight: 1.35 }}>
             {hasRehearsal
-              ? "Répétition privée (TEST) · QR officiel public · pas de jeton sur les supports com"
+              ? "QR Ma salle TEST · QR officiel public"
               : isSelfService
-                ? "QR participants · liens salle · page événement"
-                : "QR participants · écran /screen · télécommande · Overlay OBS"}
+                ? "QR Ma salle · liens secondaires"
+                : "QR Ma salle · projection / OBS en dépliable"}
           </p>
         </div>
       ) : null}
@@ -3201,8 +3244,8 @@ function SidebarPartageDroit({
             tone="test"
             title="Répétition privée"
             badgeLabel="MODE TEST"
-            description="Testez votre événement avec votre équipe avant son lancement officiel."
-            warning="Ne pas diffuser au public."
+            description="Testez avec votre équipe avant le lancement officiel."
+            warning="Ne pas diffuser."
             testId="partage-bloc-repetition"
           >
             <PanneauQrParticipant
@@ -3219,36 +3262,28 @@ function SidebarPartageDroit({
               copyLabel="Copier le lien TEST"
               testId="regie-qr-participant-test"
             />
-            <div style={{ paddingTop: "0.25rem" }}>
-              <p
-                style={{
-                  margin: "0 0 0.45rem 0",
-                  fontSize: "0.65rem",
-                  fontWeight: 700,
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
-                  color: "#9a3412",
-                }}
-              >
-                {isSelfService
-                  ? "Liens participants TEST"
-                  : "Liens TEST · Screen · Overlay"}
-              </p>
+            <PartageLiensDiffusionDetails
+              summaryLabel="Liens et diffusion TEST"
+              tone="test"
+              testId="partage-details-diffusion-test"
+            >
               <LiensDiffusionCompact
                 slug={slug}
+                includeJoin={false}
+                includeVote
                 showScreenOverlay={!isSelfService}
                 rehearsalToken={rehearsalToken}
                 accessTone="test"
                 testId="regie-liens-diffusion-test"
               />
-            </div>
+            </PartageLiensDiffusionDetails>
           </PartageAccessBlockShell>
 
           <PartageAccessBlockShell
             tone="public"
             title="Participation publique"
             badgeLabel="En attente du lancement"
-            description="QR code officiel à diffuser sur vos affiches, invitations et réseaux sociaux."
+            description="QR officiel pour affiches, invitations et réseaux."
             testId="partage-bloc-public"
           >
             <PanneauQrParticipant
@@ -3266,29 +3301,21 @@ function SidebarPartageDroit({
               statusHint="En attente du lancement — visiteurs publics en salle d’attente."
               testId="regie-qr-participant-public"
             />
-            <div style={{ paddingTop: "0.25rem" }}>
-              <p
-                style={{
-                  margin: "0 0 0.45rem 0",
-                  fontSize: "0.65rem",
-                  fontWeight: 700,
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
-                  color: "#166534",
-                }}
-              >
-                {isSelfService
-                  ? "Liens participants publics"
-                  : "Liens publics · Screen · Overlay"}
-              </p>
+            <PartageLiensDiffusionDetails
+              summaryLabel="Liens et diffusion PUBLIC"
+              tone="public"
+              testId="partage-details-diffusion-public"
+            >
               <LiensDiffusionCompact
                 slug={slug}
+                includeJoin={false}
+                includeVote
                 showScreenOverlay={!isSelfService}
                 rehearsalToken={null}
                 accessTone="public"
                 testId="regie-liens-diffusion-public"
               />
-            </div>
+            </PartageLiensDiffusionDetails>
           </PartageAccessBlockShell>
         </>
       ) : (
@@ -3303,29 +3330,23 @@ function SidebarPartageDroit({
             rehearsalToken={null}
             accessTone="neutral"
             showExports
+            openLabel="Ouvrir la salle"
+            copyLabel="Copier le lien"
             testId="regie-qr-participant"
           />
-          <div style={{ paddingTop: "0.35rem" }}>
-            <p
-              style={{
-                margin: "0 0 0.45rem 0",
-                fontSize: "0.65rem",
-                fontWeight: 700,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-                color: "#64748b",
-              }}
-            >
-              {isSelfService
-                ? "Liens participants"
-                : "Liens participant · Screen · Overlay"}
-            </p>
+          <PartageLiensDiffusionDetails
+            summaryLabel="Liens et diffusion"
+            tone="neutral"
+            testId="partage-details-diffusion"
+          >
             <LiensDiffusionCompact
               slug={slug}
+              includeJoin={false}
+              includeVote
               showScreenOverlay={!isSelfService}
               rehearsalToken={null}
             />
-          </div>
+          </PartageLiensDiffusionDetails>
         </>
       )}
 

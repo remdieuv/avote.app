@@ -50,8 +50,9 @@ test("Mes événements : cartes repliées par défaut, régie + accès directs v
   assert.match(src, /hidden=\{!detailsOpen\}/);
   assert.match(src, /Ouvrir la régie/);
   assert.match(src, /visibilityLabel/);
-  assert.match(src, /isPublicVisibility/);
+  assert.match(src, /resolvePublicationVisibilityStatus/);
   assert.match(src, /event-card-visibility-badge/);
+  assert.match(src, /public-incomplete/);
   assert.match(src, /event-card-universe-actions/);
   assert.match(src, /event-card-salle-live/);
   assert.match(src, /event-card-minisite/);
@@ -60,7 +61,7 @@ test("Mes événements : cartes repliées par défaut, régie + accès directs v
   assert.match(src, /Dupliquer/);
   assert.match(src, /Supprimer/);
   assert.match(src, /Statistiques/);
-  assert.match(src, /Leads/);
+  assert.match(src, /Contacts|Leads/);
   assert.match(src, /Packs participants/);
   assert.match(src, /event-card-packs-participants/);
   // Accès redondants retirés des cartes
