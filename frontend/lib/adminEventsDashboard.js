@@ -1,8 +1,8 @@
 import { getEventUxSortTier, getEventUxState } from "./eventUxState.js";
 
 /**
- * Tri dashboard admin : En direct → Lecture → En attente → … (par date décroissante).
- * @param {Array<{ liveState?: string; displayState?: string; voteState?: string; createdAt?: string; _localOnly?: boolean }>} events
+ * Tri dashboard admin : En direct → MODE TEST → Lecture → En attente → … (par date décroissante).
+ * @param {Array<{ liveState?: string; displayState?: string; voteState?: string; isLiveConsumed?: boolean; createdAt?: string; _localOnly?: boolean }>} events
  */
 export function sortEventsForDashboard(events) {
   return [...events].sort((a, b) => {
