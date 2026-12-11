@@ -419,11 +419,19 @@ function mapDiscoverEventCard(event, absolutize) {
           profilePath: `/organizers/${event.organizerProfile.slug}`,
         }
       : null;
+  const description =
+    typeof event.description === "string" && event.description.trim()
+      ? event.description.trim()
+      : null;
+
   return {
     id: event.id,
     title: event.title,
     slug: event.slug,
     city: event.city ?? null,
+    description,
+    /** Champ format (présentiel / hybride / en ligne) : absent du modèle — null pour l’UI. */
+    format: null,
     startsAt:
       event.startsAt instanceof Date
         ? event.startsAt.toISOString()

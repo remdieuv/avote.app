@@ -260,6 +260,7 @@ test("mapDiscoverEventCard ne fuit pas de champs privés", () => {
     title: "Concert",
     slug: "e-concert",
     city: "Lyon",
+    description: "  Une soirée participative  ",
     startsAt: new Date("2026-12-01T18:00:00.000Z"),
     liveState: "WAITING",
     isLiveConsumed: false,
@@ -280,6 +281,8 @@ test("mapDiscoverEventCard ne fuit pas de champs privés", () => {
   assert.equal(card.userId, undefined);
   assert.equal(card.inviteCodeHash, undefined);
   assert.equal(card.primaryTheme.slug, "musique-festivals");
+  assert.equal(card.description, "Une soirée participative");
+  assert.equal(card.format, null);
 });
 
 test("DISCOVER_CATEGORIES constants", () => {

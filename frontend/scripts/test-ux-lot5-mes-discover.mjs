@@ -42,10 +42,10 @@ function test(name, fn) {
   }
 }
 
-test("Discover : catégories À venir / En direct / Terminés", () => {
+test("Discover : catégories Tous / À venir / En direct / Terminés", () => {
   assert.deepEqual(
     DISCOVER_CATEGORY_TABS.map((t) => t.id),
-    ["upcoming", "live", "finished"],
+    ["all", "upcoming", "live", "finished"],
   );
   assert.equal(
     DISCOVER_CATEGORY_TABS.find((t) => t.id === "finished")?.label,
@@ -75,7 +75,15 @@ test("Discover URL : parse / build / href", () => {
   );
   assert.equal(
     parseDiscoverSearchParams(new URLSearchParams("category=nope")).category,
-    "upcoming",
+    "all",
+  );
+  assert.equal(
+    parseDiscoverSearchParams(new URLSearchParams("")).category,
+    "all",
+  );
+  assert.equal(
+    discoverHrefFromParams(buildDiscoverSearchParams({ category: "all", q: "" })),
+    "/discover",
   );
 });
 
@@ -102,7 +110,7 @@ test("DiscoverEventCard : date / ville / thème / organisateur", () => {
   assert.match(src, /event\?\.city/);
   assert.match(src, /primaryTheme\?\.label/);
   assert.match(src, /organizer\.displayName/);
-  assert.match(src, /Souvenirs indisponibles/);
+  assert.match(src, /Mini-site indisponible/);
   assert.match(src, /resolveDiscoverPrimaryCta/);
 });
 

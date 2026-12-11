@@ -2710,6 +2710,7 @@ app.get("/discover/events", optionalAuth, async (req, res) => {
         title: true,
         slug: true,
         city: true,
+        description: true,
         startsAt: true,
         visibility: true,
         liveState: true,
@@ -2741,7 +2742,46 @@ app.get("/discover/events", optionalAuth, async (req, res) => {
       now: built.now,
     });
 
-    const pageRows = filtered.slice(0, limit);
+    // Lot A — onglet Tous (category absente) : live → à venir ↑ → terminés ↓
+    // (tri page courante ; pagination unifiée multi-catégories = amélioration API ultérieure).
+    const ordered =
+      built.category == null
+        ? [...filtered].sort((a, b) => {
+            const rank = (cat) =>
+              cat === "live" ? 0 : cat === "upcoming" ? 1 : cat === "finished" ? 2 : 3;
+            const ca = a.discoverCategory;
+            const cb = b.discoverCategory;
+            const ra = rank(ca);
+            const rb = rank(cb);
+            if (ra !== rb) return ra - rb;
+            const ta =
+              a.startsAt instanceof Date
+                ? a.startsAt.getTime()
+                : a.startsAt
+                  ? new Date(a.startsAt).getTime()
+                  : NaN;
+            const tb =
+              b.startsAt instanceof Date
+                ? b.startsAt.getTime()
+                : b.startsAt
+                  ? new Date(b.startsAt).getTime()
+                  : NaN;
+            const aOk = Number.isFinite(ta);
+            const bOk = Number.isFinite(tb);
+            if (ca === "finished") {
+              if (aOk && bOk) return tb - ta;
+              if (aOk) return -1;
+              if (bOk) return 1;
+              return String(a.id || "").localeCompare(String(b.id || ""));
+            }
+            if (aOk && bOk) return ta - tb;
+            if (aOk) return -1;
+            if (bOk) return 1;
+            return String(a.id || "").localeCompare(String(b.id || ""));
+          })
+        : filtered;
+
+    const pageRows = ordered.slice(0, limit);
     let favoriteIds = new Set();
     if (req.userId && pageRows.length > 0) {
       const favs = await prisma.eventFavorite.findMany({
@@ -2767,7 +2807,7 @@ app.get("/discover/events", optionalAuth, async (req, res) => {
         isFavorite: favoriteIds.has(row.id),
       };
     });
-    const hasMore = filtered.length > limit;
+    const hasMore = ordered.length > limit;
 
     return res.json({
       events: page,

@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import {
+  DISCOVER_ACCENT,
   discoverCategoryLabel,
   formatDiscoverStartsAt,
   normalizeDiscoverCategory,
+  resolveDiscoverLandingHref,
   resolveDiscoverPrimaryCta,
   resolveDiscoverSecondaryCta,
+  resolveDiscoverThemeFallback,
+  truncateDiscoverDescription,
 } from "@/lib/discoverUi";
 
 /**
@@ -15,6 +19,7 @@ import {
  *   isFavorite?: boolean;
  *   favoriteBusy?: boolean;
  *   onToggleFavorite?: (event: Record<string, any>) => void;
+ *   compact?: boolean;
  * }} props
  */
 export function DiscoverEventCard({
@@ -22,6 +27,7 @@ export function DiscoverEventCard({
   isFavorite = false,
   favoriteBusy = false,
   onToggleFavorite,
+  compact = false,
 }) {
   const cat = normalizeDiscoverCategory(event?.discoverCategory);
   const statusLabel = discoverCategoryLabel(cat);
@@ -29,55 +35,119 @@ export function DiscoverEventCard({
   const themeLabel = event?.primaryTheme?.label || null;
   const city =
     typeof event?.city === "string" && event.city.trim() ? event.city.trim() : null;
+  const formatLabel =
+    typeof event?.format === "string" && event.format.trim()
+      ? event.format.trim()
+      : null;
+  const description = truncateDiscoverDescription(event?.description);
   const organizer =
     event?.organizer && event.organizer.displayName ? event.organizer : null;
   const cover =
     typeof event?.landingCoverUrl === "string" && event.landingCoverUrl.trim()
       ? event.landingCoverUrl.trim()
       : null;
+  const fallback = resolveDiscoverThemeFallback(event?.primaryTheme);
   const primary = resolveDiscoverPrimaryCta(event);
   const secondary = resolveDiscoverSecondaryCta(event, primary);
+  const landingHref = resolveDiscoverLandingHref(event);
   const profileHref =
     organizer && typeof organizer.profilePath === "string"
       ? organizer.profilePath
       : organizer?.slug
         ? `/organizers/${organizer.slug}`
         : null;
+  const orgLogo =
+    organizer &&
+    typeof organizer.imageUrl === "string" &&
+    organizer.imageUrl.trim()
+      ? organizer.imageUrl.trim()
+      : null;
   const favorited = Boolean(isFavorite || event?.isFavorite || event?.favorited);
 
   const badgeBg =
-    cat === "live" ? "#dc2626" : cat === "upcoming" ? "#1d4ed8" : "#475569";
+    cat === "live" ? "#dc2626" : cat === "upcoming" ? "#0f172a" : "#94a3b8";
+
+  const titleNode = (
+    <h2
+      style={{
+        margin: 0,
+        fontSize: compact ? "1rem" : "1.05rem",
+        fontWeight: 800,
+        color: "#0f172a",
+        lineHeight: 1.3,
+        display: "-webkit-box",
+        WebkitLineClamp: 2,
+        WebkitBoxOrient: "vertical",
+        overflow: "hidden",
+      }}
+    >
+      {event?.title || "Événement"}
+    </h2>
+  );
+
+  const coverInner = cover ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={cover}
+      alt=""
+      style={{
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+        display: "block",
+      }}
+    />
+  ) : (
+    <div
+      aria-hidden
+      style={{
+        width: "100%",
+        height: "100%",
+        background: fallback.gradient,
+        display: "flex",
+        alignItems: "flex-end",
+        padding: "0.85rem 1rem",
+        boxSizing: "border-box",
+      }}
+    >
+      <span
+        style={{
+          color: "rgba(255,255,255,0.92)",
+          fontWeight: 800,
+          fontSize: "0.85rem",
+          letterSpacing: "0.02em",
+        }}
+      >
+        {fallback.label}
+      </span>
+    </div>
+  );
 
   return (
     <article
+      className="av-discover-card"
       style={{
         display: "flex",
         flexDirection: "column",
-        border: "1px solid #e2e8f0",
+        border: cat === "live" ? `1px solid color-mix(in srgb, ${DISCOVER_ACCENT} 35%, #e2e8f0)` : "1px solid #e2e8f0",
         borderRadius: 14,
         background: "#fff",
         overflow: "hidden",
         minWidth: 0,
+        boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
       }}
     >
       <div style={{ position: "relative", aspectRatio: "16 / 9", background: "#e2e8f0" }}>
-        {cover ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={cover}
-            alt=""
-            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-          />
+        {landingHref ? (
+          <Link
+            href={landingHref}
+            aria-label={`Ouvrir le mini-site — ${event?.title || "événement"}`}
+            style={{ display: "block", width: "100%", height: "100%" }}
+          >
+            {coverInner}
+          </Link>
         ) : (
-          <div
-            aria-hidden
-            style={{
-              width: "100%",
-              height: "100%",
-              background:
-                "linear-gradient(135deg, #e2e8f0 0%, #f8fafc 55%, #dbeafe 100%)",
-            }}
-          />
+          coverInner
         )}
         {statusLabel ? (
           <span
@@ -92,8 +162,24 @@ export function DiscoverEventCard({
               letterSpacing: "0.02em",
               background: badgeBg,
               color: "#fff",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.35rem",
+              pointerEvents: "none",
             }}
           >
+            {cat === "live" ? (
+              <span
+                aria-hidden
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: 999,
+                  background: "#fff",
+                  boxShadow: "0 0 0 2px rgba(255,255,255,0.35)",
+                }}
+              />
+            ) : null}
             {statusLabel}
           </span>
         ) : null}
@@ -117,13 +203,13 @@ export function DiscoverEventCard({
               height: 40,
               borderRadius: 999,
               border: favorited ? "1px solid #fecaca" : "1px solid rgba(255,255,255,0.85)",
-              background: favorited ? "#fff1f2" : "rgba(15, 23, 42, 0.42)",
-              color: favorited ? "#e11d48" : "#fff",
+              background: favorited ? "#fff1f2" : "rgba(255, 255, 255, 0.92)",
+              color: favorited ? "#e11d48" : "#64748b",
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
               cursor: favoriteBusy ? "wait" : "pointer",
-              boxShadow: "0 4px 14px rgba(15, 23, 42, 0.18)",
+              boxShadow: "0 2px 10px rgba(15, 23, 42, 0.12)",
             }}
           >
             <HeartIcon filled={favorited} />
@@ -133,32 +219,30 @@ export function DiscoverEventCard({
 
       <div
         style={{
-          padding: "0.85rem 0.9rem 1rem",
+          padding: "0.85rem 0.95rem 1rem",
           display: "flex",
           flexDirection: "column",
           gap: "0.45rem",
           flex: 1,
+          minWidth: 0,
         }}
       >
-        <h2
-          style={{
-            margin: 0,
-            fontSize: "1.05rem",
-            fontWeight: 850,
-            color: "#0f172a",
-            lineHeight: 1.3,
-          }}
-        >
-          {event?.title || "Événement"}
-        </h2>
+        {landingHref ? (
+          <Link href={landingHref} style={{ textDecoration: "none", color: "inherit" }}>
+            {titleNode}
+          </Link>
+        ) : (
+          titleNode
+        )}
+
         <ul
           style={{
             listStyle: "none",
             margin: 0,
             padding: 0,
             display: "flex",
-            flexWrap: "wrap",
-            gap: "0.35rem 0.75rem",
+            flexDirection: "column",
+            gap: "0.2rem",
             color: "#64748b",
             fontSize: "0.82rem",
             fontWeight: 600,
@@ -166,43 +250,143 @@ export function DiscoverEventCard({
         >
           {when ? <li>{when}</li> : null}
           {city ? <li>{city}</li> : null}
-          {themeLabel ? <li>{themeLabel}</li> : null}
+          {formatLabel ? <li>{formatLabel}</li> : null}
         </ul>
-        {organizer ? (
-          <p style={{ margin: 0, fontSize: "0.84rem", color: "#334155", fontWeight: 650 }}>
-            {profileHref ? (
-              <Link
-                href={profileHref}
-                style={{ color: "#1d4ed8", fontWeight: 750, textDecoration: "none" }}
-              >
-                {organizer.displayName}
-              </Link>
-            ) : (
-              <span>{organizer.displayName}</span>
-            )}
+
+        {themeLabel ? (
+          <span
+            style={{
+              alignSelf: "flex-start",
+              padding: "0.22rem 0.55rem",
+              borderRadius: 999,
+              background: "color-mix(in srgb, #7c3aed 12%, #fff)",
+              color: DISCOVER_ACCENT,
+              fontSize: "0.72rem",
+              fontWeight: 800,
+            }}
+          >
+            {themeLabel}
+          </span>
+        ) : null}
+
+        {description ? (
+          <p
+            style={{
+              margin: 0,
+              color: "#64748b",
+              fontSize: "0.84rem",
+              lineHeight: 1.45,
+              display: "-webkit-box",
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+            }}
+          >
+            {description}
           </p>
+        ) : null}
+
+        {organizer ? (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              minWidth: 0,
+              marginTop: "0.1rem",
+            }}
+          >
+            {orgLogo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={orgLogo}
+                alt=""
+                width={28}
+                height={28}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 999,
+                  objectFit: "cover",
+                  flexShrink: 0,
+                  background: "#f1f5f9",
+                }}
+              />
+            ) : (
+              <span
+                aria-hidden
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 999,
+                  flexShrink: 0,
+                  background: "color-mix(in srgb, #7c3aed 14%, #fff)",
+                  color: DISCOVER_ACCENT,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "0.72rem",
+                  fontWeight: 800,
+                }}
+              >
+                {String(organizer.displayName || "?").slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <p
+              style={{
+                margin: 0,
+                fontSize: "0.82rem",
+                color: "#334155",
+                fontWeight: 650,
+                minWidth: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {profileHref ? (
+                <Link
+                  href={profileHref}
+                  style={{ color: "#334155", fontWeight: 700, textDecoration: "none" }}
+                >
+                  {organizer.displayName}
+                </Link>
+              ) : (
+                <span>{organizer.displayName}</span>
+              )}
+            </p>
+          </div>
         ) : null}
 
         <div
           style={{
             marginTop: "auto",
-            paddingTop: "0.55rem",
+            paddingTop: "0.65rem",
+            borderTop: "1px solid #f1f5f9",
             display: "flex",
-            flexWrap: "wrap",
+            flexDirection: "column",
             gap: "0.4rem",
           }}
         >
           {primary ? (
-            <Link href={primary.href} style={btnPrimary}>
+            <Link
+              href={primary.href}
+              style={
+                cat === "live" && primary.label === "Participer"
+                  ? btnPrimary
+                  : btnOutline
+              }
+            >
               {primary.label}
+              {primary.label === "Découvrir" || primary.label === "Revoir" ? " →" : ""}
             </Link>
           ) : (
             <span style={btnDisabled}>
-              {cat === "finished" ? "Souvenirs indisponibles" : "Bientôt disponible"}
+              {cat === "finished" ? "Mini-site indisponible" : "Bientôt disponible"}
             </span>
           )}
           {secondary ? (
-            <Link href={secondary.href} style={btnGhost}>
+            <Link href={secondary.href} style={btnGhostText}>
               {secondary.label}
             </Link>
           ) : null}
@@ -237,26 +421,42 @@ const btnPrimary = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  padding: "0.45rem 0.75rem",
-  borderRadius: 9,
-  fontSize: "0.82rem",
+  width: "100%",
+  padding: "0.55rem 0.75rem",
+  borderRadius: 10,
+  fontSize: "0.86rem",
   fontWeight: 800,
   textDecoration: "none",
-  background: "#1d4ed8",
+  background: DISCOVER_ACCENT,
   color: "#fff",
-  border: "1px solid #1d4ed8",
+  border: `1px solid ${DISCOVER_ACCENT}`,
+  boxSizing: "border-box",
 };
 
-const btnGhost = {
+const btnOutline = {
   ...btnPrimary,
   background: "#fff",
-  color: "#1d4ed8",
-  border: "1px solid #bfdbfe",
+  color: DISCOVER_ACCENT,
+  border: `1px solid color-mix(in srgb, ${DISCOVER_ACCENT} 45%, #e2e8f0)`,
+};
+
+const btnGhostText = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: "100%",
+  padding: "0.2rem 0.4rem",
+  fontSize: "0.82rem",
+  fontWeight: 750,
+  textDecoration: "none",
+  color: DISCOVER_ACCENT,
+  background: "transparent",
+  border: "none",
 };
 
 const btnDisabled = {
   ...btnPrimary,
-  background: "#f1f5f9",
+  background: "#f8fafc",
   color: "#94a3b8",
   border: "1px solid #e2e8f0",
   cursor: "default",

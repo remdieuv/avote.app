@@ -1,14 +1,17 @@
 /**
- * Lot 5 UX — persistence URL des filtres Découvrir.
- * Params alignés sur l’API : category | q | city | theme (pas de nouvel API).
+ * Persistence URL des filtres Découvrir (Lot 5 + Lot A onglet Tous).
+ * Params : category | q | city | theme — category omise = Tous.
  */
 
-import { normalizeDiscoverCategory } from "./discoverUi.js";
+import {
+  normalizeDiscoverCategory,
+  normalizeDiscoverTab,
+} from "./discoverUi.js";
 
 /**
  * @param {URLSearchParams | { get?: (k: string) => string | null } | null | undefined} sp
  * @returns {{
- *   category: "upcoming"|"live"|"finished";
+ *   category: "all"|"upcoming"|"live"|"finished";
  *   q: string;
  *   city: string;
  *   theme: string;
@@ -20,9 +23,12 @@ export function parseDiscoverSearchParams(sp) {
     if (typeof sp.get === "function") return String(sp.get(k) || "");
     return "";
   };
-  const cat = normalizeDiscoverCategory(get("category"));
+  const rawCat = get("category").trim();
+  const cat = rawCat
+    ? normalizeDiscoverTab(rawCat)
+    : "all";
   return {
-    category: cat || "upcoming",
+    category: cat,
     q: get("q").trim(),
     city: get("city").trim(),
     theme: get("theme").trim(),
@@ -40,9 +46,12 @@ export function parseDiscoverSearchParams(sp) {
  */
 export function buildDiscoverSearchParams(state = {}) {
   const params = new URLSearchParams();
-  const cat = normalizeDiscoverCategory(state.category) || "upcoming";
-  // Toujours exposer la catégorie pour un aller-retour fiable (y compris upcoming).
-  params.set("category", cat);
+  const tab = normalizeDiscoverTab(state.category);
+  // Tous = URL propre sans category (défaut Lot A).
+  if (tab !== "all") {
+    const cat = normalizeDiscoverCategory(tab);
+    if (cat) params.set("category", cat);
+  }
   const q = String(state.q || "").trim();
   const city = String(state.city || "").trim();
   const theme = String(state.theme || "").trim();
