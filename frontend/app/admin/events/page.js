@@ -56,12 +56,13 @@ function formatEventDate(iso, fallbackLabel) {
   }
 }
 
-/** En direct → lecture → en attente → sinon premier. */
+/** En direct → MODE TEST (répétition) → lecture → en attente → sinon premier. */
 function pickFeaturedEventId(events) {
   if (!events.length) return null;
   const by = (key) => events.find((e) => getEventUxState(e).key === key);
   return (
     by("voting")?.id ??
+    by("testMode")?.id ??
     by("lecture")?.id ??
     by("waiting")?.id ??
     events[0].id

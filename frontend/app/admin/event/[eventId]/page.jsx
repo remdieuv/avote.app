@@ -2797,6 +2797,7 @@ function PartageLiensDiffusionDetails({
   return (
     <details
       data-testid={testId}
+      className={`avote-regie-details avote-regie-details--${tone}`}
       style={{
         border: PREMIUM_BORDER,
         borderRadius: "12px",
@@ -2805,15 +2806,28 @@ function PartageLiensDiffusionDetails({
       }}
     >
       <summary
+        className="avote-regie-details-summary"
         style={{
           cursor: "pointer",
           fontWeight: 800,
           fontSize: "0.72rem",
           color: accent,
           listStyle: "none",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "0.5rem",
+          width: "100%",
         }}
       >
-        {summaryLabel}
+        <span>{summaryLabel}</span>
+        <span
+          className="avote-regie-details-chevron"
+          aria-hidden
+          style={{ color: accent }}
+        >
+          ▾
+        </span>
       </summary>
       <div style={{ marginTop: "0.45rem", display: "grid", gap: "0.4rem" }}>
         {children}
@@ -3019,6 +3033,8 @@ function SidebarPartageDroit({
 
   const advancedOptions = (
     <details
+      className="avote-regie-details avote-regie-details--neutral"
+      data-testid="regie-options-avancees"
       style={{
         border: PREMIUM_BORDER,
         borderRadius: "14px",
@@ -3027,15 +3043,24 @@ function SidebarPartageDroit({
       }}
     >
       <summary
+        className="avote-regie-details-summary"
         style={{
           cursor: "pointer",
           fontWeight: 800,
           fontSize: "0.76rem",
           color: "#0f172a",
           listStyle: "none",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "0.5rem",
+          width: "100%",
         }}
       >
-        Options avancées
+        <span>Options avancées de la régie</span>
+        <span className="avote-regie-details-chevron" aria-hidden>
+          ▾
+        </span>
       </summary>
       <div style={{ marginTop: "0.65rem", display: "grid", gap: "0.65rem" }}>
         {!isSelfService ? (
@@ -3352,6 +3377,29 @@ function SidebarPartageDroit({
 
       {selfServiceAdvanced}
       {advancedOptions}
+      <style>{`
+        .avote-regie-details-summary::-webkit-details-marker {
+          display: none;
+        }
+        .avote-regie-details-chevron {
+          flex-shrink: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 0.85rem;
+          line-height: 1;
+          transition: transform 0.15s ease;
+          transform: rotate(0deg);
+        }
+        .avote-regie-details[open] > .avote-regie-details-summary .avote-regie-details-chevron {
+          transform: rotate(180deg);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .avote-regie-details-chevron {
+            transition: none;
+          }
+        }
+      `}</style>
     </aside>
   );
 }

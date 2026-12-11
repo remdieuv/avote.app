@@ -1,11 +1,12 @@
 /**
  * Statut UX unifié (liste événements, régie, badges) — couche présentation uniquement.
- * @typedef {'voting' | 'lecture' | 'waiting' | 'results' | 'paused' | 'finished'} EventUxKey
+ * @typedef {'voting' | 'testMode' | 'lecture' | 'waiting' | 'results' | 'paused' | 'finished'} EventUxKey
  */
 
 /** @type {Record<EventUxKey, number>} */
 const SORT_TIER = {
   voting: 100,
+  testMode: 95,
   lecture: 85,
   waiting: 80,
   results: 60,
@@ -20,6 +21,12 @@ const UX = {
     bg: "rgba(22, 163, 74, 0.12)",
     color: "#166534",
     border: "rgba(22, 163, 74, 0.38)",
+  },
+  testMode: {
+    label: "MODE TEST",
+    bg: "rgba(234, 88, 12, 0.12)",
+    color: "#9a3412",
+    border: "rgba(251, 146, 60, 0.45)",
   },
   lecture: {
     label: "Question affichée",
@@ -54,7 +61,7 @@ const UX = {
 };
 
 /**
- * @param {{ liveState?: string; displayState?: string; voteState?: string; _localOnly?: boolean }} event
+ * @param {{ liveState?: string; displayState?: string; voteState?: string; isLiveConsumed?: boolean; _localOnly?: boolean }} event
  * @returns {EventUxKey}
  */
 export function getEventUxKey(event) {
@@ -66,16 +73,20 @@ export function getEventUxKey(event) {
   if (ls === "finished") return "finished";
   if (ls === "paused" || ds === "black") return "paused";
   if (ds === "results") return "results";
-  if (ds === "question" && vs === "open") return "voting";
+  if (ds === "question" && vs === "open") {
+    return event.isLiveConsumed === false ? "testMode" : "voting";
+  }
   if (ds === "question" && vs === "closed") return "lecture";
-  if (ls === "voting") return "voting";
+  if (ls === "voting") {
+    return event.isLiveConsumed === false ? "testMode" : "voting";
+  }
   if (ls === "results") return "results";
   if (ls === "paused") return "paused";
   return "waiting";
 }
 
 /**
- * @param {{ liveState?: string; displayState?: string; voteState?: string; _localOnly?: boolean }} event
+ * @param {{ liveState?: string; displayState?: string; voteState?: string; isLiveConsumed?: boolean; _localOnly?: boolean }} event
  * @returns {{ key: EventUxKey; label: string; color: { bg: string; color: string; border: string } }}
  */
 export function getEventUxState(event) {
@@ -114,6 +125,14 @@ export function getEventUxPanelStyles(key) {
         accent: "#16a34a",
         pillBg: "#dcfce7",
         pillColor: "#166534",
+      };
+    case "testMode":
+      return {
+        background: "linear-gradient(180deg, #fff7ed 0%, #ffedd5 100%)",
+        border: "1px solid #fdba74",
+        accent: "#ea580c",
+        pillBg: "#ffedd5",
+        pillColor: "#9a3412",
       };
     case "lecture":
       return {
@@ -162,6 +181,7 @@ export function getEventUxPanelStyles(key) {
 /** Badge compact (fonds pleins) pour QR / sidebar — même libellé UX. */
 const SCENE_HEX = {
   voting: { bg: "#dcfce7", color: "#166534", border: "#86efac" },
+  testMode: { bg: "#ffedd5", color: "#9a3412", border: "#fdba74" },
   lecture: { bg: "#e0e7ff", color: "#3730a3", border: "#a5b4fc" },
   waiting: { bg: "#f1f5f9", color: "#475569", border: "#cbd5e1" },
   results: { bg: "#dbeafe", color: "#1e40af", border: "#93c5fd" },

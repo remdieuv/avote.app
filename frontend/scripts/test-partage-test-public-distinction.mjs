@@ -87,6 +87,24 @@ test("SidebarPartageDroit : dual blocs MODE TEST + dépliables fermés", () => {
   assert.match(page, /includeVote/);
 });
 
+test("Chevrons dépliables Partage : bas=fermé, haut=ouvert, couleurs TEST/PUBLIC", () => {
+  assert.match(page, /avote-regie-details-chevron/);
+  assert.match(page, /avote-regie-details--\$\{tone\}/);
+  assert.match(page, /tone="test"/);
+  assert.match(page, /tone="public"/);
+  assert.match(page, /#9a3412/);
+  assert.match(page, /#166534/);
+  assert.match(page, /Options avancées de la régie/);
+  assert.match(page, /regie-options-avancees/);
+  assert.match(page, /transform: rotate\(180deg\)/);
+  // Fermés par défaut : pas de defaultOpen sur les détails Partage
+  assert.doesNotMatch(page, /PartageLiensDiffusionDetails[\s\S]{0,180}defaultOpen/);
+  assert.doesNotMatch(
+    page,
+    /data-testid="regie-options-avancees"[^>]*(?:defaultOpen|\bopen\b)/,
+  );
+});
+
 test("PanneauQrParticipant wrapper conserve le nom", () => {
   assert.match(page, /function PanneauQrParticipant/);
   assert.match(page, /RegieQrParticipantPanel/);
