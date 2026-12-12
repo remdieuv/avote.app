@@ -95,7 +95,7 @@ test("canonical path sans query / reh", () => {
   assert.ok(!String(path).includes("?"));
 });
 
-test("mapSitemapEventEntries filtre + lastModified", () => {
+test("mapSitemapEventEntries filtre + lastModified + multi + terminé", () => {
   const rows = mapSitemapEventEntries([
     {
       slug: "ok",
@@ -104,6 +104,22 @@ test("mapSitemapEventEntries filtre + lastModified", () => {
       inviteEnabled: false,
       updatedAt: new Date("2026-12-01T10:00:00.000Z"),
       liveState: "FINISHED",
+    },
+    {
+      slug: "ma-ville-de-demain-demo",
+      visibility: "PUBLIC",
+      landingEnabled: true,
+      inviteEnabled: false,
+      updatedAt: new Date("2026-12-02T10:00:00.000Z"),
+      liveState: "FINISHED",
+    },
+    {
+      slug: "live-now",
+      visibility: "PUBLIC",
+      landingEnabled: true,
+      inviteEnabled: false,
+      updatedAt: new Date("2026-12-03T10:00:00.000Z"),
+      liveState: "LIVE",
     },
     {
       slug: "prive",
@@ -119,10 +135,15 @@ test("mapSitemapEventEntries filtre + lastModified", () => {
       inviteEnabled: true,
     },
   ]);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].path, "/e/ok");
+  assert.equal(rows.length, 3);
+  assert.deepEqual(
+    rows.map((r) => r.path),
+    ["/e/ok", "/e/ma-ville-de-demain-demo", "/e/live-now"],
+  );
   assert.equal(rows[0].lastModified, "2026-12-01T10:00:00.000Z");
   assert.equal(rows[0].liveState, "finished");
+  assert.ok(rows.every((r) => !String(r.path).includes("reh=")));
+  assert.ok(rows.every((r) => !String(r.path).includes("?")));
 });
 
 test("sitemapEventsWhere", () => {

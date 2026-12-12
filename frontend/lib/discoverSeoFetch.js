@@ -2,8 +2,8 @@
  * Lot C SEO — fetch SSR annuaire Discover (HTML initial + JSON-LD).
  */
 
-import { API_URL } from "./config.js";
 import { sortDiscoverEventsForAll } from "./discoverUi.js";
+import { serverBackendOrigin } from "./siteSeo.js";
 
 const PAGE_SIZE = 12;
 
@@ -16,7 +16,7 @@ async function fetchCategory(category, offset = 0) {
   if (category && category !== "all") params.set("category", category);
   params.set("limit", String(PAGE_SIZE));
   params.set("offset", String(offset));
-  const base = String(API_URL).replace(/\/$/, "");
+  const base = serverBackendOrigin();
   const res = await fetch(`${base}/discover/events?${params.toString()}`, {
     cache: "no-store",
     headers: { Accept: "application/json" },

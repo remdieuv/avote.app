@@ -1,8 +1,10 @@
 import { canonicalSiteOrigin } from "@/lib/siteSeo";
 
 /**
- * Lot C SEO — robots.txt.
- * Filtres Discover : noindex via metadata (query strings non listables ici).
+ * Lot C bis SEO — robots.txt
+ * Routes techniques : disallow (admin, api, live tooling).
+ * Surfaces publiques exclues de l’index (/join, /invite, filtres Discover,
+ * mini-sites noindex) restent crawlables pour que Google lise le noindex.
  */
 export default function robots() {
   const origin = canonicalSiteOrigin();
@@ -19,8 +21,6 @@ export default function robots() {
           "/register",
           "/forgot-password",
           "/reset-password",
-          "/invite/",
-          "/join/",
           "/p/",
           "/screen/",
           "/overlay/",
