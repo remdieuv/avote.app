@@ -11,11 +11,30 @@ import {
   PARTICIPANT_PACK_SIZES,
   PARTICIPANT_PACKS,
 } from "@/lib/participantPacks";
+import { canonicalUrl } from "@/lib/siteSeo";
+
+const PRICING_TITLE = "Tarifs Avote | Vote interactif en direct";
+const PRICING_DESCRIPTION =
+  "Offre gratuite permanente (10 participants) et cinq packs payants. Toutes les fonctionnalités incluses. Recharges cumulatives.";
+const PRICING_CANONICAL = canonicalUrl("/pricing");
 
 export const metadata = {
-  title: "Tarifs Avote | Vote interactif en direct",
-  description:
-    "Offre gratuite permanente (10 participants) et cinq packs payants. Toutes les fonctionnalités incluses. Recharges cumulatives.",
+  title: PRICING_TITLE,
+  description: PRICING_DESCRIPTION,
+  alternates: { canonical: PRICING_CANONICAL },
+  openGraph: {
+    title: PRICING_TITLE,
+    description: PRICING_DESCRIPTION,
+    type: "website",
+    url: PRICING_CANONICAL,
+    siteName: "AVOTE",
+    locale: "fr_FR",
+  },
+  twitter: {
+    card: "summary",
+    title: PRICING_TITLE,
+    description: PRICING_DESCRIPTION,
+  },
 };
 
 const shell = {

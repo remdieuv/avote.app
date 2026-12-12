@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { API_URL } from "@/lib/config";
+import { canonicalUrl } from "@/lib/siteSeo";
 import { MiniSiteNewsDetailPageClient } from "./NewsDetailClient";
 
 /**
@@ -9,23 +10,10 @@ async function resolveParams(params) {
   return typeof params?.then === "function" ? await params : params || {};
 }
 
-function siteOrigin() {
-  const fromEnv =
-    typeof process.env.NEXT_PUBLIC_SITE_URL === "string"
-      ? process.env.NEXT_PUBLIC_SITE_URL.trim()
-      : "";
-  if (fromEnv) return fromEnv.replace(/\/$/, "");
-  const vercel =
-    typeof process.env.VERCEL_URL === "string"
-      ? process.env.VERCEL_URL.trim()
-      : "";
-  if (vercel) return `https://${vercel.replace(/\/$/, "")}`;
-  return "";
-}
-
 /**
  * Métadonnées OG pour les crawlers — sans cookies d’invitation.
  * Contenu privé / journal off / masqué / brouillon → noindex, pas de fuite.
+ * Canonical toujours www (même si noindex).
  */
 export async function generateMetadata({ params }) {
   const resolved = await resolveParams(params);
@@ -41,8 +29,7 @@ export async function generateMetadata({ params }) {
   if (!slug || !messageId) return fallback;
 
   const sharePath = `/e/${encodeURIComponent(slug)}/journal/${encodeURIComponent(messageId)}`;
-  const origin = siteOrigin();
-  const canonical = origin ? `${origin}${sharePath}` : sharePath;
+  const canonical = canonicalUrl(sharePath);
 
   try {
     const res = await fetch(
@@ -57,10 +44,11 @@ export async function generateMetadata({ params }) {
         title: "Événement privé | AVOTE",
         description: "Contenu réservé aux invités.",
         robots: { index: false, follow: false },
+        alternates: { canonical },
       };
     }
     if (!res.ok) {
-      return fallback;
+      return { ...fallback, alternates: { canonical } };
     }
     const data = await res.json().catch(() => ({}));
     const indexable = data?.seo?.indexable === true;
