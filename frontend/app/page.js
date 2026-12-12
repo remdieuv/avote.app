@@ -9,6 +9,32 @@ import {
   HERO_TITLE_LINE_2,
 } from "@/lib/landingHero";
 import { marketingContentShellStyle } from "@/lib/marketingLayout";
+import { canonicalUrl } from "@/lib/siteSeo";
+
+const HOME_TITLE = "Avote";
+const HOME_DESCRIPTION =
+  "Vote interactif en direct, simple et instantané.";
+const HOME_CANONICAL = canonicalUrl("/");
+
+/** Canonical www explicite — GSC exige une URL déclarée (pas seulement sitemap). */
+export const metadata = {
+  title: HOME_TITLE,
+  description: HOME_DESCRIPTION,
+  alternates: { canonical: HOME_CANONICAL },
+  openGraph: {
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+    type: "website",
+    url: HOME_CANONICAL,
+    siteName: "AVOTE",
+    locale: "fr_FR",
+  },
+  twitter: {
+    card: "summary",
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+  },
+};
 
 const shell = {
   fontFamily: "system-ui, sans-serif",

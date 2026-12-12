@@ -1,4 +1,5 @@
 import { Geist, Geist_Mono } from "next/font/google";
+import { CANONICAL_SITE_ORIGIN } from "@/lib/siteSeo";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -12,6 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
+  metadataBase: new URL(CANONICAL_SITE_ORIGIN),
   title: "Avote",
   description: "Vote interactif en direct, simple et instantané.",
   icons: {

@@ -54,6 +54,52 @@ test("canonical /discover fixe www.avote.app", () => {
   );
 });
 
+test("canonical accueil + pricing www (Lot C ter)", () => {
+  assert.equal(canonicalUrl("/"), "https://www.avote.app/");
+  assert.equal(canonicalUrl("/pricing"), "https://www.avote.app/pricing");
+  assert.equal(
+    canonicalUrl("/pricing?utm=x"),
+    "https://www.avote.app/pricing",
+  );
+});
+
+test("accueil : metadata + canonical www déclarés", () => {
+  const page = read("app/page.js");
+  assert.match(page, /export const metadata/);
+  assert.match(page, /canonicalUrl\("\/"\)/);
+  assert.match(page, /alternates:\s*\{\s*canonical/);
+});
+
+test("pricing : metadata + canonical www", () => {
+  const page = read("app/pricing/page.js");
+  assert.match(page, /export const metadata/);
+  assert.match(page, /canonicalUrl\("\/pricing"\)/);
+  assert.match(page, /alternates:\s*\{\s*canonical/);
+});
+
+test("layout : metadataBase www", () => {
+  const layout = read("app/layout.js");
+  assert.match(layout, /metadataBase/);
+  assert.match(layout, /CANONICAL_SITE_ORIGIN/);
+});
+
+test("redirect apex → www (next.config)", () => {
+  const cfg = read("next.config.mjs");
+  assert.match(cfg, /async redirects/);
+  assert.match(cfg, /host/);
+  assert.match(cfg, /avote\.app/);
+  assert.match(cfg, /https:\/\/www\.avote\.app\/:path\*/);
+  assert.match(cfg, /permanent:\s*true/);
+});
+
+test("journal article : canonicalUrl www (pas VERCEL_URL)", () => {
+  const page = read("app/e/[slug]/journal/[messageId]/page.jsx");
+  assert.match(page, /canonicalUrl/);
+  assert.match(page, /alternates:\s*\{\s*canonical/);
+  assert.doesNotMatch(page, /VERCEL_URL/);
+  assert.doesNotMatch(page, /function siteOrigin\(/);
+});
+
 test("filtres Discover → hasActiveDiscoverFilters", () => {
   assert.equal(hasActiveDiscoverFilters({ category: "all" }), false);
   assert.equal(hasActiveDiscoverFilters({ category: "live" }), true);
