@@ -37,11 +37,28 @@ const THEMES_MOBILE_MQ = "(max-width: 799px)";
 
 /**
  * Lot A socle + Lot B parcours/filtres (URL, reset, favoris, thèmes chevrons, retour).
+ * Lot C SEO — bootstrap SSR optionnel (contenu HTML initial pour moteurs).
+ * @param {{
+ *   ssrHub?: {
+ *     events?: Array<Record<string, any>>;
+ *     liveNow?: Array<Record<string, any>>;
+ *     allOffsets?: {
+ *       upcoming: number | null;
+ *       finished: number | null;
+ *       upcomingHasMore: boolean;
+ *       finishedHasMore: boolean;
+ *     };
+ *     hasMore?: boolean;
+ *   } | null;
+ * }} [props]
  */
-function DiscoverPageClientInner() {
+function DiscoverPageClientInner({ ssrHub = null } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initial = parseDiscoverSearchParams(searchParams);
+  const filtersOnLoad = hasActiveDiscoverFilters(initial);
+  const canUseSsr =
+    Boolean(ssrHub) && !filtersOnLoad && initial.category === "all";
   const [category, setCategory] = useState(
     /** @type {"all"|"upcoming"|"live"|"finished"} */ (initial.category),
   );
@@ -55,26 +72,37 @@ function DiscoverPageClientInner() {
     /** @type {Array<{id:string,slug:string,label:string}>} */ ([]),
   );
   const [events, setEvents] = useState(
-    /** @type {Array<Record<string, any>>} */ ([]),
+    /** @type {Array<Record<string, any>>} */ (
+      canUseSsr && Array.isArray(ssrHub?.events) ? ssrHub.events : []
+    ),
   );
   const [liveNow, setLiveNow] = useState(
-    /** @type {Array<Record<string, any>>} */ ([]),
+    /** @type {Array<Record<string, any>>} */ (
+      canUseSsr && Array.isArray(ssrHub?.liveNow) ? ssrHub.liveNow : []
+    ),
   );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!canUseSsr);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(/** @type {string|null} */ (null));
-  const [hasMore, setHasMore] = useState(false);
+  const [hasMore, setHasMore] = useState(
+    canUseSsr ? Boolean(ssrHub?.hasMore) : false,
+  );
   const [nextOffset, setNextOffset] = useState(
     /** @type {number|null} */ (null),
   );
-  const [allOffsets, setAllOffsets] = useState({
-    upcoming: /** @type {number|null} */ (null),
-    finished: /** @type {number|null} */ (null),
-    upcomingHasMore: false,
-    finishedHasMore: false,
-  });
+  const [allOffsets, setAllOffsets] = useState(
+    canUseSsr && ssrHub?.allOffsets
+      ? ssrHub.allOffsets
+      : {
+          upcoming: /** @type {number|null} */ (null),
+          finished: /** @type {number|null} */ (null),
+          upcomingHasMore: false,
+          finishedHasMore: false,
+        },
+  );
   const allOffsetsRef = useRef(allOffsets);
   allOffsetsRef.current = allOffsets;
+  const skipSsrFetchRef = useRef(canUseSsr);
   const [isAuthed, setIsAuthed] = useState(false);
   const [favoriteBusyId, setFavoriteBusyId] = useState(
     /** @type {string|null} */ (null),
@@ -357,6 +385,10 @@ function DiscoverPageClientInner() {
   );
 
   useEffect(() => {
+    if (skipSsrFetchRef.current) {
+      skipSsrFetchRef.current = false;
+      return;
+    }
     void fetchPage({ offset: 0, append: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recharger sur filtres / onglet
   }, [category, qDebounced, cityDebounced, theme, favoritesOnly]);
@@ -862,11 +894,24 @@ function DiscoverPageFallback() {
 
 /**
  * Wrapper Suspense (useSearchParams).
+ * @param {{
+ *   ssrHub?: {
+ *     events?: Array<Record<string, any>>;
+ *     liveNow?: Array<Record<string, any>>;
+ *     allOffsets?: {
+ *       upcoming: number | null;
+ *       finished: number | null;
+ *       upcomingHasMore: boolean;
+ *       finishedHasMore: boolean;
+ *     };
+ *     hasMore?: boolean;
+ *   } | null;
+ * }} [props]
  */
-export function DiscoverPageClient() {
+export function DiscoverPageClient({ ssrHub = null } = {}) {
   return (
     <Suspense fallback={<DiscoverPageFallback />}>
-      <DiscoverPageClientInner />
+      <DiscoverPageClientInner ssrHub={ssrHub} />
     </Suspense>
   );
 }

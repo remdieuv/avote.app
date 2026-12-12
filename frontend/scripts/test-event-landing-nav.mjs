@@ -45,7 +45,7 @@ test("HeaderAuthCta : Se connecter / Mon compte", () => {
 });
 
 test("Landing /e/[slug] monte EventLandingNav via MiniSiteShell", () => {
-  const page = read("app/e/[slug]/page.jsx");
+  const page = read("app/e/[slug]/EventLandingPageClient.jsx");
   const shell = read("components/minisite/MiniSiteShell.jsx");
   assert.match(page, /MiniSiteShell/);
   assert.match(shell, /EventLandingNav/);

@@ -31,7 +31,7 @@ function test(name, fn) {
 const journal = read("components/minisite/MiniSiteJournal.jsx");
 const detail = read("components/minisite/MiniSiteNewsDetail.jsx");
 const detailPage = read("app/e/[slug]/journal/[messageId]/page.jsx");
-const home = read("app/e/[slug]/page.jsx");
+const home = read("app/e/[slug]/EventLandingPageClient.jsx");
 const editor = read("components/articles/ArticleEditor.jsx");
 const panel = read("components/articles/ArticlesAdminPanel.jsx");
 const bodyView = read("components/articles/ArticleBodyView.jsx");

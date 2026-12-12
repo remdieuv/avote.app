@@ -1,295 +1,185 @@
-"use client";
-
-import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useEffect } from "react";
-import { EventLandingDemoPage } from "@/components/event/EventLandingDemoPage";
-import { LandingEvenementPresentation } from "@/components/event/LandingEvenementPresentation";
-import { LandingHybridFeed } from "@/components/event/LandingHybridFeed";
-import { MiniSiteHome } from "@/components/minisite/MiniSiteHome";
-import { MiniSiteGalleryPreview } from "@/components/minisite/MiniSiteGallery";
-import { MiniSiteJournalPreview } from "@/components/minisite/MiniSiteJournal";
-import { MiniSiteShell } from "@/components/minisite/MiniSiteShell";
-import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import { cache } from "react";
+import { API_URL } from "@/lib/config";
+import { buildEventJsonLd, stringifyJsonLd } from "@/lib/seoJsonLd";
 import {
-  getLandingEvenementLead,
-  getLandingFeedSubtitle,
-  shouldShowLandingFeedBlock,
-} from "@/lib/landingFeedCopy";
-import {
-  shouldShowLandingEvenementSection,
-  sortLandingProgramItems,
-} from "@/lib/landingEventPresentation";
-import { marketingContentMaxWidth } from "@/lib/marketingLayout";
-import { resolveEventLandingPhase } from "@/lib/participantLiveFlow";
-import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
-import { useMiniSiteLanding } from "@/lib/useMiniSiteLanding";
+  canonicalUrl,
+  metaDescription,
+  publicHttpsImageUrl,
+} from "@/lib/siteSeo";
+import { EventLandingPageClient } from "./EventLandingPageClient";
 
 /**
- * Mini-site — Accueil (Lots 1–4).
- * Fil hybride si Journal désactivé ; aperçu Journal / Galerie si onglets actifs.
+ * @param {{ params: Promise<{ slug?: string }> | { slug?: string } }} props
  */
-export default function EventLandingPage() {
-  const params = useParams();
-  const slugParam = params?.slug;
-  const slug =
-    typeof slugParam === "string" ? slugParam : slugParam?.[0] ?? null;
-  const isDemoSlug = slug === "demo";
+async function resolveParams(params) {
+  return typeof params?.then === "function" ? await params : params || {};
+}
 
-  const { loading, error, payload, setPayload } = useMiniSiteLanding(slug, {
-    isDemo: isDemoSlug,
-  });
-
-  const softRefreshLiveState =
-    typeof payload?.liveState === "string" ? payload.liveState : null;
-  const softRefreshVoteState =
-    typeof payload?.voteState === "string" ? payload.voteState : null;
-  const softRefreshDisplayState =
-    typeof payload?.displayState === "string" ? payload.displayState : null;
-  const softRefreshReady = Boolean(payload) && !isDemoSlug && Boolean(slug);
-
-  useEffect(() => {
-    if (!softRefreshReady || !slug) return undefined;
-    const phase = resolveEventLandingPhase({
-      liveState: softRefreshLiveState,
-      voteState: softRefreshVoteState,
-      displayState: softRefreshDisplayState,
-    });
-    if (phase !== "during" && phase !== "after") return undefined;
-    let cancelled = false;
-    const softRefresh = async () => {
-      try {
-        const vk = getOrCreateVoterSessionId();
-        const qs = vk ? `?visitorKey=${encodeURIComponent(vk)}` : "";
-        const res = await adminFetch(
-          `${apiBaseBrowser()}/events/slug/${encodeURIComponent(slug)}/landing${qs}`,
-          { cache: "no-store" },
-        );
-        if (!res.ok || cancelled) return;
-        const data = await res.json().catch(() => null);
-        if (!cancelled && data && data.enabled !== false) setPayload(data);
-      } catch {
-        /* ignore soft refresh errors */
-      }
-    };
-    const id = window.setInterval(softRefresh, 30_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [
-    softRefreshReady,
-    slug,
-    softRefreshLiveState,
-    softRefreshVoteState,
-    softRefreshDisplayState,
-    setPayload,
-  ]);
-
-  if (isDemoSlug) {
-    return <EventLandingDemoPage />;
+/**
+ * Fetch landing anonymement (SSR métadonnées + JSON-LD).
+ * cache() déduplique generateMetadata + page.
+ * @param {string} slug
+ */
+const fetchLandingForSeo = cache(async (slug) => {
+  try {
+    const res = await fetch(
+      `${String(API_URL).replace(/\/$/, "")}/events/slug/${encodeURIComponent(slug)}/landing`,
+      {
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      },
+    );
+    if (res.status === 401) {
+      const data = await res.json().catch(() => ({}));
+      return { status: 401, data };
+    }
+    if (!res.ok) {
+      return { status: res.status, data: null };
+    }
+    const data = await res.json().catch(() => null);
+    return { status: 200, data };
+  } catch {
+    return { status: 500, data: null };
   }
+});
+
+/**
+ * Métadonnées dynamiques mini-site — canonical individuelle, OG, robots.
+ * Ne jamais inventer de données manquantes.
+ */
+export async function generateMetadata({ params }) {
+  const resolved = await resolveParams(params);
+  const slug =
+    typeof resolved.slug === "string" ? resolved.slug.trim() : "";
+  const fallback = {
+    title: "Événement | AVOTE",
+    description: "Mini-site événement AVOTE",
+    robots: { index: false, follow: false },
+  };
+  if (!slug) return fallback;
+  if (slug === "demo") {
+    const canonical = canonicalUrl("/e/demo");
+    return {
+      title: "Démo événement | AVOTE",
+      description: "Découvrez un exemple de mini-site événement AVOTE.",
+      robots: { index: false, follow: false },
+      alternates: { canonical },
+    };
+  }
+
+  const canonical = canonicalUrl(`/e/${encodeURIComponent(slug)}`);
+  const { status, data } = await fetchLandingForSeo(slug);
+
+  if (status === 401) {
+    const title =
+      typeof data?.title === "string" && data.title.trim()
+        ? data.title.trim()
+        : "Événement privé";
+    return {
+      title: `${title} | AVOTE`,
+      description: "Contenu réservé aux invités.",
+      robots: { index: false, follow: false },
+      alternates: { canonical },
+    };
+  }
+
+  if (!data || data.enabled === false) {
+    return {
+      ...fallback,
+      alternates: { canonical },
+    };
+  }
+
+  const indexable = data?.seo?.indexable === true;
+  const title =
+    typeof data.title === "string" && data.title.trim()
+      ? data.title.trim()
+      : "Événement";
+  const description = metaDescription(
+    data.description,
+    "Mini-site événement AVOTE",
+  );
+  const image = publicHttpsImageUrl(data.coverUrl);
+
+  /** @type {Record<string, unknown>} */
+  const openGraph = {
+    title,
+    description,
+    type: "website",
+    url: canonical,
+    siteName: "AVOTE",
+    locale: "fr_FR",
+  };
+  if (image) openGraph.images = [{ url: image }];
+
+  return {
+    title: `${title} | AVOTE`,
+    description,
+    robots: indexable
+      ? { index: true, follow: true }
+      : { index: false, follow: false },
+    alternates: { canonical },
+    openGraph,
+    twitter: {
+      card: image ? "summary_large_image" : "summary",
+      title,
+      description,
+      ...(image ? { images: [image] } : {}),
+    },
+  };
+}
+
+/**
+ * @param {{ params: Promise<{ slug?: string }> | { slug?: string } }} props
+ */
+export default async function EventLandingPage({ params }) {
+  const resolved = await resolveParams(params);
+  const slug =
+    typeof resolved.slug === "string" ? resolved.slug.trim() : "";
 
   if (!slug) {
-    return (
-      <main style={{ padding: "2rem", fontFamily: "system-ui, sans-serif" }}>
-        <p style={{ color: "#b91c1c" }}>Lien invalide.</p>
-      </main>
-    );
+    return <EventLandingPageClient slug={null} />;
   }
 
-  if (loading) {
-    return (
-      <main
-        style={{
-          minHeight: "40vh",
-          display: "grid",
-          placeItems: "center",
-          fontFamily: "system-ui, sans-serif",
-          color: "#64748b",
-        }}
-      >
-        Chargement du mini-site…
-      </main>
-    );
+  if (slug === "demo") {
+    return <EventLandingPageClient slug="demo" />;
   }
 
-  if (error || !payload) {
-    return (
-      <main style={{ padding: "2rem", fontFamily: "system-ui, sans-serif" }}>
-        <p style={{ color: "#b91c1c" }}>{error || "Mini-site indisponible."}</p>
-        <p>
-          <Link href={`/join/${encodeURIComponent(slug)}`}>
-            Accéder à la salle
-          </Link>
-        </p>
-      </main>
-    );
-  }
-
-  const landingPhase = resolveEventLandingPhase({
-    liveState: typeof payload.liveState === "string" ? payload.liveState : null,
-    voteState: typeof payload.voteState === "string" ? payload.voteState : null,
-    displayState:
-      typeof payload.displayState === "string" ? payload.displayState : null,
-  });
-  const afterLive = landingPhase === "after";
-
-  const landingEventDate =
-    typeof payload.landingEventDate === "string"
-      ? payload.landingEventDate.trim()
-      : "";
-  const landingVenue =
-    typeof payload.landingVenue === "string" ? payload.landingVenue.trim() : "";
-  const landingHours =
-    typeof payload.landingHours === "string" ? payload.landingHours.trim() : "";
-  const programItemsList = sortLandingProgramItems(
-    Array.isArray(payload.programItems) ? payload.programItems : [],
-  ).filter((step) => String(step?.title || "").trim());
-  const galleryTabOn =
-    payload.miniSiteTabGallery === true ||
-    (Array.isArray(payload.tabs) &&
-      payload.tabs.some((t) => t && t.id === "galerie" && t.enabled === true));
-  /**
-   * Accueil : jamais la galerie historique showcase.
-   * Onglet on → aperçu Lot 4 (3 photos) ; onglet off → rien.
-   * Photos conservées côté admin / onglet Galerie.
-   */
-  const showcasePhotosList = [];
-  const landingIntroBody =
-    typeof payload.landingIntroBody === "string"
-      ? payload.landingIntroBody.trim()
-      : "";
-  const landingThanksBody =
-    typeof payload.landingThanksBody === "string"
-      ? payload.landingThanksBody.trim()
-      : "";
-  const showEvenementSection = shouldShowLandingEvenementSection({
-    landingEventDate,
-    landingVenue,
-    landingHours,
-    programItems: programItemsList,
-    showcasePhotos: showcasePhotosList,
-    landingIntroBody,
-    landingThanksBody,
-    afterLive,
-  });
-
-  const feedItems = Array.isArray(payload.feed) ? payload.feed : [];
-  const journalTabOn =
-    payload.miniSiteTabJournal === true ||
-    (Array.isArray(payload.tabs) &&
-      payload.tabs.some((t) => t && t.id === "journal" && t.enabled === true));
-  const journalPreviewItems = Array.isArray(payload.journalPreview)
-    ? payload.journalPreview
-    : [];
-  const galleryPreview =
-    galleryTabOn &&
-    payload.galleryPreview &&
-    typeof payload.galleryPreview === "object"
-      ? /** @type {Record<string, unknown>} */ (payload.galleryPreview)
+  const { status, data } = await fetchLandingForSeo(slug);
+  const indexable = data?.seo?.indexable === true && status === 200;
+  const jsonLd =
+    indexable && data?.enabled !== false
+      ? buildEventJsonLd({
+          slug,
+          title: typeof data.title === "string" ? data.title : "",
+          description:
+            typeof data.description === "string" ? data.description : null,
+          startsAt: typeof data.startsAt === "string" ? data.startsAt : null,
+          city: typeof data.city === "string" ? data.city : null,
+          landingVenue:
+            typeof data.landingVenue === "string" ? data.landingVenue : null,
+          coverUrl: typeof data.coverUrl === "string" ? data.coverUrl : null,
+          organizer:
+            data.organizer && typeof data.organizer === "object"
+              ? data.organizer
+              : null,
+          format: typeof data.format === "string" ? data.format : null,
+          liveState: typeof data.liveState === "string" ? data.liveState : null,
+        })
       : null;
-  const showFeedBlock =
-    !journalTabOn &&
-    shouldShowLandingFeedBlock({
-      phase: landingPhase,
-      hasItems: feedItems.length > 0,
-      canUpload: false,
-    });
-  const accent =
-    typeof payload.primaryColor === "string" &&
-    /^#[0-9A-Fa-f]{6}$/.test(payload.primaryColor.trim())
-      ? payload.primaryColor.trim()
-      : "#0f766e";
+
+  const initialPayload =
+    status === 200 && data && data.enabled !== false ? data : null;
 
   return (
-    <MiniSiteShell
-      slug={slug}
-      activeTab="accueil"
-      primaryColor={
-        typeof payload.primaryColor === "string" ? payload.primaryColor : null
-      }
-      tabs={payload.tabs}
-    >
-      <MiniSiteHome slug={slug} payload={payload} />
-
-      <div
-        style={{
-          maxWidth: marketingContentMaxWidth(),
-          margin: "0 auto",
-          padding: "0 clamp(1.15rem, 4vw, 2rem) 1rem",
-          boxSizing: "border-box",
-        }}
-      >
-        {showEvenementSection ? (
-          <LandingEvenementPresentation
-            accent={accent}
-            lead={getLandingEvenementLead({ phase: landingPhase })}
-            afterLive={afterLive}
-            landingEventDate={landingEventDate}
-            landingVenue={landingVenue}
-            landingHours={landingHours}
-            introTitle={
-              typeof payload.landingIntroTitle === "string"
-                ? payload.landingIntroTitle.trim()
-                : ""
-            }
-            introBody={landingIntroBody}
-            introPhotos={
-              Array.isArray(payload.landingIntroPhotos)
-                ? payload.landingIntroPhotos
-                : []
-            }
-            thanksTitle={
-              typeof payload.landingThanksTitle === "string"
-                ? payload.landingThanksTitle.trim()
-                : ""
-            }
-            thanksBody={landingThanksBody}
-            thanksPhotos={
-              Array.isArray(payload.landingThanksPhotos)
-                ? payload.landingThanksPhotos
-                : []
-            }
-            programItems={programItemsList}
-            showcasePhotos={showcasePhotosList}
-            onOpenPhoto={undefined}
-          />
-        ) : null}
-
-        {journalTabOn ? (
-          <MiniSiteJournalPreview
-            slug={slug}
-            items={journalPreviewItems}
-            accent={accent}
-          />
-        ) : null}
-
-        {galleryTabOn && galleryPreview ? (
-          <MiniSiteGalleryPreview
-            slug={slug}
-            preview={galleryPreview}
-            accent={accent}
-          />
-        ) : null}
-
-        {showFeedBlock ? (
-          <LandingHybridFeed
-            accent={accent}
-            items={feedItems}
-            canManage={false}
-            kicker={
-              landingPhase === "after"
-                ? "Souvenirs"
-                : landingPhase === "during"
-                  ? "En direct"
-                  : "Journal"
-            }
-            subtitle={getLandingFeedSubtitle({ phase: landingPhase })}
-            emptyHint={null}
-          />
-        ) : null}
-      </div>
-    </MiniSiteShell>
+    <>
+      {jsonLd ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: stringifyJsonLd(jsonLd) }}
+        />
+      ) : null}
+      <EventLandingPageClient slug={slug} initialPayload={initialPayload} />
+    </>
   );
 }

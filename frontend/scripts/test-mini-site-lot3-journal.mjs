@@ -35,7 +35,7 @@ function test(name, fn) {
 }
 
 const journalPage = read("app/e/[slug]/journal/page.jsx");
-const homePage = read("app/e/[slug]/page.jsx");
+const homePage = read("app/e/[slug]/EventLandingPageClient.jsx");
 const journal = read("components/minisite/MiniSiteJournal.jsx");
 const feed = read("components/event/LandingHybridFeed.jsx");
 const admin = read("app/admin/events/[eventId]/customization/page.jsx");

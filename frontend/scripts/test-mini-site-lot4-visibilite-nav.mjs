@@ -28,7 +28,7 @@ function test(name, fn) {
   }
 }
 
-const homePage = read("app/e/[slug]/page.jsx");
+const homePage = read("app/e/[slug]/EventLandingPageClient.jsx");
 const shell = read("components/minisite/MiniSiteShell.jsx");
 const galleryPage = read("app/e/[slug]/galerie/page.jsx");
 

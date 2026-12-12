@@ -74,7 +74,7 @@ test("Pages marketing utilisent le shell 1440", () => {
 test("Rapport partagé + landings événement via token marketing", () => {
   const report = read("app/report/account/[token]/page.jsx");
   assert.match(report, /marketingContentShellStyle/);
-  const eventLanding = read("app/e/[slug]/page.jsx");
+  const eventLanding = read("app/e/[slug]/EventLandingPageClient.jsx");
   assert.match(eventLanding, /marketingContentMaxWidth\(\)/);
   assert.doesNotMatch(
     eventLanding,

@@ -110,7 +110,7 @@ test("Route /p/demo + garde /p/[slug] restent participant (pas diffusion)", () =
 });
 
 test("Landing /e/[slug] démo sans fetch landing API", () => {
-  const page = read("app/e/[slug]/page.jsx");
+  const page = read("app/e/[slug]/EventLandingPageClient.jsx");
   const hook = read("lib/useMiniSiteLanding.js");
   assert.match(page, /isDemoSlug\s*=\s*slug\s*===\s*["']demo["']/);
   assert.match(page, /EventLandingDemoPage/);

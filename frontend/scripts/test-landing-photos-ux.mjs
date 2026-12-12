@@ -17,7 +17,7 @@ const lightbox = readFileSync(
   join(root, "components/event/LandingPhotoLightbox.jsx"),
   "utf8",
 );
-const page = readFileSync(join(root, "app/e/[slug]/page.jsx"), "utf8");
+const page = readFileSync(join(root, "app/e/[slug]/EventLandingPageClient.jsx"), "utf8");
 const customization = readFileSync(
   join(root, "app/admin/events/[eventId]/customization/page.jsx"),
   "utf8",

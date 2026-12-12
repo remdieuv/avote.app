@@ -22,6 +22,7 @@
     "test:cors-origins": "node scripts/test-cors-origins.mjs",
     "test:event-visibility": "node scripts/test-event-visibility.mjs",
     "test:discover-events": "node scripts/test-discover-events.mjs",
+    "test:seo-sitemap": "node scripts/test-seo-sitemap.mjs",
     "test:organizer-profiles": "node scripts/test-organizer-profiles.mjs",
     "test:favorites-follows": "node scripts/test-favorites-follows.mjs",
     "test:event-invites": "node scripts/test-event-invites.mjs",

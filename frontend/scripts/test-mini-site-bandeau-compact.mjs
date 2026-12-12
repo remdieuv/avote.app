@@ -31,7 +31,7 @@ function test(name, fn) {
 const banner = read("components/minisite/MiniSiteCompactBanner.jsx");
 const shell = read("components/minisite/MiniSiteShell.jsx");
 const home = read("components/minisite/MiniSiteHome.jsx");
-const accueil = read("app/e/[slug]/page.jsx");
+const accueil = read("app/e/[slug]/EventLandingPageClient.jsx");
 const participer = read("app/e/[slug]/participer/page.jsx");
 const resultats = read("app/e/[slug]/resultats/page.jsx");
 const detail = read("app/e/[slug]/resultats/[pollId]/page.jsx");

@@ -29,7 +29,7 @@ function test(name, fn) {
 }
 
 const journal = read("components/minisite/MiniSiteJournal.jsx");
-const home = read("app/e/[slug]/page.jsx");
+const home = read("app/e/[slug]/EventLandingPageClient.jsx");
 
 const photoStart = journal.indexOf('if (type === "photo" && item.photo)');
 const photoEnd = journal.indexOf('if (type === "article" && item.article)');
