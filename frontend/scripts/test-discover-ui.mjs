@@ -137,7 +137,8 @@ test("fallback thème + truncate description", () => {
 
 test("page discover + bandeau Lot A", () => {
   const page = readFileSync(join(root, "app/discover/page.jsx"), "utf8");
-  assert.match(page, /robots:\s*\{[\s\S]*index:\s*true/);
+  assert.match(page, /generateMetadata/);
+  assert.match(page, /index:\s*true,\s*follow:\s*true/);
   assert.match(page, /DiscoverPageClient/);
   const client = readFileSync(
     join(root, "components/discover/DiscoverPageClient.jsx"),

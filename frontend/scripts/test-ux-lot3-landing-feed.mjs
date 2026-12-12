@@ -99,7 +99,7 @@ test("visibilité bloc Fil + distinction L'événement", () => {
 });
 
 test("page /e branche la lib (routes/API non touchées)", () => {
-  const page = read("app/e/[slug]/page.jsx");
+  const page = read("app/e/[slug]/EventLandingPageClient.jsx");
   const hook = read("lib/useMiniSiteLanding.js");
   assert.match(page, /landingFeedCopy/);
   assert.match(page, /shouldShowLandingFeedBlock/);

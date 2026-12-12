@@ -41,7 +41,7 @@ const preview = readFileSync(
   ),
   "utf8",
 );
-const publicHome = readFileSync(join(root, "app/e/[slug]/page.jsx"), "utf8");
+const publicHome = readFileSync(join(root, "app/e/[slug]/EventLandingPageClient.jsx"), "utf8");
 const regie = readFileSync(
   join(root, "app/admin/event/[eventId]/page.jsx"),
   "utf8",

@@ -40,7 +40,7 @@ function test(name, fn) {
 
 test("cause fix : admin + public ne filtrent plus timeLabel truthy", () => {
   const page = read("app/admin/events/[eventId]/customization/page.jsx");
-  const publicPage = read("app/e/[slug]/page.jsx");
+  const publicPage = read("app/e/[slug]/EventLandingPageClient.jsx");
   assert.doesNotMatch(
     page,
     /filter\(\(step\) => step\.id && step\.timeLabel && step\.title\)/,

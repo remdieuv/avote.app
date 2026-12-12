@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
@@ -8,22 +8,34 @@ import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
 /**
  * Charge le payload public du mini-site `/events/slug/:slug/landing`.
  * @param {string | null} slug
- * @param {{ isDemo?: boolean }} [opts]
+ * @param {{ isDemo?: boolean; initialPayload?: Record<string, unknown> | null }} [opts]
  */
 export function useMiniSiteLanding(slug, opts = {}) {
   const router = useRouter();
   const isDemo = Boolean(opts.isDemo);
-  const [loading, setLoading] = useState(!isDemo && Boolean(slug));
+  const initialPayload =
+    opts.initialPayload && typeof opts.initialPayload === "object"
+      ? opts.initialPayload
+      : null;
+  const [loading, setLoading] = useState(
+    !isDemo && Boolean(slug) && !initialPayload,
+  );
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [payload, setPayload] = useState(
-    /** @type {null | Record<string, unknown>} */ (null),
+    /** @type {null | Record<string, unknown>} */ (initialPayload),
   );
+  const skipFetchRef = useRef(Boolean(initialPayload));
 
   useEffect(() => {
     if (!slug || isDemo) {
       setLoading(false);
       setError(null);
-      setPayload(null);
+      if (!isDemo) setPayload(null);
+      return undefined;
+    }
+    if (skipFetchRef.current) {
+      skipFetchRef.current = false;
+      setLoading(false);
       return undefined;
     }
     let cancelled = false;

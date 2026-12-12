@@ -16,7 +16,7 @@ const page = readFileSync(
   "utf8",
 );
 const publicLanding = readFileSync(
-  join(root, "app/e/[slug]/page.jsx"),
+  join(root, "app/e/[slug]/EventLandingPageClient.jsx"),
   "utf8",
 );
 

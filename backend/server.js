@@ -129,6 +129,7 @@ const {
   isProfilePubliclyVisible,
   mapOwnerProfileJson,
   mapPublicProfileJson,
+  mapDiscoverOrganizerCard,
 } = require("./lib/organizerProfiles");
 const {
   canFavoriteEvent,
@@ -136,6 +137,10 @@ const {
   mapFavoriteEventCard,
   mapFollowingOrganizerCard,
 } = require("./lib/favoritesFollows");
+const {
+  mapSitemapEventEntries,
+  sitemapEventsWhere,
+} = require("./lib/seoSitemap");
 const { buildLandingFeedItems } = require("./lib/landingFeed");
 const {
   PUBLIC_POLL_SURFACE,
@@ -2680,6 +2685,41 @@ app.get("/discover/themes", async (_req, res) => {
 });
 
 /**
+ * Lot C SEO — URLs mini-sites indexables pour sitemap.xml.
+ * PUBLIC + landingEnabled + sans invite ; terminés inclus ; jamais ?reh=.
+ */
+app.get("/seo/sitemap-events", async (_req, res) => {
+  try {
+    const rows = await prisma.event.findMany({
+      where: sitemapEventsWhere(),
+      select: {
+        slug: true,
+        visibility: true,
+        landingEnabled: true,
+        inviteEnabled: true,
+        updatedAt: true,
+        liveState: true,
+      },
+      orderBy: [{ updatedAt: "desc" }, { slug: "asc" }],
+      take: 5000,
+    });
+    const events = mapSitemapEventEntries(rows).map((e) => ({
+      path: e.path,
+      lastModified: e.lastModified,
+      // liveState exposé pour debug / tests — pas utilisé comme filtre d’exclusion
+      liveState: e.liveState,
+    }));
+    return res.json({
+      discoverPath: "/discover",
+      events,
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
  * Lot B — annuaire Discover (public).
  * Query: category, q, city, theme, limit, offset
  * Uniquement événements PUBLIC éligibles (thème + startsAt). Privés exclus.
@@ -4571,6 +4611,8 @@ app.get("/events/slug/:slug/landing", optionalAuth, async (req, res) => {
         landingProgramItems: {
           orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
         },
+        /** Lot C SEO — organisateur public uniquement (JSON-LD Event). */
+        organizerProfile: true,
       },
     });
     if (!event) {
@@ -4879,6 +4921,20 @@ app.get("/events/slug/:slug/landing", optionalAuth, async (req, res) => {
       ...publicTestParticipationApiFields(event, {
         allowed: resolvePublicTestParticipationGate(event, req).allowed,
       }),
+      /**
+       * Lot C SEO — champs structurés existants uniquement (jamais inventés).
+       * format reste null tant que le modèle n’a pas de valeur.
+       */
+      startsAt: event.startsAt ? event.startsAt.toISOString() : null,
+      city:
+        typeof event.city === "string" && event.city.trim()
+          ? event.city.trim()
+          : null,
+      format: null,
+      organizer: mapDiscoverOrganizerCard(
+        event.organizerProfile,
+        absolutizeStoredAssetUrl,
+      ),
       seo: {
         robots: isInviteProtectionEnabled(event)
           ? "noindex,nofollow"

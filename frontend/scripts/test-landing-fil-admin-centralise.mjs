@@ -17,7 +17,7 @@ const regie = readFileSync(
   join(root, "app/admin/event/[eventId]/page.jsx"),
   "utf8",
 );
-const publicPage = readFileSync(join(root, "app/e/[slug]/page.jsx"), "utf8");
+const publicPage = readFileSync(join(root, "app/e/[slug]/EventLandingPageClient.jsx"), "utf8");
 const feedAdmin = readFileSync(
   join(root, "components/event/LandingFeedAdminPanel.jsx"),
   "utf8",

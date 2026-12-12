@@ -33,7 +33,7 @@ function test(name, fn) {
   }
 }
 
-const page = read("app/e/[slug]/page.jsx");
+const page = read("app/e/[slug]/EventLandingPageClient.jsx");
 const participate = read("app/e/[slug]/participer/page.jsx");
 const shell = read("components/minisite/MiniSiteShell.jsx");
 const home = read("components/minisite/MiniSiteHome.jsx");
@@ -129,10 +129,12 @@ test("hook : invite / SEO / landing off préservés", () => {
 });
 
 test("admin landing : QR distincts + keyStats + toggle Résultats", () => {
+  const shareQr = read("components/admin/LandingShareQrPanel.jsx");
   assert.match(landingEntry, /mode=["']landing["']/);
-  assert.match(admin, /QRCodeSVG/);
-  assert.match(admin, /QR participation directe/);
-  assert.match(admin, /QR mini-site événementiel/);
+  assert.match(admin, /LandingShareQrPanel/);
+  assert.match(shareQr, /QRCodeSVG/);
+  assert.match(shareQr, /QR participation directe/);
+  assert.match(shareQr, /QR mini-site événementiel/);
   assert.match(admin, /miniSiteShowKeyStats/);
   assert.match(admin, /Afficher les chiffres clés/);
   assert.match(admin, /Navigation du mini-site/);
@@ -141,8 +143,8 @@ test("admin landing : QR distincts + keyStats + toggle Résultats", () => {
   assert.doesNotMatch(admin, /Bientôt/);
   assert.doesNotMatch(admin, /Lot\s*1|lots suivants/i);
   assert.match(admin, /Afficher l’onglet Galerie|miniSiteTabGallery/);
-  assert.match(admin, /\/join/);
-  assert.match(admin, /\/e\//);
+  assert.match(shareQr, /\/join/);
+  assert.match(shareQr, /\/e\b/);
 });
 
 test("Accueil : bouton Partager lisible sur hero sombre", () => {

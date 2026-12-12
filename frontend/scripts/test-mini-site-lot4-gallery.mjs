@@ -34,7 +34,7 @@ function test(name, fn) {
 }
 
 const galleryPage = read("app/e/[slug]/galerie/page.jsx");
-const homePage = read("app/e/[slug]/page.jsx");
+const homePage = read("app/e/[slug]/EventLandingPageClient.jsx");
 const gallery = read("components/minisite/MiniSiteGallery.jsx");
 const admin = read("app/admin/events/[eventId]/customization/page.jsx");
 const shell = read("components/minisite/MiniSiteShell.jsx");
@@ -79,15 +79,14 @@ test("Galerie : grille, lazy, lightbox, vide discret, pas albums/likes", () => {
 });
 
 test("admin : toggle Galerie + compteur / limite", () => {
+  const galleryAdmin = read("components/admin/LandingGalleryAdminPanel.jsx");
   assert.match(admin, /miniSiteTabGallery/);
   assert.match(admin, /Afficher l’onglet Galerie/);
   assert.match(admin, /galleryPhotoLimit/);
   assert.match(admin, /LANDING_SHOWCASE_DEFAULT_MAX/);
-  assert.match(admin, /GALLERY_LIMIT|galleryPhotoLimit/);
-  assert.match(
-    admin,
-    /\{\s*showcasePhotos\.length\s*\}\s*\/\s*\{\s*galleryPhotoLimit\s*\}/,
-  );
+  assert.match(admin, /LandingGalleryAdminPanel/);
+  assert.match(galleryAdmin, /photos\.length.*photoLimit|photoLimit/);
+  assert.match(galleryAdmin, /\{\s*photos\.length\s*\}\s*\/\s*\{\s*photoLimit\s*\}/);
 });
 
 test("Lot 5 À propos aussi disponible dans la nav", () => {

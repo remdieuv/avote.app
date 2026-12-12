@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
-const page = readFileSync(join(root, "app/e/[slug]/page.jsx"), "utf8");
+const page = readFileSync(join(root, "app/e/[slug]/EventLandingPageClient.jsx"), "utf8");
 const evenement = readFileSync(
   join(root, "components/event/LandingEvenementPresentation.jsx"),
   "utf8",

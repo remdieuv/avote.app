@@ -105,7 +105,7 @@ test("admin : case Afficher l’onglet Résultats", () => {
 
 test("shell accepte resultats ; Accueil inchangé (fil conservé)", () => {
   assert.match(shell, /resultats/);
-  const home = read("app/e/[slug]/page.jsx");
+  const home = read("app/e/[slug]/EventLandingPageClient.jsx");
   assert.match(home, /LandingHybridFeed/);
   assert.match(home, /MiniSiteHome/);
 });
