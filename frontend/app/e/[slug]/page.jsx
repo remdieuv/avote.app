@@ -1,10 +1,14 @@
 import { cache } from "react";
-import { API_URL } from "@/lib/config";
-import { buildEventJsonLd, stringifyJsonLd } from "@/lib/seoJsonLd";
+import {
+  buildEventJsonLd,
+  jsonLdScriptInnerHtml,
+  shouldEmitEventJsonLd,
+} from "@/lib/seoJsonLd";
 import {
   canonicalUrl,
   metaDescription,
   publicHttpsImageUrl,
+  serverBackendOrigin,
 } from "@/lib/siteSeo";
 import { EventLandingPageClient } from "./EventLandingPageClient";
 
@@ -23,7 +27,7 @@ async function resolveParams(params) {
 const fetchLandingForSeo = cache(async (slug) => {
   try {
     const res = await fetch(
-      `${String(API_URL).replace(/\/$/, "")}/events/slug/${encodeURIComponent(slug)}/landing`,
+      `${serverBackendOrigin()}/events/slug/${encodeURIComponent(slug)}/landing`,
       {
         cache: "no-store",
         headers: { Accept: "application/json" },
@@ -147,36 +151,39 @@ export default async function EventLandingPage({ params }) {
 
   const { status, data } = await fetchLandingForSeo(slug);
   const indexable = data?.seo?.indexable === true && status === 200;
-  const jsonLd =
-    indexable && data?.enabled !== false
-      ? buildEventJsonLd({
-          slug,
-          title: typeof data.title === "string" ? data.title : "",
-          description:
-            typeof data.description === "string" ? data.description : null,
-          startsAt: typeof data.startsAt === "string" ? data.startsAt : null,
-          city: typeof data.city === "string" ? data.city : null,
-          landingVenue:
-            typeof data.landingVenue === "string" ? data.landingVenue : null,
-          coverUrl: typeof data.coverUrl === "string" ? data.coverUrl : null,
-          organizer:
-            data.organizer && typeof data.organizer === "object"
-              ? data.organizer
-              : null,
-          format: typeof data.format === "string" ? data.format : null,
-          liveState: typeof data.liveState === "string" ? data.liveState : null,
-        })
-      : null;
+  const emitEventLd =
+    shouldEmitEventJsonLd({ slug, indexable }) && data?.enabled !== false;
+  const jsonLd = emitEventLd
+    ? buildEventJsonLd({
+        slug,
+        title: typeof data.title === "string" ? data.title : "",
+        description:
+          typeof data.description === "string" ? data.description : null,
+        startsAt: typeof data.startsAt === "string" ? data.startsAt : null,
+        city: typeof data.city === "string" ? data.city : null,
+        landingVenue:
+          typeof data.landingVenue === "string" ? data.landingVenue : null,
+        coverUrl: typeof data.coverUrl === "string" ? data.coverUrl : null,
+        organizer:
+          data.organizer && typeof data.organizer === "object"
+            ? data.organizer
+            : null,
+        format: typeof data.format === "string" ? data.format : null,
+        liveState: typeof data.liveState === "string" ? data.liveState : null,
+      })
+    : null;
 
   const initialPayload =
     status === 200 && data && data.enabled !== false ? data : null;
+  const jsonLdHtml = jsonLd ? jsonLdScriptInnerHtml(jsonLd) : "";
 
   return (
     <>
-      {jsonLd ? (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: stringifyJsonLd(jsonLd) }}
+      {jsonLdHtml ? (
+        <div
+          hidden
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: jsonLdHtml }}
         />
       ) : null}
       <EventLandingPageClient slug={slug} initialPayload={initialPayload} />

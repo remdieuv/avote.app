@@ -1,9 +1,29 @@
 /**
- * Lot C SEO — origines canoniques et helpers métadonnées.
+ * Lot C / C bis SEO — origines canoniques et helpers métadonnées.
  * Canonical production : https://www.avote.app (jamais ?reh=).
  */
 
 export const CANONICAL_SITE_ORIGIN = "https://www.avote.app";
+
+/**
+ * Origine API côté serveur (SSR, sitemap, métadonnées).
+ * Aligné sur le proxy `/api/backend` : BACKEND_URL avant NEXT_PUBLIC_API_URL.
+ * Évite localhost figé quand seul BACKEND_URL est correct en prod.
+ * @returns {string} sans slash final
+ */
+export function serverBackendOrigin() {
+  const raw =
+    (typeof process.env.BACKEND_URL === "string" &&
+    process.env.BACKEND_URL.trim()
+      ? process.env.BACKEND_URL.trim()
+      : "") ||
+    (typeof process.env.NEXT_PUBLIC_API_URL === "string" &&
+    process.env.NEXT_PUBLIC_API_URL.trim()
+      ? process.env.NEXT_PUBLIC_API_URL.trim()
+      : "") ||
+    "http://127.0.0.1:4000";
+  return String(raw).replace(/\/$/, "");
+}
 
 /**
  * Origine pour URLs absolues (métadonnées / JSON-LD).

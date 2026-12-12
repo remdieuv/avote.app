@@ -1,9 +1,50 @@
 /**
- * Lot C SEO — constructeurs JSON-LD (CollectionPage, ItemList, Event).
+ * Lot C / C bis SEO — constructeurs JSON-LD (CollectionPage, ItemList, Event).
  * Ne jamais inventer de champs absents.
  */
 
 import { canonicalSiteOrigin, canonicalUrl, publicHttpsImageUrl } from "./siteSeo.js";
+
+/**
+ * Mini-sites démo produit déjà identifiés dans le code (seed + marketing + /e/demo).
+ * Pas de champ Prisma `isFictional` ; MODE TEST (isLiveConsumed=false) ≠ fictif.
+ * Ne pas généraliser en « suffixe -demo » (règle inventée).
+ */
+export const PRODUCT_DEMO_MINISITE_SLUGS = Object.freeze([
+  "demo",
+  "ma-ville-de-demain-demo",
+]);
+
+/**
+ * @param {unknown} slug
+ * @returns {boolean}
+ */
+export function isProductDemoMiniSiteSlug(slug) {
+  const s = typeof slug === "string" ? slug.trim() : "";
+  if (!s) return false;
+  return PRODUCT_DEMO_MINISITE_SLUGS.includes(s);
+}
+
+/**
+ * Event Schema.org uniquement si indexable et hors démo produit.
+ * @param {{ slug?: unknown; indexable?: unknown }} args
+ */
+export function shouldEmitEventJsonLd(args) {
+  if (args?.indexable !== true) return false;
+  if (isProductDemoMiniSiteSlug(args?.slug)) return false;
+  return true;
+}
+
+/**
+ * HTML d’un seul <script type="application/ld+json"> pour injection raw.
+ * Évite un nœud React <script> (doublon HTML initial + payload RSC / hydratation).
+ * @param {unknown} data
+ * @returns {string}
+ */
+export function jsonLdScriptInnerHtml(data) {
+  if (data == null) return "";
+  return `<script type="application/ld+json">${stringifyJsonLd(data)}</script>`;
+}
 
 /**
  * @param {{

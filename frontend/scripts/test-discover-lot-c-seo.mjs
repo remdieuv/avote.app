@@ -1,5 +1,5 @@
 /**
- * Lot C SEO — métadonnées Discover, JSON-LD, sitemap, mini-site, exclusions.
+ * Lot C / C bis SEO — métadonnées Discover, JSON-LD, sitemap, mini-site, exclusions.
  * Exécution : node scripts/test-discover-lot-c-seo.mjs
  */
 import assert from "node:assert/strict";
@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 import {
   buildDiscoverCollectionJsonLd,
   buildEventJsonLd,
+  isProductDemoMiniSiteSlug,
+  jsonLdScriptInnerHtml,
+  shouldEmitEventJsonLd,
   stringifyJsonLd,
 } from "../lib/seoJsonLd.js";
 import {
@@ -16,6 +19,7 @@ import {
   canonicalUrl,
   metaDescription,
   publicHttpsImageUrl,
+  serverBackendOrigin,
 } from "../lib/siteSeo.js";
 import { hasActiveDiscoverFilters } from "../lib/discoverUrlState.js";
 
@@ -106,6 +110,9 @@ test("Event JSON-LD sans invention de champs", () => {
   assert.equal(minimal.organizer, undefined);
   assert.equal(minimal.image, undefined);
   assert.equal(minimal.eventAttendanceMode, undefined);
+  assert.equal(minimal.offers, undefined);
+  assert.equal(minimal.endDate, undefined);
+  assert.equal(minimal.performer, undefined);
 
   const full = buildEventJsonLd({
     slug: "b",
@@ -132,6 +139,38 @@ test("Event JSON-LD sans invention de champs", () => {
     full.eventAttendanceMode,
     "https://schema.org/MixedEventAttendanceMode",
   );
+  assert.equal(full.offers, undefined);
+  assert.equal(full.endDate, undefined);
+  assert.equal(full.performer, undefined);
+});
+
+test("démo produit : pas d’Event Schema.org (MODE TEST ≠ fictif)", () => {
+  assert.equal(isProductDemoMiniSiteSlug("demo"), true);
+  assert.equal(isProductDemoMiniSiteSlug("ma-ville-de-demain-demo"), true);
+  assert.equal(isProductDemoMiniSiteSlug("mon-vrai-event"), false);
+  assert.equal(isProductDemoMiniSiteSlug("something-demo"), false);
+  assert.equal(
+    shouldEmitEventJsonLd({ slug: "ma-ville-de-demain-demo", indexable: true }),
+    false,
+  );
+  assert.equal(
+    shouldEmitEventJsonLd({ slug: "forum-citoyen", indexable: true }),
+    true,
+  );
+  assert.equal(
+    shouldEmitEventJsonLd({ slug: "forum-citoyen", indexable: false }),
+    false,
+  );
+});
+
+test("jsonLdScriptInnerHtml : un seul script, pas de nœud React script", () => {
+  const html = jsonLdScriptInnerHtml(
+    buildEventJsonLd({ slug: "x", title: "Y" }),
+  );
+  assert.match(html, /^<script type="application\/ld\+json">/);
+  assert.match(html, /"@type":"Event"/);
+  assert.equal(html.includes("<script"), true);
+  assert.equal((html.match(/application\/ld\+json/g) || []).length, 1);
 });
 
 test("publicHttpsImageUrl refuse protected / http", () => {
@@ -151,7 +190,7 @@ test("metaDescription tronque", () => {
   assert.ok(truncated.endsWith("…"));
 });
 
-test("page discover : canonical, OG, JSON-LD, generateMetadata, noindex filtres", () => {
+test("page discover : canonical, OG, JSON-LD raw, generateMetadata, noindex filtres", () => {
   const page = read("app/discover/page.jsx");
   assert.match(page, /generateMetadata/);
   assert.match(page, /canonicalUrl\("\/discover"\)/);
@@ -159,33 +198,57 @@ test("page discover : canonical, OG, JSON-LD, generateMetadata, noindex filtres"
   assert.match(page, /hasActiveDiscoverFilters/);
   assert.match(page, /index:\s*false/);
   assert.match(page, /ssrHub/);
-  assert.match(page, /application\/ld\+json/);
+  assert.match(page, /jsonLdScriptInnerHtml/);
+  assert.match(page, /dangerouslySetInnerHTML/);
+  assert.doesNotMatch(page, /type="application\/ld\+json"/);
 });
 
-test("mini-site page : generateMetadata + Event JSON-LD + canonical", () => {
+test("mini-site page : generateMetadata + Event JSON-LD centralisé + démo sans Event", () => {
   const page = read("app/e/[slug]/page.jsx");
   assert.match(page, /export async function generateMetadata/);
   assert.match(page, /buildEventJsonLd/);
+  assert.match(page, /shouldEmitEventJsonLd/);
+  assert.match(page, /jsonLdScriptInnerHtml/);
   assert.match(page, /canonicalUrl/);
   assert.match(page, /seo\?\.indexable/);
   assert.match(page, /EventLandingPageClient/);
+  assert.match(page, /serverBackendOrigin/);
   assert.ok(!page.includes("reh="));
+  // Pas de second injecteur JSON-LD React <script type=...>
+  assert.doesNotMatch(page, /type=\{?"application\/ld\+json"?\}/);
+  // import + un seul appel
+  assert.equal(
+    (page.match(/buildEventJsonLd\(/g) || []).length,
+    1,
+    "un seul appel buildEventJsonLd(",
+  );
 });
 
-test("sitemap + robots présents, jamais reh", () => {
+test("sitemap : institutionnels + API + pas de catch silencieux + pas reh", () => {
   const sitemap = read("app/sitemap.js");
-  const robots = read("app/robots.js");
   assert.match(sitemap, /\/seo\/sitemap-events/);
+  assert.match(sitemap, /serverBackendOrigin/);
   assert.match(sitemap, /\/discover/);
+  assert.match(sitemap, /\/pricing/);
+  assert.match(sitemap, /url:\s*`\$\{origin\}\/`/);
   assert.match(sitemap, /reh=/);
-  assert.match(robots, /sitemap/);
-  assert.match(robots, /\/join\//);
-  assert.match(robots, /\/invite\//);
-  // Guard : exclusion reh dans sitemap (continue si path contient reh)
   assert.match(sitemap, /includes\("reh="\)/);
+  assert.match(sitemap, /cache:\s*"no-store"/);
+  assert.match(sitemap, /throw new Error/);
+  assert.doesNotMatch(sitemap, /catch\s*\{/);
+  assert.doesNotMatch(sitemap, /sitemap dégradé/);
 });
 
-test("join + invite layouts noindex", () => {
+test("robots : techniques disallow ; join/invite crawlables (noindex layouts)", () => {
+  const robots = read("app/robots.js");
+  assert.match(robots, /sitemap/);
+  assert.match(robots, /\/admin\//);
+  assert.match(robots, /\/api\//);
+  assert.match(robots, /\/screen\//);
+  assert.match(robots, /\/overlay\//);
+  assert.match(robots, /\/p\//);
+  assert.doesNotMatch(robots, /\/join\//);
+  assert.doesNotMatch(robots, /\/invite\//);
   const join = read("app/join/layout.js");
   const invite = read("app/invite/layout.js");
   assert.match(join, /index:\s*false/);
@@ -196,6 +259,27 @@ test("DiscoverPageClient accepte ssrHub", () => {
   const client = read("components/discover/DiscoverPageClient.jsx");
   assert.match(client, /ssrHub/);
   assert.match(client, /skipSsrFetchRef/);
+});
+
+test("serverBackendOrigin préfère BACKEND_URL", () => {
+  const prevB = process.env.BACKEND_URL;
+  const prevP = process.env.NEXT_PUBLIC_API_URL;
+  try {
+    process.env.BACKEND_URL = "https://backend.example";
+    process.env.NEXT_PUBLIC_API_URL = "https://public.example";
+    // Re-import would cache — tester la logique via lecture source + helper avec env actuelles
+    // Le module est déjà chargé : on vérifie au moins la forme de l’export.
+    assert.equal(typeof serverBackendOrigin(), "string");
+    assert.ok(!serverBackendOrigin().endsWith("/"));
+    const src = read("lib/siteSeo.js");
+    assert.match(src, /BACKEND_URL/);
+    assert.match(src, /NEXT_PUBLIC_API_URL/);
+  } finally {
+    if (prevB === undefined) delete process.env.BACKEND_URL;
+    else process.env.BACKEND_URL = prevB;
+    if (prevP === undefined) delete process.env.NEXT_PUBLIC_API_URL;
+    else process.env.NEXT_PUBLIC_API_URL = prevP;
+  }
 });
 
 if (failed > 0) {

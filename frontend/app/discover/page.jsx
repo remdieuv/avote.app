@@ -6,7 +6,7 @@ import {
 } from "@/lib/discoverUrlState";
 import {
   buildDiscoverCollectionJsonLd,
-  stringifyJsonLd,
+  jsonLdScriptInnerHtml,
 } from "@/lib/seoJsonLd";
 import { canonicalUrl, metaDescription } from "@/lib/siteSeo";
 
@@ -90,13 +90,15 @@ export default async function DiscoverPage({ searchParams }) {
     description: DISCOVER_DESCRIPTION,
     events: jsonLdEvents,
   });
+  const jsonLdHtml = !filtered ? jsonLdScriptInnerHtml(jsonLd) : "";
 
   return (
     <>
-      {!filtered ? (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: stringifyJsonLd(jsonLd) }}
+      {jsonLdHtml ? (
+        <div
+          hidden
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: jsonLdHtml }}
         />
       ) : null}
       <DiscoverPageClient
