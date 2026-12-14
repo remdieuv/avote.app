@@ -79,6 +79,9 @@
     "test:account-dashboard-lot1": "node scripts/test-account-dashboard-lot1.mjs",
     "test:account-dashboard-lot1-bis": "node scripts/test-account-dashboard-lot1.mjs",
     "test:account-dashboard-lot2": "node scripts/test-account-dashboard-lot2-exports.mjs",
+    "test:account-security-lot5-migration": "node scripts/test-account-security-lot5-migration.mjs",
+    "test:account-security-lot5-auth": "node scripts/test-account-security-lot5-auth.mjs",
+    "test:account-security-lot5-http": "node scripts/test-account-security-lot5-http.mjs",
     "postinstall": "prisma generate"
   },
   "keywords": [],

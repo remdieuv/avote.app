@@ -7,9 +7,17 @@ const { prisma } = require("./prisma");
 const { hashPassword } = require("./auth");
 const {
   buildPasswordResetEmail,
+  buildPasswordChangedEmail,
   sendMail,
   resolveMailTransportMode,
 } = require("./mail");
+const {
+  bumpAuthTokenVersionAndRevokeOthers,
+} = require("./authSession");
+const {
+  ACTIVITY_TYPES,
+  recordSecurityActivity,
+} = require("./securityActivity");
 
 const RESET_TTL_MS = 60 * 60 * 1000; // 1 h
 const RESET_TTL_MINUTES = 60;
@@ -157,6 +165,10 @@ async function resetPasswordWithToken(rawToken, newPassword) {
   }
 
   const passwordHash = await hashPassword(pass);
+  const user = await prisma.user.findUnique({
+    where: { id: row.userId },
+    select: { id: true, email: true },
+  });
   await prisma.$transaction([
     prisma.user.update({
       where: { id: row.userId },
@@ -172,6 +184,19 @@ async function resetPasswordWithToken(rawToken, newPassword) {
       data: { usedAt: new Date() },
     }),
   ]);
+
+  // Révoque toutes les sessions compte (reset hors session courante connue)
+  await bumpAuthTokenVersionAndRevokeOthers(row.userId, {
+    keepSessionId: null,
+  });
+  await recordSecurityActivity(row.userId, ACTIVITY_TYPES.PASSWORD_RESET, null);
+
+  if (user?.email) {
+    const sent = await sendMail(buildPasswordChangedEmail({ email: user.email }));
+    if (!sent.ok) {
+      console.error("[password-reset] notif échec:", sent.error);
+    }
+  }
 
   return { ok: true };
 }

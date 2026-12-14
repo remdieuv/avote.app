@@ -194,6 +194,12 @@ function mapUserProfileJson(user, opts = {}) {
         ? user.lastLoginAt
         : null;
   const hasPhoto = Boolean(parseStoredPhotoRef(user.photoUrl));
+  const emailVerifiedAt =
+    user.emailVerifiedAt instanceof Date
+      ? user.emailVerifiedAt.toISOString()
+      : typeof user.emailVerifiedAt === "string"
+        ? user.emailVerifiedAt
+        : null;
   return {
     id: user.id,
     email: user.email,
@@ -211,6 +217,12 @@ function mapUserProfileJson(user, opts = {}) {
     hasPhoto,
     createdAt,
     lastLoginAt,
+    emailVerifiedAt,
+    emailVerified: Boolean(emailVerifiedAt),
+    pendingEmail:
+      typeof user.pendingEmail === "string" && user.pendingEmail.trim()
+        ? user.pendingEmail.trim().toLowerCase()
+        : null,
     eventCredits: Math.max(0, Number(user.eventCredits || 0)),
   };
 }
