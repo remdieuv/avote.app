@@ -61,5 +61,30 @@ test("AccountShell inchangé pour rail (non régression)", () => {
   assert.match(src, /account-mobile-chevron/);
 });
 
+test("desktop/mobile : security via AccountShell (garde-fous 430px, pas Computer Use)", () => {
+  const page = read("app/admin/account/security/page.jsx");
+  const shell = read("components/account/AccountShell.jsx");
+  const panel = read("components/account/AccountSecurityPanel.jsx");
+  assert.match(page, /AccountShell/);
+  assert.match(shell, /@media \(max-width: 430px\)/);
+  assert.match(shell, /account-mobile-rail/);
+  assert.match(shell, /account-mobile-chevron/);
+  // Panneau sécurité : grille responsive sans layout alternatif desktop-only
+  assert.match(panel, /display:\s*"grid"/);
+  assert.match(panel, /flexWrap:\s*"wrap"/);
+  assert.doesNotMatch(panel, /Computer Use/i);
+});
+
+test("proxy /api/backend forward Origin+Referer (transit CSRF Lot 5)", () => {
+  const proxy = read("app/api/backend/[...path]/route.js");
+  assert.match(proxy, /["']origin["']/);
+  assert.match(proxy, /["']referer["']/);
+  assert.match(proxy, /Lot 5|CSRF/i);
+  const cfg = read("lib/config.js");
+  assert.match(cfg, /apiBaseBrowser/);
+  assert.match(cfg, /\/api\/backend/);
+  assert.match(cfg, /credentials:\s*"include"/);
+});
+
 if (failed) process.exit(1);
 console.log("\nUI Lot 5 OK");
