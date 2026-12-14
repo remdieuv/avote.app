@@ -6622,7 +6622,7 @@ app.patch("/events/:eventId/visibility", requireAuth, async (req, res) => {
  * Optionnel pour les événements privés ; requis pour figurer dans Discover.
  * Body: { city?, startsAt?, primaryThemeId?, secondaryThemeId?, organizerProfileId?,
  *   applyOrganizerAboutSnapshot? }
- * Snapshot mini-site : une fois à la création (champs about*/logo vides uniquement).
+ * Snapshot mini-site : une fois à la création (champs about* / logo vides uniquement).
  */
 app.patch("/events/:eventId/discover-meta", requireAuth, async (req, res) => {
   try {

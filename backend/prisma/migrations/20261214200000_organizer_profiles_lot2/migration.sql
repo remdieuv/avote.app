@@ -51,7 +51,29 @@ END $$;
 CREATE INDEX IF NOT EXISTS "OrganizerProfile_organizationCategory_idx"
   ON "OrganizerProfile"("organizationCategory");
 
--- Unicité concurrente : au plus un profil PERSONAL par compte
-CREATE UNIQUE INDEX IF NOT EXISTS "OrganizerProfile_ownerUserId_personal_unique"
-  ON "OrganizerProfile"("ownerUserId")
-  WHERE "type" = 'PERSONAL';
+-- Unicité concurrente : au plus un profil PERSONAL par compte.
+-- Si des doublons historiques existent, on refuse clairement (rollback migration)
+-- plutôt qu’un échec opaque de CREATE UNIQUE INDEX.
+DO $$
+DECLARE
+  dup_owners int;
+BEGIN
+  SELECT COUNT(*)::int INTO dup_owners
+  FROM (
+    SELECT "ownerUserId"
+    FROM "OrganizerProfile"
+    WHERE "type" = 'PERSONAL'
+    GROUP BY "ownerUserId"
+    HAVING COUNT(*) > 1
+  ) d;
+
+  IF dup_owners > 0 THEN
+    RAISE EXCEPTION
+      'Lot 2 OrganizerProfile: % compte(s) ont plusieurs profils PERSONAL — résoudre les doublons avant l’index unique partiel OrganizerProfile_ownerUserId_personal_unique',
+      dup_owners;
+  END IF;
+
+  CREATE UNIQUE INDEX IF NOT EXISTS "OrganizerProfile_ownerUserId_personal_unique"
+    ON "OrganizerProfile"("ownerUserId")
+    WHERE "type" = 'PERSONAL';
+END $$;

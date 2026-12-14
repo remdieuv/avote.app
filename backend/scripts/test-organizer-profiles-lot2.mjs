@@ -61,6 +61,8 @@ test("migration SQL Lot 2 additive", () => {
   assert.match(sql, /ADD COLUMN IF NOT EXISTS "socialLinks"/);
   assert.match(sql, /OrganizerProfileSlugAlias/);
   assert.match(sql, /OrganizerProfile_ownerUserId_personal_unique/);
+  assert.match(sql, /plusieurs profils PERSONAL/);
+  assert.match(sql, /dup_owners/);
   assert.doesNotMatch(sql, /DROP\s+COLUMN/i);
   assert.doesNotMatch(sql, /DROP\s+TABLE/i);
 });
