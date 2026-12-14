@@ -261,22 +261,23 @@ test("données historiques : displayName refuse e-mail", () => {
   assert.equal(normalizeDisplayName("Studio Nord"), "Studio Nord");
 });
 
-test("server.js : verrou PERSONAL + alias + snapshot + DELETE image", () => {
+test("server.js : verrou PERSONAL + alias + snapshot création + DELETE image", () => {
   const server = fs.readFileSync(path.join(root, "server.js"), "utf8");
   assert.match(server, /pg_advisory_xact_lock/);
   assert.match(server, /organizer-personal:/);
   assert.match(server, /PERSONAL_PROFILE_EXISTS/);
   assert.match(server, /changeProfileSlugPreservingAlias/);
   assert.match(server, /findProfileBySlugOrAliasOrId/);
-  assert.match(server, /applyOrganizerAboutSnapshot/);
+  assert.match(server, /resolveOrganizerSnapshotForEventCreate/);
   assert.match(server, /buildEventAboutSnapshotFromProfile/);
+  assert.doesNotMatch(server, /applyOrganizerAboutSnapshot/);
   assert.match(server, /app\.delete\(\s*"\/me\/profiles\/:profileId\/image"/);
   assert.match(server, /PROFILE_TYPE_IMMUTABLE/);
   // Sécurité Lots 5 / live non retirés
   assert.match(server, /authTokenVersion|EmailActionToken|SecurityActivity/);
 });
 
-test("frontend : catégories + snapshot create + panel", () => {
+test("frontend : catégories + snapshot create-only + panel", () => {
   const cats = fs.readFileSync(
     path.join(root, "../frontend/lib/organizerProfileCategories.js"),
     "utf8",
@@ -288,7 +289,13 @@ test("frontend : catégories + snapshot create + panel", () => {
     path.join(root, "../frontend/lib/eventDiscoverMeta.js"),
     "utf8",
   );
-  assert.match(meta, /applyOrganizerAboutSnapshot/);
+  assert.doesNotMatch(meta, /applyOrganizerAboutSnapshot:\s*true/);
+
+  const createPage = fs.readFileSync(
+    path.join(root, "../frontend/app/admin/page.js"),
+    "utf8",
+  );
+  assert.match(createPage, /organizerProfileId:\s*createOrganizerProfileId/);
 
   const panel = fs.readFileSync(
     path.join(

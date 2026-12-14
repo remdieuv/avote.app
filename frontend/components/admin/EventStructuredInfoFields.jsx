@@ -184,10 +184,10 @@ export function EventStructuredInfoFields({
           }}
         >
           Facultatif. Affiché sur la page de l’événement et dans « Les
-          événements » si le profil est public. À la création, les champs
-          mini-site pris en charge (nom, logo, présentation, site, coordonnées,
-          réseaux) sont préremplis une fois — puis personnalisables, sans
-          réécrire les événements historiques.
+          événements » si le profil est public. Le préremplissage mini-site
+          (nom, logo, présentation, site, coordonnées, réseaux) n’a lieu qu’à
+          la création de l’événement ; l’édition ne remplit jamais
+          rétroactivement les champs, même vides.
         </p>
       </div>
     </div>

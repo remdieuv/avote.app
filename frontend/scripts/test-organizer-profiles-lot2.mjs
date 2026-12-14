@@ -37,7 +37,7 @@ test("catégories FR complètes", () => {
   );
 });
 
-test("création événement : snapshot flag si profil sélectionné", () => {
+test("discover-meta : jamais de flag snapshot (édition préserve les vides)", () => {
   const withProfile = buildDiscoverMetaPatchBody({
     city: "",
     startsAtLocal: "",
@@ -47,18 +47,23 @@ test("création événement : snapshot flag si profil sélectionné", () => {
   });
   assert.equal(withProfile.ok, true);
   assert.equal(withProfile.body.organizerProfileId, "prof_1");
-  assert.equal(withProfile.body.applyOrganizerAboutSnapshot, true);
+  assert.equal(withProfile.body.applyOrganizerAboutSnapshot, undefined);
 
-  const without = buildDiscoverMetaPatchBody({
-    city: "Lyon",
-    startsAtLocal: "",
-    primaryThemeId: "",
-    secondaryThemeId: "",
-    organizerProfileId: "",
-  });
-  assert.equal(without.ok, true);
-  assert.equal(without.body.organizerProfileId, null);
-  assert.equal(without.body.applyOrganizerAboutSnapshot, undefined);
+  const metaLib = fs.readFileSync(
+    path.join(root, "lib/eventDiscoverMeta.js"),
+    "utf8",
+  );
+  assert.doesNotMatch(metaLib, /applyOrganizerAboutSnapshot:\s*true/);
+});
+
+test("création : POST /polls reçoit organizerProfileId (snapshot serveur)", () => {
+  const createPage = fs.readFileSync(
+    path.join(root, "app/admin/page.js"),
+    "utf8",
+  );
+  assert.match(createPage, /organizerProfileId:\s*createOrganizerProfileId/);
+  assert.match(createPage, /\/polls/);
+  assert.match(createPage, /createOrganizerProfileId/);
 });
 
 test("panel + page publique + champs structurés", () => {
@@ -77,7 +82,8 @@ test("panel + page publique + champs structurés", () => {
     path.join(root, "components/admin/EventStructuredInfoFields.jsx"),
     "utf8",
   );
-  assert.match(fields, /pr[eé]remplis une fois/i);
+  assert.match(fields, /n.?a lieu qu.?à\s+la création|création de l.?événement/i);
+  assert.match(fields, /jamais|r[eé]troactivement/i);
 
   const page = fs.readFileSync(
     path.join(root, "app/organizers/[slug]/page.jsx"),

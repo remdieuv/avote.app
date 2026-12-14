@@ -6620,9 +6620,9 @@ app.patch("/events/:eventId/visibility", requireAuth, async (req, res) => {
 /**
  * Lot B/D / Lot 2 — métadonnées Discover (ville, startsAt, thèmes, profil orga).
  * Optionnel pour les événements privés ; requis pour figurer dans Discover.
- * Body: { city?, startsAt?, primaryThemeId?, secondaryThemeId?, organizerProfileId?,
- *   applyOrganizerAboutSnapshot? }
- * Snapshot mini-site : une fois à la création (champs about* / logo vides uniquement).
+ * Body: { city?, startsAt?, primaryThemeId?, secondaryThemeId?, organizerProfileId? }
+ * Pas de snapshot À propos ici : l’instantané est appliqué uniquement à la
+ * création d’événement (POST /polls). L’édition préserve about* / logo (même vides).
  */
 app.patch("/events/:eventId/discover-meta", requireAuth, async (req, res) => {
   try {
@@ -6757,8 +6757,6 @@ app.patch("/events/:eventId/discover-meta", requireAuth, async (req, res) => {
       data.secondaryThemeId = secondaryId;
     }
 
-    /** @type {Record<string, any> | null} */
-    let snapshotProfile = null;
     if (hasOrganizer) {
       const rawOrg = body.organizerProfileId;
       if (rawOrg === null || rawOrg === "") {
@@ -6772,6 +6770,7 @@ app.patch("/events/:eventId/discover-meta", requireAuth, async (req, res) => {
         const orgId = rawOrg.trim();
         const ownedProfile = await prisma.organizerProfile.findFirst({
           where: { id: orgId, ownerUserId: req.userId },
+          select: { id: true, isPublic: true },
         });
         if (!ownedProfile) {
           return res.status(403).json({
@@ -6780,7 +6779,6 @@ app.patch("/events/:eventId/discover-meta", requireAuth, async (req, res) => {
           });
         }
         data.organizerProfileId = ownedProfile.id;
-        snapshotProfile = ownedProfile;
       }
     }
 
@@ -6797,15 +6795,7 @@ app.patch("/events/:eventId/discover-meta", requireAuth, async (req, res) => {
       });
     }
 
-    const applySnapshot = body.applyOrganizerAboutSnapshot === true;
-    if (applySnapshot && snapshotProfile) {
-      const snap = buildEventAboutSnapshotFromProfile(
-        snapshotProfile,
-        existing,
-        { onlyEmpty: true },
-      );
-      Object.assign(data, snap);
-    }
+    // Jamais de snapshot about* / logo via discover-meta (création seule : POST /polls).
 
     const updated = await prisma.event.update({
       where: { id: eventId },
@@ -11778,6 +11768,65 @@ function extraireDescriptionCreation(body) {
   return t === "" ? null : t.slice(0, 2000);
 }
 
+/**
+ * Lot 2 — profil + instantané mini-site uniquement à la création (POST /polls).
+ * Sans profil → aucun préremplissage (parcours live privé inchangé).
+ * @param {import("@prisma/client").PrismaClient | import("@prisma/client").Prisma.TransactionClient} db
+ * @param {string} userId
+ * @param {unknown} rawOrgId
+ * @returns {Promise<
+ *   | { ok: true; data: Record<string, unknown> }
+ *   | { ok: false; status: number; error: string; code: string }
+ * >}
+ */
+async function resolveOrganizerSnapshotForEventCreate(db, userId, rawOrgId) {
+  if (rawOrgId == null || rawOrgId === "") {
+    return { ok: true, data: {} };
+  }
+  if (typeof rawOrgId !== "string") {
+    return {
+      ok: false,
+      status: 400,
+      error: "organizerProfileId invalide.",
+      code: "INVALID_ORGANIZER_PROFILE",
+    };
+  }
+  const orgId = rawOrgId.trim();
+  if (!orgId) return { ok: true, data: {} };
+  const profile = await db.organizerProfile.findFirst({
+    where: { id: orgId, ownerUserId: userId },
+  });
+  if (!profile) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Profil organisateur introuvable ou non autorisé.",
+      code: "ORGANIZER_PROFILE_FORBIDDEN",
+    };
+  }
+  const snap = buildEventAboutSnapshotFromProfile(
+    profile,
+    {
+      aboutOrganizerName: null,
+      aboutBio: null,
+      aboutWebsite: null,
+      aboutEmail: null,
+      aboutPhone: null,
+      aboutSocialLinks: null,
+      logoUrl: null,
+      miniSiteTabAbout: false,
+    },
+    { onlyEmpty: true },
+  );
+  return {
+    ok: true,
+    data: {
+      organizerProfileId: profile.id,
+      ...snap,
+    },
+  };
+}
+
 app.post("/polls", requireAuth, async (req, res) => {
   try {
     const userId = req.userId;
@@ -11796,6 +11845,17 @@ app.post("/polls", requireAuth, async (req, res) => {
       }
 
       const descriptionInit = extraireDescriptionCreation(body);
+      const orgSnap = await resolveOrganizerSnapshotForEventCreate(
+        prisma,
+        userId,
+        body.organizerProfileId,
+      );
+      if (!orgSnap.ok) {
+        return res.status(orgSnap.status).json({
+          error: orgSnap.error,
+          code: orgSnap.code,
+        });
+      }
 
       const saisis = pollsListe.map((p, idx) => {
         const ordreBrut = p?.order;
@@ -11893,6 +11953,8 @@ app.post("/polls", requireAuth, async (req, res) => {
             displayState: "WAITING",
             autoReveal: true,
             autoRevealDelaySec: 5,
+            /** Lot 2 — profil + snapshot À propos uniquement ici (création). */
+            ...orgSnap.data,
           },
         });
 
@@ -12022,6 +12084,17 @@ app.post("/polls", requireAuth, async (req, res) => {
 
     const slug = await slugEvenementUnique();
     const descriptionInit = extraireDescriptionCreation(body);
+    const orgSnapLegacy = await resolveOrganizerSnapshotForEventCreate(
+      prisma,
+      userId,
+      body.organizerProfileId,
+    );
+    if (!orgSnapLegacy.ok) {
+      return res.status(orgSnapLegacy.status).json({
+        error: orgSnapLegacy.error,
+        code: orgSnapLegacy.code,
+      });
+    }
 
     const pollId = await prisma.$transaction(async (tx) => {
       const event = await tx.event.create({
@@ -12040,6 +12113,8 @@ app.post("/polls", requireAuth, async (req, res) => {
           displayState: "WAITING",
           autoReveal: true,
           autoRevealDelaySec: 5,
+          /** Lot 2 — profil + snapshot À propos uniquement ici (création). */
+          ...orgSnapLegacy.data,
         },
       });
 

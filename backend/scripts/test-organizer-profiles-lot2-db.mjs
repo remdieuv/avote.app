@@ -345,27 +345,23 @@ await test("prisma migrate deploy Lot 2 sur données pré-Lot 2", async () => {
 });
 
 await test("flux réel préremplissage + champs mini-site consommés", async () => {
-  // Flux UI création : admin/page.js → buildDiscoverMetaPatchBody → applyOrganizerAboutSnapshot
-  // EventStructuredInfoPanel (édition) : même helper → flag aussi (onlyEmpty)
-  // EventOrganizerSelect : PAS de flag → lien seul, pas de snapshot
+  // Création : admin/page.js envoie organizerProfileId sur POST /polls → snapshot serveur
+  // Édition : discover-meta / EventStructuredInfoPanel / EventOrganizerSelect → pas de snapshot
   const createPage = fs.readFileSync(
     path.join(root, "../frontend/app/admin/page.js"),
     "utf8",
   );
-  assert.match(createPage, /buildDiscoverMetaPatchBody/);
-  assert.match(createPage, /discover-meta/);
+  assert.match(createPage, /organizerProfileId:\s*createOrganizerProfileId/);
 
   const metaLib = fs.readFileSync(
     path.join(root, "../frontend/lib/eventDiscoverMeta.js"),
     "utf8",
   );
-  assert.match(metaLib, /applyOrganizerAboutSnapshot:\s*true/);
+  assert.doesNotMatch(metaLib, /applyOrganizerAboutSnapshot:\s*true/);
 
-  const orgSelect = fs.readFileSync(
-    path.join(root, "../frontend/components/admin/EventOrganizerSelect.jsx"),
-    "utf8",
-  );
-  assert.doesNotMatch(orgSelect, /applyOrganizerAboutSnapshot/);
+  const serverSrc = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  assert.match(serverSrc, /resolveOrganizerSnapshotForEventCreate/);
+  assert.doesNotMatch(serverSrc, /applyOrganizerAboutSnapshot/);
 
   const profile = {
     displayName: "Studio PréLot2",
@@ -390,7 +386,6 @@ await test("flux réel préremplissage + champs mini-site consommés", async () 
     },
     { onlyEmpty: true },
   );
-  // Champs réellement consommés par buildMinisiteAbout / MiniSiteAbout
   const consumed = buildMinisiteAbout(
     {
       aboutOrganizerName: snap.aboutOrganizerName,
@@ -411,7 +406,6 @@ await test("flux réel préremplissage + champs mini-site consommés", async () 
   assert.equal(consumed.organizer.phone, "+33600000001");
   assert.equal(consumed.organizer.logoUrl, "https://cdn.example/logo-snap.png");
   assert.equal(consumed.organizer.socialLinks.length, 1);
-  // Partenaires : hors snapshot profil
   assert.equal(consumed.partners.length, 0);
 });
 
@@ -465,7 +459,10 @@ async function login(email) {
   return { cookie, token: body.token, body };
 }
 
-await test("enrichir profil orga + snapshot à la création (discover-meta)", async () => {
+/** @type {string | null} */
+let createdEventId = null;
+
+await test("enrichir profil + snapshot à la création POST /polls (pas discover-meta)", async () => {
   const { cookie } = await login(owner.email);
   const patchProfile = await fetch(`${BASE}/me/profiles/${orgId}`, {
     method: "PATCH",
@@ -490,8 +487,9 @@ await test("enrichir profil orga + snapshot à la création (discover-meta)", as
   assert.equal(patchProfile.status, 200, JSON.stringify(profBody));
   assert.equal(profBody.profile?.organizationCategory, "ASSOCIATION");
 
-  // Simule le flux création : applyOrganizerAboutSnapshot
-  const snapRes = await fetch(`${BASE}/events/${eventId}/discover-meta`, {
+  // Ancien événement : champs about vides + association profil via discover-meta
+  // → aucun préremplissage rétroactif (même champs vides).
+  const linkOnly = await fetch(`${BASE}/events/${eventId}/discover-meta`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -500,14 +498,55 @@ await test("enrichir profil orga + snapshot à la création (discover-meta)", as
     },
     body: JSON.stringify({
       organizerProfileId: orgId,
-      applyOrganizerAboutSnapshot: true,
+      applyOrganizerAboutSnapshot: true, // flag client malveillant / legacy ignoré
     }),
   });
-  const snapBody = await snapRes.json().catch(() => ({}));
-  assert.equal(snapRes.status, 200, JSON.stringify(snapBody));
+  assert.equal(linkOnly.status, 200, await linkOnly.text());
+  const oldEv = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: {
+      organizerProfileId: true,
+      aboutOrganizerName: true,
+      aboutBio: true,
+      aboutEmail: true,
+      logoUrl: true,
+      miniSiteTabAbout: true,
+    },
+  });
+  assert.equal(oldEv.organizerProfileId, orgId);
+  assert.equal(oldEv.aboutOrganizerName, null);
+  assert.equal(oldEv.aboutBio, null);
+  assert.equal(oldEv.aboutEmail, null);
+  assert.equal(oldEv.logoUrl, null);
+  assert.equal(oldEv.miniSiteTabAbout, false);
+
+  // Vraie création : POST /polls + organizerProfileId → snapshot serveur
+  const createRes = await fetch(`${BASE}/polls`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: process.env.CLIENT_URL,
+      Cookie: cookie,
+    },
+    body: JSON.stringify({
+      title: `Event Lot2 create ${suffix}`,
+      organizerProfileId: orgId,
+      polls: [
+        {
+          question: "Question snapshot Lot2 ?",
+          type: "SINGLE_CHOICE",
+          options: ["Oui", "Non"],
+        },
+      ],
+    }),
+  });
+  const createBody = await createRes.json().catch(() => ({}));
+  assert.equal(createRes.status, 201, JSON.stringify(createBody));
+  createdEventId = createBody.eventId;
+  assert.ok(createdEventId);
 
   const ev = await prisma.event.findUnique({
-    where: { id: eventId },
+    where: { id: createdEventId },
     select: {
       organizerProfileId: true,
       aboutOrganizerName: true,
@@ -529,6 +568,39 @@ await test("enrichir profil orga + snapshot à la création (discover-meta)", as
   assert.ok(ev.logoUrl && ev.logoUrl.includes("lot2-pre-"));
   assert.equal(ev.miniSiteTabAbout, true);
   assert.ok(Array.isArray(ev.aboutSocialLinks) && ev.aboutSocialLinks.length >= 1);
+
+  // Parcours sans profil : création sans organizerProfileId → pas de snapshot
+  const bareRes = await fetch(`${BASE}/polls`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: process.env.CLIENT_URL,
+      Cookie: cookie,
+    },
+    body: JSON.stringify({
+      title: `Event Lot2 bare ${suffix}`,
+      polls: [
+        {
+          question: "Sans profil ?",
+          type: "SINGLE_CHOICE",
+          options: ["A", "B"],
+        },
+      ],
+    }),
+  });
+  const bareBody = await bareRes.json().catch(() => ({}));
+  assert.equal(bareRes.status, 201, JSON.stringify(bareBody));
+  const bareEv = await prisma.event.findUnique({
+    where: { id: bareBody.eventId },
+    select: {
+      organizerProfileId: true,
+      aboutOrganizerName: true,
+      logoUrl: true,
+    },
+  });
+  assert.equal(bareEv.organizerProfileId, null);
+  assert.equal(bareEv.aboutOrganizerName, null);
+  assert.equal(bareEv.logoUrl, null);
 });
 
 await test("slug maîtrisé : alias + follow + page publique", async () => {
@@ -627,8 +699,9 @@ await test("confidentialité : profil privé → 404 public ; ownership", async 
 });
 
 await test("image profil : delete ne casse pas le snapshot event (pas de destroy médias)", async () => {
+  assert.ok(createdEventId, "événement créé avec snapshot requis");
   const before = await prisma.event.findUnique({
-    where: { id: eventId },
+    where: { id: createdEventId },
     select: { logoUrl: true, aboutOrganizerName: true, aboutEmail: true },
   });
   assert.ok(before.logoUrl);
@@ -651,7 +724,7 @@ await test("image profil : delete ne casse pas le snapshot event (pas de destroy
   assert.equal(delBody.profile?.imageUrl, null);
 
   const after = await prisma.event.findUnique({
-    where: { id: eventId },
+    where: { id: createdEventId },
     select: { logoUrl: true, aboutOrganizerName: true, aboutEmail: true },
   });
   assert.equal(after.logoUrl, before.logoUrl);
@@ -688,8 +761,9 @@ await test("unicité PERSONAL concurrente (2e create → 409)", async () => {
 });
 
 await test("suppression profil : SetNull event + snapshot conservé ; follows retirés", async () => {
+  assert.ok(createdEventId, "événement créé avec snapshot requis");
   const before = await prisma.event.findUnique({
-    where: { id: eventId },
+    where: { id: createdEventId },
     select: {
       organizerProfileId: true,
       aboutOrganizerName: true,
@@ -715,7 +789,7 @@ await test("suppression profil : SetNull event + snapshot conservé ; follows re
   assert.equal(del.status, 200, JSON.stringify(delBody));
 
   const after = await prisma.event.findUnique({
-    where: { id: eventId },
+    where: { id: createdEventId },
     select: {
       organizerProfileId: true,
       aboutOrganizerName: true,
@@ -731,6 +805,19 @@ await test("suppression profil : SetNull event + snapshot conservé ; follows re
   assert.equal(after.aboutEmail, before.aboutEmail);
   assert.equal(after.logoUrl, before.logoUrl);
   assert.deepEqual(after.aboutSocialLinks, before.aboutSocialLinks);
+
+  // Ancien événement (champs vides) : lien SetNull, about restent null
+  const oldAfter = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: {
+      organizerProfileId: true,
+      aboutOrganizerName: true,
+      logoUrl: true,
+    },
+  });
+  assert.equal(oldAfter.organizerProfileId, null);
+  assert.equal(oldAfter.aboutOrganizerName, null);
+  assert.equal(oldAfter.logoUrl, null);
 
   const follows = await prisma.organizerFollow.count({
     where: { organizerProfileId: orgId },
@@ -749,7 +836,11 @@ async function cleanup() {
     child.kill("SIGTERM");
   }
   try {
-    await prisma.event.deleteMany({ where: { id: eventId } });
+    if (owner?.id) {
+      await prisma.event.deleteMany({ where: { userId: owner.id } });
+    } else if (eventId) {
+      await prisma.event.deleteMany({ where: { id: eventId } });
+    }
     await prisma.organizerFollow.deleteMany({
       where: { userId: { in: [followerId, owner?.id, other?.id].filter(Boolean) } },
     });
@@ -785,7 +876,7 @@ console.log(
   "Portée : migrate pré-Lot2 + index doublons + HTTP snapshot/slug/privé/ownership/delete/image (Postgres jetable).",
 );
 console.log(
-  "Préremplissage actif : création admin (buildDiscoverMetaPatchBody) + EventStructuredInfoPanel ; pas EventOrganizerSelect.",
+  "Préremplissage : POST /polls (création) uniquement ; discover-meta / édition ne remplissent jamais (même vides).",
 );
 console.log(
   "Mini-site consomme : aboutOrganizerName/bio/website/email/phone/socialLinks + event.logoUrl (pas partenaires).",

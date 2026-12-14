@@ -113,7 +113,6 @@ export function buildDiscoverMetaPatchBody(form) {
     };
   }
   const cityTrim = f.city.trim();
-  const organizerProfileId = normalizeOptionalId(f.organizerProfileId);
   return {
     ok: true,
     body: {
@@ -121,11 +120,9 @@ export function buildDiscoverMetaPatchBody(form) {
       startsAt,
       primaryThemeId: primary,
       secondaryThemeId: secondary,
-      organizerProfileId,
-      /** Lot 2 — préremplir À propos / logo une fois (instantané indépendant). */
-      ...(organizerProfileId
-        ? { applyOrganizerAboutSnapshot: true }
-        : {}),
+      organizerProfileId: normalizeOptionalId(f.organizerProfileId),
+      // Snapshot mini-site : uniquement à la création d’événement (POST /polls),
+      // jamais via discover-meta / édition (y compris champs vides à préserver).
     },
   };
 }
