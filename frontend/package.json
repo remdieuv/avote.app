@@ -146,7 +146,9 @@
     "test:event-analytics-lot3-pdf": "node scripts/test-event-analytics-lot3-pdf.mjs",
     "test:account-dashboard-lot1": "node scripts/test-account-dashboard-lot1.mjs",
     "test:account-dashboard-lot1-bis": "node scripts/test-account-dashboard-lot1.mjs",
-    "test:account-dashboard-lot2": "node scripts/test-account-dashboard-lot2-exports.mjs"
+    "test:account-dashboard-lot2": "node scripts/test-account-dashboard-lot2-exports.mjs",
+    "test:account-nav-lot1": "node scripts/test-account-nav-lot1.mjs",
+    "test:account-espace-lot1-bis": "node scripts/test-account-espace-lot1-bis.mjs"
   },
   "dependencies": {
     "@tiptap/extension-link": "^2.27.3",

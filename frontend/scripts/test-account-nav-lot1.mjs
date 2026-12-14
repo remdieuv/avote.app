@@ -1,5 +1,5 @@
 /**
- * V1A Lot 1 — navigation espace personnel (libellés + aide absente).
+ * V1A Lot 1 / 1 bis — navigation espace personnel (libellés + icônes + e-mail).
  */
 import assert from "node:assert/strict";
 import {
@@ -7,6 +7,7 @@ import {
   ACCOUNT_NAV_ITEMS,
   ACCOUNT_PURCHASE_HREF,
   accountUserDisplayName,
+  accountUserHasPersonName,
   accountUserInitials,
   isAccountNavActive,
 } from "../lib/accountNav.js";
@@ -22,7 +23,7 @@ function test(name, fn) {
   }
 }
 
-test("menu header : libellés exacts, pas d’aide", () => {
+test("menu header : libellés exacts, following, pas d’aide", () => {
   const labels = ACCOUNT_HEADER_MENU_ITEMS.map((i) => i.label);
   assert.deepEqual(labels, [
     "Mon espace personnel",
@@ -30,20 +31,29 @@ test("menu header : libellés exacts, pas d’aide", () => {
     "Mes activations",
     "Achats et factures",
     "Connexion et sécurité",
+    "Organisateurs suivis",
   ]);
   assert.ok(!labels.some((l) => /aide/i.test(l)));
   assert.equal(ACCOUNT_PURCHASE_HREF, "/admin/account/activations");
+  assert.ok(
+    ACCOUNT_HEADER_MENU_ITEMS.every((i) => typeof i.iconId === "string" && i.iconId),
+  );
 });
 
-test("nav sections opérationnelles inclut following", () => {
+test("nav sections opérationnelles + iconId + following", () => {
   const ids = ACCOUNT_NAV_ITEMS.map((i) => i.id);
   assert.ok(ids.includes("following"));
   assert.ok(ids.includes("overview"));
   assert.ok(!ids.includes("help"));
   assert.ok(!ids.includes("rgpd"));
+  assert.ok(
+    ACCOUNT_NAV_ITEMS.every((i) => typeof i.iconId === "string" && i.iconId),
+  );
+  const following = ACCOUNT_NAV_ITEMS.find((i) => i.id === "following");
+  assert.equal(following?.href, "/admin/following");
 });
 
-test("isAccountNavActive exact vs prefix", () => {
+test("isAccountNavActive exact vs prefix + following", () => {
   assert.equal(
     isAccountNavActive("/admin/account", ACCOUNT_NAV_ITEMS[0]),
     true,
@@ -56,9 +66,12 @@ test("isAccountNavActive exact vs prefix", () => {
     isAccountNavActive("/admin/account/info", ACCOUNT_NAV_ITEMS[1]),
     true,
   );
+  const following = ACCOUNT_NAV_ITEMS.find((i) => i.id === "following");
+  assert.equal(isAccountNavActive("/admin/following", following), true);
+  assert.equal(isAccountNavActive("/admin/account", following), false);
 });
 
-test("initiales et nom d’affichage", () => {
+test("initiales, nom d’affichage, hasPersonName (anti-doublon e-mail)", () => {
   assert.equal(
     accountUserInitials({ firstName: "Ada", lastName: "Lovelace" }),
     "AL",
@@ -71,6 +84,18 @@ test("initiales et nom d’affichage", () => {
   assert.equal(
     accountUserDisplayName({ email: "remi@avote.app" }),
     "remi@avote.app",
+  );
+  assert.equal(
+    accountUserHasPersonName({ firstName: "Ada", lastName: "" }),
+    true,
+  );
+  assert.equal(
+    accountUserHasPersonName({ firstName: "", lastName: "Lovelace" }),
+    true,
+  );
+  assert.equal(
+    accountUserHasPersonName({ email: "remi@avote.app" }),
+    false,
   );
 });
 

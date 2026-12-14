@@ -1,0 +1,97 @@
+/** Icônes homogènes espace personnel (sidebar, rail, menu Mon compte). */
+
+const stroke = {
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.8,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+};
+
+function Svg({ size = 18, children }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+      {children}
+    </svg>
+  );
+}
+
+export function IconAccountOverview({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.8" {...stroke} />
+      <rect x="13" y="3.5" width="7.5" height="7.5" rx="1.8" {...stroke} />
+      <rect x="3.5" y="13" width="7.5" height="7.5" rx="1.8" {...stroke} />
+      <rect x="13" y="13" width="7.5" height="7.5" rx="1.8" {...stroke} />
+    </Svg>
+  );
+}
+
+export function IconAccountInfo({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <circle cx="12" cy="8" r="3.2" {...stroke} />
+      <path d="M5.5 19.2c.9-3.4 3.1-5.1 6.5-5.1s5.6 1.7 6.5 5.1" {...stroke} />
+    </Svg>
+  );
+}
+
+export function IconAccountProfiles({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <circle cx="9" cy="9" r="3" {...stroke} />
+      <path d="M3.8 19c.55-3 2.6-4.6 5.2-4.6" {...stroke} />
+      <circle cx="16.5" cy="9.2" r="2.4" {...stroke} />
+      <path d="M13.2 19c.4-2.2 1.8-3.5 3.8-3.5 1.1 0 2.1.4 2.8 1.1" {...stroke} />
+    </Svg>
+  );
+}
+
+export function IconAccountActivations({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <path d="M13 3.5 6.5 13.2h5.2L11 20.5 17.5 10.8h-5.2L13 3.5Z" {...stroke} />
+    </Svg>
+  );
+}
+
+export function IconAccountPurchases({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <rect x="4" y="5.5" width="16" height="13" rx="2.2" {...stroke} />
+      <path d="M4 10h16" {...stroke} />
+      <path d="M8 14.2h3.2" {...stroke} />
+    </Svg>
+  );
+}
+
+export function IconAccountSecurity({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <rect x="7" y="11" width="10" height="8.5" rx="1.8" {...stroke} />
+      <path d="M9 11V8.2a3 3 0 0 1 6 0V11" {...stroke} />
+      <circle cx="12" cy="15.2" r="1.1" {...stroke} />
+    </Svg>
+  );
+}
+
+export function IconAccountFollowing({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <path d="M12 19.2 5.8 13.4a4.1 4.1 0 0 1 5.8-5.8L12 8l.4-.4a4.1 4.1 0 0 1 5.8 5.8L12 19.2Z" {...stroke} />
+    </Svg>
+  );
+}
+
+/** @type {Record<string, (p: { size?: number }) => import("react").ReactNode>} */
+export const ACCOUNT_NAV_ICON_MAP = Object.freeze({
+  overview: IconAccountOverview,
+  info: IconAccountInfo,
+  profiles: IconAccountProfiles,
+  activations: IconAccountActivations,
+  purchases: IconAccountPurchases,
+  security: IconAccountSecurity,
+  following: IconAccountFollowing,
+  /** Alias menu header « Mon espace personnel » */
+  space: IconAccountOverview,
+});

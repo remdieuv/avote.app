@@ -1,9 +1,9 @@
 /**
- * V1A Lot 1 — navigation espace personnel (/admin/account).
+ * V1A Lot 1 / 1 bis — navigation espace personnel (/admin/account).
  * Uniquement sections opérationnelles existantes (pas d’aide/RGPD/modèles/factures PDF).
  */
 
-/** @typedef {{ id: string; href: string; label: string; match?: "exact" | "prefix" }} AccountNavItem */
+/** @typedef {{ id: string; href: string; label: string; match?: "exact" | "prefix"; iconId: string }} AccountNavItem */
 
 /** @type {readonly AccountNavItem[]} */
 export const ACCOUNT_NAV_ITEMS = Object.freeze([
@@ -12,56 +12,83 @@ export const ACCOUNT_NAV_ITEMS = Object.freeze([
     href: "/admin/account",
     label: "Vue d’ensemble",
     match: "exact",
+    iconId: "overview",
   },
   {
     id: "info",
     href: "/admin/account/info",
     label: "Mes informations",
     match: "prefix",
+    iconId: "info",
   },
   {
     id: "profiles",
     href: "/admin/account/profiles",
     label: "Mes profils organisateurs",
     match: "prefix",
+    iconId: "profiles",
   },
   {
     id: "activations",
     href: "/admin/account/activations",
     label: "Mes activations",
     match: "prefix",
+    iconId: "activations",
   },
   {
     id: "purchases",
     href: "/admin/account/purchases",
     label: "Achats et factures",
     match: "prefix",
+    iconId: "purchases",
   },
   {
     id: "security",
     href: "/admin/account/security",
     label: "Connexion et sécurité",
     match: "prefix",
+    iconId: "security",
   },
   {
     id: "following",
     href: "/admin/following",
     label: "Organisateurs suivis",
     match: "prefix",
+    iconId: "following",
   },
 ]);
 
 /**
  * Entrées menu header « Mon compte » (libellés produit exacts).
- * Aide absente : aucune destination opérationnelle (/help n’existe pas).
- * @type {readonly { href: string; label: string }[]}
+ * @type {readonly { href: string; label: string; iconId: string }[]}
  */
 export const ACCOUNT_HEADER_MENU_ITEMS = Object.freeze([
-  { href: "/admin/account", label: "Mon espace personnel" },
-  { href: "/admin/account/profiles", label: "Mes profils organisateurs" },
-  { href: "/admin/account/activations", label: "Mes activations" },
-  { href: "/admin/account/purchases", label: "Achats et factures" },
-  { href: "/admin/account/security", label: "Connexion et sécurité" },
+  { href: "/admin/account", label: "Mon espace personnel", iconId: "overview" },
+  {
+    href: "/admin/account/profiles",
+    label: "Mes profils organisateurs",
+    iconId: "profiles",
+  },
+  {
+    href: "/admin/account/activations",
+    label: "Mes activations",
+    iconId: "activations",
+  },
+  {
+    href: "/admin/account/purchases",
+    label: "Achats et factures",
+    iconId: "purchases",
+  },
+  {
+    href: "/admin/account/security",
+    label: "Connexion et sécurité",
+    iconId: "security",
+  },
+  {
+    href: "/admin/following",
+    label: "Organisateurs suivis",
+    iconId: "following",
+  },
 ]);
 
 /** CTA achat depuis le menu (section activations opérationnelle). */
@@ -77,6 +104,15 @@ export function isAccountNavActive(pathname, item) {
     return path === item.href || path === `${item.href}/`;
   }
   return path === item.href || path.startsWith(`${item.href}/`);
+}
+
+/**
+ * @param {{ firstName?: string | null; lastName?: string | null } | null | undefined} user
+ */
+export function accountUserHasPersonName(user) {
+  const first = String(user?.firstName || "").trim();
+  const last = String(user?.lastName || "").trim();
+  return Boolean(first || last);
 }
 
 /**

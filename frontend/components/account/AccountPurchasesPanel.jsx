@@ -75,8 +75,7 @@ export function AccountPurchasesPanel() {
           lineHeight: 1.45,
         }}
       >
-        Historique des paiements enregistrés. Les factures PDF automatiques
-        arriveront dans un prochain lot — aucun document inventé ici.
+        Retrouvez l'historique de vos achats et paiements.
       </p>
       {loadError || payments == null ? (
         <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem", fontWeight: 600 }}>

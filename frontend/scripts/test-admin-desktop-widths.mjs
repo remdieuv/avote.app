@@ -79,6 +79,17 @@ test("Pages admin shellées à 1440 (pas de rail 1200/1280/1600)", () => {
   ];
   for (const f of files) {
     const src = read(f);
+    if (
+      f === "app/admin/leads/page.jsx" ||
+      f === "app/admin/event/[eventId]/leads/page.jsx"
+    ) {
+      assert.match(src, /ContactsWorkspace/);
+      assert.doesNotMatch(
+        src,
+        /maxWidth:\s*"1200px"|maxWidth:\s*"1280px"|maxWidth:\s*"1600px"/,
+      );
+      continue;
+    }
     if (f === "app/admin/page.js") {
       assert.match(src, /adminContentMaxWidth/, `${f} shell via token`);
       assert.match(src, /max-width:\s*\$\{adminContentMaxWidth/);
@@ -89,12 +100,13 @@ test("Pages admin shellées à 1440 (pas de rail 1200/1280/1600)", () => {
       continue;
     }
     if (f === "app/admin/account/page.jsx") {
-      assert.match(src, /AdminContentShell/);
+      assert.match(src, /AccountShell/);
       assert.doesNotMatch(
         src,
         /AdminFormRail|adminFormRailStyle|maxWidth:\s*"1200px"|maxWidth:\s*"1280px"|maxWidth:\s*"1600px"/,
       );
-      assert.match(src, /ADMIN_CONTENT_MAX_FORM_NARROW/);
+      const shell = read("components/account/AccountShell.jsx");
+      assert.match(shell, /AdminContentShell/);
       continue;
     }
     assert.match(
@@ -122,8 +134,9 @@ test("Création : grille élargie ≥1280 / ≥1440", () => {
 
 test("Compte : grilles overview / payments desktop", () => {
   const account = read("app/admin/account/page.jsx");
-  assert.match(account, /account-overview-grid/);
-  assert.match(account, /account-payments-grid/);
+  assert.match(account, /account-overview-stats|StatCard/);
+  const purchases = read("components/account/AccountPurchasesPanel.jsx");
+  assert.match(purchases, /account-payments-grid/);
 });
 
 test("Plus de AdminFormRail / adminFormRailStyle", () => {
@@ -133,9 +146,9 @@ test("Plus de AdminFormRail / adminFormRailStyle", () => {
   assert.doesNotMatch(layout, /adminFormRailStyle/);
 });
 
-test("Leads événement utilise AdminPageHeader + padding token", () => {
+test("Leads événement utilise shell contacts (route conservée)", () => {
   const leads = read("app/admin/event/[eventId]/leads/page.jsx");
-  assert.match(leads, /AdminPageHeader/);
+  assert.match(leads, /ContactsWorkspace|AdminPageHeader/);
   assert.doesNotMatch(leads, /padding:\s*"24px 16px 40px"/);
 });
 

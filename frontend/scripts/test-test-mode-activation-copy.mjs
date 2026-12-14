@@ -107,7 +107,10 @@ test("Régie + compte + create branchent la lib (pas de libellé brut isolé)", 
     join(here, "../app/admin/event/[eventId]/page.jsx"),
     "utf8",
   );
-  const account = readFileSync(join(here, "../app/admin/account/page.jsx"), "utf8");
+  const accountActivations = readFileSync(
+    join(here, "../components/account/AccountActivationsPanel.jsx"),
+    "utf8",
+  );
   const create = readFileSync(join(here, "../app/admin/page.js"), "utf8");
   assert.match(regie, /testModeActivationCopy/);
   assert.match(regie, /REGIE_NO_ACTIVATION_STATUS/);
@@ -115,8 +118,8 @@ test("Régie + compte + create branchent la lib (pas de libellé brut isolé)", 
   assert.match(regie, /messageForStartRealErrorCode/);
   assert.match(regie, /getRegieTestModeHelpLine/);
   assert.match(regie, /REGIE_START_REAL_MODAL_INTRO/);
-  assert.match(account, /getAccountActivationExplain/);
-  assert.match(account, /ACCOUNT_ACTIVATIONS_INTRO/);
+  assert.match(accountActivations, /getAccountActivationExplain/);
+  assert.match(accountActivations, /ACCOUNT_ACTIVATIONS_INTRO/);
   assert.match(create, /CREATE_EVENT_AFTER_FOOTNOTE/);
   assert.match(create, /NEW_USER_FREE_LIVE_LINE/);
   assert.ok(
@@ -125,8 +128,8 @@ test("Régie + compte + create branchent la lib (pas de libellé brut isolé)", 
     "régie : plus de libellé anxiogène isolé",
   );
   assert.ok(
-    !account.includes('"Aucune activation disponible"') &&
-      !account.includes(">Aucune activation disponible<"),
+    !accountActivations.includes('"Aucune activation disponible"') &&
+      !accountActivations.includes(">Aucune activation disponible<"),
     "compte : plus de libellé anxiogène isolé",
   );
 });

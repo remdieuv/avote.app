@@ -80,6 +80,7 @@ test("Mon compte → Organisateurs suivis", () => {
     "utf8",
   );
   assert.match(following, /Organisateurs suivis/);
+  assert.match(following, /AccountShell/);
   assert.match(following, /\/me\/following/);
   assert.match(following, /Aucun organisateur suivi/);
   assert.doesNotMatch(following, /Abonnements/);

@@ -56,7 +56,10 @@ test("CheckoutEventButton + pricing + compte branchent pack=", () => {
     "utf8",
   );
   const pricing = readFileSync(join(here, "../app/pricing/page.js"), "utf8");
-  const account = readFileSync(join(here, "../app/admin/account/page.jsx"), "utf8");
+  const accountActivations = readFileSync(
+    join(here, "../components/account/AccountActivationsPanel.jsx"),
+    "utf8",
+  );
   const regie = readFileSync(
     join(here, "../app/admin/event/[eventId]/page.jsx"),
     "utf8",
@@ -68,7 +71,7 @@ test("CheckoutEventButton + pricing + compte branchent pack=", () => {
   assert.match(pricing, /PARTICIPANT_PACKS\[size\]/);
   assert.match(pricing, /pricing-packs/);
   assert.match(pricing, /FREE_OFFER_LABEL/);
-  assert.match(account, /pack=\{size\}/);
+  assert.match(accountActivations, /pack=\{size\}/);
   assert.match(regie, /create-topup-session/);
   assert.match(regie, /Ajouter des participants/);
   assert.match(regie, /startTopupCheckout/);

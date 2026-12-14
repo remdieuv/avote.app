@@ -39,9 +39,10 @@ test("HeaderAuthCta : Se connecter / Mon compte", () => {
   const src = read("components/navigation/HeaderAuthCta.jsx");
   assert.match(src, /Se connecter/);
   assert.match(src, /Mon compte/);
-  assert.match(src, /\/admin\/account/);
+  assert.match(src, /ACCOUNT_HEADER_MENU_ITEMS/);
   assert.match(src, /\/login\?next=/);
   assert.doesNotMatch(src, /Créer un événement/);
+  assert.match(read("lib/accountNav.js"), /href:\s*"\/admin\/account"/);
 });
 
 test("Landing /e/[slug] monte EventLandingNav via MiniSiteShell", () => {
