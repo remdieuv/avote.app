@@ -11,9 +11,12 @@ const require = createRequire(import.meta.url);
 
 const hasDb = Boolean(String(process.env.DATABASE_URL || "").trim());
 if (!hasDb) {
-  console.log("skip — DATABASE_URL absent (pas d’intégration HTTP DB)");
-  process.exit(0);
+  console.error(
+    "FAIL — DATABASE_URL requis pour Lot 5 HTTP (Postgres jetable locale attendue).",
+  );
+  process.exit(1);
 }
+console.log("http-lot5 — DATABASE_URL présent, pas de skip");
 
 process.env.JWT_SECRET =
   process.env.JWT_SECRET || "lot5-http-secret-min-16chars";
@@ -125,13 +128,35 @@ await test("legacy rejeté après bump révocation", async () => {
   });
 });
 
-await test("email verify + usage unique", async () => {
+await test("email verify cooldown + usage unique + expire", async () => {
   const req = await requestEmailVerification(userA.id);
   assert.equal(req.ok, true);
   assert.ok(req.debugToken);
-  const conf = await confirmEmailActionToken(req.debugToken);
+
+  const cooldown = await requestEmailVerification(userA.id);
+  assert.equal(cooldown.ok, false);
+  assert.equal(cooldown.status, 429);
+
+  // Expire le jeton en base puis refuse la confirmation
+  const tokenHash = hashEmailActionToken(req.debugToken);
+  await prisma.emailActionToken.update({
+    where: { tokenHash },
+    data: { expiresAt: new Date(Date.now() - 1000) },
+  });
+  const expired = await confirmEmailActionToken(req.debugToken);
+  assert.equal(expired.ok, false);
+
+  // Nouveau jeton valide après cooldown artificiel
+  await prisma.emailActionToken.updateMany({
+    where: { userId: userA.id, scope: "VERIFY_EMAIL" },
+    data: { createdAt: new Date(Date.now() - 120000) },
+  });
+  const req2 = await requestEmailVerification(userA.id);
+  assert.equal(req2.ok, true);
+  assert.ok(req2.debugToken);
+  const conf = await confirmEmailActionToken(req2.debugToken);
   assert.equal(conf.ok, true);
-  const again = await confirmEmailActionToken(req.debugToken);
+  const again = await confirmEmailActionToken(req2.debugToken);
   assert.equal(again.ok, false);
   const u = await prisma.user.findUnique({
     where: { id: userA.id },
@@ -198,6 +223,26 @@ await test("change password révoque autres", async () => {
   assert.equal(result.ok, true);
   const auth2 = await resolveAccountToken(t2);
   assert.equal(auth2.ok, false);
+});
+
+await test("révocation session isolée (pas l’actuelle)", async () => {
+  const u = await prisma.user.findUnique({
+    where: { id: userA.id },
+    select: { email: true, authTokenVersion: true },
+  });
+  const {
+    revokeAuthSession,
+    listAuthSessions,
+  } = require("../lib/authSession");
+  const cur = await createAuthSession(userA.id, { headers: {} }, u.authTokenVersion);
+  const other = await createAuthSession(userA.id, { headers: {} }, u.authTokenVersion);
+  const bad = await revokeAuthSession(userA.id, cur.id, cur.id);
+  assert.equal(bad.ok, false);
+  const ok = await revokeAuthSession(userA.id, other.id, cur.id);
+  assert.equal(ok.ok, true);
+  const listed = await listAuthSessions(userA.id, cur.id);
+  assert.ok(listed.some((s) => s.id === cur.id && s.current));
+  assert.ok(!listed.some((s) => s.id === other.id));
 });
 
 await test("share HMAC n’est pas un JWT compte", async () => {
