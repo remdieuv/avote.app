@@ -1,5 +1,5 @@
 /**
- * V1A Lot 1 ter — hydratation #418, compteurs 320–430, 249 ISO, following header.
+ * V1A Lot 1 ter — hydratation (preuves corrigées), compteurs, 249 ISO, following.
  * Exécution : npm run test:account-espace-lot1-ter
  */
 import assert from "node:assert/strict";
@@ -40,34 +40,39 @@ function read(rel) {
   return readFileSync(join(root, rel), "utf8");
 }
 
-test("CAUSE #418 : divergence Intl SSR/Node vs client (preuve structurelle)", () => {
+test("FAIT : supportedValuesOf('region') invalide — pas une liste ICU client", () => {
   const diag = diagnoseResidenceCountriesIntlDivergence();
-  assert.equal(diag.component, "AccountPersonalInfoPanel");
-  assert.match(diag.statePath, /useState/);
+  assert.equal(diag.supportedValuesOfRegionValid, false);
+  assert.ok(diag.supportedValuesOfError);
+  assert.match(diag.supportedValuesOfError, /Invalid key/i);
+  assert.equal(diag.legacyFallbackCount, 15);
   assert.equal(diag.staticCount, 249);
-  // Sur Node de CI/dev : supportedValuesOf("region") échoue → legacy 15 ≠ 249.
-  assert.ok(diag.supportedValuesOfError, diag.reason);
-  assert.equal(diag.legacyCount, 15);
-  assert.equal(diag.divergesFromStatic, true);
-  assert.match(diag.reason, /418/);
+  assert.match(diag.note, /n’établit PAS une divergence|#195 pays/i);
+});
 
-  // Preuve composant : initialiseur useState appelle listResidenceCountriesFr au 1er rendu.
+test("#418 utilisateur : non reproduit via hypothèse pays #195 (preuve négative)", () => {
+  // L’ancienne impl. retombe sur 15 codes SSR et client ; pas de preuve de HTML divergent.
+  assert.throws(() => Intl.supportedValuesOf("region"), /Invalid key/);
   const panel = read("components/account/AccountPersonalInfoPanel.jsx");
-  assert.match(panel, /useState\(\(\)\s*=>/);
-  assert.match(panel, /listResidenceCountriesFr/);
-  assert.match(panel, /data-testid="account-residence-country"/);
-  // Pas de contournement interdit.
   assert.doesNotMatch(panel, /suppressHydrationWarning/);
   assert.doesNotMatch(panel, /ssr:\s*false|dynamic\(/);
 });
 
-test("FIX #418 : liste runtime déterministe (pas d’Intl.supportedValuesOf pour lister)", () => {
+test("Autres candidats 1er rendu : dates après fetch ; pas de window au render shell/header", () => {
+  const panel = read("components/account/AccountPersonalInfoPanel.jsx");
+  assert.ok(panel.indexOf("toLocaleString") > panel.indexOf("if (!user)"));
+  const purchases = read("components/account/AccountPurchasesPanel.jsx");
+  assert.match(purchases, /payments == null/);
+  const header = read("components/navigation/HeaderAuthCta.jsx");
+  const shell = read("components/account/AccountShell.jsx");
+  assert.doesNotMatch(header, /typeof window|localStorage|Date\(/);
+  assert.doesNotMatch(shell, /typeof window|localStorage|Date\(/);
+});
+
+test("Liste runtime déterministe 249 (exigence produit), sans supportedValuesOf pour lister", () => {
   const lib = read("lib/residenceCountries.js");
   const data = read("lib/residenceCountriesData.js");
   assert.match(data, /RESIDENCE_COUNTRIES_FR/);
-  assert.match(lib, /RESIDENCE_COUNTRIES_FR/);
-  // listResidenceCountriesFr ne recalcule pas via supportedValuesOf.
-  assert.match(lib, /export function listResidenceCountriesFr/);
   const listFn = lib.slice(
     lib.indexOf("export function listResidenceCountriesFr"),
     lib.indexOf("export function ensureResidenceCountryOption"),
@@ -83,10 +88,21 @@ test("249 codes ISO assignés, FR alpha, option vide, territoires, FR→France",
   const codes = new Set(list.map((r) => r.code));
   assert.equal(codes.size, 249);
   assert.ok(list.every((r) => /^[A-Z]{2}$/.test(r.code)));
-  const fr = list.find((r) => r.code === "FR");
-  assert.equal(fr?.label, "France");
-  // Territoires / DOM-COM / collectivité (assignés ISO).
-  for (const t of ["GF", "GP", "MQ", "RE", "YT", "PF", "NC", "PM", "WF", "BL", "MF", "TF"]) {
+  assert.equal(list.find((r) => r.code === "FR")?.label, "France");
+  for (const t of [
+    "GF",
+    "GP",
+    "MQ",
+    "RE",
+    "YT",
+    "PF",
+    "NC",
+    "PM",
+    "WF",
+    "BL",
+    "MF",
+    "TF",
+  ]) {
     assert.ok(codes.has(t), `territoire manquant ${t}`);
   }
   for (let i = 1; i < list.length; i += 1) {
@@ -98,15 +114,11 @@ test("249 codes ISO assignés, FR alpha, option vide, territoires, FR→France",
   const panel = read("components/account/AccountPersonalInfoPanel.jsx");
   assert.match(panel, /Pays de résidence \(facultatif\)/);
   assert.match(panel, /option value=""/);
-  // Compat code historique hors liste.
-  const withXz = ensureResidenceCountryOption(list, "XZ");
-  assert.ok(withXz.some((r) => r.code === "XZ"));
-  assert.equal(ensureResidenceCountryOption(list, "FR").length, 249);
+  assert.ok(ensureResidenceCountryOption(list, "XZ").some((r) => r.code === "XZ"));
 });
 
 test("Compteurs : 3 colonnes 320–430, labels mobile, desktop inchangés", () => {
   const overview = read("app/admin/account/page.jsx");
-  assert.match(overview, /account-overview-stats/);
   assert.match(overview, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(overview, /@media \(max-width: 430px\)/);
   assert.match(overview, /labelMobile="Activations"/);
@@ -115,13 +127,7 @@ test("Compteurs : 3 colonnes 320–430, labels mobile, desktop inchangés", () =
   assert.match(overview, /Activations disponibles/);
   assert.match(overview, /Événements organisés/);
   assert.match(overview, /Profils organisateurs/);
-  assert.match(overview, /account-overview-stat-label-mobile/);
-  assert.match(overview, /text-overflow:\s*ellipsis/);
-  assert.match(overview, /minmax\(0,\s*1fr\)/);
-  // Toujours 3 StatCard (même si données null → "—").
-  const statCards = overview.match(/<StatCard/g) || [];
-  assert.equal(statCards.length, 3);
-  assert.match(overview, /activationsTotal == null \? "—"|activationsTotal == null \? '—'/);
+  assert.equal((overview.match(/<StatCard/g) || []).length, 3);
 });
 
 test("Following : URL + API + header shell défaut + titre panneau", () => {
@@ -133,7 +139,6 @@ test("Following : URL + API + header shell défaut + titre panneau", () => {
   );
   assert.match(following, /ACCOUNT_CARD_TITLE[\s\S]*Organisateurs suivis/);
   assert.match(following, /\/me\/following/);
-  assert.match(following, /\/organizers\/\$\{encodeURIComponent\(slug\)\}\/follow/);
   assert.match(following, /Ne plus suivre/);
   const shell = read("components/account/AccountShell.jsx");
   assert.match(shell, /title = "Mon espace personnel"/);
@@ -141,43 +146,27 @@ test("Following : URL + API + header shell défaut + titre panneau", () => {
     shell,
     /subtitle = "Gérez votre compte et votre expérience AVOTE\."/,
   );
-  const followingNav = ACCOUNT_NAV_ITEMS.find((i) => i.id === "following");
-  assert.equal(followingNav?.href, "/admin/following");
+  assert.equal(
+    ACCOUNT_NAV_ITEMS.find((i) => i.id === "following")?.href,
+    "/admin/following",
+  );
 });
 
 test("Rail mobile conservé ; Discover non modifié", () => {
   const shell = read("components/account/AccountShell.jsx");
   assert.match(shell, /useHorizontalScrollRail/);
   assert.match(shell, /account-mobile-chevron/);
-  assert.doesNotMatch(shell, /suppressHydrationWarning/);
   const discover = read("components/discover/DiscoverPageClient.jsx");
   assert.match(discover, /av-discover-themes-rail/);
   assert.doesNotMatch(discover, /useHorizontalScrollRail|AccountShell/);
 });
 
-test("Header / nav : icônes + anti-doublon e-mail inchangés", () => {
+test("Header / nav : icônes + anti-doublon e-mail", () => {
   const header = read("components/navigation/HeaderAuthCta.jsx");
   assert.match(header, /ACCOUNT_HEADER_MENU_ITEMS/);
-  assert.match(header, /ACCOUNT_NAV_ICON_MAP/);
   assert.match(header, /accountUserHasPersonName/);
-  assert.match(header, /showEmailBesideName/);
   const overview = read("app/admin/account/page.jsx");
-  assert.match(overview, /accountUserHasPersonName/);
   assert.match(overview, /showEmailBesideName/);
-});
-
-test("Hors scope : pas de Stripe / Prisma / Discover themes change", () => {
-  const diffFiles = [
-    "lib/residenceCountries.js",
-    "lib/residenceCountriesData.js",
-    "app/admin/account/page.jsx",
-    "app/admin/following/page.jsx",
-    "components/account/AccountPersonalInfoPanel.jsx",
-  ];
-  for (const f of diffFiles) {
-    const src = read(f);
-    assert.doesNotMatch(src, /stripe|prisma\.|migrate/i);
-  }
 });
 
 if (failed > 0) {

@@ -1,8 +1,11 @@
 /**
  * Pays de résidence — 249 codes ISO 3166-1 alpha-2 officiellement assignés.
  * Libellés FR + ordre alphabétique déterministes (données statiques).
- * Ne dépend pas de Intl.supportedValuesOf / DisplayNames au runtime
- * (divergence SSR Node vs navigateur → React #418).
+ *
+ * Note factuelle ECMA-402 : `Intl.supportedValuesOf("region")` n’est PAS une clé
+ * valide (ni Node ni Chromium moderne) → l’ancienne impl. #195 retombait toujours
+ * sur le fallback 15 codes des deux côtés. La liste statique 249 répond au besoin
+ * produit (exhaustivité) et évite tout recalcul Intl au premier rendu.
  */
 
 import {
@@ -30,7 +33,6 @@ export function ensureResidenceCountryOption(options, currentCode) {
     .toUpperCase();
   if (!code || !/^[A-Z]{2}$/.test(code)) return [...options];
   if (options.some((o) => o.code === code)) return [...options];
-  // Code historique / hors liste officielle : conserver tel quel, libellé = code.
   const label = code === "FR" ? "France" : code;
   return [...options, { code, label }].sort((a, b) =>
     a.label.localeCompare(b.label, "fr", { sensitivity: "base" }),
@@ -38,18 +40,15 @@ export function ensureResidenceCountryOption(options, currentCode) {
 }
 
 /**
- * Rejoue l’ancienne stratégie Lot 1 bis (Intl.supportedValuesOf + fallback court).
- * Sur Node SSR typique : supportedValuesOf("region") lève → 15 codes.
- * Sur navigateur : souvent 200+ régions ICU. → HTML <option> divergent = React #418.
+ * Sonde factuelle autour de l’ancienne stratégie #195 (supportedValuesOf("region")).
  *
  * @returns {{
- *   legacyCount: number;
- *   staticCount: number;
+ *   supportedValuesOfRegionValid: boolean;
  *   supportedValuesOfError: string | null;
- *   divergesFromStatic: boolean;
- *   reason: string;
- *   component: string;
- *   statePath: string;
+ *   legacyFallbackCount: number;
+ *   staticCount: number;
+ *   legacyWouldMatchStatic: boolean;
+ *   note: string;
  * }}
  */
 export function diagnoseResidenceCountriesIntlDivergence() {
@@ -70,41 +69,29 @@ export function diagnoseResidenceCountriesIntlDivergence() {
     "PT",
     "US",
   ];
-  /** @type {string[]} */
-  let codes = [];
   /** @type {string | null} */
   let supportedValuesOfError = null;
+  let supportedValuesOfRegionValid = false;
   try {
-    if (
-      typeof Intl !== "undefined" &&
-      typeof Intl.supportedValuesOf === "function"
-    ) {
-      codes = Intl.supportedValuesOf("region").filter(
-        (c) => typeof c === "string" && /^[A-Z]{2}$/.test(c),
-      );
+    if (typeof Intl.supportedValuesOf === "function") {
+      Intl.supportedValuesOf("region");
+      supportedValuesOfRegionValid = true;
     }
   } catch (e) {
     supportedValuesOfError = e instanceof Error ? e.message : String(e);
-    codes = [];
+    supportedValuesOfRegionValid = false;
   }
-  if (codes.length === 0) codes = FALLBACK_SHORT;
-
-  const legacyCount = codes.length;
-  const staticCount = RESIDENCE_COUNTRY_COUNT;
-  const divergesFromStatic = legacyCount !== staticCount;
 
   return {
-    legacyCount,
-    staticCount,
+    supportedValuesOfRegionValid,
     supportedValuesOfError,
-    divergesFromStatic,
-    component: "AccountPersonalInfoPanel",
-    statePath:
-      "useState(() => listResidenceCountriesFr()) → <select> options au premier rendu SSR et client",
-    reason: supportedValuesOfError
-      ? `Cause exacte : AccountPersonalInfoPanel initialise countryOptions via listResidenceCountriesFr() au premier rendu. Ancienne impl. : Intl.supportedValuesOf("region") échoue en SSR/Node (« ${supportedValuesOfError} ») → fallback ${FALLBACK_SHORT.length} <option> ; navigateur ICU produit une autre cardinalité → texte HTML divergent → React #418. Fix : liste statique ${staticCount} codes.`
-      : legacyCount !== staticCount
-        ? `Cause exacte : même chemin useState/select ; Intl.supportedValuesOf("region") renvoie ${legacyCount} codes ≠ ${staticCount} officiels → HTML <option> divergent selon runtime → React #418. Fix : liste statique.`
-        : `Sur cet environnement, supportedValuesOf renvoie ${legacyCount} (= statique) ; la divergence reste un risque cross-runtime (SSR Node vs Chromium) — mitigation : liste statique exclusive.`,
+    legacyFallbackCount: FALLBACK_SHORT.length,
+    staticCount: RESIDENCE_COUNTRY_COUNT,
+    legacyWouldMatchStatic: false,
+    note:
+      "ECMA-402 : supportedValuesOf('region') invalide (Node et Chromium). " +
+      "Algo #195 → fallback 15 des deux côtés ; HTML options Node===Chrome (sonde). " +
+      "Donc #195 pays n’établit PAS une divergence SSR/client de cardinalité. " +
+      `Liste statique ${RESIDENCE_COUNTRY_COUNT} = exigence produit (exhaustivité ISO), pas preuve #418.`,
   };
 }

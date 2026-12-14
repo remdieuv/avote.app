@@ -149,7 +149,8 @@
     "test:account-dashboard-lot2": "node scripts/test-account-dashboard-lot2-exports.mjs",
     "test:account-nav-lot1": "node scripts/test-account-nav-lot1.mjs",
     "test:account-espace-lot1-bis": "node scripts/test-account-espace-lot1-bis.mjs",
-    "test:account-espace-lot1-ter": "node scripts/test-account-espace-lot1-ter.mjs"
+    "test:account-espace-lot1-ter": "node scripts/test-account-espace-lot1-ter.mjs",
+    "test:account-hydration-lot1-ter": "node scripts/test-account-hydration-lot1-ter.mjs"
   },
   "dependencies": {
     "@tiptap/extension-link": "^2.27.3",
