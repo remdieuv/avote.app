@@ -97,6 +97,21 @@ enum OrganizerProfileType {
   ORGANIZATION
 }
 
+/**
+ * Lot 2 — catégorie d’un profil ORGANIZATION.
+ * PERSONAL n’utilise pas ce champ (reste null).
+ */
+enum OrganizerOrganizationCategory {
+  COMPANY
+  ASSOCIATION
+  LOCAL_AUTHORITY
+  PUBLIC_INSTITUTION
+  POLITICAL_ORGANIZATION
+  MEDIA
+  CONTENT_CREATOR
+  OTHER
+}
+
 model User {
   id           String       @id @default(cuid())
   email        String       @unique
@@ -352,15 +367,17 @@ model Event {
    */
   articleLimit Int @default(10)
   /**
-   * Lot 5 — À propos : présentation organisateur (saisie explicite uniquement).
-   * Ne jamais préremplir depuis User / OrganizerProfile.
+   * Mini-site À propos : instantané indépendant de l’événement.
+   * Lot 2 — peut être prérempli une fois à la création depuis un OrganizerProfile
+   * (snapshot), puis personnalisé ; jamais réécrit depuis le profil ensuite.
+   * Ne jamais préremplir depuis User (compte).
    */
   aboutOrganizerName String?
   aboutBio           String?
   aboutWebsite       String?
   aboutEmail         String?
   aboutPhone         String?
-  /** JSON [{ network, url }] — réseaux renseignés explicitement. */
+  /** JSON [{ network, url }] — réseaux (snapshot ou saisie). */
   aboutSocialLinks   Json?
   /** Présentation ✨ L'événement — textes libres optionnels (pas de timezone). */
   landingEventDate String?
@@ -437,10 +454,11 @@ model EventGuestAccess {
 }
 
 /**
- * Lot D — identité publique organisateur.
- * PERSONAL : au plus un par compte (contrainte applicative).
- * ORGANIZATION : plusieurs par compte.
+ * Lot D / Lot 2 — identité publique organisateur.
+ * PERSONAL : au plus un par compte (index partiel + verrou applicatif).
+ * ORGANIZATION : plusieurs ; catégorie obligatoire (Entreprise, Asso, …).
  * Ne jamais dériver displayName de l’e-mail automatiquement.
+ * Suppression : SetNull sur Event (pas de cascade événements / snapshots).
  */
 model OrganizerProfile {
   id          String               @id @default(cuid())
@@ -453,6 +471,19 @@ model OrganizerProfile {
   /** Photo (particulier) ou logo (organisation). */
   imageUrl    String?
   websiteUrl  String?
+  /**
+   * Catégorie orga (Lot 2). Null pour PERSONAL.
+   * Requis à la création d’un profil ORGANIZATION.
+   */
+  organizationCategory OrganizerOrganizationCategory?
+  /** Coordonnées explicitement publiques (pas le téléphone/e-mail compte). */
+  publicEmail String?
+  publicPhone String?
+  /** Localisation publique (ville + pays) — pas d’adresse privée. */
+  city        String?
+  countryCode String?
+  /** JSON [{ network, url }] — mêmes réseaux que mini-site À propos. */
+  socialLinks Json?
   /** false = hors annuaire / API publique (typique profil perso). */
   isPublic    Boolean              @default(false)
   createdAt   DateTime             @default(now())
@@ -460,9 +491,25 @@ model OrganizerProfile {
 
   events  Event[]
   follows OrganizerFollow[]
+  slugAliases OrganizerProfileSlugAlias[]
 
   @@index([ownerUserId, type])
   @@index([isPublic, type])
+  @@index([organizationCategory])
+}
+
+/**
+ * Lot 2 — anciens slugs d’un profil (SEO / URL / abonnements).
+ * Le suivi (OrganizerFollow) reste sur profileId ; l’alias résout l’URL.
+ */
+model OrganizerProfileSlugAlias {
+  id        String           @id @default(cuid())
+  profileId String
+  profile   OrganizerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  slug      String           @unique
+  createdAt DateTime         @default(now())
+
+  @@index([profileId])
 }
 
 /**

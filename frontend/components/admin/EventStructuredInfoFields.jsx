@@ -183,9 +183,11 @@ export function EventStructuredInfoFields({
             lineHeight: 1.4,
           }}
         >
-          Affiché sur la page de l’événement et dans « Les événements » si le
-          profil est public. Inutile pour un live privé partagé uniquement par
-          lien / QR.
+          Facultatif. Affiché sur la page de l’événement et dans « Les
+          événements » si le profil est public. Le préremplissage mini-site
+          (nom, logo, présentation, site, coordonnées, réseaux) n’a lieu qu’à
+          la création de l’événement ; l’édition ne remplit jamais
+          rétroactivement les champs, même vides.
         </p>
       </div>
     </div>

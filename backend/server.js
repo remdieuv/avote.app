@@ -154,14 +154,16 @@ const {
   PROFILE_TYPES,
   parseProfileType,
   normalizeDisplayName,
-  normalizeBio,
-  normalizeWebsiteUrl,
-  normalizeIsPublic,
+  normalizeProfileSlug,
   allocateUniqueProfileSlug,
+  findProfileBySlugOrAliasOrId,
+  changeProfileSlugPreservingAlias,
   isProfilePubliclyVisible,
   mapOwnerProfileJson,
   mapPublicProfileJson,
   mapDiscoverOrganizerCard,
+  buildEventAboutSnapshotFromProfile,
+  parseOptionalProfileFields,
 } = require("./lib/organizerProfiles");
 const {
   canFavoriteEvent,
@@ -3499,7 +3501,7 @@ app.get("/discover/events", optionalAuth, async (req, res) => {
   }
 });
 
-/** Lot D — profils du compte connecté. */
+/** Lot D / Lot 2 — profils du compte connecté. */
 app.get("/me/profiles", requireAuth, async (req, res) => {
   try {
     const profiles = await prisma.organizerProfile.findMany({
@@ -3518,9 +3520,10 @@ app.get("/me/profiles", requireAuth, async (req, res) => {
 });
 
 /**
- * Lot D — créer un profil.
- * Body: { type, displayName, bio?, websiteUrl?, isPublic? }
- * Jamais de nom dérivé de l’e-mail.
+ * Lot D / Lot 2 — créer un profil.
+ * Body: { type, displayName, organizationCategory? (req. orga), bio?, websiteUrl?,
+ *   publicEmail?, publicPhone?, city?, countryCode?, socialLinks?, isPublic? }
+ * PERSONAL : 1 max / compte (verrou + index partiel). Type immuable ensuite.
  */
 app.post("/me/profiles", requireAuth, async (req, res) => {
   try {
@@ -3540,53 +3543,95 @@ app.post("/me/profiles", requireAuth, async (req, res) => {
         code: "INVALID_DISPLAY_NAME",
       });
     }
-    const bio = Object.prototype.hasOwnProperty.call(body, "bio")
-      ? normalizeBio(body.bio)
-      : null;
-    if (bio === undefined) {
-      return res.status(400).json({ error: "bio invalide." });
-    }
-    const websiteUrl = Object.prototype.hasOwnProperty.call(body, "websiteUrl")
-      ? normalizeWebsiteUrl(body.websiteUrl)
-      : null;
-    if (websiteUrl === undefined) {
+
+    const isOrganization = type === PROFILE_TYPES.ORGANIZATION;
+    const optional = parseOptionalProfileFields(body, {
+      isOrganization,
+      requireOrganizationCategory: isOrganization,
+    });
+    if (!optional.ok) {
       return res.status(400).json({
-        error: "websiteUrl invalide (https://… attendu).",
+        error: optional.error,
+        ...(optional.code ? { code: optional.code } : {}),
       });
     }
-    let isPublic = normalizeIsPublic(body.isPublic);
-    if (isPublic === undefined) {
-      isPublic = type === PROFILE_TYPES.ORGANIZATION;
+    if (isOrganization && !optional.data.organizationCategory) {
+      return res.status(400).json({
+        error: "organizationCategory requis pour une organisation.",
+        code: "ORGANIZATION_CATEGORY_REQUIRED",
+      });
     }
 
-    if (type === PROFILE_TYPES.PERSONAL) {
-      const existingPersonal = await prisma.organizerProfile.findFirst({
-        where: { ownerUserId: req.userId, type: PROFILE_TYPES.PERSONAL },
-        select: { id: true },
+    let isPublic = optional.data.isPublic;
+    if (typeof isPublic !== "boolean") {
+      isPublic = isOrganization;
+    }
+
+    try {
+      const created = await prisma.$transaction(async (tx) => {
+        if (type === PROFILE_TYPES.PERSONAL) {
+          await tx.$executeRaw`
+            SELECT pg_advisory_xact_lock(
+              hashtext(${`organizer-personal:${req.userId}`})
+            )
+          `;
+          const existingPersonal = await tx.organizerProfile.findFirst({
+            where: { ownerUserId: req.userId, type: PROFILE_TYPES.PERSONAL },
+            select: { id: true },
+          });
+          if (existingPersonal) {
+            const err = new Error("PERSONAL_PROFILE_EXISTS");
+            err.code = "PERSONAL_PROFILE_EXISTS";
+            throw err;
+          }
+        }
+
+        const slug = await allocateUniqueProfileSlug(tx, displayName);
+        return tx.organizerProfile.create({
+          data: {
+            ownerUserId: req.userId,
+            type,
+            slug,
+            displayName,
+            bio: optional.data.bio ?? null,
+            websiteUrl: optional.data.websiteUrl ?? null,
+            organizationCategory: isOrganization
+              ? optional.data.organizationCategory
+              : null,
+            publicEmail: optional.data.publicEmail ?? null,
+            publicPhone: optional.data.publicPhone ?? null,
+            city: optional.data.city ?? null,
+            countryCode: optional.data.countryCode ?? null,
+            socialLinks: optional.data.socialLinks ?? undefined,
+            isPublic,
+          },
+        });
       });
-      if (existingPersonal) {
+      return res.status(201).json({
+        profile: mapOwnerProfileJson(created, absolutizeStoredAssetUrl),
+      });
+    } catch (e) {
+      if (e?.code === "PERSONAL_PROFILE_EXISTS") {
         return res.status(409).json({
           error: "Un profil particulier existe déjà pour ce compte.",
           code: "PERSONAL_PROFILE_EXISTS",
         });
       }
+      // Index partiel unique (course concurrente)
+      if (e?.code === "P2002") {
+        const targets = Array.isArray(e?.meta?.target) ? e.meta.target : [];
+        if (
+          targets.includes("ownerUserId") ||
+          String(e?.meta?.target || "").includes("personal")
+        ) {
+          return res.status(409).json({
+            error: "Un profil particulier existe déjà pour ce compte.",
+            code: "PERSONAL_PROFILE_EXISTS",
+          });
+        }
+      }
+      throw e;
     }
-
-    const slug = await allocateUniqueProfileSlug(prisma, displayName);
-    const created = await prisma.organizerProfile.create({
-      data: {
-        ownerUserId: req.userId,
-        type,
-        slug,
-        displayName,
-        bio,
-        websiteUrl,
-        isPublic,
-      },
-    });
-    return res.status(201).json({
-      profile: mapOwnerProfileJson(created, absolutizeStoredAssetUrl),
-    });
   } catch (e) {
     console.error(e);
     return res.status(500).json({ error: "Erreur serveur." });
@@ -3603,6 +3648,13 @@ app.patch("/me/profiles/:profileId", requireAuth, async (req, res) => {
       return res.status(404).json({ error: "Profil introuvable." });
     }
     const body = req.body ?? {};
+    if (Object.prototype.hasOwnProperty.call(body, "type")) {
+      return res.status(400).json({
+        error: "Le type de profil n’est pas modifiable.",
+        code: "PROFILE_TYPE_IMMUTABLE",
+      });
+    }
+
     /** @type {Record<string, unknown>} */
     const data = {};
     if (Object.prototype.hasOwnProperty.call(body, "displayName")) {
@@ -3615,56 +3667,98 @@ app.patch("/me/profiles/:profileId", requireAuth, async (req, res) => {
         });
       }
       data.displayName = displayName;
-      if (displayName !== existing.displayName) {
-        data.slug = await allocateUniqueProfileSlug(
-          prisma,
-          displayName,
-          existing.id,
-        );
-      }
+      // Lot 2 : le slug ne suit plus automatiquement le nom (édition maîtrisée).
     }
-    if (Object.prototype.hasOwnProperty.call(body, "bio")) {
-      const bio = normalizeBio(body.bio);
-      if (bio === undefined) {
-        return res.status(400).json({ error: "bio invalide." });
-      }
-      data.bio = bio;
-    }
-    if (Object.prototype.hasOwnProperty.call(body, "websiteUrl")) {
-      const websiteUrl = normalizeWebsiteUrl(body.websiteUrl);
-      if (websiteUrl === undefined) {
-        return res.status(400).json({
-          error: "websiteUrl invalide (https://… attendu).",
-        });
-      }
-      data.websiteUrl = websiteUrl;
-    }
-    if (Object.prototype.hasOwnProperty.call(body, "isPublic")) {
-      const isPublic = normalizeIsPublic(body.isPublic);
-      if (isPublic === undefined) {
-        return res.status(400).json({ error: "isPublic invalide." });
-      }
-      data.isPublic = isPublic;
-    }
-    if (Object.keys(data).length === 0) {
+
+    const isOrganization = existing.type === PROFILE_TYPES.ORGANIZATION;
+    const optional = parseOptionalProfileFields(body, {
+      isOrganization,
+      requireOrganizationCategory: false,
+    });
+    if (!optional.ok) {
       return res.status(400).json({
-        error:
-          "Corps attendu : au moins un de { displayName, bio, websiteUrl, isPublic }.",
+        error: optional.error,
+        ...(optional.code ? { code: optional.code } : {}),
       });
     }
-    const updated = await prisma.organizerProfile.update({
-      where: { id: existing.id },
-      data,
-    });
-    return res.json({
-      profile: mapOwnerProfileJson(updated, absolutizeStoredAssetUrl),
-    });
+    Object.assign(data, optional.data);
+
+    if (
+      isOrganization &&
+      Object.prototype.hasOwnProperty.call(data, "organizationCategory") &&
+      data.organizationCategory == null
+    ) {
+      return res.status(400).json({
+        error: "organizationCategory requis pour une organisation.",
+        code: "ORGANIZATION_CATEGORY_REQUIRED",
+      });
+    }
+    if (!isOrganization) {
+      delete data.organizationCategory;
+    }
+
+    let nextSlug = null;
+    if (Object.prototype.hasOwnProperty.call(body, "slug")) {
+      const slugNorm = normalizeProfileSlug(body.slug);
+      if (slugNorm === undefined || slugNorm === null) {
+        return res.status(400).json({
+          error: "slug invalide (minuscules, chiffres, tirets).",
+          code: "INVALID_SLUG",
+        });
+      }
+      nextSlug = slugNorm;
+    }
+
+    if (Object.keys(data).length === 0 && !nextSlug) {
+      return res.status(400).json({
+        error:
+          "Corps attendu : au moins un champ modifiable (displayName, slug, bio, …).",
+      });
+    }
+
+    try {
+      const updated = await prisma.$transaction(async (tx) => {
+        if (nextSlug && nextSlug !== existing.slug) {
+          data.slug = await changeProfileSlugPreservingAlias(
+            tx,
+            existing,
+            nextSlug,
+          );
+        }
+        return tx.organizerProfile.update({
+          where: { id: existing.id },
+          data,
+        });
+      });
+      return res.json({
+        profile: mapOwnerProfileJson(updated, absolutizeStoredAssetUrl),
+      });
+    } catch (e) {
+      if (e?.code === "SLUG_TAKEN" || e?.message === "SLUG_TAKEN") {
+        return res.status(409).json({
+          error: "Ce slug est déjà utilisé.",
+          code: "SLUG_TAKEN",
+        });
+      }
+      if (e?.code === "P2002") {
+        return res.status(409).json({
+          error: "Ce slug est déjà utilisé.",
+          code: "SLUG_TAKEN",
+        });
+      }
+      throw e;
+    }
   } catch (e) {
     console.error(e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
 
+/**
+ * Suppression confirmée côté client.
+ * Events : organizerProfileId → SetNull (snapshots about* conservés).
+ * Follows / alias : cascade profil uniquement.
+ */
 app.delete("/me/profiles/:profileId", requireAuth, async (req, res) => {
   try {
     const profileId = String(req.params.profileId || "").trim();
@@ -3725,9 +3819,33 @@ app.post(
   },
 );
 
+/** Lot 2 — supprimer l’image / logo du profil (remplaçable via POST). */
+app.delete("/me/profiles/:profileId/image", requireAuth, async (req, res) => {
+  try {
+    const profileId = String(req.params.profileId || "").trim();
+    const existing = await prisma.organizerProfile.findFirst({
+      where: { id: profileId, ownerUserId: req.userId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: "Profil introuvable." });
+    }
+    const updated = await prisma.organizerProfile.update({
+      where: { id: existing.id },
+      data: { imageUrl: null },
+    });
+    return res.json({
+      profile: mapOwnerProfileJson(updated, absolutizeStoredAssetUrl),
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
 /**
- * Lot D/E — page publique organisateur.
- * Profils non publics → 404 (pas de fuite d’existence).
+ * Lot D/E / Lot 2 — page publique organisateur (slug courant ou alias).
+ * Profils non publics → 404 (pas de fuite d’existence / adresse privée).
  * Auth optionnelle → isFollowing.
  */
 app.get("/organizers/:slugOrId", optionalAuth, async (req, res) => {
@@ -3736,9 +3854,8 @@ app.get("/organizers/:slugOrId", optionalAuth, async (req, res) => {
     if (!key) {
       return res.status(400).json({ error: "Identifiant invalide." });
     }
-    const profile = await prisma.organizerProfile.findFirst({
-      where: { OR: [{ slug: key }, { id: key }] },
-    });
+    const resolved = await findProfileBySlugOrAliasOrId(prisma, key);
+    const profile = resolved?.profile;
     if (!profile || !isProfilePubliclyVisible(profile)) {
       return res.status(404).json({ error: "Profil introuvable." });
     }
@@ -3803,6 +3920,9 @@ app.get("/organizers/:slugOrId", optionalAuth, async (req, res) => {
       profile: {
         ...mapPublicProfileJson(profile, absolutizeStoredAssetUrl),
         isFollowing,
+        /** Alias historique → slug canonique (SEO / clients). */
+        canonicalSlug: profile.slug,
+        resolvedViaAlias: resolved?.viaAlias || null,
       },
       events: publicEvents,
     });
@@ -3812,13 +3932,12 @@ app.get("/organizers/:slugOrId", optionalAuth, async (req, res) => {
   }
 });
 
-/** Lot E — suivre un organisateur public. */
+/** Lot E — suivre un organisateur public (slug ou alias). */
 app.post("/organizers/:slugOrId/follow", requireAuth, async (req, res) => {
   try {
     const key = String(req.params.slugOrId || "").trim();
-    const profile = await prisma.organizerProfile.findFirst({
-      where: { OR: [{ slug: key }, { id: key }] },
-    });
+    const resolved = await findProfileBySlugOrAliasOrId(prisma, key);
+    const profile = resolved?.profile;
     if (!profile || !canFollowProfile(profile)) {
       return res.status(404).json({
         error: "Profil introuvable ou non public.",
@@ -3846,10 +3965,8 @@ app.post("/organizers/:slugOrId/follow", requireAuth, async (req, res) => {
 app.delete("/organizers/:slugOrId/follow", requireAuth, async (req, res) => {
   try {
     const key = String(req.params.slugOrId || "").trim();
-    const profile = await prisma.organizerProfile.findFirst({
-      where: { OR: [{ slug: key }, { id: key }] },
-      select: { id: true },
-    });
+    const resolved = await findProfileBySlugOrAliasOrId(prisma, key);
+    const profile = resolved?.profile;
     if (!profile) {
       return res.status(404).json({ error: "Profil introuvable." });
     }
@@ -6501,9 +6618,11 @@ app.patch("/events/:eventId/visibility", requireAuth, async (req, res) => {
 });
 
 /**
- * Lot B/D — métadonnées Discover (ville, startsAt, thèmes, profil orga).
+ * Lot B/D / Lot 2 — métadonnées Discover (ville, startsAt, thèmes, profil orga).
  * Optionnel pour les événements privés ; requis pour figurer dans Discover.
  * Body: { city?, startsAt?, primaryThemeId?, secondaryThemeId?, organizerProfileId? }
+ * Pas de snapshot À propos ici : l’instantané est appliqué uniquement à la
+ * création d’événement (POST /polls). L’édition préserve about* / logo (même vides).
  */
 app.patch("/events/:eventId/discover-meta", requireAuth, async (req, res) => {
   try {
@@ -6522,6 +6641,14 @@ app.patch("/events/:eventId/discover-meta", requireAuth, async (req, res) => {
         primaryThemeId: true,
         secondaryThemeId: true,
         organizerProfileId: true,
+        aboutOrganizerName: true,
+        aboutBio: true,
+        aboutWebsite: true,
+        aboutEmail: true,
+        aboutPhone: true,
+        aboutSocialLinks: true,
+        logoUrl: true,
+        miniSiteTabAbout: true,
       },
     });
     if (!existing) {
@@ -6667,6 +6794,8 @@ app.patch("/events/:eventId/discover-meta", requireAuth, async (req, res) => {
         code: themesCheck.code,
       });
     }
+
+    // Jamais de snapshot about* / logo via discover-meta (création seule : POST /polls).
 
     const updated = await prisma.event.update({
       where: { id: eventId },
@@ -11639,6 +11768,65 @@ function extraireDescriptionCreation(body) {
   return t === "" ? null : t.slice(0, 2000);
 }
 
+/**
+ * Lot 2 — profil + instantané mini-site uniquement à la création (POST /polls).
+ * Sans profil → aucun préremplissage (parcours live privé inchangé).
+ * @param {import("@prisma/client").PrismaClient | import("@prisma/client").Prisma.TransactionClient} db
+ * @param {string} userId
+ * @param {unknown} rawOrgId
+ * @returns {Promise<
+ *   | { ok: true; data: Record<string, unknown> }
+ *   | { ok: false; status: number; error: string; code: string }
+ * >}
+ */
+async function resolveOrganizerSnapshotForEventCreate(db, userId, rawOrgId) {
+  if (rawOrgId == null || rawOrgId === "") {
+    return { ok: true, data: {} };
+  }
+  if (typeof rawOrgId !== "string") {
+    return {
+      ok: false,
+      status: 400,
+      error: "organizerProfileId invalide.",
+      code: "INVALID_ORGANIZER_PROFILE",
+    };
+  }
+  const orgId = rawOrgId.trim();
+  if (!orgId) return { ok: true, data: {} };
+  const profile = await db.organizerProfile.findFirst({
+    where: { id: orgId, ownerUserId: userId },
+  });
+  if (!profile) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Profil organisateur introuvable ou non autorisé.",
+      code: "ORGANIZER_PROFILE_FORBIDDEN",
+    };
+  }
+  const snap = buildEventAboutSnapshotFromProfile(
+    profile,
+    {
+      aboutOrganizerName: null,
+      aboutBio: null,
+      aboutWebsite: null,
+      aboutEmail: null,
+      aboutPhone: null,
+      aboutSocialLinks: null,
+      logoUrl: null,
+      miniSiteTabAbout: false,
+    },
+    { onlyEmpty: true },
+  );
+  return {
+    ok: true,
+    data: {
+      organizerProfileId: profile.id,
+      ...snap,
+    },
+  };
+}
+
 app.post("/polls", requireAuth, async (req, res) => {
   try {
     const userId = req.userId;
@@ -11657,6 +11845,17 @@ app.post("/polls", requireAuth, async (req, res) => {
       }
 
       const descriptionInit = extraireDescriptionCreation(body);
+      const orgSnap = await resolveOrganizerSnapshotForEventCreate(
+        prisma,
+        userId,
+        body.organizerProfileId,
+      );
+      if (!orgSnap.ok) {
+        return res.status(orgSnap.status).json({
+          error: orgSnap.error,
+          code: orgSnap.code,
+        });
+      }
 
       const saisis = pollsListe.map((p, idx) => {
         const ordreBrut = p?.order;
@@ -11754,6 +11953,8 @@ app.post("/polls", requireAuth, async (req, res) => {
             displayState: "WAITING",
             autoReveal: true,
             autoRevealDelaySec: 5,
+            /** Lot 2 — profil + snapshot À propos uniquement ici (création). */
+            ...orgSnap.data,
           },
         });
 
@@ -11883,6 +12084,17 @@ app.post("/polls", requireAuth, async (req, res) => {
 
     const slug = await slugEvenementUnique();
     const descriptionInit = extraireDescriptionCreation(body);
+    const orgSnapLegacy = await resolveOrganizerSnapshotForEventCreate(
+      prisma,
+      userId,
+      body.organizerProfileId,
+    );
+    if (!orgSnapLegacy.ok) {
+      return res.status(orgSnapLegacy.status).json({
+        error: orgSnapLegacy.error,
+        code: orgSnapLegacy.code,
+      });
+    }
 
     const pollId = await prisma.$transaction(async (tx) => {
       const event = await tx.event.create({
@@ -11901,6 +12113,8 @@ app.post("/polls", requireAuth, async (req, res) => {
           displayState: "WAITING",
           autoReveal: true,
           autoRevealDelaySec: 5,
+          /** Lot 2 — profil + snapshot À propos uniquement ici (création). */
+          ...orgSnapLegacy.data,
         },
       });
 

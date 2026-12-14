@@ -121,6 +121,8 @@ export function buildDiscoverMetaPatchBody(form) {
       primaryThemeId: primary,
       secondaryThemeId: secondary,
       organizerProfileId: normalizeOptionalId(f.organizerProfileId),
+      // Snapshot mini-site : uniquement à la création d’événement (POST /polls),
+      // jamais via discover-meta / édition (y compris champs vides à préserver).
     },
   };
 }

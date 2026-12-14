@@ -195,7 +195,7 @@ export default function OrganizerPublicPage() {
                   }}
                 />
               )}
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <p
                   style={{
                     margin: 0,
@@ -206,18 +206,42 @@ export default function OrganizerPublicPage() {
                     color: "#64748b",
                   }}
                 >
-                  {profile.type === "organization" ? "Organisation" : "Particulier"}
+                  {profile.type === "organization"
+                    ? profile.organizationCategoryLabel
+                      ? `Organisation · ${profile.organizationCategoryLabel}`
+                      : "Organisation"
+                    : "Particulier"}
                 </p>
                 <h1 style={{ margin: "0.2rem 0 0.45rem", fontSize: "1.75rem" }}>
                   {profile.displayName}
                 </h1>
+                {(profile.city || profile.countryCode) ? (
+                  <p
+                    style={{
+                      margin: "0 0 0.45rem",
+                      color: "#64748b",
+                      fontSize: "0.9rem",
+                      fontWeight: 650,
+                    }}
+                  >
+                    {[profile.city, profile.countryCode].filter(Boolean).join(" · ")}
+                  </p>
+                ) : null}
                 {profile.bio ? (
                   <p style={{ margin: "0 0 0.55rem", color: "#334155", lineHeight: 1.5 }}>
                     {profile.bio}
                   </p>
                 ) : null}
-                {profile.websiteUrl ? (
-                  <p style={{ margin: "0 0 0.65rem" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "0.65rem 1rem",
+                    marginBottom: "0.65rem",
+                    fontSize: "0.9rem",
+                  }}
+                >
+                  {profile.websiteUrl ? (
                     <a
                       href={profile.websiteUrl}
                       target="_blank"
@@ -226,7 +250,65 @@ export default function OrganizerPublicPage() {
                     >
                       Site internet
                     </a>
-                  </p>
+                  ) : null}
+                  {profile.publicEmail ? (
+                    <a
+                      href={`mailto:${profile.publicEmail}`}
+                      style={{ color: "#1d4ed8", fontWeight: 700 }}
+                    >
+                      {profile.publicEmail}
+                    </a>
+                  ) : null}
+                  {profile.publicPhone ? (
+                    <a
+                      href={`tel:${String(profile.publicPhone).replace(/\s+/g, "")}`}
+                      style={{ color: "#1d4ed8", fontWeight: 700 }}
+                    >
+                      {profile.publicPhone}
+                    </a>
+                  ) : null}
+                </div>
+                {Array.isArray(profile.socialLinks) && profile.socialLinks.length > 0 ? (
+                  <ul
+                    style={{
+                      listStyle: "none",
+                      margin: "0 0 0.75rem",
+                      padding: 0,
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "0.45rem",
+                    }}
+                  >
+                    {profile.socialLinks.map((s) => {
+                      const network =
+                        typeof s?.network === "string" ? s.network : "link";
+                      const url = typeof s?.url === "string" ? s.url : "";
+                      if (!url) return null;
+                      return (
+                        <li key={`${network}-${url}`}>
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              display: "inline-flex",
+                              padding: "0.28rem 0.55rem",
+                              borderRadius: 8,
+                              border: "1px solid #cbd5e1",
+                              background: "#fff",
+                              color: "#334155",
+                              fontWeight: 700,
+                              fontSize: "0.78rem",
+                              textDecoration: "none",
+                              textTransform: "capitalize",
+                            }}
+                          >
+                            {network}
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 ) : null}
                 {followReady ? (
                   <button

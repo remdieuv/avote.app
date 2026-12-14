@@ -610,9 +610,16 @@ export default function AdminPage() {
 
     const premier = questions[0];
     const descTrim = eventDescription.trim();
+    const createOrganizerProfileId = String(
+      structuredInfo?.organizerProfileId || "",
+    ).trim();
     const payload = {
       title: eventTitle.trim(),
       ...(descTrim ? { description: descTrim } : {}),
+      /** Lot 2 — snapshot mini-site côté serveur à la création seulement. */
+      ...(createOrganizerProfileId
+        ? { organizerProfileId: createOrganizerProfileId }
+        : {}),
       /** Rétro-compat : anciens serveurs / legacy sans tableau `polls` */
       question: premier.question.trim(),
       type: premier.type,
