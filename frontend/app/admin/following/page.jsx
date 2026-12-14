@@ -72,12 +72,21 @@ export default function AdminFollowingPage() {
   }
 
   return (
-    <AccountShell
-      title="Organisateurs suivis"
-      subtitle="Retrouvez les profils publics que vous suivez. Aucune notification automatique."
-    >
+    <AccountShell>
       <article style={ACCOUNT_CARD}>
         <h2 style={ACCOUNT_CARD_TITLE}>Organisateurs suivis</h2>
+        <p
+          style={{
+            margin: "0 0 0.85rem",
+            color: "#64748b",
+            fontSize: "0.82rem",
+            fontWeight: 600,
+            lineHeight: 1.45,
+          }}
+        >
+          Retrouvez les profils publics que vous suivez. Aucune notification
+          automatique.
+        </p>
 
         {error ? (
           <p

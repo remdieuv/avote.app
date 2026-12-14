@@ -124,7 +124,7 @@ test("rail : restauration actif sans scrollIntoView page", () => {
 
 test("pays : liste FR alpha, FR→France, option vide + compat code orphelin", () => {
   const list = listResidenceCountriesFr();
-  assert.ok(list.length >= 10);
+  assert.equal(list.length, 249);
   const fr = list.find((r) => r.code === "FR");
   assert.ok(fr);
   assert.equal(fr.label, "France");
