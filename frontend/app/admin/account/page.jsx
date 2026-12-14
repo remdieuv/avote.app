@@ -178,35 +178,82 @@ export default function AccountOverviewPage() {
 
       <section
         className="account-overview-stats"
-        style={{
-          marginTop: "0.85rem",
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-          gap: "0.65rem",
-        }}
+        data-testid="account-overview-stats"
       >
-        {activationsTotal != null ? (
-          <StatCard
-            label="Activations disponibles"
-            value={String(activationsTotal)}
-            href="/admin/account/activations"
-          />
-        ) : null}
-        {eventsCount != null ? (
-          <StatCard
-            label="Événements organisés"
-            value={String(eventsCount)}
-            href="/admin/events"
-          />
-        ) : null}
-        {profilesCount != null ? (
-          <StatCard
-            label="Profils organisateurs"
-            value={String(profilesCount)}
-            href="/admin/account/profiles"
-          />
-        ) : null}
+        <StatCard
+          label="Activations disponibles"
+          labelMobile="Activations"
+          value={activationsTotal == null ? "—" : String(activationsTotal)}
+          href="/admin/account/activations"
+        />
+        <StatCard
+          label="Événements organisés"
+          labelMobile="Événements"
+          value={eventsCount == null ? "—" : String(eventsCount)}
+          href="/admin/events"
+        />
+        <StatCard
+          label="Profils organisateurs"
+          labelMobile="Profils"
+          value={profilesCount == null ? "—" : String(profilesCount)}
+          href="/admin/account/profiles"
+        />
       </section>
+      <style>{`
+        .account-overview-stats {
+          margin-top: 0.85rem;
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 0.55rem;
+          min-width: 0;
+          max-width: 100%;
+        }
+        .account-overview-stat {
+          min-width: 0;
+          max-width: 100%;
+          overflow: hidden;
+          text-decoration: none;
+          padding: 0.75rem 0.55rem;
+          box-sizing: border-box;
+        }
+        .account-overview-stat-value {
+          font-size: clamp(1rem, 4.2vw, 1.35rem);
+          font-weight: 900;
+          color: #5b21b6;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .account-overview-stat-label {
+          margin-top: 0.2rem;
+          font-size: 0.78rem;
+          font-weight: 750;
+          color: #64748b;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .account-overview-stat-label-mobile {
+          display: none;
+        }
+        @media (max-width: 430px) {
+          .account-overview-stats {
+            gap: 0.4rem;
+          }
+          .account-overview-stat {
+            padding: 0.65rem 0.35rem;
+          }
+          .account-overview-stat-label-desktop {
+            display: none;
+          }
+          .account-overview-stat-label-mobile {
+            display: block;
+          }
+          .account-overview-stat-label {
+            font-size: 0.7rem;
+          }
+        }
+      `}</style>
 
       <section style={{ ...ACCOUNT_CARD, marginTop: "0.85rem" }}>
         <h2 style={ACCOUNT_CARD_TITLE}>Profils organisateurs</h2>
@@ -280,29 +327,22 @@ export default function AccountOverviewPage() {
   );
 }
 
-function StatCard({ label, value, href }) {
+function StatCard({ label, labelMobile, value, href }) {
   return (
     <Link
       href={href}
+      className="account-overview-stat"
       style={{
         ...ACCOUNT_CARD,
-        textDecoration: "none",
-        padding: "0.85rem 0.9rem",
         display: "block",
       }}
     >
-      <div style={{ fontSize: "1.35rem", fontWeight: 900, color: "#5b21b6" }}>
-        {value}
-      </div>
-      <div
-        style={{
-          marginTop: "0.2rem",
-          fontSize: "0.78rem",
-          fontWeight: 750,
-          color: "#64748b",
-        }}
-      >
+      <div className="account-overview-stat-value">{value}</div>
+      <div className="account-overview-stat-label account-overview-stat-label-desktop">
         {label}
+      </div>
+      <div className="account-overview-stat-label account-overview-stat-label-mobile">
+        {labelMobile}
       </div>
     </Link>
   );

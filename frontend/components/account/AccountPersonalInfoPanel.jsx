@@ -51,9 +51,10 @@ export function AccountPersonalInfoPanel() {
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [countryCode, setCountryCode] = useState("");
-  const [countryOptions, setCountryOptions] = useState(() =>
-    listResidenceCountriesFr(),
-  );
+  // Liste statique déterministe (pas d’Intl runtime → pas de divergence SSR/client).
+  const [countryOptions, setCountryOptions] = useState(() => [
+    ...listResidenceCountriesFr(),
+  ]);
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState("");
