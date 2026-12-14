@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
-import { adminContentShellStyle } from "@/lib/adminLayout";
+import {
+  AccountShell,
+  ACCOUNT_CARD,
+  ACCOUNT_CARD_TITLE,
+} from "@/components/account/AccountShell";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 
 /**
- * Lot E — Organisateurs suivis (accès depuis Mon compte).
+ * Lot E / V1A Lot 1 bis — Organisateurs suivis (shell espace personnel).
+ * URL /admin/following conservée ; API / liens publics / unfollow inchangés.
  */
 export default function AdminFollowingPage() {
   const [rows, setRows] = useState(/** @type {Array<Record<string, any>>} */ ([]));
@@ -68,31 +72,12 @@ export default function AdminFollowingPage() {
   }
 
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        fontFamily: 'system-ui, "Segoe UI", sans-serif',
-        background: "linear-gradient(180deg, #f1f5f9 0%, #f8fafc 32%, #fff 100%)",
-      }}
+    <AccountShell
+      title="Organisateurs suivis"
+      subtitle="Retrouvez les profils publics que vous suivez. Aucune notification automatique."
     >
-      <div style={adminContentShellStyle("workspace")}>
-        <AdminPageHeader
-          title="Organisateurs suivis"
-          subtitle="Retrouvez les profils publics que vous suivez. Aucune notification automatique."
-          breadcrumbs={
-            <Link
-              href="/admin/account"
-              style={{
-                color: "#64748b",
-                fontWeight: 600,
-                textDecoration: "none",
-                fontSize: "0.88rem",
-              }}
-            >
-              ← Mon espace personnel
-            </Link>
-          }
-        />
+      <article style={ACCOUNT_CARD}>
+        <h2 style={ACCOUNT_CARD_TITLE}>Organisateurs suivis</h2>
 
         {error ? (
           <p
@@ -111,12 +96,12 @@ export default function AdminFollowingPage() {
           </p>
         ) : null}
 
-        {loading ? <p style={{ color: "#64748b" }}>Chargement…</p> : null}
+        {loading ? <p style={{ color: "#64748b", margin: 0 }}>Chargement…</p> : null}
 
         {!loading && rows.length === 0 ? (
           <div
             style={{
-              padding: "2rem 1.25rem",
+              padding: "1.5rem 1rem",
               borderRadius: 14,
               border: "1px dashed #cbd5e1",
               background: "#f8fafc",
@@ -139,7 +124,8 @@ export default function AdminFollowingPage() {
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {rows.map((row) => {
               const org = row.organizer || {};
-              const href = org.profilePath || (org.slug ? `/organizers/${org.slug}` : null);
+              const href =
+                org.profilePath || (org.slug ? `/organizers/${org.slug}` : null);
               return (
                 <li
                   key={row.organizerProfileId}
@@ -224,8 +210,8 @@ export default function AdminFollowingPage() {
             })}
           </ul>
         ) : null}
-      </div>
-    </main>
+      </article>
+    </AccountShell>
   );
 }
 

@@ -8,6 +8,10 @@ import {
 } from "@/components/account/AccountShell";
 import { ADMIN_CONTENT_MAX_FORM_NARROW } from "@/lib/adminLayout";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import {
+  ensureResidenceCountryOption,
+  listResidenceCountriesFr,
+} from "@/lib/residenceCountries";
 
 const LABEL = {
   display: "grid",
@@ -47,6 +51,9 @@ export function AccountPersonalInfoPanel() {
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [countryCode, setCountryCode] = useState("");
+  const [countryOptions, setCountryOptions] = useState(() =>
+    listResidenceCountriesFr(),
+  );
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState("");
@@ -58,7 +65,11 @@ export function AccountPersonalInfoPanel() {
     setFirstName(typeof u?.firstName === "string" ? u.firstName : "");
     setLastName(typeof u?.lastName === "string" ? u.lastName : "");
     setPhone(typeof u?.phone === "string" ? u.phone : "");
-    setCountryCode(typeof u?.countryCode === "string" ? u.countryCode : "");
+    const raw =
+      typeof u?.countryCode === "string" ? u.countryCode.trim().toUpperCase() : "";
+    const nextCode = /^[A-Z]{2}$/.test(raw) ? raw : "";
+    setCountryCode(nextCode);
+    setCountryOptions((prev) => ensureResidenceCountryOption(prev, nextCode));
   }, []);
 
   useEffect(() => {
@@ -314,15 +325,21 @@ export function AccountPersonalInfoPanel() {
           />
         </label>
         <label style={LABEL}>
-          Pays (code ISO, facultatif)
-          <input
+          Pays de résidence (facultatif)
+          <select
             value={countryCode}
             onChange={(e) => setCountryCode(e.target.value.toUpperCase())}
             style={INPUT}
-            maxLength={2}
-            placeholder="FR"
             autoComplete="country"
-          />
+            data-testid="account-residence-country"
+          >
+            <option value="">—</option>
+            {countryOptions.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </label>
 
         <div

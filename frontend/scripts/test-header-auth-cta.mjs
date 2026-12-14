@@ -33,10 +33,13 @@ test("HeaderAuthCta : libellés et cibles", () => {
   assert.match(src, /Se connecter/);
   assert.match(src, /Mon compte/);
   assert.match(src, /Se déconnecter/);
-  assert.match(src, /\/admin\/account/);
+  assert.match(src, /ACCOUNT_HEADER_MENU_ITEMS/);
+  assert.match(src, /ACCOUNT_NAV_ICON_MAP/);
   assert.match(src, /\/login\?next=/);
   assert.doesNotMatch(src, /useAuthMe/);
   assert.doesNotMatch(src, /Créer un événement/);
+  const nav = read("lib/accountNav.js");
+  assert.match(nav, /href:\s*"\/admin\/account"/);
 });
 
 test("LandingHeader : SiteHeader unifié", () => {

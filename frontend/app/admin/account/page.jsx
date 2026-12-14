@@ -8,7 +8,10 @@ import {
   ACCOUNT_CARD,
   ACCOUNT_CARD_TITLE,
 } from "@/components/account/AccountShell";
-import { accountUserDisplayName } from "@/lib/accountNav";
+import {
+  accountUserDisplayName,
+  accountUserHasPersonName,
+} from "@/lib/accountNav";
 import { computeActivationBalance } from "@/lib/activationBalance";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 
@@ -109,6 +112,7 @@ export default function AccountOverviewPage() {
   }, []);
 
   const displayName = accountUserDisplayName(user);
+  const showEmailBesideName = accountUserHasPersonName(user) && Boolean(user?.email);
   const profilesCount = profiles == null ? null : profiles.length;
 
   return (
@@ -136,7 +140,7 @@ export default function AccountOverviewPage() {
             >
               {displayName}
             </h2>
-            {user?.email ? (
+            {showEmailBesideName ? (
               <p
                 style={{
                   margin: "0.2rem 0 0",
@@ -173,6 +177,7 @@ export default function AccountOverviewPage() {
       </section>
 
       <section
+        className="account-overview-stats"
         style={{
           marginTop: "0.85rem",
           display: "grid",

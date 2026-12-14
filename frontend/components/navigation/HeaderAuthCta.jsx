@@ -4,10 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AccountAvatar } from "@/components/account/AccountAvatar";
+import { ACCOUNT_NAV_ICON_MAP } from "@/components/account/AccountNavIcons";
 import {
   ACCOUNT_HEADER_MENU_ITEMS,
   ACCOUNT_PURCHASE_HREF,
   accountUserDisplayName,
+  accountUserHasPersonName,
 } from "@/lib/accountNav";
 import { computeActivationBalance } from "@/lib/activationBalance";
 
@@ -95,6 +97,8 @@ export function HeaderAuthCta({
     user?.activationsAvailable,
   );
   const displayName = accountUserDisplayName(user);
+  const showEmailBesideName =
+    accountUserHasPersonName(user) && Boolean(user?.email);
 
   return (
     <div ref={wrapRef} className={`${className}-wrap`} style={{ position: "relative" }}>
@@ -115,7 +119,7 @@ export function HeaderAuthCta({
             <AccountAvatar user={user} size={36} />
             <div className={`${className}-menu-head-text`}>
               <span className={`${className}-menu-name`}>{displayName}</span>
-              {user?.email && displayName !== user.email ? (
+              {showEmailBesideName ? (
                 <span className={`${className}-menu-email`}>{user.email}</span>
               ) : null}
             </div>
@@ -132,17 +136,25 @@ export function HeaderAuthCta({
             Acheter des activations
           </Link>
           <div className={`${className}-menu-sep`} />
-          {ACCOUNT_HEADER_MENU_ITEMS.map((item) => (
-            <Link
-              key={item.href}
-              role="menuitem"
-              href={item.href}
-              className={`${className}-menu-link`}
-              onClick={() => setOpen(false)}
-            >
-              {item.label}
-            </Link>
-          ))}
+          {ACCOUNT_HEADER_MENU_ITEMS.map((item) => {
+            const Icon = ACCOUNT_NAV_ICON_MAP[item.iconId];
+            return (
+              <Link
+                key={item.href}
+                role="menuitem"
+                href={item.href}
+                className={`${className}-menu-link`}
+                onClick={() => setOpen(false)}
+              >
+                {Icon ? (
+                  <span className={`${className}-menu-icon`} aria-hidden>
+                    <Icon size={15} />
+                  </span>
+                ) : null}
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
           <div className={`${className}-menu-sep`} />
           <button
             type="button"
@@ -293,12 +305,19 @@ function AuthCtaStyles({ className }) {
         text-align: center;
       }
       .${className}-menu-link {
-        display: block;
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
         padding: 0.45rem 0.85rem;
         font-size: 0.8125rem;
         color: #334155;
         font-weight: 650;
         text-decoration: none;
+      }
+      .${className}-menu-icon {
+        display: inline-flex;
+        flex-shrink: 0;
+        color: inherit;
       }
       .${className}-menu-link:hover {
         background: #f8fafc;

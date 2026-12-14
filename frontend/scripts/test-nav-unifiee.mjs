@@ -98,9 +98,10 @@ test("HeaderAuthCta : Se connecter / Mon compte infos+logout, pas d’icône pro
   assert.match(src, /Se connecter/);
   assert.match(src, /Mon compte/);
   assert.match(src, /Se déconnecter/);
-  assert.match(src, /\/admin\/account/);
+  assert.match(src, /ACCOUNT_HEADER_MENU_ITEMS/);
   assert.match(src, /\/login\?next=/);
   assert.doesNotMatch(src, /UserIcon|admin-account-trigger/);
+  assert.match(read("lib/accountNav.js"), /href:\s*"\/admin\/account"/);
 });
 
 test("Régie non touchée", () => {
