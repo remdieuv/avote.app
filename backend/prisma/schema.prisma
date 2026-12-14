@@ -106,6 +106,19 @@ model User {
   googleId     String?      @unique
   eventCredits Int          @default(0)
   role String @default("USER")
+  /** V1A Lot 1 — identité personnelle privée (jamais publique). */
+  firstName    String?
+  lastName     String?
+  /**
+   * Référence stockage photo privée (pas d’URL publique).
+   * Préfixes : `cldauth:<publicId>` (Cloudinary authenticated) ou `private:<filename>`.
+   */
+  photoUrl     String?
+  phone        String?
+  /** ISO-3166-1 alpha-2, facultatif. */
+  countryCode  String?
+  /** Mis à jour uniquement au succès login/register — jamais via /auth/me. */
+  lastLoginAt  DateTime?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   events       Event[]

@@ -15,7 +15,15 @@ const { corsOriginCallback } = require("./lib/corsOrigins");
 const {
   uploadImageBufferToCloudinary,
   destroyCloudinaryByPublicId,
+  signedAuthenticatedImageUrl,
 } = require("./lib/cloudinary");
+const {
+  parseProfilePatch,
+  parseStoredPhotoRef,
+  encodeCldAuthPhotoRef,
+  encodePrivatePhotoRef,
+  mapUserProfileJson,
+} = require("./lib/userProfile");
 const {
   generateInviteCode,
   hashInviteCode,
@@ -377,6 +385,8 @@ const PUBLIC_API_ORIGIN = (
   process.env.PUBLIC_API_ORIGIN || "http://localhost:4000"
 ).replace(/\/$/, "");
 const UPLOAD_ROOT = path.join(__dirname, "uploads");
+/** Photos personnelles — hors static `/uploads` (jamais URL publique). */
+const PRIVATE_USER_PHOTO_ROOT = path.join(__dirname, "private-uploads", "user-photos");
 
 function ensureUploadRoot() {
   try {
@@ -385,7 +395,62 @@ function ensureUploadRoot() {
     /* ignore */
   }
 }
+function ensurePrivateUserPhotoRoot() {
+  try {
+    fs.mkdirSync(PRIVATE_USER_PHOTO_ROOT, { recursive: true });
+  } catch (_) {
+    /* ignore */
+  }
+}
 ensureUploadRoot();
+ensurePrivateUserPhotoRoot();
+
+/**
+ * Résout une URL affichable pour la photo personnelle (owner only).
+ * @param {string | null | undefined} storedRef
+ * @param {string} userId
+ * @returns {string | null}
+ */
+function resolveUserPhotoDisplayUrl(storedRef, userId) {
+  const parsed = parseStoredPhotoRef(storedRef);
+  if (!parsed) return null;
+  if (parsed.kind === "cldauth") {
+    try {
+      return signedAuthenticatedImageUrl(parsed.publicId, {
+        ttlSec: 15 * 60,
+        width: 400,
+      });
+    } catch {
+      return null;
+    }
+  }
+  if (parsed.kind === "private") {
+    // Endpoint auth — pas de fichier sous /uploads public.
+    return `${PUBLIC_API_ORIGIN}/me/profile/photo`;
+  }
+  return null;
+}
+
+/**
+ * Best-effort suppression du stockage photo.
+ * @param {string | null | undefined} storedRef
+ */
+async function destroyStoredUserPhoto(storedRef) {
+  const parsed = parseStoredPhotoRef(storedRef);
+  if (!parsed) return;
+  if (parsed.kind === "cldauth") {
+    await destroyCloudinaryByPublicId(parsed.publicId, { type: "authenticated" });
+    return;
+  }
+  if (parsed.kind === "private") {
+    const full = path.join(PRIVATE_USER_PHOTO_ROOT, parsed.filename);
+    try {
+      if (fs.existsSync(full)) fs.unlinkSync(full);
+    } catch (_) {
+      /* ignore */
+    }
+  }
+}
 
 /**
  * @param {string | null | undefined} stored
@@ -2209,11 +2274,13 @@ app.post("/auth/register", async (req, res) => {
         .json({ error: "Un compte existe déjà avec cet e-mail." });
     }
     const passwordHash = await hashPassword(pass);
+    const now = new Date();
     const user = await prisma.user.create({
       data: {
         email: emailRaw,
         passwordHash,
         provider: "CREDENTIALS",
+        lastLoginAt: now,
       },
       select: { id: true, email: true },
     });
@@ -2242,6 +2309,12 @@ app.post("/auth/login", authAttemptLimiter, async (req, res) => {
     if (!user || !(await verifyPassword(pass, user.passwordHash))) {
       return res.status(401).json({ error: "E-mail ou mot de passe incorrect." });
     }
+    // lastLoginAt uniquement au succès d’auth — jamais via /auth/me.
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+      select: { id: true },
+    });
     const token = signToken(user.id, user.email);
     setAuthCookie(res, token);
     return res.json({
@@ -2268,7 +2341,20 @@ app.get("/auth/me", async (req, res) => {
     }
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, email: true, role: true, eventCredits: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        eventCredits: true,
+        provider: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        countryCode: true,
+        photoUrl: true,
+        createdAt: true,
+        lastLoginAt: true,
+      },
     });
     if (!user) {
       clearAuthCookie(res);
@@ -2280,9 +2366,11 @@ app.get("/auth/me", async (req, res) => {
       eventCredits,
       activationsByPack,
     );
+    const photoDisplayUrl = resolveUserPhotoDisplayUrl(user.photoUrl, user.id);
+    const profile = mapUserProfileJson(user, { photoDisplayUrl });
     return res.json({
       user: {
-        ...user,
+        ...profile,
         eventCredits,
         activationsByPack,
         activationsAvailable: activationsByPack,
@@ -2297,6 +2385,204 @@ app.get("/auth/me", async (req, res) => {
   } catch (e) {
     console.error(e);
     return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/** V1A Lot 1 — mise à jour infos personnelles (whitelist). */
+app.patch("/me/profile", requireAuth, async (req, res) => {
+  try {
+    const parsed = parseProfilePatch(req.body ?? {});
+    if (!parsed.ok) {
+      return res.status(400).json({ error: parsed.error });
+    }
+    const updated = await prisma.user.update({
+      where: { id: req.userId },
+      data: parsed.data,
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        eventCredits: true,
+        provider: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        countryCode: true,
+        photoUrl: true,
+        createdAt: true,
+        lastLoginAt: true,
+      },
+    });
+    const photoDisplayUrl = resolveUserPhotoDisplayUrl(updated.photoUrl, updated.id);
+    return res.json({
+      user: mapUserProfileJson(updated, { photoDisplayUrl }),
+    });
+  } catch (e) {
+    console.error("PATCH /me/profile", e);
+    return res.status(500).json({ error: "Impossible de mettre à jour le profil." });
+  }
+});
+
+/** Photo personnelle privée — stream owner-only (hors /uploads public). */
+app.get("/me/profile/photo", requireAuth, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: { photoUrl: true },
+    });
+    const parsed = parseStoredPhotoRef(user?.photoUrl);
+    if (!parsed) {
+      return res.status(404).json({ error: "Photo introuvable." });
+    }
+    if (parsed.kind === "cldauth") {
+      try {
+        const url = signedAuthenticatedImageUrl(parsed.publicId, {
+          ttlSec: 15 * 60,
+          width: 800,
+        });
+        return res.redirect(302, url);
+      } catch (e) {
+        console.error("GET /me/profile/photo cldauth", e);
+        return res.status(503).json({ error: "Photo temporairement indisponible." });
+      }
+    }
+    const full = path.join(PRIVATE_USER_PHOTO_ROOT, parsed.filename);
+    if (!fs.existsSync(full)) {
+      return res.status(404).json({ error: "Photo introuvable." });
+    }
+    return res.sendFile(full);
+  } catch (e) {
+    console.error("GET /me/profile/photo", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post(
+  "/me/profile/photo",
+  requireAuth,
+  uploadMiddleware,
+  async (req, res) => {
+    try {
+      if (!req.file?.buffer) {
+        return res.status(400).json({ error: "Fichier image requis." });
+      }
+      const existing = await prisma.user.findUnique({
+        where: { id: req.userId },
+        select: { photoUrl: true },
+      });
+      let storedRef = null;
+      try {
+        const uploadResult = await uploadImageBufferToCloudinary({
+          buffer: req.file.buffer,
+          userId: req.userId,
+          kind: "user_avatar",
+        });
+        if (uploadResult.deliveryType !== "authenticated") {
+          // Sécurité : refuse toute URL publique pour la photo perso.
+          await destroyCloudinaryByPublicId(uploadResult.publicId, {
+            type: uploadResult.deliveryType,
+          });
+          return res.status(503).json({
+            error:
+              "Upload photo privée indisponible (Cloudinary authenticated requis).",
+          });
+        }
+        storedRef = encodeCldAuthPhotoRef(uploadResult.publicId);
+      } catch (cloudErr) {
+        // Fallback local privé (hors static /uploads) — sans nouvelle env.
+        ensurePrivateUserPhotoRoot();
+        const ext =
+          req.file.mimetype === "image/png"
+            ? "png"
+            : req.file.mimetype === "image/webp"
+              ? "webp"
+              : req.file.mimetype === "image/gif"
+                ? "gif"
+                : "jpg";
+        const filename = `${req.userId}-${Date.now()}-${crypto
+          .randomBytes(4)
+          .toString("hex")}.${ext}`;
+        const full = path.join(PRIVATE_USER_PHOTO_ROOT, filename);
+        fs.writeFileSync(full, req.file.buffer);
+        storedRef = encodePrivatePhotoRef(filename);
+        if (cloudErr) {
+          console.warn(
+            "user avatar: fallback private local",
+            cloudErr?.message || cloudErr,
+          );
+        }
+      }
+
+      const updated = await prisma.user.update({
+        where: { id: req.userId },
+        data: { photoUrl: storedRef },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          eventCredits: true,
+          provider: true,
+          firstName: true,
+          lastName: true,
+          phone: true,
+          countryCode: true,
+          photoUrl: true,
+          createdAt: true,
+          lastLoginAt: true,
+        },
+      });
+      if (existing?.photoUrl && existing.photoUrl !== storedRef) {
+        await destroyStoredUserPhoto(existing.photoUrl);
+      }
+      const photoDisplayUrl = resolveUserPhotoDisplayUrl(updated.photoUrl, updated.id);
+      return res.json({
+        user: mapUserProfileJson(updated, { photoDisplayUrl }),
+      });
+    } catch (e) {
+      console.error("POST /me/profile/photo", e);
+      return res.status(500).json({
+        error:
+          typeof e?.message === "string" && e.message.includes("Cloudinary")
+            ? e.message
+            : "Impossible d’enregistrer la photo.",
+      });
+    }
+  },
+);
+
+app.delete("/me/profile/photo", requireAuth, async (req, res) => {
+  try {
+    const existing = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: { photoUrl: true },
+    });
+    const updated = await prisma.user.update({
+      where: { id: req.userId },
+      data: { photoUrl: null },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        eventCredits: true,
+        provider: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        countryCode: true,
+        photoUrl: true,
+        createdAt: true,
+        lastLoginAt: true,
+      },
+    });
+    if (existing?.photoUrl) {
+      await destroyStoredUserPhoto(existing.photoUrl);
+    }
+    return res.json({
+      user: mapUserProfileJson(updated, { photoDisplayUrl: null }),
+    });
+  } catch (e) {
+    console.error("DELETE /me/profile/photo", e);
+    return res.status(500).json({ error: "Impossible de supprimer la photo." });
   }
 });
 

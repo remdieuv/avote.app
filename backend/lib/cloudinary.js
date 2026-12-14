@@ -51,17 +51,22 @@ function sanitizeSegment(input) {
  *     | "landing_message_photo"
  *     | "article_cover"
  *     | "about_partner_logo"
- *     | "profile_image";
+ *     | "profile_image"
+ *     | "user_avatar";
  *   authenticated?: boolean;
+ *   userId?: string;
  * }} args
  * @returns {Promise<{secureUrl: string, publicId: string, deliveryType: "upload"|"authenticated"}>}
  */
 function uploadImageBufferToCloudinary(args) {
   assertCloudinaryConfigured();
   const isProfile = args.kind === "profile_image";
-  const scopeSafe = isProfile
-    ? sanitizeSegment(args.profileId) || "profile"
-    : sanitizeSegment(args.eventId) || "event";
+  const isUserAvatar = args.kind === "user_avatar";
+  const scopeSafe = isUserAvatar
+    ? sanitizeSegment(args.userId) || "user"
+    : isProfile
+      ? sanitizeSegment(args.profileId) || "profile"
+      : sanitizeSegment(args.eventId) || "event";
   const kindSafe =
     args.kind === "background"
       ? "bg"
@@ -77,9 +82,11 @@ function uploadImageBufferToCloudinary(args) {
                 ? "ac"
                 : args.kind === "about_partner_logo"
                   ? "ap"
-                  : args.kind === "profile_image"
-                    ? "pf"
-                    : "logo";
+                  : args.kind === "user_avatar"
+                    ? "ua"
+                    : args.kind === "profile_image"
+                      ? "pf"
+                      : "logo";
   const publicId = `${kindSafe}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
   const landingTransform =
     args.kind === "landing_cover" ||
@@ -88,13 +95,14 @@ function uploadImageBufferToCloudinary(args) {
     args.kind === "landing_message_photo" ||
     args.kind === "article_cover" ||
     args.kind === "about_partner_logo" ||
-    args.kind === "profile_image"
+    args.kind === "profile_image" ||
+    args.kind === "user_avatar"
       ? [
           {
             width:
               args.kind === "landing_cover" || args.kind === "article_cover"
                 ? 1920
-                : args.kind === "profile_image"
+                : args.kind === "profile_image" || args.kind === "user_avatar"
                   ? 800
                   : args.kind === "about_partner_logo"
                     ? 800
@@ -106,18 +114,25 @@ function uploadImageBufferToCloudinary(args) {
         ]
       : undefined;
 
-  const useAuth =
-    Boolean(args.authenticated) &&
-    !isProfile &&
-    args.kind !== "logo" &&
-    args.kind !== "background";
+  // Avatar compte : toujours authenticated (jamais upload public).
+  // Profils organisateurs publics restent en upload (comportement historique).
+  const useAuth = isUserAvatar
+    ? true
+    : Boolean(args.authenticated) &&
+      !isProfile &&
+      args.kind !== "logo" &&
+      args.kind !== "background";
+
+  const folder = isUserAvatar
+    ? `avote/users/${scopeSafe}`
+    : isProfile
+      ? `avote/profiles/${scopeSafe}`
+      : `avote/events/${scopeSafe}`;
 
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
-        folder: isProfile
-          ? `avote/profiles/${scopeSafe}`
-          : `avote/events/${scopeSafe}`,
+        folder,
         public_id: publicId,
         resource_type: "image",
         type: useAuth ? "authenticated" : "upload",

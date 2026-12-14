@@ -60,6 +60,20 @@ test("route image profil enregistre uploadMiddleware (pas .single)", () => {
   );
 });
 
+test("route photo perso Lot 1 enregistre uploadMiddleware (pas .single)", () => {
+  const src = fs.readFileSync(serverPath, "utf8");
+  const idx = src.indexOf('app.post(\n  "/me/profile/photo"');
+  const idxAlt = idx >= 0 ? idx : src.indexOf('"/me/profile/photo"');
+  assert.ok(idxAlt >= 0, "route POST /me/profile/photo absente");
+  const window = src.slice(idxAlt, idxAlt + 400);
+  assert.match(window, /uploadMiddleware/, "middleware upload manquant sur photo perso");
+  assert.doesNotMatch(
+    window,
+    /uploadMiddleware\.single\s*\(/,
+    "la route photo perso ne doit pas rappeler .single",
+  );
+});
+
 test("node --check server.js (syntaxe)", () => {
   const r = spawnSync(process.execPath, ["--check", serverPath], {
     encoding: "utf8",

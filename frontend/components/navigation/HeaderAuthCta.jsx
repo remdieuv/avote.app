@@ -3,6 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { AccountAvatar } from "@/components/account/AccountAvatar";
+import {
+  ACCOUNT_HEADER_MENU_ITEMS,
+  ACCOUNT_PURCHASE_HREF,
+  accountUserDisplayName,
+} from "@/lib/accountNav";
 import { computeActivationBalance } from "@/lib/activationBalance";
 
 /**
@@ -11,7 +17,15 @@ import { computeActivationBalance } from "@/lib/activationBalance";
  *  className?: string;
  *  variant?: "primary" | "subtle";
  *  status: "pending" | "guest" | "authed";
- *  user?: { email?: string; eventCredits?: number | null; activationsAvailable?: Record<string, number> | null } | null;
+ *  user?: {
+ *    email?: string;
+ *    firstName?: string | null;
+ *    lastName?: string | null;
+ *    photoUrl?: string | null;
+ *    hasPhoto?: boolean;
+ *    eventCredits?: number | null;
+ *    activationsAvailable?: Record<string, number> | null;
+ *  } | null;
  *  logout?: () => Promise<void>;
  * }} props
  */
@@ -80,6 +94,7 @@ export function HeaderAuthCta({
     user?.eventCredits,
     user?.activationsAvailable,
   );
+  const displayName = accountUserDisplayName(user);
 
   return (
     <div ref={wrapRef} className={`${className}-wrap`} style={{ position: "relative" }}>
@@ -91,22 +106,44 @@ export function HeaderAuthCta({
         aria-haspopup="menu"
         onClick={() => setOpen((v) => !v)}
       >
-        Mon compte
+        <AccountAvatar user={user} size={22} />
+        <span className={`${className}-label`}>Mon compte</span>
       </button>
       {open ? (
         <div className={`${className}-menu`} role="menu" aria-label="Mon compte">
+          <div className={`${className}-menu-head`}>
+            <AccountAvatar user={user} size={36} />
+            <div className={`${className}-menu-head-text`}>
+              <span className={`${className}-menu-name`}>{displayName}</span>
+              {user?.email && displayName !== user.email ? (
+                <span className={`${className}-menu-email`}>{user.email}</span>
+              ) : null}
+            </div>
+          </div>
+          <div className={`${className}-menu-credits`}>
+            {`Activations ${totalAvailable === null ? "—" : totalAvailable}`}
+          </div>
           <Link
             role="menuitem"
-            href="/admin/account"
-            className={`${className}-menu-info`}
+            href={ACCOUNT_PURCHASE_HREF}
+            className={`${className}-menu-buy`}
             onClick={() => setOpen(false)}
-            title={user?.email || ""}
           >
-            <span className={`${className}-menu-email`}>{user?.email || "Mon compte"}</span>
-            <span className={`${className}-menu-credits`}>
-              {`Activations dispo. ${totalAvailable === null ? "—" : totalAvailable}`}
-            </span>
+            Acheter des activations
           </Link>
+          <div className={`${className}-menu-sep`} />
+          {ACCOUNT_HEADER_MENU_ITEMS.map((item) => (
+            <Link
+              key={item.href}
+              role="menuitem"
+              href={item.href}
+              className={`${className}-menu-link`}
+              onClick={() => setOpen(false)}
+            >
+              {item.label}
+            </Link>
+          ))}
+          <div className={`${className}-menu-sep`} />
           <button
             type="button"
             role="menuitem"
@@ -132,11 +169,12 @@ function AuthCtaStyles({ className }) {
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        gap: 0.4rem;
         border-radius: 10px;
         text-decoration: none;
         font-size: 0.84rem;
         font-weight: 800;
-        padding: 0.45rem 0.75rem;
+        padding: 0.4rem 0.7rem;
         white-space: nowrap;
         cursor: pointer;
         font-family: inherit;
@@ -158,7 +196,7 @@ function AuthCtaStyles({ className }) {
         color: #0f172a;
         font-weight: 750;
         font-size: 0.82rem;
-        padding: 0.42rem 0.7rem;
+        padding: 0.35rem 0.6rem;
         box-shadow: none;
       }
       .${className}--subtle:hover {
@@ -185,46 +223,91 @@ function AuthCtaStyles({ className }) {
         outline: 2px solid #93c5fd;
         outline-offset: 1px;
       }
+      .${className}-label {
+        max-width: 6.5rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
       .${className}-menu {
         position: absolute;
         right: 0;
         top: calc(100% + 4px);
-        min-width: 12rem;
-        padding: 0.35rem 0;
+        width: min(18rem, calc(100vw - 1.25rem));
+        padding: 0.4rem 0;
         background: #fff;
         border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+        border-radius: 12px;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
         z-index: 2000;
       }
-      .${className}-menu-info {
-        display: block;
-        padding: 0.4rem 0.85rem 0.5rem;
-        text-decoration: none;
-        color: inherit;
+      .${className}-menu-head {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.45rem 0.85rem 0.35rem;
       }
-      .${className}-menu-info:hover {
-        background: #f8fafc;
+      .${className}-menu-head-text {
+        min-width: 0;
+        flex: 1;
+      }
+      .${className}-menu-name {
+        display: block;
+        font-size: 0.84rem;
+        font-weight: 800;
+        color: #0f172a;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .${className}-menu-email {
         display: block;
+        margin-top: 0.12rem;
         font-size: 0.72rem;
         color: #64748b;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        max-width: 14rem;
       }
       .${className}-menu-credits {
-        display: inline-block;
-        margin-top: 0.35rem;
+        margin: 0.25rem 0.85rem 0.35rem;
         padding: 0.28rem 0.45rem;
         border-radius: 8px;
-        border: 1px solid #dbeafe;
-        background: #eff6ff;
-        color: #1e3a8a;
+        border: 1px solid #ddd6fe;
+        background: #f5f3ff;
+        color: #5b21b6;
         font-size: 0.72rem;
         font-weight: 800;
+        width: fit-content;
+      }
+      .${className}-menu-buy {
+        display: block;
+        margin: 0.2rem 0.65rem 0.35rem;
+        padding: 0.48rem 0.7rem;
+        border-radius: 10px;
+        border: 1px solid #7c3aed;
+        background: linear-gradient(180deg, #8b5cf6, #7c3aed);
+        color: #fff;
+        font-size: 0.8rem;
+        font-weight: 800;
+        text-decoration: none;
+        text-align: center;
+      }
+      .${className}-menu-link {
+        display: block;
+        padding: 0.45rem 0.85rem;
+        font-size: 0.8125rem;
+        color: #334155;
+        font-weight: 650;
+        text-decoration: none;
+      }
+      .${className}-menu-link:hover {
+        background: #f8fafc;
+        color: #5b21b6;
+      }
+      .${className}-menu-sep {
+        height: 1px;
+        margin: 0.25rem 0;
+        background: #e2e8f0;
       }
       .${className}-menu-logout {
         display: block;
@@ -242,14 +325,17 @@ function AuthCtaStyles({ className }) {
       .${className}-menu-logout:hover {
         background: #fff1f2;
       }
-      @media (max-width: 640px) {
+      @media (max-width: 430px) {
         .${className} {
-          font-size: 0.8rem;
-          padding: 0.4rem 0.6rem;
-        }
-        .${className}--subtle {
           font-size: 0.78rem;
-          padding: 0.38rem 0.55rem;
+          padding: 0.35rem 0.5rem;
+          gap: 0.3rem;
+        }
+        .${className}-label {
+          max-width: 4.8rem;
+        }
+        .${className}-menu {
+          width: min(17rem, calc(100vw - 0.75rem));
         }
       }
     `}</style>

@@ -89,7 +89,7 @@ export default function AdminFollowingPage() {
                 fontSize: "0.88rem",
               }}
             >
-              ← Mon compte
+              ← Mon espace personnel
             </Link>
           }
         />

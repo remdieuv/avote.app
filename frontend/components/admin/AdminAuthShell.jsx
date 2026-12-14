@@ -17,7 +17,19 @@ export function AdminAuthShell({ children }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState(
-    /** @type {{ id: string; email: string; eventCredits?: number | null; activationsAvailable?: { FUN: number; EVENT: number } | null } | null} */ (null),
+    /** @type {{
+     *   id: string;
+     *   email: string;
+     *   firstName?: string | null;
+     *   lastName?: string | null;
+     *   photoUrl?: string | null;
+     *   hasPhoto?: boolean;
+     *   provider?: string | null;
+     *   createdAt?: string | null;
+     *   lastLoginAt?: string | null;
+     *   eventCredits?: number | null;
+     *   activationsAvailable?: Record<string, number> | { FUN: number; EVENT: number } | null;
+     * } | null} */ (null),
   );
 
   useEffect(() => {
@@ -50,20 +62,23 @@ export function AdminAuthShell({ children }) {
                 ? u.eventCredits
                 : null;
           const availRaw =
-            data?.activationsAvailable ?? u?.activationsAvailable ?? null;
-          /** @type {{ FUN: number; EVENT: number } | null} */
-          let activationsAvailable = null;
-          if (availRaw && typeof availRaw === "object") {
-            const funRaw = Number(availRaw.FUN);
-            const eventRaw = Number(availRaw.EVENT);
-            activationsAvailable = {
-              FUN: Number.isFinite(funRaw) ? Math.max(0, funRaw) : 0,
-              EVENT: Number.isFinite(eventRaw) ? Math.max(0, eventRaw) : 0,
-            };
-          }
+            data?.activationsAvailable ??
+            data?.activationsByPack ??
+            u?.activationsAvailable ??
+            u?.activationsByPack ??
+            null;
+          const activationsAvailable =
+            availRaw && typeof availRaw === "object" ? availRaw : null;
           const nextUser = {
             id: u.id,
             email: u.email,
+            firstName: typeof u.firstName === "string" ? u.firstName : null,
+            lastName: typeof u.lastName === "string" ? u.lastName : null,
+            photoUrl: typeof u.photoUrl === "string" ? u.photoUrl : null,
+            hasPhoto: Boolean(u.hasPhoto || u.photoUrl),
+            provider: typeof u.provider === "string" ? u.provider : null,
+            createdAt: typeof u.createdAt === "string" ? u.createdAt : null,
+            lastLoginAt: typeof u.lastLoginAt === "string" ? u.lastLoginAt : null,
             eventCredits:
               creditsRaw == null || Number.isNaN(Number(creditsRaw))
                 ? null
