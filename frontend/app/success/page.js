@@ -55,7 +55,7 @@ export default function SuccessPage() {
               Retour à mes événements
             </Link>
             <Link href="/admin/account" style={btnSecondary}>
-              Mon compte
+              Mon espace personnel
             </Link>
           </div>
         </section>

@@ -9,6 +9,13 @@ import { AdminUserContext } from "@/components/admin/AdminUserContext";
  * @typedef {{
  *   id?: string;
  *   email?: string;
+ *   firstName?: string | null;
+ *   lastName?: string | null;
+ *   photoUrl?: string | null;
+ *   hasPhoto?: boolean;
+ *   provider?: string | null;
+ *   createdAt?: string | null;
+ *   lastLoginAt?: string | null;
  *   eventCredits?: number | null;
  *   activationsAvailable?: Record<string, number> | null;
  * }} AuthUser
@@ -74,6 +81,13 @@ function parseAuthUser(data) {
   return {
     id: typeof u.id === "string" ? u.id : undefined,
     email: u.email,
+    firstName: typeof u.firstName === "string" ? u.firstName : u.firstName ?? null,
+    lastName: typeof u.lastName === "string" ? u.lastName : u.lastName ?? null,
+    photoUrl: typeof u.photoUrl === "string" ? u.photoUrl : null,
+    hasPhoto: Boolean(u.hasPhoto || u.photoUrl),
+    provider: typeof u.provider === "string" ? u.provider : null,
+    createdAt: typeof u.createdAt === "string" ? u.createdAt : null,
+    lastLoginAt: typeof u.lastLoginAt === "string" ? u.lastLoginAt : null,
     eventCredits:
       creditsRaw == null || Number.isNaN(Number(creditsRaw))
         ? null

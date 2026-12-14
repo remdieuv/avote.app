@@ -3,3 +3,5 @@ node_modules
 .env
 # Fichiers uploadés (logos / fonds salle)
 uploads
+# Photos personnelles (hors static public)
+private-uploads
