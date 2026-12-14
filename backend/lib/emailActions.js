@@ -22,6 +22,8 @@ const {
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const CHANGE_TTL_MS = 60 * 60 * 1000;
 const VERIFY_COOLDOWN_MS = 60 * 1000;
+/** Même plafond pour renvoi / nouvelle demande de changement d’e-mail. */
+const CHANGE_COOLDOWN_MS = 60 * 1000;
 const VERIFY_TTL_MINUTES = 24 * 60;
 const CHANGE_TTL_MINUTES = 60;
 
@@ -223,6 +225,50 @@ async function requestEmailChange(userId, input) {
     };
   }
 
+  const cooldown = await assertEmailChangeCooldown(userId);
+  if (!cooldown.ok) return cooldown;
+
+  return issueEmailChangeConfirmation(userId, newEmail, {
+    activityType: ACTIVITY_TYPES.EMAIL_CHANGE_REQUESTED,
+    message:
+      "Un lien de confirmation a été envoyé à la nouvelle adresse. L’adresse actuelle reste active jusqu’à confirmation.",
+  });
+}
+
+/**
+ * @param {string} userId
+ * @returns {Promise<{ ok: true } | { ok: false; status: number; error: string; code: string }>}
+ */
+async function assertEmailChangeCooldown(userId) {
+  const latest = await prisma.emailActionToken.findFirst({
+    where: { userId, scope: "CONFIRM_EMAIL_CHANGE" },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  if (
+    latest &&
+    Date.now() - latest.createdAt.getTime() < CHANGE_COOLDOWN_MS
+  ) {
+    const waitSec = Math.ceil(
+      (CHANGE_COOLDOWN_MS - (Date.now() - latest.createdAt.getTime())) / 1000,
+    );
+    return {
+      ok: false,
+      status: 429,
+      error: `Veuillez patienter ${waitSec} s avant un nouvel envoi.`,
+      code: "EMAIL_CHANGE_COOLDOWN",
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Crée un jeton CONFIRM_EMAIL_CHANGE (invalide les précédents) et envoie le mail.
+ * @param {string} userId
+ * @param {string} newEmail
+ * @param {{ activityType: string; message: string }} opts
+ */
+async function issueEmailChangeConfirmation(userId, newEmail, opts) {
   const origin = clientOrigin();
   if (!origin) {
     return {
@@ -263,17 +309,14 @@ async function requestEmailChange(userId, input) {
     expiresMinutes: CHANGE_TTL_MINUTES,
   });
   const sent = await sendMail(mailPayload);
-  await recordSecurityActivity(
-    userId,
-    ACTIVITY_TYPES.EMAIL_CHANGE_REQUESTED,
-    { pendingEmail: newEmail },
-  );
+  await recordSecurityActivity(userId, opts.activityType, {
+    pendingEmail: newEmail,
+  });
 
   /** @type {Record<string, unknown>} */
   const out = {
     ok: true,
-    message:
-      "Un lien de confirmation a été envoyé à la nouvelle adresse. L’adresse actuelle reste active jusqu’à confirmation.",
+    message: opts.message,
     pendingEmail: newEmail,
     mailOk: sent.ok,
   };
@@ -288,6 +331,123 @@ async function requestEmailChange(userId, input) {
     out.debugToken = rawToken;
   }
   return out;
+}
+
+/**
+ * Renvoi du lien de confirmation (même adresse en attente).
+ * Invalide les jetons ouverts précédents — pas de jetons concurrents valides.
+ * @param {string} userId
+ */
+async function resendEmailChange(userId) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      email: true,
+      passwordHash: true,
+      pendingEmail: true,
+    },
+  });
+  if (!user) return { ok: false, status: 401, error: "Compte introuvable." };
+  if (!user.passwordHash) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Ce compte n’utilise pas d’identifiants e-mail / mot de passe.",
+    };
+  }
+  const pending = normalizeEmail(user.pendingEmail);
+  if (!isValidEmail(pending)) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Aucun changement d’adresse e-mail n’est en attente.",
+    };
+  }
+  if (pending === normalizeEmail(user.email)) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Aucun changement d’adresse e-mail n’est en attente.",
+    };
+  }
+
+  const taken = await prisma.user.findUnique({
+    where: { email: pending },
+    select: { id: true },
+  });
+  if (taken && taken.id !== userId) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Cette adresse e-mail est déjà utilisée.",
+    };
+  }
+
+  const cooldown = await assertEmailChangeCooldown(userId);
+  if (!cooldown.ok) return cooldown;
+
+  return issueEmailChangeConfirmation(userId, pending, {
+    activityType: ACTIVITY_TYPES.EMAIL_CHANGE_RESENT,
+    message:
+      "Un nouveau lien de confirmation a été envoyé. Les liens précédents ne sont plus valides. L’adresse actuelle reste active.",
+  });
+}
+
+/**
+ * Annule le changement d’e-mail en attente et invalide les liens ouverts.
+ * L’adresse actuelle est inchangée.
+ * @param {string} userId
+ */
+async function cancelEmailChange(userId) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      passwordHash: true,
+      pendingEmail: true,
+    },
+  });
+  if (!user) return { ok: false, status: 401, error: "Compte introuvable." };
+  if (!user.passwordHash) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Ce compte n’utilise pas d’identifiants e-mail / mot de passe.",
+    };
+  }
+  if (!user.pendingEmail) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Aucun changement d’adresse e-mail n’est en attente.",
+    };
+  }
+
+  const cancelled = normalizeEmail(user.pendingEmail);
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { pendingEmail: null },
+    }),
+    prisma.emailActionToken.updateMany({
+      where: { userId, scope: "CONFIRM_EMAIL_CHANGE", usedAt: null },
+      data: { usedAt: new Date() },
+    }),
+  ]);
+
+  await recordSecurityActivity(
+    userId,
+    ACTIVITY_TYPES.EMAIL_CHANGE_CANCELLED,
+    { cancelledPendingEmail: cancelled },
+  );
+
+  return {
+    ok: true,
+    message:
+      "Changement d’adresse annulé. L’adresse actuelle est conservée ; les liens de confirmation ne sont plus valides.",
+    pendingEmail: null,
+  };
 }
 
 /**
@@ -448,6 +608,7 @@ module.exports = {
   VERIFY_TTL_MS,
   CHANGE_TTL_MS,
   VERIFY_COOLDOWN_MS,
+  CHANGE_COOLDOWN_MS,
   hashEmailActionToken,
   generateEmailActionToken,
   normalizeEmail,
@@ -455,5 +616,7 @@ module.exports = {
   invalidateOpenEmailTokens,
   requestEmailVerification,
   requestEmailChange,
+  resendEmailChange,
+  cancelEmailChange,
   confirmEmailActionToken,
 };

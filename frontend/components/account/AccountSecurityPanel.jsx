@@ -8,6 +8,8 @@ import {
 import { ADMIN_CONTENT_MAX_FORM_NARROW } from "@/lib/adminLayout";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 
+const ACTIVITY_PAGE_SIZE = 5;
+
 const LABEL_STYLE = {
   display: "grid",
   gap: "0.3rem",
@@ -36,6 +38,7 @@ const MUTED = {
   lineHeight: 1.45,
 };
 
+/** Échec (y compris SMTP) */
 const ERR = {
   margin: 0,
   color: "#b91c1c",
@@ -43,9 +46,18 @@ const ERR = {
   fontWeight: 700,
 };
 
+/** Succès */
 const OK = {
   margin: 0,
   color: "#166534",
+  fontSize: "0.82rem",
+  fontWeight: 700,
+};
+
+/** Attente / avertissement (orange) */
+const WARN = {
+  margin: 0,
+  color: "#c2410c",
   fontSize: "0.82rem",
   fontWeight: 700,
 };
@@ -59,13 +71,25 @@ const BTN = (busy, variant = "primary") => ({
   padding: "0.58rem 0.9rem",
   borderRadius: "10px",
   border:
-    variant === "danger" ? "1px solid #fecaca" : "1px solid #c4b5fd",
+    variant === "danger"
+      ? "1px solid #fecaca"
+      : variant === "secondary"
+        ? "1px solid #cbd5e1"
+        : "1px solid #c4b5fd",
   background: busy
     ? "#e2e8f0"
     : variant === "danger"
       ? "#fef2f2"
-      : "#f5f3ff",
-  color: busy ? "#64748b" : variant === "danger" ? "#991b1b" : "#5b21b6",
+      : variant === "secondary"
+        ? "#f8fafc"
+        : "#f5f3ff",
+  color: busy
+    ? "#64748b"
+    : variant === "danger"
+      ? "#991b1b"
+      : variant === "secondary"
+        ? "#334155"
+        : "#5b21b6",
   fontWeight: 700,
   fontSize: "0.86rem",
   cursor: busy ? "not-allowed" : "pointer",
@@ -77,6 +101,8 @@ const ACTIVITY_LABELS = {
   EMAIL_VERIFY_SENT: "E-mail de vérification envoyé",
   EMAIL_VERIFIED: "Adresse e-mail vérifiée",
   EMAIL_CHANGE_REQUESTED: "Changement d’e-mail demandé",
+  EMAIL_CHANGE_RESENT: "Lien de changement d’e-mail renvoyé",
+  EMAIL_CHANGE_CANCELLED: "Changement d’e-mail annulé",
   EMAIL_CHANGED: "Adresse e-mail modifiée",
   PASSWORD_CHANGED: "Mot de passe modifié",
   PASSWORD_RESET: "Mot de passe réinitialisé",
@@ -94,6 +120,40 @@ function formatWhen(iso) {
   } catch {
     return iso;
   }
+}
+
+/**
+ * Vert si succès mail, orange si mailWarning / attente, rouge si erreur.
+ * @returns {{ text: string; tone: "ok"|"warn"|"err" } | null}
+ */
+function feedbackFromMailBody(body, fallbackOk) {
+  if (!body) return { text: fallbackOk, tone: "ok" };
+  // SMTP / transport en échec → rouge (même si un libellé mailWarning est fourni).
+  if (body.mailOk === false) {
+    return {
+      text:
+        String(body.mailWarning || "").trim() ||
+        "L’opération est enregistrée mais l’e-mail n’a pas pu être envoyé.",
+      tone: "err",
+    };
+  }
+  if (body.mailWarning) {
+    return {
+      text: String(body.mailWarning),
+      tone: "warn",
+    };
+  }
+  return {
+    text: String(body.message || fallbackOk),
+    tone: "ok",
+  };
+}
+
+function FeedbackLine({ feedback }) {
+  if (!feedback?.text) return null;
+  const style =
+    feedback.tone === "err" ? ERR : feedback.tone === "warn" ? WARN : OK;
+  return <p style={style}>{feedback.text}</p>;
 }
 
 function PasswordField({
@@ -143,25 +203,28 @@ export function AccountSecurityPanel() {
   const [data, setData] = useState(null);
 
   const [verifyBusy, setVerifyBusy] = useState(false);
-  const [verifyMsg, setVerifyMsg] = useState("");
+  const [verifyFeedback, setVerifyFeedback] = useState(null);
   const [verifyErr, setVerifyErr] = useState("");
 
   const [emailPwd, setEmailPwd] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [emailBusy, setEmailBusy] = useState(false);
-  const [emailMsg, setEmailMsg] = useState("");
+  const [emailFeedback, setEmailFeedback] = useState(null);
   const [emailErr, setEmailErr] = useState("");
+  const [pendingBusy, setPendingBusy] = useState("");
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState("");
-  const [passwordSuccess, setPasswordSuccess] = useState("");
+  const [passwordFeedback, setPasswordFeedback] = useState(null);
 
   const [sessionBusyId, setSessionBusyId] = useState("");
   const [sessionsMsg, setSessionsMsg] = useState("");
   const [sessionsErr, setSessionsErr] = useState("");
+
+  const [activityVisible, setActivityVisible] = useState(ACTIVITY_PAGE_SIZE);
 
   const reload = useCallback(async () => {
     setLoadError("");
@@ -197,7 +260,7 @@ export function AccountSecurityPanel() {
   async function requestVerification() {
     setVerifyBusy(true);
     setVerifyErr("");
-    setVerifyMsg("");
+    setVerifyFeedback(null);
     try {
       const res = await adminFetch(
         `${apiBaseBrowser()}/auth/email/request-verification`,
@@ -207,10 +270,11 @@ export function AccountSecurityPanel() {
       if (!res.ok) {
         throw new Error(body?.error || "Envoi impossible.");
       }
-      setVerifyMsg(
-        body.mailWarning ||
-          body.message ||
+      setVerifyFeedback(
+        feedbackFromMailBody(
+          body,
           "E-mail de vérification envoyé. Consultez votre boîte de réception.",
+        ),
       );
       await reload();
     } catch (e) {
@@ -223,7 +287,7 @@ export function AccountSecurityPanel() {
   async function submitEmailChange(e) {
     e.preventDefault();
     setEmailErr("");
-    setEmailMsg("");
+    setEmailFeedback(null);
     setEmailBusy(true);
     try {
       const res = await adminFetch(`${apiBaseBrowser()}/auth/email/change`, {
@@ -233,7 +297,7 @@ export function AccountSecurityPanel() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.error || "Demande impossible.");
-      setEmailMsg(body.mailWarning || body.message || "Demande enregistrée.");
+      setEmailFeedback(feedbackFromMailBody(body, "Demande enregistrée."));
       setEmailPwd("");
       setNewEmail("");
       await reload();
@@ -244,10 +308,63 @@ export function AccountSecurityPanel() {
     }
   }
 
+  async function resendPendingEmail() {
+    setEmailErr("");
+    setEmailFeedback(null);
+    setPendingBusy("resend");
+    try {
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/auth/email/change/resend`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || "Renvoi impossible.");
+      setEmailFeedback(
+        feedbackFromMailBody(body, "Nouveau lien de confirmation envoyé."),
+      );
+      await reload();
+    } catch (err) {
+      setEmailErr(err?.message || "Renvoi impossible.");
+    } finally {
+      setPendingBusy("");
+    }
+  }
+
+  async function cancelPendingEmail() {
+    setEmailErr("");
+    setEmailFeedback(null);
+    setPendingBusy("cancel");
+    try {
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/auth/email/change/cancel`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || "Annulation impossible.");
+      setEmailFeedback({
+        text: body.message || "Changement d’adresse annulé.",
+        tone: "ok",
+      });
+      await reload();
+    } catch (err) {
+      setEmailErr(err?.message || "Annulation impossible.");
+    } finally {
+      setPendingBusy("");
+    }
+  }
+
   async function submitPasswordChange(e) {
     e.preventDefault();
     setPasswordError("");
-    setPasswordSuccess("");
+    setPasswordFeedback(null);
 
     if (!currentPassword || !newPassword || !confirmNewPassword) {
       setPasswordError("Tous les champs sont requis.");
@@ -285,11 +402,8 @@ export function AccountSecurityPanel() {
             : "Impossible de modifier le mot de passe.",
         );
       }
-      setPasswordSuccess(
-        body.mailWarning ||
-          (typeof body?.message === "string" && body.message.trim()
-            ? body.message
-            : "Mot de passe mis à jour."),
+      setPasswordFeedback(
+        feedbackFromMailBody(body, "Mot de passe mis à jour."),
       );
       setCurrentPassword("");
       setNewPassword("");
@@ -366,19 +480,28 @@ export function AccountSecurityPanel() {
   const sessions = Array.isArray(data.sessions) ? data.sessions : [];
   const activity = Array.isArray(data.activity) ? data.activity : [];
   const retention = data.activityRetentionDays || 90;
-  const canPassword = data.password?.canChange !== false && email.canManageEmail !== false;
+  const defaultVisible =
+    Number(data.activityDefaultVisible) > 0
+      ? Number(data.activityDefaultVisible)
+      : ACTIVITY_PAGE_SIZE;
+  const canPassword =
+    data.password?.canChange !== false && email.canManageEmail !== false;
+  const visibleActivity = activity.slice(0, activityVisible);
+  const canShowMore = activityVisible < activity.length;
+  const canReduce = activityVisible > defaultVisible;
 
   return (
     <div style={{ display: "grid", gap: "1rem" }}>
       <article style={ACCOUNT_CARD} data-testid="account-security-email">
         <h2 style={ACCOUNT_CARD_TITLE}>Adresse e-mail</h2>
         <p style={{ ...MUTED, marginBottom: "0.75rem" }}>
-          Adresse actuelle : <strong style={{ color: "#0f172a" }}>{email.current}</strong>
+          Adresse actuelle :{" "}
+          <strong style={{ color: "#0f172a" }}>{email.current}</strong>
           {" · "}
           {email.verified ? (
             <span style={{ color: "#166534", fontWeight: 700 }}>Vérifiée</span>
           ) : (
-            <span style={{ color: "#b45309", fontWeight: 700 }}>Non vérifiée</span>
+            <span style={{ color: "#c2410c", fontWeight: 700 }}>Non vérifiée</span>
           )}
         </p>
         {!email.verified ? (
@@ -388,10 +511,56 @@ export function AccountSecurityPanel() {
           </p>
         ) : null}
         {email.pendingEmail ? (
-          <p style={{ ...MUTED, marginBottom: "0.75rem" }}>
-            Changement en attente vers <strong>{email.pendingEmail}</strong>. L’adresse
-            actuelle reste active jusqu’à confirmation du lien reçu.
-          </p>
+          <div
+            data-testid="account-security-pending-email"
+            style={{
+              display: "grid",
+              gap: "0.55rem",
+              marginBottom: "1rem",
+              padding: "0.75rem 0.85rem",
+              borderRadius: "12px",
+              border: "1px solid #fed7aa",
+              background: "#fff7ed",
+            }}
+          >
+            <p style={WARN}>
+              Changement en attente vers{" "}
+              <strong style={{ color: "#9a3412" }}>{email.pendingEmail}</strong>
+              {" · "}
+              statut : confirmation requise
+            </p>
+            <p style={MUTED}>
+              L’adresse actuelle reste active jusqu’à confirmation du lien reçu (ou
+              jusqu’à annulation).
+            </p>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "0.5rem",
+                alignItems: "center",
+              }}
+            >
+              <button
+                type="button"
+                disabled={Boolean(pendingBusy)}
+                onClick={resendPendingEmail}
+                style={BTN(pendingBusy === "resend")}
+              >
+                {pendingBusy === "resend"
+                  ? "Renvoi…"
+                  : "Renvoyer le lien de confirmation"}
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(pendingBusy)}
+                onClick={cancelPendingEmail}
+                style={BTN(pendingBusy === "cancel", "danger")}
+              >
+                {pendingBusy === "cancel" ? "Annulation…" : "Annuler le changement"}
+              </button>
+            </div>
+          </div>
         ) : null}
 
         {email.canManageEmail && !email.verified ? (
@@ -405,7 +574,7 @@ export function AccountSecurityPanel() {
               {verifyBusy ? "Envoi…" : "Envoyer / renvoyer l’e-mail de vérification"}
             </button>
             {verifyErr ? <p style={ERR}>{verifyErr}</p> : null}
-            {verifyMsg ? <p style={OK}>{verifyMsg}</p> : null}
+            <FeedbackLine feedback={verifyFeedback} />
           </div>
         ) : null}
 
@@ -440,7 +609,7 @@ export function AccountSecurityPanel() {
               />
             </label>
             {emailErr ? <p style={ERR}>{emailErr}</p> : null}
-            {emailMsg ? <p style={OK}>{emailMsg}</p> : null}
+            <FeedbackLine feedback={emailFeedback} />
             <button type="submit" disabled={emailBusy} style={BTN(emailBusy)}>
               {emailBusy ? "Envoi…" : "Demander le changement d’e-mail"}
             </button>
@@ -491,7 +660,7 @@ export function AccountSecurityPanel() {
               minLength={8}
             />
             {passwordError ? <p style={ERR}>{passwordError}</p> : null}
-            {passwordSuccess ? <p style={OK}>{passwordSuccess}</p> : null}
+            <FeedbackLine feedback={passwordFeedback} />
             <button type="submit" disabled={passwordBusy} style={BTN(passwordBusy)}>
               {passwordBusy ? "Mise à jour…" : "Modifier mon mot de passe"}
             </button>
@@ -589,38 +758,73 @@ export function AccountSecurityPanel() {
       <article style={ACCOUNT_CARD} data-testid="account-security-activity">
         <h2 style={ACCOUNT_CARD_TITLE}>Activité récente</h2>
         <p style={{ ...MUTED, marginBottom: "0.85rem" }}>
-          Événements de sécurité réellement enregistrés. Rétention : {retention}{" "}
-          jours (pas d’historique inventé).
+          Événements de sécurité réellement enregistrés (ordre décroissant). Rétention :{" "}
+          {retention} jours (pas d’historique inventé).
         </p>
         {activity.length === 0 ? (
           <p style={MUTED}>Aucune activité dans la fenêtre de rétention.</p>
         ) : (
-          <ul
-            style={{
-              listStyle: "none",
-              margin: 0,
-              padding: 0,
-              display: "grid",
-              gap: "0.5rem",
-            }}
-          >
-            {activity.map((a) => (
-              <li
-                key={a.id}
-                style={{
-                  display: "grid",
-                  gap: "0.15rem",
-                  padding: "0.55rem 0",
-                  borderBottom: "1px solid #f1f5f9",
-                }}
-              >
-                <strong style={{ color: "#0f172a", fontSize: "0.88rem" }}>
-                  {ACTIVITY_LABELS[a.type] || a.type}
-                </strong>
-                <span style={MUTED}>{formatWhen(a.createdAt)}</span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul
+              style={{
+                listStyle: "none",
+                margin: 0,
+                padding: 0,
+                display: "grid",
+                gap: "0.5rem",
+              }}
+            >
+              {visibleActivity.map((a) => (
+                <li
+                  key={a.id}
+                  style={{
+                    display: "grid",
+                    gap: "0.15rem",
+                    padding: "0.55rem 0",
+                    borderBottom: "1px solid #f1f5f9",
+                  }}
+                >
+                  <strong style={{ color: "#0f172a", fontSize: "0.88rem" }}>
+                    {ACTIVITY_LABELS[a.type] || a.type}
+                  </strong>
+                  <span style={MUTED}>{formatWhen(a.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+            <div
+              style={{
+                marginTop: "0.75rem",
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "0.5rem",
+              }}
+            >
+              {canShowMore ? (
+                <button
+                  type="button"
+                  data-testid="activity-show-more"
+                  onClick={() =>
+                    setActivityVisible((n) =>
+                      Math.min(activity.length, n + defaultVisible),
+                    )
+                  }
+                  style={BTN(false, "secondary")}
+                >
+                  Voir plus
+                </button>
+              ) : null}
+              {canReduce ? (
+                <button
+                  type="button"
+                  data-testid="activity-reduce"
+                  onClick={() => setActivityVisible(defaultVisible)}
+                  style={BTN(false, "secondary")}
+                >
+                  Réduire
+                </button>
+              ) : null}
+            </div>
+          </>
         )}
       </article>
     </div>

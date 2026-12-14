@@ -63,6 +63,8 @@ async function proxy(request, { params }) {
     // CSRF compte (Lot 5) : le backend lit Origin/Referer sur mutations cookie.
     "origin",
     "referer",
+    // Sessions compte (Lot 5 bis) : navigateur / OS / type d’appareil sans fingerprint.
+    "user-agent",
     // Jeton répétition PUBLIC+TEST (Join / mini-site via proxy same-origin).
     "x-avote-reh",
   ]) {

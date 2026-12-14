@@ -1,6 +1,7 @@
 /**
  * Parse User-Agent → navigateur / OS / appareil connus.
  * Pas de géoloc, pas de fingerprint — uniquement ce que l’UA déclare.
+ * Fallback honnête (« inconnu ») si l’en-tête manque ou n’est pas reconnu.
  */
 
 /**
@@ -21,13 +22,17 @@ function parseUserAgent(uaRaw) {
   const ua = userAgent;
 
   let browser = "Navigateur inconnu";
+  // Ordre : moteurs / forks avant Chrome générique.
   if (/Edg\//i.test(ua)) browser = "Microsoft Edge";
   else if (/OPR\/|Opera/i.test(ua)) browser = "Opera";
+  else if (/SamsungBrowser\//i.test(ua)) browser = "Samsung Internet";
+  else if (/Firefox\//i.test(ua) || /FxiOS\//i.test(ua)) browser = "Firefox";
+  else if (/CriOS\//i.test(ua)) browser = "Chrome";
   else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = "Chrome";
   else if (/Chromium/i.test(ua)) browser = "Chromium";
-  else if (/Firefox\//i.test(ua)) browser = "Firefox";
-  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = "Safari";
-  else if (/MSIE |Trident\//i.test(ua)) browser = "Internet Explorer";
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua) && !/CriOS\//i.test(ua)) {
+    browser = "Safari";
+  } else if (/MSIE |Trident\//i.test(ua)) browser = "Internet Explorer";
 
   let os = "Système inconnu";
   if (/Android/i.test(ua)) os = "Android";
@@ -37,9 +42,10 @@ function parseUserAgent(uaRaw) {
   else if (/CrOS/i.test(ua)) os = "ChromeOS";
   else if (/Linux/i.test(ua)) os = "Linux";
 
+  // Types : mobile / tablette / ordinateur — sans empreinte appareil.
   let deviceLabel = "Ordinateur";
   if (/iPad|Tablet|Android(?!.*Mobile)/i.test(ua)) deviceLabel = "Tablette";
-  else if (/Mobile|iPhone|Android.*Mobile|webOS|IEMobile/i.test(ua)) {
+  else if (/Mobile|iPhone|Android.*Mobile|webOS|IEMobile|FxiOS|CriOS/i.test(ua)) {
     deviceLabel = "Mobile";
   }
 
