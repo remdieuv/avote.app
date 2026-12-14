@@ -107,16 +107,18 @@ test("templates mail transactionnels AVOTE", () => {
   const v = buildEmailVerifyEmail({
     email: "x@y.z",
     confirmUrl: "http://localhost:3000/confirm-email?token=t",
-    expiresMinutes: 60,
+    expiresMinutes: 1440,
   });
   assert.match(v.subject, /AVOTE/);
-  assert.match(v.text, /usage unique|seule fois/i);
+  assert.match(v.text, /24 heures/);
+  assert.match(v.text, /seule fois/i);
   const c = buildEmailChangeConfirmEmail({
     email: "n@y.z",
     confirmUrl: "http://localhost:3000/confirm-email?token=t2",
     expiresMinutes: 60,
   });
   assert.match(c.to, /n@y\.z/);
+  assert.match(c.text, /1 heure/);
   const n = buildEmailChangedNotifyOldEmail({
     oldEmail: "old@y.z",
     newEmail: "n@y.z",
@@ -131,6 +133,7 @@ test("templates mail transactionnels AVOTE", () => {
     expiresMinutes: 60,
   });
   assert.match(r.html, /AVOTE/);
+  assert.match(r.text, /1 heure/);
 });
 
 test("rétention activité documentée", () => {

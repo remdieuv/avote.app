@@ -75,15 +75,25 @@ test("desktop/mobile : security via AccountShell (garde-fous 430px, pas Computer
   assert.doesNotMatch(panel, /Computer Use/i);
 });
 
-test("proxy /api/backend forward Origin+Referer (transit CSRF Lot 5)", () => {
+test("proxy /api/backend forward Origin+Referer+User-Agent (allowlist source)", () => {
   const proxy = read("app/api/backend/[...path]/route.js");
+  assert.match(proxy, /BACKEND_PROXY_FORWARD_HEADERS/);
   assert.match(proxy, /["']origin["']/);
   assert.match(proxy, /["']referer["']/);
+  assert.match(proxy, /["']user-agent["']/);
   assert.match(proxy, /Lot 5|CSRF/i);
   const cfg = read("lib/config.js");
   assert.match(cfg, /apiBaseBrowser/);
   assert.match(cfg, /\/api\/backend/);
   assert.match(cfg, /credentials:\s*"include"/);
+});
+
+test("Lot 5 bis : pending + activité progressive", () => {
+  const src = read("components/account/AccountSecurityPanel.jsx");
+  assert.match(src, /change\/resend/);
+  assert.match(src, /change\/cancel/);
+  assert.match(src, /ACTIVITY_PAGE_SIZE\s*=\s*5/);
+  assert.match(src, /Voir plus/);
 });
 
 if (failed) process.exit(1);

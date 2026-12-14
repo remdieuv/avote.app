@@ -62,6 +62,8 @@ const {
 const {
   requestEmailVerification,
   requestEmailChange,
+  resendEmailChange,
+  cancelEmailChange,
   confirmEmailActionToken,
 } = require("./lib/emailActions");
 const { changeAccountPassword } = require("./lib/accountPassword");
@@ -2788,6 +2790,7 @@ app.get("/auth/security", requireAuth, securitySessionsLimiter, async (req, res)
     }
     const sessions = await listAuthSessions(req.userId, req.authSessionId || null);
     const activity = await listSecurityActivity(req.userId, { limit: 40 });
+    const pendingEmail = user.pendingEmail || null;
     return res.json({
       email: {
         current: user.email,
@@ -2795,7 +2798,8 @@ app.get("/auth/security", requireAuth, securitySessionsLimiter, async (req, res)
         verifiedAt: user.emailVerifiedAt
           ? user.emailVerifiedAt.toISOString()
           : null,
-        pendingEmail: user.pendingEmail || null,
+        pendingEmail,
+        pendingStatus: pendingEmail ? "awaiting_confirmation" : null,
         canManageEmail: Boolean(user.passwordHash),
       },
       password: {
@@ -2804,6 +2808,7 @@ app.get("/auth/security", requireAuth, securitySessionsLimiter, async (req, res)
       sessions,
       activity,
       activityRetentionDays: SECURITY_ACTIVITY_RETENTION_DAYS,
+      activityDefaultVisible: 5,
     });
   } catch (e) {
     console.error("GET /auth/security", e);
@@ -2848,7 +2853,10 @@ app.post("/auth/email/change", emailActionLimiter, requireAuth, async (req, res)
       newEmail: typeof body.newEmail === "string" ? body.newEmail : "",
     });
     if (!result.ok) {
-      return res.status(result.status || 400).json({ error: result.error });
+      return res.status(result.status || 400).json({
+        error: result.error,
+        code: result.code,
+      });
     }
     return res.json(result);
   } catch (e) {
@@ -2856,6 +2864,53 @@ app.post("/auth/email/change", emailActionLimiter, requireAuth, async (req, res)
     return res.status(500).json({ error: "Demande de changement impossible." });
   }
 });
+
+app.post(
+  "/auth/email/change/resend",
+  emailActionLimiter,
+  requireAuth,
+  async (req, res) => {
+    try {
+      const originGate = assertSameOriginMutation(req);
+      if (!originGate.ok) {
+        return res.status(originGate.status).json({ error: originGate.error });
+      }
+      const result = await resendEmailChange(req.userId);
+      if (!result.ok) {
+        return res.status(result.status || 400).json({
+          error: result.error,
+          code: result.code,
+        });
+      }
+      return res.json(result);
+    } catch (e) {
+      console.error("auth/email/change/resend", e);
+      return res.status(500).json({ error: "Renvoi impossible." });
+    }
+  },
+);
+
+app.post(
+  "/auth/email/change/cancel",
+  emailActionLimiter,
+  requireAuth,
+  async (req, res) => {
+    try {
+      const originGate = assertSameOriginMutation(req);
+      if (!originGate.ok) {
+        return res.status(originGate.status).json({ error: originGate.error });
+      }
+      const result = await cancelEmailChange(req.userId);
+      if (!result.ok) {
+        return res.status(result.status || 400).json({ error: result.error });
+      }
+      return res.json(result);
+    } catch (e) {
+      console.error("auth/email/change/cancel", e);
+      return res.status(500).json({ error: "Annulation impossible." });
+    }
+  },
+);
 
 app.post("/auth/confirm-email", emailActionLimiter, async (req, res) => {
   try {

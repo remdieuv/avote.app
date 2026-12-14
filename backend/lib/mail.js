@@ -1,12 +1,21 @@
 /**
- * Envoi d’e-mails transactionnels (reset mot de passe).
+ * Envoi d’e-mails transactionnels (reset mot de passe, sécurité compte).
  * Transports :
  * - SMTP_URL (nodemailer)
  * - RESEND_API_KEY (API HTTPS Resend)
  * - sinon mode log (dev / tests) si MAIL_ALLOW_LOG=1 ou NODE_ENV≠production
+ *
+ * Lot 5 bis : timeouts SMTP, 1 réessai max sur erreurs de connexion transitoires
+ * (ex. « Connection closed unexpectedly »), logs sans secrets / jetons.
  */
 
 const nodemailer = require("nodemailer");
+
+const SMTP_CONNECTION_TIMEOUT_MS = 15_000;
+const SMTP_GREETING_TIMEOUT_MS = 15_000;
+const SMTP_SOCKET_TIMEOUT_MS = 30_000;
+const SMTP_MAX_ATTEMPTS = 2;
+const SMTP_RETRY_DELAY_MS = 400;
 
 /**
  * @returns {{ mode: "smtp"|"resend"|"log"|"disabled"; detail?: string }}
@@ -32,6 +41,173 @@ function defaultFromAddress() {
 }
 
 /**
+ * Libellé de validité AVOTE (durées inchangées : 1440 min → 24 h, 60 → 1 h).
+ * @param {number} minutes
+ * @returns {string}
+ */
+function formatMailValidityLabel(minutes) {
+  const m = Math.max(1, Number(minutes) || 1);
+  if (m === 1440) return "24 heures";
+  if (m === 60) return "1 heure";
+  if (m % 60 === 0) {
+    const h = m / 60;
+    return h === 1 ? "1 heure" : `${h} heures`;
+  }
+  return m === 1 ? "1 minute" : `${m} minutes`;
+}
+
+const SINGLE_USE_SENTENCE =
+  "Ce lien ne peut être utilisé qu’une seule fois.";
+
+/**
+ * Erreur SMTP de connexion / socket (candidat retry) vs permanente.
+ * Ne décide pas seul du retry : voir shouldRetrySmtpError (garde post-DATA).
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function isTransientSmtpError(err) {
+  if (!err || typeof err !== "object") {
+    const msg = String(err || "").toLowerCase();
+    return /connection closed|unexpectedly|timed out|timeout|econnreset|socket hang up/i.test(
+      msg,
+    );
+  }
+  const e = /** @type {{ code?: string; responseCode?: number; message?: string; command?: string }} */ (
+    err
+  );
+  const code = String(e.code || "").toUpperCase();
+  const responseCode = Number(e.responseCode) || 0;
+  // Réponses SMTP permanentes : ne pas renvoyer (évite doublons inutiles).
+  if (responseCode >= 500 && responseCode < 600) return false;
+  // 4xx hors soft-fail connus : laisser échouer (contenu / destinataire).
+  if (
+    responseCode >= 400 &&
+    responseCode < 500 &&
+    responseCode !== 421 &&
+    responseCode !== 450 &&
+    responseCode !== 451
+  ) {
+    return false;
+  }
+  if (
+    [
+      "ECONNECTION",
+      "ETIMEDOUT",
+      "ESOCKET",
+      "ECONNRESET",
+      "ECONNREFUSED",
+      "EPIPE",
+      "ENOTFOUND",
+      "EAI_AGAIN",
+    ].includes(code)
+  ) {
+    return true;
+  }
+  if (responseCode === 421 || responseCode === 450 || responseCode === 451) {
+    return true;
+  }
+  const msg = String(e.message || "").toLowerCase();
+  return /connection closed|unexpectedly|timed out|timeout|econnreset|socket hang up|greeting never received/i.test(
+    msg,
+  );
+}
+
+/**
+ * Résultat ambigu après transfert DATA : le MTA a pu accepter le message.
+ * Un second envoi dupliquerait le même jeton déjà présent dans le corps.
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function isAmbiguousPostDataSmtpError(err) {
+  if (!err || typeof err !== "object") return false;
+  const e = /** @type {{ command?: string; message?: string }} */ (err);
+  const command = String(e.command || "")
+    .toUpperCase()
+    .trim();
+  if (command === "DATA" || command === ".") return true;
+  // Fermeture sans commande pré-DATA claire alors que le message évoque une coupure :
+  // on refuse le retry (préférer un échec visible plutôt qu’un doublon).
+  if (!command) {
+    const msg = String(e.message || "").toLowerCase();
+    return /connection closed|unexpectedly|socket hang up|econnreset/i.test(msg);
+  }
+  return false;
+}
+
+/**
+ * Commandes clairement antérieures à DATA (connexion / enveloppe).
+ * @param {string} command
+ */
+function isPreDataSmtpCommand(command) {
+  const c = String(command || "")
+    .toUpperCase()
+    .trim();
+  return /^(CONN|CONNECT|EHLO|HELO|LHLO|STARTTLS|AUTH|MAIL(\s+FROM)?|RCPT(\s+TO)?)$/.test(
+    c,
+  );
+}
+
+/**
+ * Retry autorisé uniquement si transient ET clairement avant DATA.
+ * Le retry reste dans le même appel sendMail → même payload / même jeton URL.
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function shouldRetrySmtpError(err) {
+  if (!isTransientSmtpError(err)) return false;
+  if (isAmbiguousPostDataSmtpError(err)) return false;
+  if (!err || typeof err !== "object") return false;
+  const e = /** @type {{ code?: string; command?: string }} */ (err);
+  const code = String(e.code || "").toUpperCase();
+  const command = String(e.command || "").trim();
+  // Refus net hors réseau avant session utile
+  if (
+    ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(code) &&
+    (!command || isPreDataSmtpCommand(command))
+  ) {
+    return true;
+  }
+  if (command && isPreDataSmtpCommand(command)) return true;
+  return false;
+}
+
+/**
+ * Log SMTP sans URL (credentials), sans corps de mail, sans jetons.
+ * @param {unknown} err
+ * @param {{ attempt?: number }} [meta]
+ */
+function logSmtpError(err, meta = {}) {
+  const e =
+    err && typeof err === "object"
+      ? /** @type {{ code?: string; responseCode?: number; message?: string; command?: string }} */ (
+          err
+        )
+      : null;
+  console.error("[mail:smtp]", {
+    attempt: meta.attempt || 1,
+    code: e?.code || null,
+    responseCode: e?.responseCode || null,
+    command: e?.command || null,
+    message: String(e?.message || err || "Échec SMTP.").slice(0, 240),
+  });
+}
+
+/**
+ * @returns {import("nodemailer").Transporter}
+ */
+function createSmtpTransporter() {
+  const url = String(process.env.SMTP_URL || "").trim();
+  return nodemailer.createTransport({
+    url,
+    connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
+    greetingTimeout: SMTP_GREETING_TIMEOUT_MS,
+    socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
+    // Pas de pool idle : évite les sockets refermés côté serveur entre envois.
+    pool: false,
+  });
+}
+
+/**
  * @param {{ to: string; subject: string; text: string; html?: string }} msg
  * @returns {Promise<{ ok: boolean; mode: string; messageId?: string; previewUrl?: string; error?: string }>}
  */
@@ -53,7 +229,9 @@ async function sendMail(msg) {
   }
 
   if (transport.mode === "log") {
-    const line = `[mail:log] to=${to} subject=${subject}\n${text}`;
+    // Mode log : pas de jetons dans la ligne si présents dans l’URL (tronque query).
+    const scrubbed = text.replace(/([?&]token=)[^\s&]+/gi, "$1[redacted]");
+    const line = `[mail:log] to=${to} subject=${subject}\n${scrubbed}`;
     console.info(line);
     return { ok: true, mode: "log", messageId: `log-${Date.now()}` };
   }
@@ -79,7 +257,7 @@ async function sendMail(msg) {
         const err =
           (typeof body?.message === "string" && body.message) ||
           `Resend HTTP ${res.status}`;
-        console.error("[mail:resend]", err);
+        console.error("[mail:resend]", { status: res.status, message: String(err).slice(0, 240) });
         return { ok: false, mode: "resend", error: err };
       }
       return {
@@ -88,7 +266,9 @@ async function sendMail(msg) {
         messageId: typeof body?.id === "string" ? body.id : undefined,
       };
     } catch (e) {
-      console.error("[mail:resend]", e);
+      console.error("[mail:resend]", {
+        message: String(e?.message || e || "Échec Resend.").slice(0, 240),
+      });
       return {
         ok: false,
         mode: "resend",
@@ -97,53 +277,78 @@ async function sendMail(msg) {
     }
   }
 
-  // SMTP
-  try {
-    const transporter = nodemailer.createTransport(String(process.env.SMTP_URL).trim());
-    const info = await transporter.sendMail({
-      from,
-      to,
-      subject,
-      text,
-      html: html || undefined,
-    });
-    const previewUrl =
-      typeof nodemailer.getTestMessageUrl === "function"
-        ? nodemailer.getTestMessageUrl(info) || undefined
-        : undefined;
-    return {
-      ok: true,
-      mode: "smtp",
-      messageId: info?.messageId ? String(info.messageId) : undefined,
-      previewUrl: previewUrl || undefined,
-    };
-  } catch (e) {
-    console.error("[mail:smtp]", e);
-    return {
-      ok: false,
-      mode: "smtp",
-      error: e?.message || "Échec SMTP.",
-    };
+  // SMTP — 1 réessai max, même payload (même jeton URL), uniquement si
+  // l’échec est clairement pré-DATA. Ambigu post-DATA → pas de second envoi.
+  let lastError = null;
+  for (let attempt = 1; attempt <= SMTP_MAX_ATTEMPTS; attempt += 1) {
+    const transporter = createSmtpTransporter();
+    try {
+      const info = await transporter.sendMail({
+        from,
+        to,
+        subject,
+        text,
+        html: html || undefined,
+      });
+      try {
+        transporter.close();
+      } catch {
+        /* ignore */
+      }
+      const previewUrl =
+        typeof nodemailer.getTestMessageUrl === "function"
+          ? nodemailer.getTestMessageUrl(info) || undefined
+          : undefined;
+      return {
+        ok: true,
+        mode: "smtp",
+        messageId: info?.messageId ? String(info.messageId) : undefined,
+        previewUrl: previewUrl || undefined,
+      };
+    } catch (e) {
+      lastError = e;
+      try {
+        transporter.close();
+      } catch {
+        /* ignore */
+      }
+      logSmtpError(e, { attempt });
+      const canRetry =
+        attempt < SMTP_MAX_ATTEMPTS && shouldRetrySmtpError(e);
+      if (!canRetry) break;
+      await new Promise((r) => setTimeout(r, SMTP_RETRY_DELAY_MS));
+    }
   }
+
+  return {
+    ok: false,
+    mode: "smtp",
+    error:
+      (lastError && typeof lastError === "object" && "message" in lastError
+        ? String(/** @type {{ message?: string }} */ (lastError).message || "")
+        : "") || "Échec SMTP.",
+  };
+}
+
+function avoteFooterHtml() {
+  return `<p style="margin-top:1.25rem;color:#64748b;font-size:13px">— L’équipe AVOTE</p>`;
 }
 
 /**
  * @param {{ email: string; resetUrl: string; expiresMinutes: number }} opts
  */
-function avoteFooterHtml() {
-  return `<p style="margin-top:1.25rem;color:#64748b;font-size:13px">— L’équipe AVOTE</p>`;
-}
-
 function buildPasswordResetEmail(opts) {
   const email = String(opts.email || "").trim();
   const resetUrl = String(opts.resetUrl || "").trim();
   const minutes = Math.max(1, Number(opts.expiresMinutes) || 60);
+  const validity = formatMailValidityLabel(minutes);
   const subject = "Réinitialisation de votre mot de passe AVOTE";
   const text = [
     "Bonjour,",
     "",
     "Vous avez demandé à réinitialiser le mot de passe de votre compte AVOTE.",
-    `Ce lien est valable ${minutes} minute(s) et ne peut être utilisé qu’une seule fois :`,
+    `Ce lien est valable ${validity}.`,
+    SINGLE_USE_SENTENCE,
     resetUrl,
     "",
     "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.",
@@ -153,7 +358,7 @@ function buildPasswordResetEmail(opts) {
   const html = `<p>Bonjour,</p>
 <p>Vous avez demandé à réinitialiser le mot de passe de votre compte AVOTE.</p>
 <p><a href="${resetUrl.replace(/"/g, "&quot;")}">Réinitialiser mon mot de passe</a></p>
-<p style="color:#64748b;font-size:14px">Lien valable ${minutes}&nbsp;minute(s), usage unique.<br/>
+<p style="color:#64748b;font-size:14px">Lien valable ${validity}. ${SINGLE_USE_SENTENCE}<br/>
 Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.</p>
 ${avoteFooterHtml()}`;
   return { to: email, subject, text, html };
@@ -166,12 +371,14 @@ function buildEmailVerifyEmail(opts) {
   const email = String(opts.email || "").trim();
   const confirmUrl = String(opts.confirmUrl || "").trim();
   const minutes = Math.max(1, Number(opts.expiresMinutes) || 1440);
+  const validity = formatMailValidityLabel(minutes);
   const subject = "Vérifiez votre adresse e-mail AVOTE";
   const text = [
     "Bonjour,",
     "",
     "Confirmez votre adresse e-mail pour votre compte AVOTE.",
-    `Ce lien est valable ${minutes} minute(s) et ne peut être utilisé qu’une seule fois :`,
+    `Ce lien est valable ${validity}.`,
+    SINGLE_USE_SENTENCE,
     confirmUrl,
     "",
     "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.",
@@ -181,7 +388,7 @@ function buildEmailVerifyEmail(opts) {
   const html = `<p>Bonjour,</p>
 <p>Confirmez votre adresse e-mail pour votre compte AVOTE.</p>
 <p><a href="${confirmUrl.replace(/"/g, "&quot;")}">Vérifier mon e-mail</a></p>
-<p style="color:#64748b;font-size:14px">Lien valable ${minutes}&nbsp;minute(s), usage unique.</p>
+<p style="color:#64748b;font-size:14px">Lien valable ${validity}. ${SINGLE_USE_SENTENCE}</p>
 ${avoteFooterHtml()}`;
   return { to: email, subject, text, html };
 }
@@ -193,12 +400,14 @@ function buildEmailChangeConfirmEmail(opts) {
   const email = String(opts.email || "").trim();
   const confirmUrl = String(opts.confirmUrl || "").trim();
   const minutes = Math.max(1, Number(opts.expiresMinutes) || 60);
+  const validity = formatMailValidityLabel(minutes);
   const subject = "Confirmez votre nouvelle adresse e-mail AVOTE";
   const text = [
     "Bonjour,",
     "",
     "Une demande de changement d’adresse e-mail a été initiée pour un compte AVOTE.",
-    `Confirmez cette nouvelle adresse via ce lien (valable ${minutes} minute(s), usage unique) :`,
+    `Confirmez cette nouvelle adresse via ce lien (valable ${validity}).`,
+    SINGLE_USE_SENTENCE,
     confirmUrl,
     "",
     "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.",
@@ -208,7 +417,7 @@ function buildEmailChangeConfirmEmail(opts) {
   const html = `<p>Bonjour,</p>
 <p>Une demande de changement d’adresse e-mail a été initiée pour un compte AVOTE.</p>
 <p><a href="${confirmUrl.replace(/"/g, "&quot;")}">Confirmer cette adresse</a></p>
-<p style="color:#64748b;font-size:14px">Lien valable ${minutes}&nbsp;minute(s), usage unique.</p>
+<p style="color:#64748b;font-size:14px">Lien valable ${validity}. ${SINGLE_USE_SENTENCE}</p>
 ${avoteFooterHtml()}`;
   return { to: email, subject, text, html };
 }
@@ -266,4 +475,10 @@ module.exports = {
   buildEmailChangedNotifyOldEmail,
   buildPasswordChangedEmail,
   defaultFromAddress,
+  formatMailValidityLabel,
+  isTransientSmtpError,
+  isAmbiguousPostDataSmtpError,
+  shouldRetrySmtpError,
+  SINGLE_USE_SENTENCE,
+  SMTP_MAX_ATTEMPTS,
 };

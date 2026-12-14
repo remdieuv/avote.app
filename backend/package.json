@@ -82,6 +82,8 @@
     "test:account-security-lot5-migration": "node scripts/test-account-security-lot5-migration.mjs",
     "test:account-security-lot5-auth": "node scripts/test-account-security-lot5-auth.mjs",
     "test:account-security-lot5-http": "node scripts/test-account-security-lot5-http.mjs",
+    "test:account-security-lot5-bis-auth": "node scripts/test-account-security-lot5-bis-auth.mjs",
+    "test:account-security-lot5-bis-http": "node scripts/test-account-security-lot5-bis-http.mjs",
     "postinstall": "prisma generate"
   },
   "keywords": [],
