@@ -130,6 +130,10 @@ async function sendMail(msg) {
 /**
  * @param {{ email: string; resetUrl: string; expiresMinutes: number }} opts
  */
+function avoteFooterHtml() {
+  return `<p style="margin-top:1.25rem;color:#64748b;font-size:13px">— L’équipe AVOTE</p>`;
+}
+
 function buildPasswordResetEmail(opts) {
   const email = String(opts.email || "").trim();
   const resetUrl = String(opts.resetUrl || "").trim();
@@ -151,7 +155,105 @@ function buildPasswordResetEmail(opts) {
 <p><a href="${resetUrl.replace(/"/g, "&quot;")}">Réinitialiser mon mot de passe</a></p>
 <p style="color:#64748b;font-size:14px">Lien valable ${minutes}&nbsp;minute(s), usage unique.<br/>
 Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.</p>
-<p>— L’équipe AVOTE</p>`;
+${avoteFooterHtml()}`;
+  return { to: email, subject, text, html };
+}
+
+/**
+ * @param {{ email: string; confirmUrl: string; expiresMinutes: number }} opts
+ */
+function buildEmailVerifyEmail(opts) {
+  const email = String(opts.email || "").trim();
+  const confirmUrl = String(opts.confirmUrl || "").trim();
+  const minutes = Math.max(1, Number(opts.expiresMinutes) || 1440);
+  const subject = "Vérifiez votre adresse e-mail AVOTE";
+  const text = [
+    "Bonjour,",
+    "",
+    "Confirmez votre adresse e-mail pour votre compte AVOTE.",
+    `Ce lien est valable ${minutes} minute(s) et ne peut être utilisé qu’une seule fois :`,
+    confirmUrl,
+    "",
+    "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.",
+    "",
+    "— L’équipe AVOTE",
+  ].join("\n");
+  const html = `<p>Bonjour,</p>
+<p>Confirmez votre adresse e-mail pour votre compte AVOTE.</p>
+<p><a href="${confirmUrl.replace(/"/g, "&quot;")}">Vérifier mon e-mail</a></p>
+<p style="color:#64748b;font-size:14px">Lien valable ${minutes}&nbsp;minute(s), usage unique.</p>
+${avoteFooterHtml()}`;
+  return { to: email, subject, text, html };
+}
+
+/**
+ * @param {{ email: string; confirmUrl: string; expiresMinutes: number }} opts
+ */
+function buildEmailChangeConfirmEmail(opts) {
+  const email = String(opts.email || "").trim();
+  const confirmUrl = String(opts.confirmUrl || "").trim();
+  const minutes = Math.max(1, Number(opts.expiresMinutes) || 60);
+  const subject = "Confirmez votre nouvelle adresse e-mail AVOTE";
+  const text = [
+    "Bonjour,",
+    "",
+    "Une demande de changement d’adresse e-mail a été initiée pour un compte AVOTE.",
+    `Confirmez cette nouvelle adresse via ce lien (valable ${minutes} minute(s), usage unique) :`,
+    confirmUrl,
+    "",
+    "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.",
+    "",
+    "— L’équipe AVOTE",
+  ].join("\n");
+  const html = `<p>Bonjour,</p>
+<p>Une demande de changement d’adresse e-mail a été initiée pour un compte AVOTE.</p>
+<p><a href="${confirmUrl.replace(/"/g, "&quot;")}">Confirmer cette adresse</a></p>
+<p style="color:#64748b;font-size:14px">Lien valable ${minutes}&nbsp;minute(s), usage unique.</p>
+${avoteFooterHtml()}`;
+  return { to: email, subject, text, html };
+}
+
+/**
+ * @param {{ oldEmail: string; newEmail: string }} opts
+ */
+function buildEmailChangedNotifyOldEmail(opts) {
+  const oldEmail = String(opts.oldEmail || "").trim();
+  const newEmail = String(opts.newEmail || "").trim();
+  const subject = "Votre adresse e-mail AVOTE a été modifiée";
+  const text = [
+    "Bonjour,",
+    "",
+    `L’adresse e-mail de votre compte AVOTE a été changée pour : ${newEmail}.`,
+    "Si vous n’êtes pas à l’origine de cette modification, contactez le support AVOTE sans délai.",
+    "",
+    "— L’équipe AVOTE",
+  ].join("\n");
+  const html = `<p>Bonjour,</p>
+<p>L’adresse e-mail de votre compte AVOTE a été changée pour : <strong>${newEmail.replace(/</g, "")}</strong>.</p>
+<p style="color:#64748b;font-size:14px">Si vous n’êtes pas à l’origine de cette modification, contactez le support AVOTE sans délai.</p>
+${avoteFooterHtml()}`;
+  return { to: oldEmail, subject, text, html };
+}
+
+/**
+ * @param {{ email: string }} opts
+ */
+function buildPasswordChangedEmail(opts) {
+  const email = String(opts.email || "").trim();
+  const subject = "Votre mot de passe AVOTE a été modifié";
+  const text = [
+    "Bonjour,",
+    "",
+    "Le mot de passe de votre compte AVOTE vient d’être modifié.",
+    "Les autres sessions ont été déconnectées.",
+    "Si vous n’êtes pas à l’origine de cette action, réinitialisez votre mot de passe immédiatement.",
+    "",
+    "— L’équipe AVOTE",
+  ].join("\n");
+  const html = `<p>Bonjour,</p>
+<p>Le mot de passe de votre compte AVOTE vient d’être modifié. Les autres sessions ont été déconnectées.</p>
+<p style="color:#64748b;font-size:14px">Si vous n’êtes pas à l’origine de cette action, réinitialisez votre mot de passe immédiatement.</p>
+${avoteFooterHtml()}`;
   return { to: email, subject, text, html };
 }
 
@@ -159,5 +261,9 @@ module.exports = {
   resolveMailTransportMode,
   sendMail,
   buildPasswordResetEmail,
+  buildEmailVerifyEmail,
+  buildEmailChangeConfirmEmail,
+  buildEmailChangedNotifyOldEmail,
+  buildPasswordChangedEmail,
   defaultFromAddress,
 };

@@ -51,6 +51,28 @@ const {
   clearAuthCookie,
 } = require("./lib/auth");
 const {
+  createAuthSession,
+  resolveAccountAuthFromRequest,
+  resolveAccountToken,
+  listAuthSessions,
+  revokeAuthSession,
+  revokeOtherAuthSessions,
+  bumpAuthTokenVersionAndRevokeOthers,
+} = require("./lib/authSession");
+const {
+  requestEmailVerification,
+  requestEmailChange,
+  confirmEmailActionToken,
+} = require("./lib/emailActions");
+const { changeAccountPassword } = require("./lib/accountPassword");
+const {
+  listSecurityActivity,
+  recordSecurityActivity,
+  ACTIVITY_TYPES,
+  SECURITY_ACTIVITY_RETENTION_DAYS,
+} = require("./lib/securityActivity");
+const { assertSameOriginMutation } = require("./lib/sameOriginMutation");
+const {
   requestPasswordReset,
   resetPasswordWithToken,
   GENERIC_OK_MESSAGE,
@@ -621,12 +643,10 @@ function mapShowcasePhotoJson(p, eventForMedia) {
  * @param {import("express").Request} req
  */
 async function resolveLandingSouvenirAccess(event, req) {
+  // JWT de compte versionné (révocable) — distinct des jetons invité / partage.
   const token = readTokenFromRequest(req);
-  const authPayload = verifyToken(token);
-  const userId =
-    authPayload && typeof authPayload.sub === "string"
-      ? authPayload.sub.trim()
-      : "";
+  const accountAuth = await resolveAccountToken(token);
+  const userId = accountAuth.ok ? accountAuth.userId : "";
   let isAdmin = false;
   let hasGuestGrant = false;
   if (userId) {
@@ -828,6 +848,23 @@ const authAttemptLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Trop de tentatives. Réessayez plus tard." },
+});
+
+/** V1A Lot 5 — envoi / confirmation e-mail (plafonds distincts du login). */
+const emailActionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Trop de tentatives e-mail. Réessayez plus tard." },
+});
+
+const securitySessionsLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Trop de requêtes. Réessayez plus tard." },
 });
 
 /** Lot F — limitation des essais de code d’invitation. */
@@ -2170,26 +2207,44 @@ app.post("/stripe/webhook", express.raw({ type: "application/json" }), async (re
 });
 app.use(express.json({ limit: "1mb" }));
 
-function requireAuth(req, res, next) {
-  const token = readTokenFromRequest(req);
-  const payload = verifyToken(token);
-  if (!payload) {
-    return res.status(401).json({ error: "Non authentifié." });
+/**
+ * Auth compte versionnée (session + authTokenVersion).
+ * Ne s’applique pas aux jetons invité / QR / partage / régie.
+ */
+async function requireAuth(req, res, next) {
+  try {
+    const auth = await resolveAccountAuthFromRequest(req);
+    if (!auth.ok) {
+      return res.status(401).json({ error: "Non authentifié." });
+    }
+    req.userId = auth.userId;
+    req.userEmail = auth.email;
+    req.authSessionId = auth.sessionId;
+    req.authTokenVersion = auth.authTokenVersion;
+    req.authLegacy = auth.legacy;
+    next();
+  } catch (e) {
+    console.error("requireAuth", e);
+    return res.status(500).json({ error: "Erreur serveur." });
   }
-  req.userId = payload.sub;
-  req.userEmail = payload.email;
-  next();
 }
 
-/** Auth optionnelle — renseigne req.userId si cookie JWT valide. */
-function optionalAuth(req, _res, next) {
-  const token = readTokenFromRequest(req);
-  const payload = verifyToken(token);
-  if (payload?.sub) {
-    req.userId = payload.sub;
-    req.userEmail = payload.email;
+/** Auth optionnelle — renseigne req.userId si JWT compte encore valide. */
+async function optionalAuth(req, _res, next) {
+  try {
+    const auth = await resolveAccountAuthFromRequest(req);
+    if (auth.ok) {
+      req.userId = auth.userId;
+      req.userEmail = auth.email;
+      req.authSessionId = auth.sessionId;
+      req.authTokenVersion = auth.authTokenVersion;
+      req.authLegacy = auth.legacy;
+    }
+    next();
+  } catch (e) {
+    console.error("optionalAuth", e);
+    next();
   }
-  next();
 }
 
 /**
@@ -2250,8 +2305,13 @@ app.get("/auth/google", (_req, res) => {
   });
 });
 
-app.post("/auth/register", async (req, res) => {
+app.post("/auth/register", authAttemptLimiter, async (req, res) => {
   try {
+    const originGate = assertSameOriginMutation(req);
+    // Register sans cookie : gate Origin souple si absente
+    if (!originGate.ok && req.headers.origin) {
+      return res.status(originGate.status).json({ error: originGate.error });
+    }
     const body = req.body ?? {};
     const emailRaw =
       typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -2275,18 +2335,30 @@ app.post("/auth/register", async (req, res) => {
     }
     const passwordHash = await hashPassword(pass);
     const now = new Date();
+    // emailVerifiedAt null : non vérifié, sans restriction d’accès
     const user = await prisma.user.create({
       data: {
         email: emailRaw,
         passwordHash,
         provider: "CREDENTIALS",
         lastLoginAt: now,
+        authTokenVersion: 0,
       },
-      select: { id: true, email: true },
+      select: { id: true, email: true, authTokenVersion: true },
     });
-    const token = signToken(user.id, user.email);
+    const session = await createAuthSession(user.id, req, user.authTokenVersion);
+    const token = signToken(user.id, user.email, {
+      sessionId: session.id,
+      authTokenVersion: user.authTokenVersion,
+    });
     setAuthCookie(res, token);
-    return res.status(201).json({ user, token });
+    await recordSecurityActivity(user.id, ACTIVITY_TYPES.LOGIN, {
+      via: "register",
+    });
+    return res.status(201).json({
+      user: { id: user.id, email: user.email, emailVerified: false },
+      token,
+    });
   } catch (e) {
     console.error(e);
     return res.status(500).json({ error: "Inscription impossible." });
@@ -2304,7 +2376,13 @@ app.post("/auth/login", authAttemptLimiter, async (req, res) => {
     }
     const user = await prisma.user.findUnique({
       where: { email: emailRaw },
-      select: { id: true, email: true, passwordHash: true },
+      select: {
+        id: true,
+        email: true,
+        passwordHash: true,
+        authTokenVersion: true,
+        emailVerifiedAt: true,
+      },
     });
     if (!user || !(await verifyPassword(pass, user.passwordHash))) {
       return res.status(401).json({ error: "E-mail ou mot de passe incorrect." });
@@ -2315,10 +2393,23 @@ app.post("/auth/login", authAttemptLimiter, async (req, res) => {
       data: { lastLoginAt: new Date() },
       select: { id: true },
     });
-    const token = signToken(user.id, user.email);
+    const session = await createAuthSession(
+      user.id,
+      req,
+      user.authTokenVersion,
+    );
+    const token = signToken(user.id, user.email, {
+      sessionId: session.id,
+      authTokenVersion: user.authTokenVersion,
+    });
     setAuthCookie(res, token);
+    await recordSecurityActivity(user.id, ACTIVITY_TYPES.LOGIN, null);
     return res.json({
-      user: { id: user.id, email: user.email },
+      user: {
+        id: user.id,
+        email: user.email,
+        emailVerified: Boolean(user.emailVerifiedAt),
+      },
       token,
     });
   } catch (e) {
@@ -2327,20 +2418,31 @@ app.post("/auth/login", authAttemptLimiter, async (req, res) => {
   }
 });
 
-app.post("/auth/logout", (_req, res) => {
+app.post("/auth/logout", async (req, res) => {
+  try {
+    const auth = await resolveAccountAuthFromRequest(req);
+    if (auth.ok && auth.sessionId) {
+      await prisma.authSession.updateMany({
+        where: { id: auth.sessionId, userId: auth.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await recordSecurityActivity(auth.userId, ACTIVITY_TYPES.LOGOUT, null);
+    }
+  } catch (e) {
+    console.error("auth/logout", e);
+  }
   clearAuthCookie(res);
   return res.json({ ok: true });
 });
 
 app.get("/auth/me", async (req, res) => {
   try {
-    const token = readTokenFromRequest(req);
-    const payload = verifyToken(token);
-    if (!payload) {
+    const auth = await resolveAccountAuthFromRequest(req);
+    if (!auth.ok) {
       return res.status(401).json({ error: "Non authentifié." });
     }
     const user = await prisma.user.findUnique({
-      where: { id: payload.sub },
+      where: { id: auth.userId },
       select: {
         id: true,
         email: true,
@@ -2354,6 +2456,8 @@ app.get("/auth/me", async (req, res) => {
         photoUrl: true,
         createdAt: true,
         lastLoginAt: true,
+        emailVerifiedAt: true,
+        pendingEmail: true,
       },
     });
     if (!user) {
@@ -2361,7 +2465,7 @@ app.get("/auth/me", async (req, res) => {
       return res.status(401).json({ error: "Compte introuvable." });
     }
     const eventCredits = Math.max(0, Number(user.eventCredits || 0));
-    const activationsByPack = await countAvailableActivationsByPack(payload.sub);
+    const activationsByPack = await countAvailableActivationsByPack(auth.userId);
     const totalAvailable = computeTotalAvailableActivations(
       eventCredits,
       activationsByPack,
@@ -2588,60 +2692,32 @@ app.delete("/me/profile/photo", requireAuth, async (req, res) => {
 
 app.post("/auth/change-password", authAttemptLimiter, requireAuth, async (req, res) => {
   try {
+    const originGate = assertSameOriginMutation(req);
+    if (!originGate.ok) {
+      return res.status(originGate.status).json({ error: originGate.error });
+    }
     const body = req.body ?? {};
-    const currentPassword =
-      typeof body.currentPassword === "string" ? body.currentPassword : "";
-    const newPassword =
-      typeof body.newPassword === "string" ? body.newPassword : "";
-
-    if (!currentPassword) {
-      return res.status(400).json({ error: "Mot de passe actuel requis." });
-    }
-    if (!newPassword) {
-      return res.status(400).json({ error: "Nouveau mot de passe requis." });
-    }
-    if (newPassword.length < 8) {
-      return res
-        .status(400)
-        .json({ error: "Mot de passe : au moins 8 caractères." });
-    }
-    if (newPassword === currentPassword) {
-      return res.status(400).json({
-        error: "Le nouveau mot de passe doit être différent de l’actuel.",
-      });
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { id: req.userId },
-      select: { id: true, passwordHash: true, provider: true },
+    const result = await changeAccountPassword({
+      userId: req.userId,
+      currentPassword:
+        typeof body.currentPassword === "string" ? body.currentPassword : "",
+      newPassword:
+        typeof body.newPassword === "string" ? body.newPassword : "",
+      keepSessionId: req.authSessionId || null,
+      req,
     });
-    if (!user) {
-      clearAuthCookie(res);
-      return res.status(401).json({ error: "Compte introuvable." });
+    if (!result.ok) {
+      if (result.status === 401) clearAuthCookie(res);
+      return res.status(result.status || 400).json({ error: result.error });
     }
-    if (!user.passwordHash) {
-      return res.status(400).json({
-        error:
-          "Ce compte utilise une connexion externe. La modification du mot de passe n’est pas disponible.",
-      });
+    if (typeof result.token === "string") {
+      setAuthCookie(res, result.token);
     }
-
-    const isCurrentValid = await verifyPassword(
-      currentPassword,
-      user.passwordHash,
-    );
-    if (!isCurrentValid) {
-      return res.status(400).json({ error: "Mot de passe actuel incorrect." });
-    }
-
-    const passwordHash = await hashPassword(newPassword);
-    await prisma.user.update({
-      where: { id: req.userId },
-      data: { passwordHash },
-      select: { id: true },
+    return res.json({
+      success: true,
+      message: result.message,
+      mailWarning: result.mailWarning || undefined,
     });
-
-    return res.json({ success: true, message: "Mot de passe mis à jour." });
   } catch (e) {
     console.error("auth/change-password", e);
     return res
@@ -2692,6 +2768,213 @@ app.post("/auth/reset-password", authAttemptLimiter, async (req, res) => {
       .json({ error: "Impossible de réinitialiser le mot de passe." });
   }
 });
+
+/** V1A Lot 5 — panneau sécurité (e-mail, sessions, activité). */
+app.get("/auth/security", requireAuth, securitySessionsLimiter, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: {
+        email: true,
+        emailVerifiedAt: true,
+        pendingEmail: true,
+        provider: true,
+        passwordHash: true,
+      },
+    });
+    if (!user) {
+      clearAuthCookie(res);
+      return res.status(401).json({ error: "Compte introuvable." });
+    }
+    const sessions = await listAuthSessions(req.userId, req.authSessionId || null);
+    const activity = await listSecurityActivity(req.userId, { limit: 40 });
+    return res.json({
+      email: {
+        current: user.email,
+        verified: Boolean(user.emailVerifiedAt),
+        verifiedAt: user.emailVerifiedAt
+          ? user.emailVerifiedAt.toISOString()
+          : null,
+        pendingEmail: user.pendingEmail || null,
+        canManageEmail: Boolean(user.passwordHash),
+      },
+      password: {
+        canChange: Boolean(user.passwordHash),
+      },
+      sessions,
+      activity,
+      activityRetentionDays: SECURITY_ACTIVITY_RETENTION_DAYS,
+    });
+  } catch (e) {
+    console.error("GET /auth/security", e);
+    return res.status(500).json({ error: "Impossible de charger la sécurité." });
+  }
+});
+
+app.post(
+  "/auth/email/request-verification",
+  emailActionLimiter,
+  requireAuth,
+  async (req, res) => {
+    try {
+      const originGate = assertSameOriginMutation(req);
+      if (!originGate.ok) {
+        return res.status(originGate.status).json({ error: originGate.error });
+      }
+      const result = await requestEmailVerification(req.userId);
+      if (!result.ok) {
+        return res.status(result.status || 400).json({
+          error: result.error,
+          code: result.code,
+        });
+      }
+      return res.json(result);
+    } catch (e) {
+      console.error("auth/email/request-verification", e);
+      return res.status(500).json({ error: "Envoi impossible." });
+    }
+  },
+);
+
+app.post("/auth/email/change", emailActionLimiter, requireAuth, async (req, res) => {
+  try {
+    const originGate = assertSameOriginMutation(req);
+    if (!originGate.ok) {
+      return res.status(originGate.status).json({ error: originGate.error });
+    }
+    const body = req.body ?? {};
+    const result = await requestEmailChange(req.userId, {
+      password: typeof body.password === "string" ? body.password : "",
+      newEmail: typeof body.newEmail === "string" ? body.newEmail : "",
+    });
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    return res.json(result);
+  } catch (e) {
+    console.error("auth/email/change", e);
+    return res.status(500).json({ error: "Demande de changement impossible." });
+  }
+});
+
+app.post("/auth/confirm-email", emailActionLimiter, async (req, res) => {
+  try {
+    const token =
+      typeof req.body?.token === "string" ? req.body.token : "";
+    const auth = await resolveAccountAuthFromRequest(req);
+    const result = await confirmEmailActionToken(token, {
+      keepSessionId: auth.ok ? auth.sessionId : null,
+    });
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    // Après changement d’e-mail, resigner le cookie si session conservée
+    if (result.kind === "CONFIRM_EMAIL_CHANGE" && auth.ok && auth.sessionId) {
+      const user = await prisma.user.findUnique({
+        where: { id: auth.userId },
+        select: { id: true, email: true, authTokenVersion: true },
+      });
+      if (user) {
+        const jwt = signToken(user.id, user.email, {
+          sessionId: auth.sessionId,
+          authTokenVersion: user.authTokenVersion,
+        });
+        setAuthCookie(res, jwt);
+      }
+    }
+    return res.json({
+      ok: true,
+      kind: result.kind,
+      message: result.message,
+      mailNotifyOk: result.mailNotifyOk,
+    });
+  } catch (e) {
+    console.error("auth/confirm-email", e);
+    return res.status(500).json({ error: "Confirmation impossible." });
+  }
+});
+
+app.post(
+  "/auth/security/sessions/:sessionId/revoke",
+  securitySessionsLimiter,
+  requireAuth,
+  async (req, res) => {
+    try {
+      const originGate = assertSameOriginMutation(req);
+      if (!originGate.ok) {
+        return res.status(originGate.status).json({ error: originGate.error });
+      }
+      const result = await revokeAuthSession(
+        req.userId,
+        req.params.sessionId,
+        req.authSessionId || null,
+      );
+      if (!result.ok) {
+        return res.status(result.status || 400).json({ error: result.error });
+      }
+      await recordSecurityActivity(req.userId, ACTIVITY_TYPES.SESSION_REVOKED, {
+        sessionId: String(req.params.sessionId || "").slice(0, 40),
+      });
+      return res.json({ ok: true, message: "Session révoquée." });
+    } catch (e) {
+      console.error("revoke session", e);
+      return res.status(500).json({ error: "Révocation impossible." });
+    }
+  },
+);
+
+app.post(
+  "/auth/security/sessions/revoke-others",
+  securitySessionsLimiter,
+  requireAuth,
+  async (req, res) => {
+    try {
+      const originGate = assertSameOriginMutation(req);
+      if (!originGate.ok) {
+        return res.status(originGate.status).json({ error: originGate.error });
+      }
+      if (!req.authSessionId) {
+        // Legacy : bump version pour invalider tous les autres JWT
+        await bumpAuthTokenVersionAndRevokeOthers(req.userId, {
+          keepSessionId: null,
+        });
+        const session = await createAuthSession(
+          req.userId,
+          req,
+          (
+            await prisma.user.findUnique({
+              where: { id: req.userId },
+              select: { authTokenVersion: true },
+            })
+          )?.authTokenVersion || 0,
+        );
+        const user = await prisma.user.findUnique({
+          where: { id: req.userId },
+          select: { email: true, authTokenVersion: true },
+        });
+        const token = signToken(req.userId, user.email, {
+          sessionId: session.id,
+          authTokenVersion: user.authTokenVersion,
+        });
+        setAuthCookie(res, token);
+      } else {
+        await revokeOtherAuthSessions(req.userId, req.authSessionId);
+      }
+      await recordSecurityActivity(
+        req.userId,
+        ACTIVITY_TYPES.SESSIONS_REVOKED_OTHERS,
+        null,
+      );
+      return res.json({
+        ok: true,
+        message: "Les autres sessions ont été déconnectées.",
+      });
+    } catch (e) {
+      console.error("revoke-others", e);
+      return res.status(500).json({ error: "Révocation impossible." });
+    }
+  },
+);
 
 app.get("/billing/packs", (_req, res) => {
   return res.json({ packs: listParticipantPacksPublic() });
@@ -14591,6 +14874,12 @@ app.patch("/events/:eventId/auto-reveal-settings", requireAuth, async (req, res)
   }
 });
 
+/**
+ * Socket.IO : plan broadcast/subscribe (poll/event/screen).
+ * Aucune action de compte n’est autorisée via JWT ici.
+ * Les mutations compte / régie passent par HTTP `requireAuth` (JWT versionné).
+ * Jetons autonomes invité / QR / partage / reh : hors de ce mécanisme.
+ */
 io.on("connection", (socket) => {
   socket.on("join_poll", (rawPollId) => {
     socket.join(roomPourPoll(String(rawPollId)));

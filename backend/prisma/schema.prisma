@@ -119,6 +119,18 @@ model User {
   countryCode  String?
   /** Mis à jour uniquement au succès login/register — jamais via /auth/me. */
   lastLoginAt  DateTime?
+  /**
+   * V1A Lot 5 — e-mail vérifié (null = non vérifié).
+   * Les comptes non vérifiés gardent l’accès / inscription sans restriction.
+   */
+  emailVerifiedAt DateTime?
+  /** Adresse e-mail en attente de confirmation de changement (la courante reste active). */
+  pendingEmail    String?
+  /**
+   * Version des JWT de compte. Incrémentée à révocation globale / change mdp / change e-mail.
+   * Les JWT legacy sans `v` ne sont acceptés que si authTokenVersion === 0 (fenêtre bornée).
+   */
+  authTokenVersion Int @default(0)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   events       Event[]
@@ -133,6 +145,9 @@ model User {
   organizerFollows  OrganizerFollow[]
   eventGuestAccesses EventGuestAccess[]
   passwordResetTokens PasswordResetToken[]
+  authSessions        AuthSession[]
+  emailActionTokens   EmailActionToken[]
+  securityActivities  SecurityActivity[]
 }
 
 /** Jetons de réinitialisation mot de passe (usage unique, hashés). */
@@ -148,6 +163,70 @@ model PasswordResetToken {
 
   @@index([userId, createdAt])
   @@index([expiresAt])
+}
+
+/**
+ * V1A Lot 5 — sessions compte persistantes (appareils connectés).
+ * L’id est le sid JWT (imprévisible). Pas de géoloc / fingerprint.
+ */
+model AuthSession {
+  id               String    @id @default(cuid())
+  userId           String
+  /** Aligné sur User.authTokenVersion à l’émission ; invalide si version utilisateur a bougé. */
+  authTokenVersion Int       @default(0)
+  userAgent        String?
+  browser          String?
+  os               String?
+  deviceLabel      String?
+  createdAt        DateTime  @default(now())
+  lastActiveAt     DateTime  @default(now())
+  revokedAt        DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([userId, lastActiveAt])
+}
+
+/** Scopes distincts : vérification initiale vs confirmation de changement d’e-mail. */
+enum EmailActionScope {
+  VERIFY_EMAIL
+  CONFIRM_EMAIL_CHANGE
+}
+
+/** Jetons e-mail à usage unique, hashés (vérif / changement). */
+model EmailActionToken {
+  id           String           @id @default(cuid())
+  userId       String
+  tokenHash    String           @unique
+  scope        EmailActionScope
+  /** Adresse cible pour CONFIRM_EMAIL_CHANGE (nouvelle). */
+  targetEmail  String?
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, scope, createdAt])
+  @@index([expiresAt])
+}
+
+/**
+ * Journal d’activité sécurité — rétention bornée (voir SECURITY_ACTIVITY_RETENTION_DAYS).
+ * Pas d’historique inventé : uniquement des événements réellement enregistrés.
+ */
+model SecurityActivity {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  /** Métadonnées non sensibles (pas de mots de passe / jetons / hash). */
+  metaJson  String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model Event {

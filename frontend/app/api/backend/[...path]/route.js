@@ -60,6 +60,9 @@ async function proxy(request, { params }) {
     "authorization",
     "cookie",
     "accept",
+    // CSRF compte (Lot 5) : le backend lit Origin/Referer sur mutations cookie.
+    "origin",
+    "referer",
     // Jeton répétition PUBLIC+TEST (Join / mini-site via proxy same-origin).
     "x-avote-reh",
   ]) {
