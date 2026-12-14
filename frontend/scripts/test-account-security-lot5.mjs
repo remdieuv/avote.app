@@ -75,8 +75,9 @@ test("desktop/mobile : security via AccountShell (garde-fous 430px, pas Computer
   assert.doesNotMatch(panel, /Computer Use/i);
 });
 
-test("proxy /api/backend forward Origin+Referer+User-Agent (CSRF + sessions)", () => {
+test("proxy /api/backend forward Origin+Referer+User-Agent (allowlist source)", () => {
   const proxy = read("app/api/backend/[...path]/route.js");
+  assert.match(proxy, /BACKEND_PROXY_FORWARD_HEADERS/);
   assert.match(proxy, /["']origin["']/);
   assert.match(proxy, /["']referer["']/);
   assert.match(proxy, /["']user-agent["']/);

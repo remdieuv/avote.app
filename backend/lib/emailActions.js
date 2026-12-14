@@ -237,10 +237,11 @@ async function requestEmailChange(userId, input) {
 
 /**
  * @param {string} userId
+ * @param {{ findFirst: Function }} [db]
  * @returns {Promise<{ ok: true } | { ok: false; status: number; error: string; code: string }>}
  */
-async function assertEmailChangeCooldown(userId) {
-  const latest = await prisma.emailActionToken.findFirst({
+async function assertEmailChangeCooldown(userId, db = prisma) {
+  const latest = await db.emailActionToken.findFirst({
     where: { userId, scope: "CONFIRM_EMAIL_CHANGE" },
     orderBy: { createdAt: "desc" },
     select: { createdAt: true },
@@ -263,10 +264,21 @@ async function assertEmailChangeCooldown(userId) {
 }
 
 /**
- * Crée un jeton CONFIRM_EMAIL_CHANGE (invalide les précédents) et envoie le mail.
+ * Verrouille la ligne User (Postgres FOR UPDATE) pour sérialiser
+ * demande / renvoi / annulation du changement d’e-mail.
+ * @param {import("@prisma/client").Prisma.TransactionClient} tx
+ * @param {string} userId
+ */
+async function lockUserRowForEmailChange(tx, userId) {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+}
+
+/**
+ * Crée un jeton CONFIRM_EMAIL_CHANGE sous verrou User : invalide tous les
+ * jetons ouverts du scope puis n’en laisse qu’un seul actif (anti-concurrence).
  * @param {string} userId
  * @param {string} newEmail
- * @param {{ activityType: string; message: string }} opts
+ * @param {{ activityType: string; message: string; requireExistingPending?: boolean }} opts
  */
 async function issueEmailChangeConfirmation(userId, newEmail, opts) {
   const origin = clientOrigin();
@@ -281,26 +293,87 @@ async function issueEmailChangeConfirmation(userId, newEmail, opts) {
   const rawToken = generateEmailActionToken();
   const tokenHash = hashEmailActionToken(rawToken);
   const expiresAt = new Date(Date.now() + CHANGE_TTL_MS);
+  const requirePending = Boolean(opts.requireExistingPending);
 
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: userId },
-      data: { pendingEmail: newEmail },
-    }),
-    prisma.emailActionToken.updateMany({
-      where: { userId, scope: "CONFIRM_EMAIL_CHANGE", usedAt: null },
-      data: { usedAt: new Date() },
-    }),
-    prisma.emailActionToken.create({
-      data: {
-        userId,
-        tokenHash,
-        scope: "CONFIRM_EMAIL_CHANGE",
-        targetEmail: newEmail,
-        expiresAt,
-      },
-    }),
-  ]);
+  /** @type {{ ok: false; status: number; error: string; code?: string } | null} */
+  let gateError = null;
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await lockUserRowForEmailChange(tx, userId);
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true, pendingEmail: true, passwordHash: true },
+      });
+      if (!user || !user.passwordHash) {
+        gateError = {
+          ok: false,
+          status: user ? 400 : 401,
+          error: user
+            ? "Ce compte n’utilise pas d’identifiants e-mail / mot de passe."
+            : "Compte introuvable.",
+        };
+        return;
+      }
+
+      if (requirePending) {
+        const pending = normalizeEmail(user.pendingEmail);
+        if (!isValidEmail(pending) || pending !== normalizeEmail(newEmail)) {
+          gateError = {
+            ok: false,
+            status: 400,
+            error: "Aucun changement d’adresse e-mail n’est en attente.",
+          };
+          return;
+        }
+      }
+
+      const cooldown = await assertEmailChangeCooldown(userId, tx);
+      if (!cooldown.ok) {
+        gateError = cooldown;
+        return;
+      }
+
+      const now = new Date();
+      await tx.user.update({
+        where: { id: userId },
+        data: { pendingEmail: newEmail },
+      });
+      // Invalide d’abord tout jeton ouvert (y compris concurrent sous verrou).
+      await tx.emailActionToken.updateMany({
+        where: { userId, scope: "CONFIRM_EMAIL_CHANGE", usedAt: null },
+        data: { usedAt: now },
+      });
+      await tx.emailActionToken.create({
+        data: {
+          userId,
+          tokenHash,
+          scope: "CONFIRM_EMAIL_CHANGE",
+          targetEmail: newEmail,
+          expiresAt,
+        },
+      });
+      // Filet : aucun autre jeton ouvert ne doit survivre à cette émission.
+      await tx.emailActionToken.updateMany({
+        where: {
+          userId,
+          scope: "CONFIRM_EMAIL_CHANGE",
+          usedAt: null,
+          tokenHash: { not: tokenHash },
+        },
+        data: { usedAt: now },
+      });
+    });
+  } catch (e) {
+    console.error("[email-change] issue under lock failed", e?.message || e);
+    return {
+      ok: false,
+      status: 500,
+      error: "Demande de changement impossible.",
+    };
+  }
+
+  if (gateError) return gateError;
 
   const confirmUrl = `${origin}/confirm-email?token=${encodeURIComponent(rawToken)}`;
   const mailPayload = buildEmailChangeConfirmEmail({
@@ -308,6 +381,7 @@ async function issueEmailChangeConfirmation(userId, newEmail, opts) {
     confirmUrl,
     expiresMinutes: CHANGE_TTL_MINUTES,
   });
+  // sendMail hors transaction : retry SMTP réutilise ce même payload (même jeton).
   const sent = await sendMail(mailPayload);
   await recordSecurityActivity(userId, opts.activityType, {
     pendingEmail: newEmail,
@@ -335,7 +409,7 @@ async function issueEmailChangeConfirmation(userId, newEmail, opts) {
 
 /**
  * Renvoi du lien de confirmation (même adresse en attente).
- * Invalide les jetons ouverts précédents — pas de jetons concurrents valides.
+ * Sous verrou User : invalide les jetons ouverts puis un seul nouveau jeton.
  * @param {string} userId
  */
 async function resendEmailChange(userId) {
@@ -384,11 +458,9 @@ async function resendEmailChange(userId) {
     };
   }
 
-  const cooldown = await assertEmailChangeCooldown(userId);
-  if (!cooldown.ok) return cooldown;
-
   return issueEmailChangeConfirmation(userId, pending, {
     activityType: ACTIVITY_TYPES.EMAIL_CHANGE_RESENT,
+    requireExistingPending: true,
     message:
       "Un nouveau lien de confirmation a été envoyé. Les liens précédents ne sont plus valides. L’adresse actuelle reste active.",
   });
@@ -396,11 +468,12 @@ async function resendEmailChange(userId) {
 
 /**
  * Annule le changement d’e-mail en attente et invalide les liens ouverts.
+ * Verrou User partagé avec renvoi/émission → pas de jeton survivant concurrent.
  * L’adresse actuelle est inchangée.
  * @param {string} userId
  */
 async function cancelEmailChange(userId) {
-  const user = await prisma.user.findUnique({
+  const prelim = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       id: true,
@@ -408,33 +481,52 @@ async function cancelEmailChange(userId) {
       pendingEmail: true,
     },
   });
-  if (!user) return { ok: false, status: 401, error: "Compte introuvable." };
-  if (!user.passwordHash) {
+  if (!prelim) return { ok: false, status: 401, error: "Compte introuvable." };
+  if (!prelim.passwordHash) {
     return {
       ok: false,
       status: 400,
       error: "Ce compte n’utilise pas d’identifiants e-mail / mot de passe.",
     };
   }
-  if (!user.pendingEmail) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Aucun changement d’adresse e-mail n’est en attente.",
-    };
+
+  /** @type {string | null} */
+  let cancelled = null;
+  /** @type {{ ok: false; status: number; error: string } | null} */
+  let gateError = null;
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await lockUserRowForEmailChange(tx, userId);
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { pendingEmail: true },
+      });
+      if (!user?.pendingEmail) {
+        gateError = {
+          ok: false,
+          status: 400,
+          error: "Aucun changement d’adresse e-mail n’est en attente.",
+        };
+        return;
+      }
+      cancelled = normalizeEmail(user.pendingEmail);
+      const now = new Date();
+      await tx.user.update({
+        where: { id: userId },
+        data: { pendingEmail: null },
+      });
+      await tx.emailActionToken.updateMany({
+        where: { userId, scope: "CONFIRM_EMAIL_CHANGE", usedAt: null },
+        data: { usedAt: now },
+      });
+    });
+  } catch (e) {
+    console.error("[email-change] cancel under lock failed", e?.message || e);
+    return { ok: false, status: 500, error: "Annulation impossible." };
   }
 
-  const cancelled = normalizeEmail(user.pendingEmail);
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: userId },
-      data: { pendingEmail: null },
-    }),
-    prisma.emailActionToken.updateMany({
-      where: { userId, scope: "CONFIRM_EMAIL_CHANGE", usedAt: null },
-      data: { usedAt: new Date() },
-    }),
-  ]);
+  if (gateError) return gateError;
 
   await recordSecurityActivity(
     userId,
@@ -531,6 +623,16 @@ async function confirmEmailActionToken(rawToken, opts = {}) {
     const oldEmail = user.email;
     try {
       await prisma.$transaction(async (tx) => {
+        await lockUserRowForEmailChange(tx, user.id);
+        // Re-check pending sous verrou (annulation concurrente).
+        const fresh = await tx.user.findUnique({
+          where: { id: user.id },
+          select: { pendingEmail: true },
+        });
+        if (normalizeEmail(fresh?.pendingEmail) !== target) {
+          const err = new Error("PENDING_GONE");
+          throw err;
+        }
         // Concurrence / unicité
         const clash = await tx.user.findFirst({
           where: { email: target, id: { not: user.id } },
@@ -540,6 +642,14 @@ async function confirmEmailActionToken(rawToken, opts = {}) {
           const err = new Error("EMAIL_TAKEN");
           throw err;
         }
+        const claimed = await tx.emailActionToken.updateMany({
+          where: { id: row.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        if (claimed.count !== 1) {
+          const err = new Error("TOKEN_USED");
+          throw err;
+        }
         await tx.user.update({
           where: { id: user.id },
           data: {
@@ -547,10 +657,6 @@ async function confirmEmailActionToken(rawToken, opts = {}) {
             pendingEmail: null,
             emailVerifiedAt: new Date(),
           },
-        });
-        await tx.emailActionToken.update({
-          where: { id: row.id },
-          data: { usedAt: new Date() },
         });
         await tx.emailActionToken.updateMany({
           where: {
@@ -572,6 +678,9 @@ async function confirmEmailActionToken(rawToken, opts = {}) {
           status: 409,
           error: "Cette adresse e-mail est déjà utilisée.",
         };
+      }
+      if (e?.message === "PENDING_GONE" || e?.message === "TOKEN_USED") {
+        return { ok: false, status: 400, error: "Lien invalide ou expiré." };
       }
       throw e;
     }

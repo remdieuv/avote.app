@@ -24,12 +24,15 @@ function read(rel) {
   return readFileSync(join(root, rel), "utf8");
 }
 
-test("proxy forward user-agent (sessions appareils)", () => {
+test("proxy forward user-agent (allowlist source — pas un transit live)", () => {
   const proxy = read("app/api/backend/[...path]/route.js");
+  assert.match(proxy, /BACKEND_PROXY_FORWARD_HEADERS/);
   assert.match(proxy, /["']user-agent["']/);
   assert.match(proxy, /["']origin["']/);
   assert.match(proxy, /["']referer["']/);
   assert.match(proxy, /Lot 5 bis|sessions compte/i);
+  // Périmètre : assertion source, sans navigateur ni hit Express.
+  assert.doesNotMatch(proxy, /playwright|puppeteer|Computer Use/i);
 });
 
 test("panneau : pending renvoi/annulation + couleurs + activité 5", () => {

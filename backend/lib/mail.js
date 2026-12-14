@@ -60,7 +60,8 @@ const SINGLE_USE_SENTENCE =
   "Ce lien ne peut être utilisé qu’une seule fois.";
 
 /**
- * Erreur SMTP de connexion / socket (réessai pertinent) vs permanente (pas de retry).
+ * Erreur SMTP de connexion / socket (candidat retry) vs permanente.
+ * Ne décide pas seul du retry : voir shouldRetrySmtpError (garde post-DATA).
  * @param {unknown} err
  * @returns {boolean}
  */
@@ -109,6 +110,65 @@ function isTransientSmtpError(err) {
   return /connection closed|unexpectedly|timed out|timeout|econnreset|socket hang up|greeting never received/i.test(
     msg,
   );
+}
+
+/**
+ * Résultat ambigu après transfert DATA : le MTA a pu accepter le message.
+ * Un second envoi dupliquerait le même jeton déjà présent dans le corps.
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function isAmbiguousPostDataSmtpError(err) {
+  if (!err || typeof err !== "object") return false;
+  const e = /** @type {{ command?: string; message?: string }} */ (err);
+  const command = String(e.command || "")
+    .toUpperCase()
+    .trim();
+  if (command === "DATA" || command === ".") return true;
+  // Fermeture sans commande pré-DATA claire alors que le message évoque une coupure :
+  // on refuse le retry (préférer un échec visible plutôt qu’un doublon).
+  if (!command) {
+    const msg = String(e.message || "").toLowerCase();
+    return /connection closed|unexpectedly|socket hang up|econnreset/i.test(msg);
+  }
+  return false;
+}
+
+/**
+ * Commandes clairement antérieures à DATA (connexion / enveloppe).
+ * @param {string} command
+ */
+function isPreDataSmtpCommand(command) {
+  const c = String(command || "")
+    .toUpperCase()
+    .trim();
+  return /^(CONN|CONNECT|EHLO|HELO|LHLO|STARTTLS|AUTH|MAIL(\s+FROM)?|RCPT(\s+TO)?)$/.test(
+    c,
+  );
+}
+
+/**
+ * Retry autorisé uniquement si transient ET clairement avant DATA.
+ * Le retry reste dans le même appel sendMail → même payload / même jeton URL.
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function shouldRetrySmtpError(err) {
+  if (!isTransientSmtpError(err)) return false;
+  if (isAmbiguousPostDataSmtpError(err)) return false;
+  if (!err || typeof err !== "object") return false;
+  const e = /** @type {{ code?: string; command?: string }} */ (err);
+  const code = String(e.code || "").toUpperCase();
+  const command = String(e.command || "").trim();
+  // Refus net hors réseau avant session utile
+  if (
+    ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(code) &&
+    (!command || isPreDataSmtpCommand(command))
+  ) {
+    return true;
+  }
+  if (command && isPreDataSmtpCommand(command)) return true;
+  return false;
 }
 
 /**
@@ -217,8 +277,8 @@ async function sendMail(msg) {
     }
   }
 
-  // SMTP — 1 réessai max uniquement si erreur de connexion transitoire
-  // (échec avant acceptation → pas de doublon utile ; 5xx = pas de retry).
+  // SMTP — 1 réessai max, même payload (même jeton URL), uniquement si
+  // l’échec est clairement pré-DATA. Ambigu post-DATA → pas de second envoi.
   let lastError = null;
   for (let attempt = 1; attempt <= SMTP_MAX_ATTEMPTS; attempt += 1) {
     const transporter = createSmtpTransporter();
@@ -254,7 +314,7 @@ async function sendMail(msg) {
       }
       logSmtpError(e, { attempt });
       const canRetry =
-        attempt < SMTP_MAX_ATTEMPTS && isTransientSmtpError(e);
+        attempt < SMTP_MAX_ATTEMPTS && shouldRetrySmtpError(e);
       if (!canRetry) break;
       await new Promise((r) => setTimeout(r, SMTP_RETRY_DELAY_MS));
     }
@@ -417,6 +477,8 @@ module.exports = {
   defaultFromAddress,
   formatMailValidityLabel,
   isTransientSmtpError,
+  isAmbiguousPostDataSmtpError,
+  shouldRetrySmtpError,
   SINGLE_USE_SENTENCE,
   SMTP_MAX_ATTEMPTS,
 };

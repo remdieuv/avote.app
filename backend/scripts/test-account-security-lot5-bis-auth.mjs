@@ -17,6 +17,8 @@ const {
   buildPasswordResetEmail,
   formatMailValidityLabel,
   isTransientSmtpError,
+  isAmbiguousPostDataSmtpError,
+  shouldRetrySmtpError,
   SINGLE_USE_SENTENCE,
   SMTP_MAX_ATTEMPTS,
 } = require("../lib/mail");
@@ -89,6 +91,55 @@ test("SMTP : transient vs permanent (pas de retry 5xx)", () => {
   assert.equal(
     isTransientSmtpError({ responseCode: 554, message: "Transaction failed" }),
     false,
+  );
+});
+
+test("SMTP : pas de retry si ambigu post-DATA (évite doublon même jeton)", () => {
+  assert.equal(
+    isAmbiguousPostDataSmtpError({
+      command: "DATA",
+      message: "Connection closed unexpectedly",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldRetrySmtpError({
+      command: "DATA",
+      message: "Connection closed unexpectedly",
+      code: "ECONNECTION",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldRetrySmtpError({
+      message: "Connection closed unexpectedly",
+      // sans command → ambigu, pas de second envoi
+    }),
+    false,
+  );
+  // Pré-DATA clair : retry OK (même payload / même jeton dans sendMail)
+  assert.equal(
+    shouldRetrySmtpError({
+      command: "EHLO",
+      message: "Connection closed unexpectedly",
+      code: "ECONNECTION",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldRetrySmtpError({
+      command: "RCPT TO",
+      code: "ETIMEDOUT",
+      message: "timeout",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldRetrySmtpError({
+      code: "ECONNREFUSED",
+      message: "connect ECONNREFUSED",
+    }),
+    true,
   );
 });
 

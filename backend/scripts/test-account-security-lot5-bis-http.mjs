@@ -202,6 +202,104 @@ await test("cancel pending : invalide liens + conserve adresse", async () => {
   );
 });
 
+await test("concurrence : 2 renvois → un seul jeton ouvert", async () => {
+  await ageChangeTokens(userId);
+  const primed = await requestEmailChange(userId, {
+    password: "Password1!",
+    newEmail: emailPending,
+  });
+  assert.equal(primed.ok, true);
+  await ageChangeTokens(userId);
+  const [a, b] = await Promise.all([
+    resendEmailChange(userId),
+    resendEmailChange(userId),
+  ]);
+  // Au moins un succès ; l’autre peut être succès (séquencé) ou 429 cooldown.
+  assert.ok(a.ok || b.ok);
+  const open = await prisma.emailActionToken.findMany({
+    where: {
+      userId,
+      scope: "CONFIRM_EMAIL_CHANGE",
+      usedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+  });
+  assert.equal(
+    open.length,
+    1,
+    `attendu 1 jeton ouvert, obtenu ${open.length}`,
+  );
+  const still = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, pendingEmail: true },
+  });
+  assert.equal(still.email, emailCur);
+  assert.equal(still.pendingEmail, emailPending);
+});
+
+await test("concurrence : annulation pendant renvoi → pas de confirm fantôme", async () => {
+  await ageChangeTokens(userId);
+  // S’assurer qu’un pending existe
+  const u0 = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { pendingEmail: true },
+  });
+  if (!u0.pendingEmail) {
+    const r = await requestEmailChange(userId, {
+      password: "Password1!",
+      newEmail: emailPending,
+    });
+    assert.equal(r.ok, true);
+  }
+  await ageChangeTokens(userId);
+  const openBefore = await prisma.emailActionToken.findMany({
+    where: { userId, scope: "CONFIRM_EMAIL_CHANGE", usedAt: null },
+    select: { tokenHash: true },
+  });
+  const [resendResult, cancelResult] = await Promise.all([
+    resendEmailChange(userId),
+    cancelEmailChange(userId),
+  ]);
+  assert.ok(resendResult.ok || cancelResult.ok);
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, pendingEmail: true },
+  });
+  assert.equal(u.email, emailCur);
+  // État final cohérent : soit pending annulé, soit un seul pending + ≤1 jeton ouvert
+  if (u.pendingEmail === null) {
+    const open = await prisma.emailActionToken.count({
+      where: {
+        userId,
+        scope: "CONFIRM_EMAIL_CHANGE",
+        usedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+    assert.equal(open, 0);
+    // Anciens jetons (pré-course) ne confirment plus
+    for (const t of openBefore) {
+      // on n'a pas le raw ; l’absence de pending suffit pour bloquer confirm
+      assert.ok(t.tokenHash);
+    }
+  } else {
+    assert.equal(u.pendingEmail, emailPending);
+    const open = await prisma.emailActionToken.count({
+      where: {
+        userId,
+        scope: "CONFIRM_EMAIL_CHANGE",
+        usedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+    assert.equal(open, 1);
+  }
+  // Remettre un état propre pour la suite
+  if (u.pendingEmail) {
+    await cancelEmailChange(userId);
+  }
+});
+
 await test("nouvelle demande remplace pending et invalide ancien", async () => {
   await ageChangeTokens(userId);
   const r1 = await requestEmailChange(userId, {

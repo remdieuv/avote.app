@@ -3,6 +3,21 @@ import { fetchUpstreamWithEaddrRetry } from "@/lib/backendProxyUpstream";
 
 export const runtime = "nodejs";
 
+/** En-têtes navigateur → Express (allowlist). Inclut user-agent (Lot 5 bis). */
+export const BACKEND_PROXY_FORWARD_HEADERS = [
+  "content-type",
+  "authorization",
+  "cookie",
+  "accept",
+  // CSRF compte (Lot 5) : le backend lit Origin/Referer sur mutations cookie.
+  "origin",
+  "referer",
+  // Sessions compte (Lot 5 bis) : navigateur / OS / type d’appareil sans fingerprint.
+  "user-agent",
+  // Jeton répétition PUBLIC+TEST (Join / mini-site via proxy same-origin).
+  "x-avote-reh",
+];
+
 function backendOrigin() {
   const raw =
     process.env.BACKEND_URL ||
@@ -55,19 +70,8 @@ async function proxy(request, { params }) {
 
   const forward = new Headers();
   const incoming = request.headers;
-  for (const name of [
-    "content-type",
-    "authorization",
-    "cookie",
-    "accept",
-    // CSRF compte (Lot 5) : le backend lit Origin/Referer sur mutations cookie.
-    "origin",
-    "referer",
-    // Sessions compte (Lot 5 bis) : navigateur / OS / type d’appareil sans fingerprint.
-    "user-agent",
-    // Jeton répétition PUBLIC+TEST (Join / mini-site via proxy same-origin).
-    "x-avote-reh",
-  ]) {
+  // Liste exportable pour tests unitaires (pas un transit live navigateur→API).
+  for (const name of BACKEND_PROXY_FORWARD_HEADERS) {
     const v = incoming.get(name);
     if (v) forward.set(name, v);
   }
