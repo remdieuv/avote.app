@@ -153,7 +153,8 @@
     "test:account-hydration-lot1-ter": "node scripts/test-account-hydration-lot1-ter.mjs",
     "test:account-security-lot5": "node scripts/test-account-security-lot5.mjs",
     "test:account-security-lot5-bis": "node scripts/test-account-security-lot5-bis.mjs",
-    "test:organizer-profiles-lot2": "node scripts/test-organizer-profiles-lot2.mjs"
+    "test:organizer-profiles-lot2": "node scripts/test-organizer-profiles-lot2.mjs",
+    "test:organizer-profiles-lot2-bis": "node scripts/test-organizer-profiles-lot2-bis.mjs"
   },
   "dependencies": {
     "@tiptap/extension-link": "^2.27.3",
