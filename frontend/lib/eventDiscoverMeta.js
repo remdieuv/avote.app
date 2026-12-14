@@ -113,6 +113,7 @@ export function buildDiscoverMetaPatchBody(form) {
     };
   }
   const cityTrim = f.city.trim();
+  const organizerProfileId = normalizeOptionalId(f.organizerProfileId);
   return {
     ok: true,
     body: {
@@ -120,7 +121,11 @@ export function buildDiscoverMetaPatchBody(form) {
       startsAt,
       primaryThemeId: primary,
       secondaryThemeId: secondary,
-      organizerProfileId: normalizeOptionalId(f.organizerProfileId),
+      organizerProfileId,
+      /** Lot 2 — préremplir À propos / logo une fois (instantané indépendant). */
+      ...(organizerProfileId
+        ? { applyOrganizerAboutSnapshot: true }
+        : {}),
     },
   };
 }

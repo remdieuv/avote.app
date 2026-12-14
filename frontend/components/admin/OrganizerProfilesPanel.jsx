@@ -1,8 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import {
+  ORGANIZATION_CATEGORY_OPTIONS,
+  PROFILE_SOCIAL_NETWORKS,
+  organizationCategoryLabel,
+} from "@/lib/organizerProfileCategories";
+import {
+  ensureResidenceCountryOption,
+  listResidenceCountriesFr,
+} from "@/lib/residenceCountries";
 
 const inputStyle = {
   width: "100%",
@@ -14,10 +23,48 @@ const inputStyle = {
   boxSizing: "border-box",
 };
 
+/** @returns {Record<string, string>} */
+function blankSocialMap() {
+  /** @type {Record<string, string>} */
+  const m = {};
+  for (const n of PROFILE_SOCIAL_NETWORKS) m[n.key] = "";
+  return m;
+}
+
 /**
- * Lot D — gestion compacte des profils organisateurs (Mon compte).
- * Formulaire masqué par défaut ; déplié via « Ajouter un profil » ou « Modifier ».
- * Aucun changement d’API / règles de visibilité.
+ * @param {unknown} links
+ * @returns {Record<string, string>}
+ */
+function socialMapFromLinks(links) {
+  const m = blankSocialMap();
+  if (!Array.isArray(links)) return m;
+  for (const row of links) {
+    const network =
+      typeof row?.network === "string" ? row.network.trim().toLowerCase() : "";
+    const url = typeof row?.url === "string" ? row.url.trim() : "";
+    if (network && Object.prototype.hasOwnProperty.call(m, network) && url) {
+      m[network] = url;
+    }
+  }
+  return m;
+}
+
+/**
+ * @param {Record<string, string>} map
+ * @returns {Array<{ network: string; url: string }> | null}
+ */
+function socialLinksFromMap(map) {
+  /** @type {Array<{ network: string; url: string }>} */
+  const out = [];
+  for (const n of PROFILE_SOCIAL_NETWORKS) {
+    const url = String(map[n.key] || "").trim();
+    if (url) out.push({ network: n.key, url });
+  }
+  return out.length ? out : null;
+}
+
+/**
+ * Lot D / Lot 2 — gestion des profils organisateurs (Mon compte).
  */
 export function OrganizerProfilesPanel() {
   const [profiles, setProfiles] = useState([]);
@@ -25,14 +72,30 @@ export function OrganizerProfilesPanel() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
-  const [formType, setFormType] = useState(/** @type {"personal"|"organization"} */ ("personal"));
+  const [formType, setFormType] = useState(
+    /** @type {"personal"|"organization"} */ ("personal"),
+  );
   const [displayName, setDisplayName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [organizationCategory, setOrganizationCategory] = useState("");
   const [bio, setBio] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
+  const [publicEmail, setPublicEmail] = useState("");
+  const [publicPhone, setPublicPhone] = useState("");
+  const [city, setCity] = useState("");
+  const [countryCode, setCountryCode] = useState("");
+  const [countryOptions, setCountryOptions] = useState(() => [
+    ...listResidenceCountriesFr(),
+  ]);
+  const [socialMap, setSocialMap] = useState(() => blankSocialMap());
   const [isPublic, setIsPublic] = useState(false);
   const [editId, setEditId] = useState(/** @type {string|null} */ (null));
   const [pendingImageFile, setPendingImageFile] = useState(
     /** @type {File|null} */ (null),
+  );
+  const [clearImage, setClearImage] = useState(false);
+  const [currentImageUrl, setCurrentImageUrl] = useState(
+    /** @type {string|null} */ (null),
   );
 
   const hasPersonal = profiles.some((p) => p.type === "personal");
@@ -43,6 +106,12 @@ export function OrganizerProfilesPanel() {
     formType === "organization" ? "Ex. Studio Nord" : "Ex. Alex M.";
   const imageLabel =
     formType === "organization" ? "Logo (facultatif)" : "Photo (facultatif)";
+
+  const canSubmit = useMemo(() => {
+    if (!displayName.trim()) return false;
+    if (formType === "organization" && !organizationCategory) return false;
+    return true;
+  }, [displayName, formType, organizationCategory]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,26 +143,36 @@ export function OrganizerProfilesPanel() {
     if (formType === "personal") setIsPublic(false);
   }, [formType, formOpen, isEditing]);
 
+  function resetFormFields(preferOrg) {
+    setDisplayName("");
+    setSlug("");
+    setOrganizationCategory("");
+    setBio("");
+    setWebsiteUrl("");
+    setPublicEmail("");
+    setPublicPhone("");
+    setCity("");
+    setCountryCode("");
+    setSocialMap(blankSocialMap());
+    setIsPublic(preferOrg);
+    setPendingImageFile(null);
+    setClearImage(false);
+    setCurrentImageUrl(null);
+  }
+
   function closeForm() {
     setFormOpen(false);
     setEditId(null);
     setFormType(hasPersonal ? "organization" : "personal");
-    setDisplayName("");
-    setBio("");
-    setWebsiteUrl("");
-    setIsPublic(hasPersonal);
-    setPendingImageFile(null);
+    resetFormFields(hasPersonal);
   }
 
   function openCreateForm() {
     setError("");
     setEditId(null);
-    setFormType(hasPersonal ? "organization" : "personal");
-    setDisplayName("");
-    setBio("");
-    setWebsiteUrl("");
-    setIsPublic(hasPersonal);
-    setPendingImageFile(null);
+    const preferOrg = hasPersonal;
+    setFormType(preferOrg ? "organization" : "personal");
+    resetFormFields(preferOrg);
     setFormOpen(true);
   }
 
@@ -102,10 +181,31 @@ export function OrganizerProfilesPanel() {
     setEditId(p.id);
     setFormType(p.type === "organization" ? "organization" : "personal");
     setDisplayName(p.displayName || "");
+    setSlug(typeof p.slug === "string" ? p.slug : "");
+    setOrganizationCategory(
+      typeof p.organizationCategory === "string"
+        ? p.organizationCategory
+        : "",
+    );
     setBio(p.bio || "");
     setWebsiteUrl(p.websiteUrl || "");
+    setPublicEmail(p.publicEmail || "");
+    setPublicPhone(p.publicPhone || "");
+    setCity(p.city || "");
+    const raw =
+      typeof p.countryCode === "string"
+        ? p.countryCode.trim().toUpperCase()
+        : "";
+    const nextCode = /^[A-Z]{2}$/.test(raw) ? raw : "";
+    setCountryCode(nextCode);
+    setCountryOptions((prev) => ensureResidenceCountryOption(prev, nextCode));
+    setSocialMap(socialMapFromLinks(p.socialLinks));
     setIsPublic(Boolean(p.isPublic));
     setPendingImageFile(null);
+    setClearImage(false);
+    setCurrentImageUrl(
+      typeof p.imageUrl === "string" && p.imageUrl ? p.imageUrl : null,
+    );
     setFormOpen(true);
   }
 
@@ -121,17 +221,41 @@ export function OrganizerProfilesPanel() {
     if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
   }
 
+  async function deleteImage(profileId) {
+    if (!profileId) return;
+    const res = await adminFetch(
+      `${apiBaseBrowser()}/me/profiles/${encodeURIComponent(profileId)}/image`,
+      { method: "DELETE" },
+    );
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+  }
+
   async function submitForm(e) {
     e.preventDefault();
+    if (!canSubmit) return;
     setBusy(true);
     setError("");
     try {
+      /** @type {Record<string, unknown>} */
       const payload = {
         displayName: displayName.trim(),
         bio: bio.trim() || null,
         websiteUrl: websiteUrl.trim() || null,
+        publicEmail: publicEmail.trim() || null,
+        publicPhone: publicPhone.trim() || null,
+        city: city.trim() || null,
+        countryCode: countryCode.trim() || null,
+        socialLinks: socialLinksFromMap(socialMap),
         isPublic,
       };
+      if (formType === "organization") {
+        payload.organizationCategory = organizationCategory;
+      }
+      if (isEditing && slug.trim()) {
+        payload.slug = slug.trim().toLowerCase();
+      }
+
       let res;
       let savedId = editId;
       if (editId) {
@@ -157,6 +281,9 @@ export function OrganizerProfilesPanel() {
       if (!savedId && body?.profile?.id) {
         savedId = body.profile.id;
       }
+      if (clearImage && savedId && !pendingImageFile) {
+        await deleteImage(savedId);
+      }
       if (pendingImageFile && savedId) {
         await uploadImage(savedId, pendingImageFile);
       }
@@ -172,7 +299,7 @@ export function OrganizerProfilesPanel() {
   async function removeProfile(id) {
     if (
       !window.confirm(
-        "Supprimer ce profil ? Les événements liés resteront, sans organisateur.",
+        "Supprimer ce profil ? Les événements liés resteront (sans organisateur) ; leurs textes À propos / logo déjà enregistrés ne seront pas effacés. Les abonnements à ce profil seront retirés.",
       )
     ) {
       return;
@@ -233,8 +360,9 @@ export function OrganizerProfilesPanel() {
               lineHeight: 1.45,
             }}
           >
-            Particulier et organisations. Facultatif pour le live, requis pour
-            Découvrir. Le nom n’est jamais repris depuis l’e-mail.
+            Particulier (1 max) et organisations. Facultatif pour le live,
+            requis pour Découvrir. Coordonnées et ville/pays sont explicitement
+            publiques — distinctes du compte.
           </p>
         </div>
         {!formOpen ? (
@@ -282,6 +410,9 @@ export function OrganizerProfilesPanel() {
       >
         {profiles.map((p) => {
           const isOrg = p.type === "organization";
+          const catLabel =
+            p.organizationCategoryLabel ||
+            organizationCategoryLabel(p.organizationCategory);
           return (
             <li
               key={p.id}
@@ -353,7 +484,11 @@ export function OrganizerProfilesPanel() {
                       fontWeight: 650,
                     }}
                   >
-                    {isOrg ? "Organisation" : "Particulier"}
+                    {isOrg
+                      ? catLabel
+                        ? `Organisation · ${catLabel}`
+                        : "Organisation"
+                      : "Particulier"}
                     {" · "}
                     {p.isPublic ? "Public" : "Privé"}
                   </p>
@@ -456,7 +591,8 @@ export function OrganizerProfilesPanel() {
               }}
             >
               Type :{" "}
-              {formType === "organization" ? "Organisation" : "Particulier"}
+              {formType === "organization" ? "Organisation" : "Particulier"}{" "}
+              (non modifiable)
             </p>
           )}
 
@@ -472,6 +608,52 @@ export function OrganizerProfilesPanel() {
               autoComplete="organization"
             />
           </label>
+
+          {formType === "organization" ? (
+            <label style={labelStyle}>
+              Catégorie *
+              <select
+                style={inputStyle}
+                value={organizationCategory}
+                onChange={(e) => setOrganizationCategory(e.target.value)}
+                required
+              >
+                <option value="">— Choisir —</option>
+                {ORGANIZATION_CATEGORY_OPTIONS.map((o) => (
+                  <option key={o.key} value={o.key}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+
+          {isEditing ? (
+            <label style={labelStyle}>
+              Adresse du profil (slug)
+              <input
+                style={inputStyle}
+                value={slug}
+                onChange={(e) => setSlug(e.target.value)}
+                maxLength={64}
+                pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                placeholder="ex. studio-nord"
+                autoComplete="off"
+              />
+              <span
+                style={{
+                  display: "block",
+                  marginTop: "0.25rem",
+                  fontSize: "0.75rem",
+                  color: "#64748b",
+                  fontWeight: 600,
+                }}
+              >
+                Modifier avec précaution : l’ancienne URL reste accessible
+                (redirection). Les abonnements suivent le profil.
+              </span>
+            </label>
+          ) : null}
 
           <label style={labelStyle}>
             Présentation
@@ -495,8 +677,147 @@ export function OrganizerProfilesPanel() {
             />
           </label>
 
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: "0.55rem",
+            }}
+          >
+            <label style={labelStyle}>
+              E-mail public
+              <input
+                style={inputStyle}
+                value={publicEmail}
+                onChange={(e) => setPublicEmail(e.target.value)}
+                placeholder="Affiché sur le profil"
+                inputMode="email"
+                autoComplete="off"
+              />
+            </label>
+            <label style={labelStyle}>
+              Téléphone public
+              <input
+                style={inputStyle}
+                value={publicPhone}
+                onChange={(e) => setPublicPhone(e.target.value)}
+                placeholder="Affiché sur le profil"
+                inputMode="tel"
+                autoComplete="off"
+              />
+            </label>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: "0.55rem",
+            }}
+          >
+            <label style={labelStyle}>
+              Ville
+              <input
+                style={inputStyle}
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                maxLength={120}
+                placeholder="Ex. Lyon"
+                autoComplete="address-level2"
+              />
+            </label>
+            <label style={labelStyle}>
+              Pays
+              <select
+                style={inputStyle}
+                value={countryCode}
+                onChange={(e) => setCountryCode(e.target.value)}
+              >
+                <option value="">— Aucun —</option>
+                {countryOptions.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <fieldset
+            style={{
+              border: "1px solid #e2e8f0",
+              borderRadius: 10,
+              padding: "0.65rem 0.75rem",
+              margin: "0 0 0.75rem",
+            }}
+          >
+            <legend
+              style={{
+                fontSize: "0.82rem",
+                fontWeight: 800,
+                color: "#334155",
+                padding: "0 0.25rem",
+              }}
+            >
+              Réseaux sociaux
+            </legend>
+            <div style={{ display: "grid", gap: "0.45rem" }}>
+              {PROFILE_SOCIAL_NETWORKS.map((n) => (
+                <label key={n.key} style={{ ...labelStyle, marginBottom: 0 }}>
+                  {n.label}
+                  <input
+                    style={inputStyle}
+                    value={socialMap[n.key] || ""}
+                    onChange={(e) =>
+                      setSocialMap((prev) => ({
+                        ...prev,
+                        [n.key]: e.target.value,
+                      }))
+                    }
+                    placeholder="https://"
+                    inputMode="url"
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
           <label style={labelStyle}>
             {imageLabel}
+            {currentImageUrl && !clearImage && !pendingImageFile ? (
+              <span
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.55rem",
+                  marginTop: "0.35rem",
+                }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={currentImageUrl}
+                  alt=""
+                  width={48}
+                  height={48}
+                  style={{
+                    borderRadius: formType === "organization" ? 10 : "50%",
+                    objectFit: "cover",
+                    background: "#e2e8f0",
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setClearImage(true);
+                    setPendingImageFile(null);
+                  }}
+                  style={{ ...btnGhost, color: "#b91c1c", borderColor: "#fecaca" }}
+                >
+                  Supprimer l’image
+                </button>
+              </span>
+            ) : null}
             <input
               type="file"
               accept="image/*"
@@ -504,6 +825,7 @@ export function OrganizerProfilesPanel() {
               onChange={(ev) => {
                 const f = ev.target.files?.[0] || null;
                 setPendingImageFile(f);
+                if (f) setClearImage(false);
               }}
               style={{
                 display: "block",
@@ -523,7 +845,19 @@ export function OrganizerProfilesPanel() {
               >
                 Fichier sélectionné : {pendingImageFile.name}
               </span>
-            ) : isEditing ? (
+            ) : clearImage ? (
+              <span
+                style={{
+                  display: "block",
+                  marginTop: "0.25rem",
+                  fontSize: "0.78rem",
+                  color: "#b45309",
+                  fontWeight: 600,
+                }}
+              >
+                L’image sera supprimée à l’enregistrement.
+              </span>
+            ) : isEditing && currentImageUrl ? (
               <span
                 style={{
                   display: "block",
@@ -574,11 +908,11 @@ export function OrganizerProfilesPanel() {
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
             <button
               type="submit"
-              disabled={busy || !displayName.trim()}
+              disabled={busy || !canSubmit}
               style={{
                 ...btnPrimary,
-                opacity: busy || !displayName.trim() ? 0.65 : 1,
-                cursor: busy || !displayName.trim() ? "not-allowed" : "pointer",
+                opacity: busy || !canSubmit ? 0.65 : 1,
+                cursor: busy || !canSubmit ? "not-allowed" : "pointer",
               }}
             >
               {isEditing ? "Enregistrer" : "Créer"}
