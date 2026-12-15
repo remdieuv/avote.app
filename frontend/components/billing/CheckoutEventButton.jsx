@@ -1,7 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import {
+  buildCheckoutLoginHref,
+  consumeCheckoutAuthIntent,
+  resolveCheckoutResumeForPack,
+  saveCheckoutAuthIntent,
+} from "@/lib/checkoutAuthIntent";
 import { parseParticipantPackSize } from "@/lib/participantPacks";
 import {
   CHECKOUT_QTY_MAX,
@@ -13,6 +20,7 @@ import {
 
 /**
  * Achat activations (qty ≥ 1). Prix unitaire = catalogue API (centimes).
+ * Visiteur non connecté / session expirée → login (pack+qty conservés).
  * @param {{
  *   label: string;
  *   loadingLabel?: string;
@@ -34,10 +42,12 @@ export function CheckoutEventButton({
   style,
   className,
 }) {
+  const pathname = usePathname() || "/pricing";
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [quantity, setQuantity] = useState(CHECKOUT_QTY_MIN);
   const pack = parseParticipantPackSize(packProp);
+  const resumeDoneRef = useRef(false);
 
   const unitCents = useMemo(() => {
     const n = Math.trunc(Number(unitCentsProp));
@@ -50,13 +60,26 @@ export function CheckoutEventButton({
     (unitCents > 0 ? formatEurosFromCents(unitCents) : "");
   const totalLabel = unitCents > 0 ? formatEurosFromCents(totalCents) : "";
 
-  async function handleClick() {
-    if (loading) return;
-    if (!pack) {
-      setError("Pack invalide.");
-      return;
-    }
-    const qty = clampCheckoutQuantity(quantity);
+  function redirectToLogin(qty) {
+    const returnPath = pathname.startsWith("/admin/account")
+      ? "/admin/account/activations"
+      : pathname.startsWith("/pricing")
+        ? "/pricing"
+        : pathname || "/pricing";
+    saveCheckoutAuthIntent({
+      pack,
+      quantity: qty,
+      returnPath,
+    });
+    window.location.href = buildCheckoutLoginHref({
+      pack,
+      quantity: qty,
+      returnPath,
+    });
+  }
+
+  async function startCheckout(qty) {
+    if (loading || !pack) return;
     setLoading(true);
     setError("");
     try {
@@ -69,7 +92,16 @@ export function CheckoutEventButton({
         },
       );
       const body = await res.json().catch(() => ({}));
-      if (res.status === 503 && body?.error === "STRIPE_PRICE_MISSING") {
+      if (res.status === 401) {
+        // Non connecté ou session expirée → connexion / création compte.
+        redirectToLogin(qty);
+        return;
+      }
+      if (
+        res.status === 503 &&
+        (body?.error === "STRIPE_PRICE_MISSING" ||
+          body?.error === "OFFER_PRICE_MISSING")
+      ) {
         throw new Error("PRICE_MISSING");
       }
       if (res.status === 400 && body?.error === "INVALID_QUANTITY") {
@@ -96,6 +128,34 @@ export function CheckoutEventButton({
       setLoading(false);
     }
   }
+
+  async function handleClick() {
+    if (loading) return;
+    if (!pack) {
+      setError("Pack invalide.");
+      return;
+    }
+    await startCheckout(clampCheckoutQuantity(quantity));
+  }
+
+  useEffect(() => {
+    if (!pack || resumeDoneRef.current || typeof window === "undefined") return;
+    const searchParams = new URLSearchParams(window.location.search);
+    const resume = resolveCheckoutResumeForPack({
+      pack,
+      searchParams,
+      consumeStorage: false,
+    });
+    if (!resume) return;
+    resumeDoneRef.current = true;
+    setQuantity(resume.quantity);
+    if (resume.autoBuy) {
+      consumeCheckoutAuthIntent();
+      void startCheckout(resume.quantity);
+    }
+    // one-shot reprise post-login (pack+qty)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pack]);
 
   function bump(delta) {
     setQuantity((q) => clampCheckoutQuantity(q + delta));
