@@ -40,8 +40,7 @@ const inputStyle = {
  *   }>;
  *   eventTemplateId?: string;
  *   onEventTemplateChange?: (templateId: string) => void;
- *   /** Lot 3 bis — false si le bloc orga/modèle est rendu ailleurs (création). */
- *   includeOrganizerTemplate?: boolean;
+ *   includeOrganizerTemplate?: boolean; // Lot 3 bis : false si rendu ailleurs (création)
  *   disabled?: boolean;
  *   idPrefix?: string;
  *   compact?: boolean;
