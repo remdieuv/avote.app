@@ -46,6 +46,7 @@ import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
  *   formatDate: (iso: string | undefined, fallback?: string | null) => string;
  *   actionBusy?: boolean;
  *   onDuplicate?: (eventId: string) => void;
+ *   onSaveAsTemplate?: (eventId: string) => void;
  *   onDelete?: (eventId: string) => void;
  *   onRename?: (eventId: string, title: string) => Promise<void>;
  *   organizerProfiles?: Array<{ id?: string; isPublic?: boolean } | null> | null;
@@ -60,6 +61,7 @@ export function EventDashboardCard({
   formatDate,
   actionBusy = false,
   onDuplicate,
+  onSaveAsTemplate,
   onDelete,
   onRename,
   organizerProfiles = null,
@@ -1020,6 +1022,25 @@ export function EventDashboardCard({
               >
                 {actionBusy ? "..." : "Dupliquer"}
               </button>
+              {typeof onSaveAsTemplate === "function" ? (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => onSaveAsTemplate(ev.id)}
+                  style={{
+                    padding: "0.5rem 0.75rem",
+                    fontSize: "0.8rem",
+                    fontWeight: 700,
+                    borderRadius: "9px",
+                    border: "1px solid #ddd6fe",
+                    background: "#f5f3ff",
+                    color: actionBusy ? "#c4b5fd" : "#5b21b6",
+                    cursor: actionBusy ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {actionBusy ? "..." : "En modèle"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 disabled={actionBusy}
@@ -1033,6 +1054,7 @@ export function EventDashboardCard({
                   background: "#fff5f5",
                   color: actionBusy ? "#fda4af" : "#b91c1c",
                   cursor: actionBusy ? "not-allowed" : "pointer",
+                  gridColumn: typeof onSaveAsTemplate === "function" ? "1 / -1" : undefined,
                 }}
               >
                 {actionBusy ? "..." : "Supprimer"}

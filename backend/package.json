@@ -26,6 +26,7 @@
     "test:organizer-profiles": "node scripts/test-organizer-profiles.mjs",
     "test:organizer-profiles-lot2": "node scripts/test-organizer-profiles-lot2.mjs",
     "test:organizer-profiles-lot2-db": "node scripts/test-organizer-profiles-lot2-db.mjs",
+    "test:event-templates-lot3": "node scripts/test-event-templates-lot3.mjs",
     "test:favorites-follows": "node scripts/test-favorites-follows.mjs",
     "test:event-invites": "node scripts/test-event-invites.mjs",
     "test:public-test-participation": "node scripts/test-public-test-participation.mjs",

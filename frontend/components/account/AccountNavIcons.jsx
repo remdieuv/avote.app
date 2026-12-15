@@ -83,11 +83,22 @@ export function IconAccountFollowing({ size = 18 }) {
   );
 }
 
+export function IconAccountTemplates({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <rect x="4" y="3.5" width="11" height="14" rx="1.8" {...stroke} />
+      <path d="M15 7.5h5v12.2a1.8 1.8 0 0 1-1.8 1.8H9" {...stroke} />
+      <path d="M7 8h5M7 11.5h5M7 15h3.5" {...stroke} />
+    </Svg>
+  );
+}
+
 /** @type {Record<string, (p: { size?: number }) => import("react").ReactNode>} */
 export const ACCOUNT_NAV_ICON_MAP = Object.freeze({
   overview: IconAccountOverview,
   info: IconAccountInfo,
   profiles: IconAccountProfiles,
+  templates: IconAccountTemplates,
   activations: IconAccountActivations,
   purchases: IconAccountPurchases,
   security: IconAccountSecurity,

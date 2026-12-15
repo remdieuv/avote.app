@@ -1,6 +1,6 @@
 /**
  * V1A Lot 1 / 1 bis — navigation espace personnel (/admin/account).
- * Uniquement sections opérationnelles existantes (pas d’aide/RGPD/modèles/factures PDF).
+ * Sections opérationnelles de l’espace personnel (V1A).
  */
 
 /** @typedef {{ id: string; href: string; label: string; match?: "exact" | "prefix"; iconId: string }} AccountNavItem */
@@ -27,6 +27,13 @@ export const ACCOUNT_NAV_ITEMS = Object.freeze([
     label: "Mes profils organisateurs",
     match: "prefix",
     iconId: "profiles",
+  },
+  {
+    id: "templates",
+    href: "/admin/account/templates",
+    label: "Mes modèles d’événements",
+    match: "prefix",
+    iconId: "templates",
   },
   {
     id: "activations",
@@ -68,6 +75,11 @@ export const ACCOUNT_HEADER_MENU_ITEMS = Object.freeze([
     href: "/admin/account/profiles",
     label: "Mes profils organisateurs",
     iconId: "profiles",
+  },
+  {
+    href: "/admin/account/templates",
+    label: "Mes modèles d’événements",
+    iconId: "templates",
   },
   {
     href: "/admin/account/activations",

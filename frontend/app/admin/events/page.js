@@ -385,6 +385,44 @@ function AdminEventsPageInner() {
     [load],
   );
 
+  const saveEventAsTemplate = useCallback(
+    async (eventId) => {
+      if (!eventId) return;
+      const name = window.prompt(
+        "Nom du modèle (laisser vide pour un nom automatique) :",
+        "",
+      );
+      if (name === null) return;
+      setActionEventId(eventId);
+      setFetchError(null);
+      try {
+        const res = await adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/save-as-template`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...(String(name || "").trim()
+                ? { name: String(name).trim() }
+                : {}),
+            }),
+          },
+        );
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(mapApiError(body, res.status));
+        }
+        setToastMsg("Modèle enregistré");
+        window.setTimeout(() => setToastMsg(null), 2600);
+      } catch (e) {
+        setFetchError(e?.message || "Enregistrement du modèle impossible.");
+      } finally {
+        setActionEventId(null);
+      }
+    },
+    [],
+  );
+
   const renameEvent = useCallback(async (eventId, title) => {
     const trimmed = String(title ?? "").trim();
     if (!eventId) {
@@ -935,6 +973,7 @@ function AdminEventsPageInner() {
                   formatDate={formatEventDate}
                   actionBusy={actionEventId === ev.id}
                   onDuplicate={duplicateEvent}
+                  onSaveAsTemplate={saveEventAsTemplate}
                   onDelete={deleteEvent}
                   onRename={renameEvent}
                   organizerProfiles={organizerProfiles}

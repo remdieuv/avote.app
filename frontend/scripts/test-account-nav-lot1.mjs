@@ -28,6 +28,7 @@ test("menu header : libellés exacts, following, pas d’aide", () => {
   assert.deepEqual(labels, [
     "Mon espace personnel",
     "Mes profils organisateurs",
+    "Mes modèles d’événements",
     "Mes activations",
     "Achats et factures",
     "Connexion et sécurité",

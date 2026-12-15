@@ -152,6 +152,12 @@ const {
   parseDiscoverOffset,
 } = require("./lib/discoverEvents");
 const {
+  sanitizeTemplateSettings,
+  extractSettingsFromEvent,
+  settingsToEventCreateData,
+  mapEventTemplateJson,
+} = require("./lib/eventTemplates");
+const {
   PROFILE_TYPES,
   parseProfileType,
   normalizeDisplayName,
@@ -3843,6 +3849,299 @@ app.delete("/me/profiles/:profileId/image", requireAuth, async (req, res) => {
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
+
+const eventTemplateListInclude = {
+  organizerProfile: {
+    select: {
+      id: true,
+      displayName: true,
+      type: true,
+      isPublic: true,
+    },
+  },
+};
+
+/** V1A Lot 3 — liste des modèles d’événements du compte. */
+app.get("/me/event-templates", requireAuth, async (req, res) => {
+  try {
+    const rows = await prisma.eventTemplate.findMany({
+      where: { ownerUserId: req.userId },
+      include: eventTemplateListInclude,
+      orderBy: [{ updatedAt: "desc" }],
+    });
+    return res.json({
+      templates: rows.map((r) =>
+        mapEventTemplateJson(r, { includeSettings: false }),
+      ),
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/** V1A Lot 3 — détail d’un modèle (settings inclus). */
+app.get("/me/event-templates/:templateId", requireAuth, async (req, res) => {
+  try {
+    const templateId = String(req.params.templateId || "").trim();
+    const row = await prisma.eventTemplate.findFirst({
+      where: { id: templateId, ownerUserId: req.userId },
+      include: eventTemplateListInclude,
+    });
+    if (!row) {
+      return res.status(404).json({ error: "Modèle introuvable." });
+    }
+    return res.json({ template: mapEventTemplateJson(row) });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * @param {string} userId
+ * @param {unknown} rawProfileId
+ */
+async function resolveOwnedProfileIdOrNull(userId, rawProfileId) {
+  if (rawProfileId == null || rawProfileId === "") return { ok: true, id: null };
+  if (typeof rawProfileId !== "string") {
+    return { ok: false, status: 400, error: "organizerProfileId invalide." };
+  }
+  const id = rawProfileId.trim();
+  if (!id) return { ok: true, id: null };
+  const profile = await prisma.organizerProfile.findFirst({
+    where: { id, ownerUserId: userId },
+    select: { id: true },
+  });
+  if (!profile) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Profil organisateur introuvable ou non autorisé.",
+    };
+  }
+  return { ok: true, id: profile.id };
+}
+
+/** V1A Lot 3 — créer un modèle. */
+app.post("/me/event-templates", requireAuth, async (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const name =
+      typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
+    if (!name) {
+      return res.status(400).json({ error: "Le nom du modèle est requis." });
+    }
+    const profileRes = await resolveOwnedProfileIdOrNull(
+      req.userId,
+      body.organizerProfileId,
+    );
+    if (!profileRes.ok) {
+      return res.status(profileRes.status).json({ error: profileRes.error });
+    }
+    const settings = sanitizeTemplateSettings(body.settings);
+    const isDefault = Boolean(body.isDefault);
+    const created = await prisma.$transaction(async (tx) => {
+      const row = await tx.eventTemplate.create({
+        data: {
+          ownerUserId: req.userId,
+          name,
+          organizerProfileId: profileRes.id,
+          isDefault,
+          settings,
+        },
+        include: eventTemplateListInclude,
+      });
+      if (isDefault) {
+        await clearOtherDefaultTemplates(
+          tx,
+          req.userId,
+          profileRes.id,
+          row.id,
+        );
+      }
+      return row;
+    });
+    return res.status(201).json({ template: mapEventTemplateJson(created) });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/** V1A Lot 3 — modifier un modèle. */
+app.patch("/me/event-templates/:templateId", requireAuth, async (req, res) => {
+  try {
+    const templateId = String(req.params.templateId || "").trim();
+    const existing = await prisma.eventTemplate.findFirst({
+      where: { id: templateId, ownerUserId: req.userId },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: "Modèle introuvable." });
+    }
+    const body = req.body ?? {};
+    /** @type {Record<string, unknown>} */
+    const data = {};
+    if (typeof body.name === "string") {
+      const name = body.name.trim().slice(0, 120);
+      if (!name) {
+        return res.status(400).json({ error: "Le nom du modèle est requis." });
+      }
+      data.name = name;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "organizerProfileId")) {
+      const profileRes = await resolveOwnedProfileIdOrNull(
+        req.userId,
+        body.organizerProfileId,
+      );
+      if (!profileRes.ok) {
+        return res.status(profileRes.status).json({ error: profileRes.error });
+      }
+      data.organizerProfileId = profileRes.id;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "settings")) {
+      data.settings = sanitizeTemplateSettings(body.settings);
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "isDefault")) {
+      data.isDefault = Boolean(body.isDefault);
+    }
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.eventTemplate.update({
+        where: { id: existing.id },
+        data,
+        include: eventTemplateListInclude,
+      });
+      if (row.isDefault) {
+        await clearOtherDefaultTemplates(
+          tx,
+          req.userId,
+          row.organizerProfileId,
+          row.id,
+        );
+      }
+      return row;
+    });
+    return res.json({ template: mapEventTemplateJson(updated) });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/** V1A Lot 3 — dupliquer un modèle. */
+app.post(
+  "/me/event-templates/:templateId/duplicate",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const templateId = String(req.params.templateId || "").trim();
+      const existing = await prisma.eventTemplate.findFirst({
+        where: { id: templateId, ownerUserId: req.userId },
+      });
+      if (!existing) {
+        return res.status(404).json({ error: "Modèle introuvable." });
+      }
+      const baseName = String(existing.name || "Modèle").slice(0, 100);
+      const created = await prisma.eventTemplate.create({
+        data: {
+          ownerUserId: req.userId,
+          name: `${baseName} (copie)`,
+          organizerProfileId: existing.organizerProfileId,
+          isDefault: false,
+          settings: sanitizeTemplateSettings(existing.settings),
+        },
+        include: eventTemplateListInclude,
+      });
+      return res.status(201).json({ template: mapEventTemplateJson(created) });
+    } catch (e) {
+      console.error(e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+/** V1A Lot 3 — supprimer un modèle (n’affecte aucun événement). */
+app.delete("/me/event-templates/:templateId", requireAuth, async (req, res) => {
+  try {
+    const templateId = String(req.params.templateId || "").trim();
+    const existing = await prisma.eventTemplate.findFirst({
+      where: { id: templateId, ownerUserId: req.userId },
+      select: { id: true },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: "Modèle introuvable." });
+    }
+    await prisma.eventTemplate.delete({ where: { id: existing.id } });
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/** V1A Lot 3 — enregistrer un événement existant comme modèle. */
+app.post(
+  "/events/:eventId/save-as-template",
+  requireAuth,
+  async (req, res) => {
+    try {
+      const { eventId } = req.params;
+      const owned = await assertEventOwnedBy(eventId, req.userId);
+      if (!owned.ok) {
+        return res.status(owned.status).json({ error: "Événement introuvable." });
+      }
+      const source = await prisma.event.findUnique({ where: { id: eventId } });
+      if (!source) {
+        return res.status(404).json({ error: "Événement introuvable." });
+      }
+      const body = req.body ?? {};
+      const nameRaw =
+        typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
+      const name =
+        nameRaw ||
+        `Modèle — ${String(source.title || "Événement").slice(0, 80)}`;
+      let profileId = source.organizerProfileId || null;
+      if (Object.prototype.hasOwnProperty.call(body, "organizerProfileId")) {
+        const profileRes = await resolveOwnedProfileIdOrNull(
+          req.userId,
+          body.organizerProfileId,
+        );
+        if (!profileRes.ok) {
+          return res.status(profileRes.status).json({ error: profileRes.error });
+        }
+        profileId = profileRes.id;
+      } else if (profileId) {
+        const ownedProfile = await prisma.organizerProfile.findFirst({
+          where: { id: profileId, ownerUserId: req.userId },
+          select: { id: true },
+        });
+        if (!ownedProfile) profileId = null;
+      }
+      const settings = extractSettingsFromEvent(source);
+      const isDefault = Boolean(body.isDefault);
+      const created = await prisma.$transaction(async (tx) => {
+        const row = await tx.eventTemplate.create({
+          data: {
+            ownerUserId: req.userId,
+            name,
+            organizerProfileId: profileId,
+            isDefault,
+            settings,
+          },
+          include: eventTemplateListInclude,
+        });
+        if (isDefault) {
+          await clearOtherDefaultTemplates(tx, req.userId, profileId, row.id);
+        }
+        return row;
+      });
+      return res.status(201).json({ template: mapEventTemplateJson(created) });
+    } catch (e) {
+      console.error("events/:eventId/save-as-template", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
 
 /**
  * Lot D/E / Lot 2 — page publique organisateur (slug courant ou alias).
@@ -11791,7 +12090,18 @@ function extraireDescriptionCreation(body) {
  *   | { ok: false; status: number; error: string; code: string }
  * >}
  */
-async function resolveOrganizerSnapshotForEventCreate(db, userId, rawOrgId) {
+/**
+ * @param {import("@prisma/client").PrismaClient | import("@prisma/client").Prisma.TransactionClient} db
+ * @param {string} userId
+ * @param {unknown} rawOrgId
+ * @param {Record<string, unknown> | null} [baseline] champs déjà posés (ex. modèle) pour onlyEmpty
+ */
+async function resolveOrganizerSnapshotForEventCreate(
+  db,
+  userId,
+  rawOrgId,
+  baseline = null,
+) {
   if (rawOrgId == null || rawOrgId === "") {
     return { ok: true, data: {} };
   }
@@ -11816,20 +12126,20 @@ async function resolveOrganizerSnapshotForEventCreate(db, userId, rawOrgId) {
       code: "ORGANIZER_PROFILE_FORBIDDEN",
     };
   }
-  const snap = buildEventAboutSnapshotFromProfile(
-    profile,
-    {
-      aboutOrganizerName: null,
-      aboutBio: null,
-      aboutWebsite: null,
-      aboutEmail: null,
-      aboutPhone: null,
-      aboutSocialLinks: null,
-      logoUrl: null,
-      miniSiteTabAbout: false,
-    },
-    { onlyEmpty: true },
-  );
+  const base = {
+    aboutOrganizerName: null,
+    aboutBio: null,
+    aboutWebsite: null,
+    aboutEmail: null,
+    aboutPhone: null,
+    aboutSocialLinks: null,
+    logoUrl: null,
+    miniSiteTabAbout: false,
+    ...(baseline && typeof baseline === "object" ? baseline : {}),
+  };
+  const snap = buildEventAboutSnapshotFromProfile(profile, base, {
+    onlyEmpty: true,
+  });
   return {
     ok: true,
     data: {
@@ -11837,6 +12147,64 @@ async function resolveOrganizerSnapshotForEventCreate(db, userId, rawOrgId) {
       ...snap,
     },
   };
+}
+
+/**
+ * Charge un modèle appartenant à l’utilisateur (création d’événement).
+ * @param {import("@prisma/client").PrismaClient} db
+ * @param {string} userId
+ * @param {unknown} rawTemplateId
+ */
+async function resolveEventTemplateForEventCreate(db, userId, rawTemplateId) {
+  if (rawTemplateId == null || rawTemplateId === "") {
+    return { ok: true, settings: {} };
+  }
+  if (typeof rawTemplateId !== "string") {
+    return {
+      ok: false,
+      status: 400,
+      error: "eventTemplateId invalide.",
+      code: "INVALID_EVENT_TEMPLATE",
+    };
+  }
+  const id = rawTemplateId.trim();
+  if (!id) return { ok: true, settings: {} };
+  const row = await db.eventTemplate.findFirst({
+    where: { id, ownerUserId: userId },
+  });
+  if (!row) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Modèle introuvable ou non autorisé.",
+      code: "EVENT_TEMPLATE_FORBIDDEN",
+    };
+  }
+  return { ok: true, settings: settingsToEventCreateData(row.settings) };
+}
+
+/**
+ * Assurer au plus un isDefault par (owner, organizerProfileId).
+ * @param {import("@prisma/client").PrismaClient | import("@prisma/client").Prisma.TransactionClient} db
+ * @param {string} ownerUserId
+ * @param {string | null} organizerProfileId
+ * @param {string} keepId
+ */
+async function clearOtherDefaultTemplates(
+  db,
+  ownerUserId,
+  organizerProfileId,
+  keepId,
+) {
+  await db.eventTemplate.updateMany({
+    where: {
+      ownerUserId,
+      organizerProfileId: organizerProfileId || null,
+      isDefault: true,
+      NOT: { id: keepId },
+    },
+    data: { isDefault: false },
+  });
 }
 
 app.post("/polls", requireAuth, async (req, res) => {
@@ -11857,10 +12225,22 @@ app.post("/polls", requireAuth, async (req, res) => {
       }
 
       const descriptionInit = extraireDescriptionCreation(body);
+      const tplSnap = await resolveEventTemplateForEventCreate(
+        prisma,
+        userId,
+        body.eventTemplateId,
+      );
+      if (!tplSnap.ok) {
+        return res.status(tplSnap.status).json({
+          error: tplSnap.error,
+          code: tplSnap.code,
+        });
+      }
       const orgSnap = await resolveOrganizerSnapshotForEventCreate(
         prisma,
         userId,
         body.organizerProfileId,
+        tplSnap.settings,
       );
       if (!orgSnap.ok) {
         return res.status(orgSnap.status).json({
@@ -11965,8 +12345,12 @@ app.post("/polls", requireAuth, async (req, res) => {
             displayState: "WAITING",
             autoReveal: true,
             autoRevealDelaySec: 5,
-            /** Lot 2 — profil + snapshot À propos uniquement ici (création). */
+            /** Lot 3 — instantané modèle (indépendant ensuite). */
+            ...tplSnap.settings,
+            /** Lot 2 — profil + snapshot À propos (onlyEmpty après modèle). */
             ...orgSnap.data,
+            /** Titre/description saisis priment sur le modèle. */
+            ...(descriptionInit != null ? { description: descriptionInit } : {}),
           },
         });
 
@@ -12096,10 +12480,22 @@ app.post("/polls", requireAuth, async (req, res) => {
 
     const slug = await slugEvenementUnique();
     const descriptionInit = extraireDescriptionCreation(body);
+    const tplSnapLegacy = await resolveEventTemplateForEventCreate(
+      prisma,
+      userId,
+      body.eventTemplateId,
+    );
+    if (!tplSnapLegacy.ok) {
+      return res.status(tplSnapLegacy.status).json({
+        error: tplSnapLegacy.error,
+        code: tplSnapLegacy.code,
+      });
+    }
     const orgSnapLegacy = await resolveOrganizerSnapshotForEventCreate(
       prisma,
       userId,
       body.organizerProfileId,
+      tplSnapLegacy.settings,
     );
     if (!orgSnapLegacy.ok) {
       return res.status(orgSnapLegacy.status).json({
@@ -12125,8 +12521,11 @@ app.post("/polls", requireAuth, async (req, res) => {
           displayState: "WAITING",
           autoReveal: true,
           autoRevealDelaySec: 5,
-          /** Lot 2 — profil + snapshot À propos uniquement ici (création). */
+          /** Lot 3 — instantané modèle. */
+          ...tplSnapLegacy.settings,
+          /** Lot 2 — profil + snapshot À propos (onlyEmpty après modèle). */
           ...orgSnapLegacy.data,
+          ...(descriptionInit != null ? { description: descriptionInit } : {}),
         },
       });
 
