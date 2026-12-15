@@ -40,6 +40,7 @@ const inputStyle = {
  *   }>;
  *   eventTemplateId?: string;
  *   onEventTemplateChange?: (templateId: string) => void;
+ *   includeOrganizerTemplate?: boolean; // Lot 3 bis : false si rendu ailleurs (création)
  *   disabled?: boolean;
  *   idPrefix?: string;
  *   compact?: boolean;
@@ -53,6 +54,7 @@ export function EventStructuredInfoFields({
   templates = [],
   eventTemplateId = "",
   onEventTemplateChange,
+  includeOrganizerTemplate = true,
   disabled = false,
   idPrefix = "ev-meta",
   compact = false,
@@ -172,54 +174,57 @@ export function EventStructuredInfoFields({
         </div>
       </div>
 
-      <div>
-        <label style={labelStyle} htmlFor={`${idPrefix}-organizer`}>
-          Profil organisateur
-        </label>
-        <select
-          id={`${idPrefix}-organizer`}
-          value={v.organizerProfileId}
-          disabled={disabled}
-          onChange={(e) => {
-            const nextOrg = e.target.value;
-            patch({ organizerProfileId: nextOrg });
-            if (typeof onEventTemplateChange === "function") {
-              const def = templates.find(
-                (t) =>
-                  Boolean(t.isDefault) &&
-                  (t.organizerProfileId || "") === nextOrg,
-              );
-              onEventTemplateChange(def?.id || "");
-            }
-          }}
-          style={inputStyle}
-        >
-          <option value="">— Aucun (OK pour live privé) —</option>
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.displayName || p.id}
-              {p.type === "organization" ? " (orga)" : " (perso)"}
-              {p.isPublic ? "" : " · non public"}
-            </option>
-          ))}
-        </select>
-        <p
-          style={{
-            margin: "0.32rem 0 0",
-            fontSize: "0.72rem",
-            color: "#64748b",
-            lineHeight: 1.4,
-          }}
-        >
-          Facultatif. Affiché sur la page de l’événement et dans « Les
-          événements » si le profil est public. Le préremplissage mini-site
-          (nom, logo, présentation, site, coordonnées, réseaux) n’a lieu qu’à
-          la création de l’événement ; l’édition ne remplit jamais
-          rétroactivement les champs, même vides.
-        </p>
-      </div>
+      {includeOrganizerTemplate ? (
+        <div>
+          <label style={labelStyle} htmlFor={`${idPrefix}-organizer`}>
+            Profil organisateur
+          </label>
+          <select
+            id={`${idPrefix}-organizer`}
+            value={v.organizerProfileId}
+            disabled={disabled}
+            onChange={(e) => {
+              const nextOrg = e.target.value;
+              patch({ organizerProfileId: nextOrg });
+              if (typeof onEventTemplateChange === "function") {
+                const def = templates.find(
+                  (t) =>
+                    Boolean(t.isDefault) &&
+                    (t.organizerProfileId || "") === nextOrg,
+                );
+                onEventTemplateChange(def?.id || "");
+              }
+            }}
+            style={inputStyle}
+          >
+            <option value="">— Aucun (OK pour live privé) —</option>
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.displayName || p.id}
+                {p.type === "organization" ? " (orga)" : " (perso)"}
+                {p.isPublic ? "" : " · non public"}
+              </option>
+            ))}
+          </select>
+          <p
+            style={{
+              margin: "0.32rem 0 0",
+              fontSize: "0.72rem",
+              color: "#64748b",
+              lineHeight: 1.4,
+            }}
+          >
+            Facultatif. Affiché sur la page de l’événement et dans « Les
+            événements » si le profil est public. Le préremplissage mini-site
+            (nom, logo, présentation, site, coordonnées, réseaux) n’a lieu qu’à
+            la création de l’événement ; l’édition ne remplit jamais
+            rétroactivement les champs, même vides.
+          </p>
+        </div>
+      ) : null}
 
-      {typeof onEventTemplateChange === "function" ? (
+      {includeOrganizerTemplate &&
+      typeof onEventTemplateChange === "function" ? (
         <div>
           <label style={labelStyle} htmlFor={`${idPrefix}-template`}>
             Modèle d’événement

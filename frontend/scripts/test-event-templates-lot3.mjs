@@ -67,7 +67,7 @@ test("page + panel + icône présents", () => {
 
 test("création événement : sélection modèle + défaut profil", () => {
   const fields = fs.readFileSync(
-    path.join(root, "components/admin/EventStructuredInfoFields.jsx"),
+    path.join(root, "components/admin/EventOrganizerTemplateFields.jsx"),
     "utf8",
   );
   assert.match(fields, /compatibleTemplates/);
@@ -80,6 +80,7 @@ test("création événement : sélection modèle + défaut profil", () => {
   );
   assert.match(createPage, /eventTemplateId:\s*createEventTemplateId/);
   assert.match(createPage, /setEventTemplates/);
+  assert.match(createPage, /EventOrganizerTemplateFields/);
 });
 
 test("Mes événements : enregistrer comme modèle", () => {
@@ -88,7 +89,9 @@ test("Mes événements : enregistrer comme modèle", () => {
     "utf8",
   );
   assert.match(events, /save-as-template/);
-  assert.match(events, /onSaveAsTemplate=\{saveEventAsTemplate\}/);
+  assert.match(events, /onSaveAsTemplate=\{openSaveAsTemplate\}/);
+  assert.match(events, /SaveEventAsTemplateModal/);
+  assert.doesNotMatch(events, /window\.prompt/);
 
   const card = fs.readFileSync(
     path.join(root, "components/admin/EventDashboardCard.jsx"),

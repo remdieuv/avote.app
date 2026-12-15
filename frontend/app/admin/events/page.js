@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AdminEventsToolbar } from "@/components/admin/AdminEventsToolbar";
 import { EventDashboardCard } from "@/components/admin/EventDashboardCard";
+import { SaveEventAsTemplateModal } from "@/components/admin/SaveEventAsTemplateModal";
 import { DiscoverEventCard } from "@/components/discover/DiscoverEventCard";
 import { adminContentShellStyle } from "@/lib/adminLayout";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
@@ -160,6 +161,10 @@ function AdminEventsPageInner() {
   const [sortMode, setSortMode] = useState(initial.sort);
   const [actionEventId, setActionEventId] = useState(null);
   const [toastMsg, setToastMsg] = useState(null);
+  /** @type {[null | { eventId: string; eventTitle: string }, Function]} */
+  const [saveTemplateModal, setSaveTemplateModal] = useState(null);
+  const [saveTemplateBusy, setSaveTemplateBusy] = useState(false);
+  const [saveTemplateError, setSaveTemplateError] = useState("");
   const skipUrlWriteRef = useRef(true);
   const lastWrittenHrefRef = useRef(
     mesEventsHrefFromParams(
@@ -385,42 +390,54 @@ function AdminEventsPageInner() {
     [load],
   );
 
-  const saveEventAsTemplate = useCallback(
-    async (eventId) => {
+  const openSaveAsTemplate = useCallback(
+    (eventId) => {
       if (!eventId) return;
-      const name = window.prompt(
-        "Nom du modèle (laisser vide pour un nom automatique) :",
-        "",
-      );
-      if (name === null) return;
+      const ev = rows.find((r) => String(r.id) === String(eventId));
+      setSaveTemplateError("");
+      setSaveTemplateModal({
+        eventId: String(eventId),
+        eventTitle: typeof ev?.title === "string" ? ev.title : "",
+      });
+    },
+    [rows],
+  );
+
+  const confirmSaveAsTemplate = useCallback(
+    async (name) => {
+      const eventId = saveTemplateModal?.eventId;
+      if (!eventId) return;
+      const trimmed = String(name || "").trim();
+      if (!trimmed) return;
+      setSaveTemplateBusy(true);
+      setSaveTemplateError("");
       setActionEventId(eventId);
-      setFetchError(null);
       try {
         const res = await adminFetch(
           `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/save-as-template`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ...(String(name || "").trim()
-                ? { name: String(name).trim() }
-                : {}),
-            }),
+            body: JSON.stringify({ name: trimmed }),
           },
         );
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(mapApiError(body, res.status));
         }
+        setSaveTemplateModal(null);
         setToastMsg("Modèle enregistré");
         window.setTimeout(() => setToastMsg(null), 2600);
       } catch (e) {
-        setFetchError(e?.message || "Enregistrement du modèle impossible.");
+        setSaveTemplateError(
+          e?.message || "Enregistrement du modèle impossible.",
+        );
       } finally {
+        setSaveTemplateBusy(false);
         setActionEventId(null);
       }
     },
-    [],
+    [saveTemplateModal],
   );
 
   const renameEvent = useCallback(async (eventId, title) => {
@@ -973,7 +990,7 @@ function AdminEventsPageInner() {
                   formatDate={formatEventDate}
                   actionBusy={actionEventId === ev.id}
                   onDuplicate={duplicateEvent}
-                  onSaveAsTemplate={saveEventAsTemplate}
+                  onSaveAsTemplate={openSaveAsTemplate}
                   onDelete={deleteEvent}
                   onRename={renameEvent}
                   organizerProfiles={organizerProfiles}
@@ -982,6 +999,19 @@ function AdminEventsPageInner() {
             ))}
           </div>
         ) : null}
+
+        <SaveEventAsTemplateModal
+          open={Boolean(saveTemplateModal)}
+          busy={saveTemplateBusy}
+          error={saveTemplateError}
+          eventTitle={saveTemplateModal?.eventTitle || ""}
+          onCancel={() => {
+            if (saveTemplateBusy) return;
+            setSaveTemplateModal(null);
+            setSaveTemplateError("");
+          }}
+          onConfirm={confirmSaveAsTemplate}
+        />
 
         <style>{`
         .admin-events-grid {
