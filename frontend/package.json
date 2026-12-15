@@ -128,6 +128,7 @@
     "test:checkout-quantity-lot42": "node scripts/test-checkout-quantity-lot42.mjs",
     "test:checkout-auth-lot42bis": "node scripts/test-checkout-auth-lot42bis.mjs",
     "test:activation-history-lot43": "node scripts/test-activation-history-lot43.mjs",
+    "test:billing-invoices-lot44": "node scripts/test-billing-invoices-lot44.mjs",
     "test:free-offer": "node scripts/test-free-offer.mjs",
     "test:test-mode-replay": "node scripts/test-test-mode-replay-poll.mjs",
     "test:lot4": "npm run test:test-mode-parity && npm run test:test-mode-replay",

@@ -422,6 +422,17 @@ const {
   revokeCreditsSafely,
   normalizeHistoryMovement,
 } = require("./lib/activationLedger");
+const {
+  parseBillingProfileInput,
+  serializeBillingProfile,
+  assessSellerFiscalReadiness,
+} = require("./lib/billingProfile");
+const {
+  ensureStripeCustomer,
+  resolveInvoiceFromCheckoutSession,
+  attachInvoiceToPayment,
+  checkoutInvoiceOptions,
+} = require("./lib/stripeCustomer");
 const { planCapacityTopUp } = require("./lib/capacityTopUp");
 const {
   FREE_PARTICIPANTS_LIMIT,
@@ -2116,6 +2127,32 @@ async function handleCheckoutCompleted(session, io) {
     .toUpperCase() || "EUR";
   if (!stripeSessionId || !userId) return;
 
+  const customerRef = session?.customer;
+  const stripeCustomerId =
+    typeof customerRef === "string"
+      ? customerRef
+      : customerRef && typeof customerRef === "object" && customerRef.id
+        ? String(customerRef.id)
+        : null;
+
+  /** @type {{ stripeInvoiceId: string|null, invoiceNumber: string|null, invoicePdfUrl: string|null }} */
+  let invoiceRefs = {
+    stripeInvoiceId: null,
+    invoiceNumber: null,
+    invoicePdfUrl: null,
+  };
+  try {
+    invoiceRefs = await resolveInvoiceFromCheckoutSession(
+      getStripeClient(),
+      session,
+    );
+  } catch (err) {
+    console.warn(
+      "handleCheckoutCompleted: invoice resolve",
+      err?.message || "error",
+    );
+  }
+
   const packInfo = parsePackFromStripeMetadata(session?.metadata);
   if (!packInfo) {
     console.error("stripe checkout: pack inconnu", session?.metadata);
@@ -2187,6 +2224,10 @@ async function handleCheckoutCompleted(session, io) {
           offerCode,
           offerPriceId,
           eventId,
+          stripeCustomerId,
+          stripeInvoiceId: invoiceRefs.stripeInvoiceId,
+          invoiceNumber: invoiceRefs.invoiceNumber,
+          invoicePdfUrl: invoiceRefs.invoicePdfUrl,
         },
       });
       await tx.event.update({
@@ -2253,6 +2294,10 @@ async function handleCheckoutCompleted(session, io) {
         capacity: packInfo.participantsLimit,
         offerCode,
         offerPriceId,
+        stripeCustomerId,
+        stripeInvoiceId: invoiceRefs.stripeInvoiceId,
+        invoiceNumber: invoiceRefs.invoiceNumber,
+        invoicePdfUrl: invoiceRefs.invoicePdfUrl,
       },
     });
     for (let i = 0; i < credits; i += 1) {
@@ -2285,6 +2330,63 @@ async function handleCheckoutCompleted(session, io) {
     "qty:",
     credits,
   );
+}
+
+/**
+ * Lot 4.4 — rattache une facture Stripe à un Payment existant (webhook invoice.*).
+ * @param {import("stripe").Stripe.Invoice} invoice
+ */
+async function handleInvoiceUpdated(invoice) {
+  assertStripeObjectIsTestMode(invoice, "invoice");
+  const invoiceId = String(invoice?.id || "").trim();
+  if (!invoiceId) return;
+
+  const sessionIdFromMeta = String(
+    invoice?.metadata?.checkoutSessionId ||
+      invoice?.metadata?.stripeSessionId ||
+      "",
+  ).trim();
+  const customerId =
+    typeof invoice.customer === "string"
+      ? invoice.customer
+      : invoice.customer?.id
+        ? String(invoice.customer.id)
+        : null;
+
+  const payment =
+    (sessionIdFromMeta
+      ? await prisma.payment.findUnique({
+          where: { stripeSessionId: sessionIdFromMeta },
+          select: { id: true, userId: true },
+        })
+      : null) ||
+    (await prisma.payment.findFirst({
+      where: { stripeInvoiceId: invoiceId },
+      select: { id: true, userId: true },
+    })) ||
+    (customerId
+      ? await prisma.payment.findFirst({
+          where: {
+            stripeCustomerId: customerId,
+            stripeInvoiceId: null,
+            createdAt: {
+              gte: new Date(Date.now() - 48 * 60 * 60 * 1000),
+            },
+          },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, userId: true },
+        })
+      : null);
+
+  if (!payment) return;
+
+  await attachInvoiceToPayment(prisma, {
+    paymentId: payment.id,
+    stripeInvoiceId: invoiceId,
+    invoiceNumber: invoice.number ? String(invoice.number) : null,
+    invoicePdfUrl: invoice.invoice_pdf ? String(invoice.invoice_pdf) : null,
+    stripeCustomerId: customerId,
+  });
 }
 
 app.use(
@@ -2335,6 +2437,12 @@ app.post("/stripe/webhook", express.raw({ type: "application/json" }), async (re
     if (event.type === "checkout.session.completed") {
       assertStripeObjectIsTestMode(event.data.object, "checkout.session");
       await handleCheckoutCompleted(event.data.object, liveIo);
+    } else if (
+      event.type === "invoice.paid" ||
+      event.type === "invoice.finalized" ||
+      event.type === "invoice.updated"
+    ) {
+      await handleInvoiceUpdated(event.data.object);
     }
     return res.json({ received: true });
   } catch (err) {
@@ -3258,24 +3366,39 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
 
     const planType = planTypeForPackSize(pack);
     const amountTtcCents = expectedAmountTtcCents(unitAmountTtcCents, quantity);
-    const session = await getStripeClient().checkout.sessions.create({
+    const stripe = getStripeClient();
+    const { customerId } = await ensureStripeCustomer({
+      stripe,
+      prisma,
+      userId: req.userId,
+    });
+    const meta = {
+      kind: "activation",
+      userId: String(req.userId || ""),
+      credits: String(quantity),
+      quantity: String(quantity),
+      pack: String(pack),
+      planType,
+      participantsLimit: String(pack),
+      capacity: String(pack),
+      unitAmountTtcCents: String(unitAmountTtcCents),
+      amountTtcCents: String(amountTtcCents),
+      currency: "EUR",
+      offerCode: String(resolved.offerCode || `ACT_${pack}`),
+      offerPriceId: String(resolved.offerPriceId || ""),
+    };
+    const session = await stripe.checkout.sessions.create({
       mode: "payment",
       line_items: [{ price: priceId, quantity }],
-      metadata: {
-        kind: "activation",
-        userId: String(req.userId || ""),
-        credits: String(quantity),
-        quantity: String(quantity),
-        pack: String(pack),
-        planType,
-        participantsLimit: String(pack),
-        capacity: String(pack),
-        unitAmountTtcCents: String(unitAmountTtcCents),
-        amountTtcCents: String(amountTtcCents),
-        currency: "EUR",
-        offerCode: String(resolved.offerCode || `ACT_${pack}`),
-        offerPriceId: String(resolved.offerPriceId || ""),
-      },
+      metadata: meta,
+      ...checkoutInvoiceOptions({
+        customerId,
+        description: `AVOTE — ${quantity} activation(s) ${pack} participants`,
+        metadata: {
+          ...meta,
+          checkoutKind: "activation",
+        },
+      }),
       success_url: `${clientUrl.replace(/\/$/, "")}/success?session_id={CHECKOUT_SESSION_ID}&pack=${pack}&qty=${quantity}&capacity=${pack}`,
       cancel_url: `${clientUrl.replace(/\/$/, "")}/pricing`,
     });
@@ -3481,25 +3604,40 @@ app.post(
         Math.trunc(Number(resolved.amountTtcCents) || 0),
       );
       const successBase = `${clientUrl.replace(/\/$/, "")}/admin/event/${encodeURIComponent(eventId)}`;
-      const session = await getStripeClient().checkout.sessions.create({
+      const stripe = getStripeClient();
+      const { customerId } = await ensureStripeCustomer({
+        stripe,
+        prisma,
+        userId: req.userId,
+      });
+      const meta = {
+        kind: "participant_topup",
+        userId: String(req.userId || ""),
+        eventId: String(eventId),
+        pack: String(pack),
+        planType,
+        participantsLimit: String(pack),
+        capacity: String(pack),
+        credits: "0",
+        quantity: "1",
+        unitAmountTtcCents: String(unitAmountTtcCents),
+        amountTtcCents: String(unitAmountTtcCents),
+        currency: "EUR",
+        offerCode: String(resolved.offerCode || `TOPUP_${pack}`),
+        offerPriceId: String(resolved.offerPriceId || ""),
+      };
+      const session = await stripe.checkout.sessions.create({
         mode: "payment",
         line_items: [{ price: priceId, quantity: 1 }],
-        metadata: {
-          kind: "participant_topup",
-          userId: String(req.userId || ""),
-          eventId: String(eventId),
-          pack: String(pack),
-          planType,
-          participantsLimit: String(pack),
-          capacity: String(pack),
-          credits: "0",
-          quantity: "1",
-          unitAmountTtcCents: String(unitAmountTtcCents),
-          amountTtcCents: String(unitAmountTtcCents),
-          currency: "EUR",
-          offerCode: String(resolved.offerCode || `TOPUP_${pack}`),
-          offerPriceId: String(resolved.offerPriceId || ""),
-        },
+        metadata: meta,
+        ...checkoutInvoiceOptions({
+          customerId,
+          description: `AVOTE — recharge +${pack} participants`,
+          metadata: {
+            ...meta,
+            checkoutKind: "topup",
+          },
+        }),
         success_url: `${successBase}?topup=ok&pack=${pack}&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${successBase}?topup=cancel`,
       });
@@ -3521,65 +3659,327 @@ app.post(
   },
 );
 
+/**
+ * Mappe un Payment DB → payload API Achats/factures (Lot 4.4).
+ * @param {object} p
+ */
+function mapPaymentRow(p) {
+  const kind =
+    p.kind ||
+    (Number(p.credits) > 0 ? "activation" : p.eventId ? "topup" : "other");
+  const quantity =
+    Number.isFinite(Number(p.quantity)) && Number(p.quantity) > 0
+      ? Math.trunc(Number(p.quantity))
+      : Math.max(0, Number(p.credits) || 0) || 1;
+  const pack = p.capacity ?? p.packSize;
+  const hasInvoice = Boolean(p.stripeInvoiceId || p.invoiceNumber);
+  let description;
+  if (kind === "topup") {
+    description = pack
+      ? `Recharge +${pack} participants`
+      : "Recharge capacité";
+    if (p.event?.title) description += ` — ${p.event.title}`;
+  } else if (kind === "activation") {
+    description = pack
+      ? `Achat activation${quantity > 1 ? "s" : ""} ${pack} participants`
+      : `Achat activation${quantity > 1 ? "s" : ""}`;
+  } else {
+    description = "Paiement";
+  }
+  return {
+    id: p.id,
+    amount: p.amount,
+    credits: p.credits,
+    createdAt: p.createdAt,
+    kind,
+    purchaseType: kind,
+    quantity,
+    packSize: p.packSize,
+    capacity: p.capacity,
+    unitAmountTtcCents: p.unitAmountTtcCents,
+    currency: p.currency || "EUR",
+    offerCode: p.offerCode,
+    offerPriceId: p.offerPriceId,
+    paymentRef: p.stripeSessionId,
+    status: "paid",
+    eventId: p.eventId || p.event?.id || null,
+    eventTitle: p.event?.title || null,
+    description,
+    invoiceNumber: p.invoiceNumber || null,
+    stripeInvoiceId: p.stripeInvoiceId || null,
+    hasInvoice,
+    invoiceAvailable: hasInvoice,
+    isTestMode: true,
+  };
+}
+
 app.get("/billing/payments", requireAuth, async (req, res) => {
   try {
-    const payments = await prisma.payment.findMany({
-      where: { userId: req.userId },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        amount: true,
-        credits: true,
-        createdAt: true,
-        kind: true,
-        quantity: true,
-        unitAmountTtcCents: true,
-        currency: true,
-        packSize: true,
-        capacity: true,
-        offerCode: true,
-        offerPriceId: true,
-        stripeSessionId: true,
-        eventId: true,
-        event: { select: { id: true, title: true } },
-      },
-    });
-    return res.json(
-      payments.map((p) => {
-        const kind =
-          p.kind ||
-          (Number(p.credits) > 0
-            ? "activation"
-            : p.eventId
-              ? "topup"
-              : "other");
-        const quantity =
-          Number.isFinite(Number(p.quantity)) && Number(p.quantity) > 0
-            ? Math.trunc(Number(p.quantity))
-            : Math.max(0, Number(p.credits) || 0) || 1;
-        return {
-          id: p.id,
-          amount: p.amount,
-          credits: p.credits,
-          createdAt: p.createdAt,
-          kind,
-          purchaseType: kind,
-          quantity,
-          packSize: p.packSize,
-          capacity: p.capacity,
-          unitAmountTtcCents: p.unitAmountTtcCents,
-          currency: p.currency || "EUR",
-          offerCode: p.offerCode,
-          offerPriceId: p.offerPriceId,
-          paymentRef: p.stripeSessionId,
-          status: "paid",
-          eventId: p.eventId || p.event?.id || null,
-          eventTitle: p.event?.title || null,
-        };
-      }),
+    const rawKind = String(req.query.kind || "")
+      .trim()
+      .toLowerCase();
+    const kindFilter =
+      rawKind && ["activation", "topup"].includes(rawKind) ? rawKind : null;
+    const pageRaw = Number(req.query.page);
+    const pageSizeRaw = Number(req.query.pageSize);
+    const paginate =
+      req.query.page != null ||
+      req.query.pageSize != null ||
+      req.query.paginated === "1";
+    const page =
+      Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
+    const pageSize = Math.min(
+      50,
+      Math.max(
+        5,
+        Number.isFinite(pageSizeRaw) && pageSizeRaw >= 1
+          ? Math.trunc(pageSizeRaw)
+          : 20,
+      ),
     );
+
+    /** @type {import("@prisma/client").Prisma.PaymentWhereInput} */
+    const where = { userId: req.userId };
+    if (kindFilter === "activation") {
+      where.OR = [{ kind: "activation" }, { credits: { gt: 0 } }];
+    } else if (kindFilter === "topup") {
+      where.OR = [{ kind: "topup" }, { AND: [{ credits: 0 }, { eventId: { not: null } }] }];
+    }
+
+    const select = {
+      id: true,
+      amount: true,
+      credits: true,
+      createdAt: true,
+      kind: true,
+      quantity: true,
+      unitAmountTtcCents: true,
+      currency: true,
+      packSize: true,
+      capacity: true,
+      offerCode: true,
+      offerPriceId: true,
+      stripeSessionId: true,
+      eventId: true,
+      stripeInvoiceId: true,
+      invoiceNumber: true,
+      invoicePdfUrl: true,
+      event: { select: { id: true, title: true } },
+    };
+
+    if (!paginate) {
+      // Compat Lot 4.3 : tableau plat (tous les paiements).
+      const payments = await prisma.payment.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        select,
+      });
+      return res.json(payments.map(mapPaymentRow));
+    }
+
+    const [total, payments, aggregates] = await Promise.all([
+      prisma.payment.count({ where }),
+      prisma.payment.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select,
+      }),
+      prisma.payment.aggregate({
+        where: { userId: req.userId },
+        _sum: { amount: true, credits: true },
+        _count: { _all: true },
+      }),
+    ]);
+
+    return res.json({
+      items: payments.map(mapPaymentRow),
+      page,
+      pageSize,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      kind: kindFilter,
+      summary: {
+        totalAmountCents: Math.max(0, Number(aggregates._sum.amount) || 0),
+        totalActivationsBought: Math.max(
+          0,
+          Number(aggregates._sum.credits) || 0,
+        ),
+        paymentCount: Math.max(0, Number(aggregates._count._all) || 0),
+      },
+      isTestMode: true,
+    });
   } catch (e) {
     console.error("billing/payments", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/** Lot 4.4 — profil de facturation (indépendant organisateurs). */
+app.get("/billing/profile", requireAuth, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        stripeCustomerId: true,
+        billingProfile: true,
+      },
+    });
+    if (!user) {
+      return res.status(404).json({ error: "Utilisateur introuvable." });
+    }
+    return res.json({
+      profile: serializeBillingProfile(user.billingProfile, user),
+      hasStripeCustomer: Boolean(user.stripeCustomerId),
+      fiscal: assessSellerFiscalReadiness(),
+      isTestMode: true,
+    });
+  } catch (e) {
+    console.error("billing/profile GET", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.put("/billing/profile", requireAuth, async (req, res) => {
+  try {
+    const parsed = parseBillingProfileInput(req.body);
+    if (!parsed.ok) {
+      return res.status(400).json({ error: parsed.error, code: parsed.code });
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: { id: true, email: true },
+    });
+    if (!user) {
+      return res.status(404).json({ error: "Utilisateur introuvable." });
+    }
+
+    const profile = await prisma.billingProfile.upsert({
+      where: { userId: req.userId },
+      create: { userId: req.userId, ...parsed.data },
+      update: { ...parsed.data },
+    });
+
+    // Sync Stripe Customer si déjà lié (futurs achats) — sans toucher factures historiques.
+    let stripeSynced = false;
+    try {
+      assertFinancialStripeReady();
+      const stripe = getStripeClient();
+      await ensureStripeCustomer({
+        stripe,
+        prisma,
+        userId: req.userId,
+      });
+      stripeSynced = true;
+    } catch (err) {
+      if (!(err instanceof StripeModeError)) {
+        console.warn(
+          "billing/profile sync customer",
+          err?.message || "error",
+        );
+      }
+    }
+
+    return res.json({
+      ok: true,
+      profile: serializeBillingProfile(profile, user),
+      stripeSynced,
+      isTestMode: true,
+    });
+  } catch (e) {
+    console.error("billing/profile PUT", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/** Prérequis vendeur / fiscaux (sans inventer de TVA). */
+app.get("/billing/fiscal-status", requireAuth, async (_req, res) => {
+  try {
+    return res.json({
+      ...assessSellerFiscalReadiness(),
+      isTestMode: true,
+      stripeMode: getStripeModeStatus().mode,
+    });
+  } catch (e) {
+    console.error("billing/fiscal-status", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * Téléchargement PDF facture — droits stricts (owner only).
+ * Rafraîchit l’URL Stripe ; pas d’invention pour anciens paiements.
+ */
+app.get("/billing/payments/:paymentId/invoice", requireAuth, async (req, res) => {
+  try {
+    assertFinancialStripeReady();
+    const paymentId = String(req.params.paymentId || "").trim();
+    if (!paymentId) {
+      return res.status(400).json({ error: "paymentId requis." });
+    }
+    const payment = await prisma.payment.findFirst({
+      where: { id: paymentId, userId: req.userId },
+      select: {
+        id: true,
+        stripeInvoiceId: true,
+        invoiceNumber: true,
+        invoicePdfUrl: true,
+      },
+    });
+    if (!payment) {
+      return res.status(404).json({ error: "Paiement introuvable." });
+    }
+    if (!payment.stripeInvoiceId) {
+      return res.status(404).json({
+        error: "INVOICE_UNAVAILABLE",
+        message: "Facture indisponible",
+      });
+    }
+
+    const stripe = getStripeClient();
+    const invoice = await stripe.invoices.retrieve(payment.stripeInvoiceId);
+    assertStripeObjectIsTestMode(invoice, "invoice");
+    const pdfUrl = invoice.invoice_pdf
+      ? String(invoice.invoice_pdf)
+      : payment.invoicePdfUrl;
+    if (!pdfUrl) {
+      return res.status(404).json({
+        error: "INVOICE_UNAVAILABLE",
+        message: "Facture indisponible",
+      });
+    }
+
+    await attachInvoiceToPayment(prisma, {
+      paymentId: payment.id,
+      stripeInvoiceId: String(invoice.id),
+      invoiceNumber: invoice.number
+        ? String(invoice.number)
+        : payment.invoiceNumber,
+      invoicePdfUrl: pdfUrl,
+    });
+
+    const wantsJson =
+      String(req.query.format || "").toLowerCase() === "json" ||
+      (req.headers.accept || "").includes("application/json");
+    if (wantsJson) {
+      return res.json({
+        url: pdfUrl,
+        invoiceNumber: invoice.number || payment.invoiceNumber,
+        stripeInvoiceId: invoice.id,
+        isTestMode: true,
+      });
+    }
+    return res.redirect(302, pdfUrl);
+  } catch (e) {
+    if (e instanceof StripeModeError) {
+      return res.status(503).json({ error: e.code, message: e.message });
+    }
+    console.error("billing/payments/:id/invoice", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });

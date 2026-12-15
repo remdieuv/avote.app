@@ -44,7 +44,7 @@ test("AccountPurchasesPanel : type / pack / qty / montant / statut / événement
     "utf8",
   );
   assert.match(src, /purchaseTypeLabel/);
-  assert.match(src, /packLine|Pack/);
+  assert.match(src, /packSize|capacity|participants/);
   assert.match(src, /quantity/);
   assert.match(src, /eventTitle/);
   assert.match(src, /status/);

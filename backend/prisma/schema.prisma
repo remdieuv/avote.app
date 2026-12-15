@@ -128,6 +128,8 @@ model User {
   googleId     String?      @unique
   eventCredits Int          @default(0)
   role String @default("USER")
+  /** Lot 4.4 — Stripe Customer TEST (sk_test) ; jamais Live. */
+  stripeCustomerId String?  @unique
   /** V1A Lot 1 — identité personnelle privée (jamais publique). */
   firstName    String?
   lastName     String?
@@ -161,6 +163,7 @@ model User {
   payments          Payment[]
   eventActivations  EventActivation[]
   activationLedgers ActivationLedger[]
+  billingProfile    BillingProfile?
   landingMessages   EventLandingMessage[]
   eventArticles     EventArticle[]
   organizerProfiles OrganizerProfile[]
@@ -932,6 +935,11 @@ model Payment {
   offerPriceId         String?
   /** Lot 4.3 — événement associé (recharges). */
   eventId              String?
+  /** Lot 4.4 — facture Stripe native (nouveaux achats uniquement). */
+  stripeInvoiceId      String?  @unique
+  invoiceNumber        String?
+  invoicePdfUrl        String?
+  stripeCustomerId     String?
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   event            Event?            @relation(fields: [eventId], references: [id], onDelete: SetNull)
@@ -940,6 +948,38 @@ model Payment {
   @@index([userId, createdAt])
   @@index([userId, kind, createdAt])
   @@index([eventId])
+  @@index([userId, stripeInvoiceId])
+}
+
+/**
+ * Lot 4.4 — profil de facturation (indépendant des profils organisateurs).
+ * Modifiable pour futurs achats ; ne réécrit pas les factures historiques.
+ */
+model BillingProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  /** individual | business */
+  clientType   String   @default("individual")
+  /** Raison sociale ou nom affiché (snapshot libre). */
+  legalName    String?
+  firstName    String?
+  lastName     String?
+  companyName  String?
+  /** SIRET / identifiant local selon pays. */
+  siret        String?
+  /** TVA intracommunautaire si applicable. */
+  vatNumber    String?
+  addressLine1 String?
+  addressLine2 String?
+  postalCode   String?
+  city         String?
+  /** ISO-3166-1 alpha-2. */
+  countryCode  String?
+  billingEmail String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model EventActivation {
