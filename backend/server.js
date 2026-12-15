@@ -413,6 +413,15 @@ const {
   expectedAmountTtcCents,
   resolveActivationCreditsFromSession,
 } = require("./lib/checkoutQuantity");
+const {
+  LEDGER_KINDS,
+  ACTIVATION_SOURCES,
+  parseTypedCapacity,
+  summarizeActivationStock,
+  grantTypedActivations,
+  revokeCreditsSafely,
+  normalizeHistoryMovement,
+} = require("./lib/activationLedger");
 const { planCapacityTopUp } = require("./lib/capacityTopUp");
 const {
   FREE_PARTICIPANTS_LIMIT,
@@ -2163,7 +2172,7 @@ async function handleCheckoutCompleted(session, io) {
         throw new Error(plan.code || "TOPUP_REFUSED");
       }
 
-      await tx.payment.create({
+      const payment = await tx.payment.create({
         data: {
           userId,
           stripeSessionId,
@@ -2177,6 +2186,7 @@ async function handleCheckoutCompleted(session, io) {
           capacity: packInfo.participantsLimit,
           offerCode,
           offerPriceId,
+          eventId,
         },
       });
       await tx.event.update({
@@ -2184,6 +2194,18 @@ async function handleCheckoutCompleted(session, io) {
         data: {
           participantsLimit: plan.nextLimit,
           ...(plan.shouldUnlock ? { isLocked: false } : {}),
+        },
+      });
+      await tx.activationLedger.create({
+        data: {
+          userId,
+          kind: LEDGER_KINDS.TOPUP,
+          packSize: packInfo.pack,
+          capacity: packInfo.participantsLimit,
+          quantity: 1,
+          paymentId: payment.id,
+          eventId,
+          note: "Recharge capacité événement (hors stock activations)",
         },
       });
       bumpedEventId = eventId;
@@ -2240,9 +2262,20 @@ async function handleCheckoutCompleted(session, io) {
           paymentId: payment.id,
           planType: /** @type {any} */ (packInfo.planType),
           participantsLimit: packInfo.participantsLimit,
+          source: ACTIVATION_SOURCES.PURCHASE,
         },
       });
     }
+    await tx.activationLedger.create({
+      data: {
+        userId,
+        kind: LEDGER_KINDS.PURCHASE,
+        packSize: packInfo.pack,
+        capacity: packInfo.participantsLimit,
+        quantity: credits,
+        paymentId: payment.id,
+      },
+    });
   });
   console.log(
     "User crédité:",
@@ -3498,18 +3531,286 @@ app.get("/billing/payments", requireAuth, async (req, res) => {
         amount: true,
         credits: true,
         createdAt: true,
+        kind: true,
+        quantity: true,
+        unitAmountTtcCents: true,
+        currency: true,
+        packSize: true,
+        capacity: true,
+        offerCode: true,
+        offerPriceId: true,
+        stripeSessionId: true,
+        eventId: true,
+        event: { select: { id: true, title: true } },
       },
     });
     return res.json(
-      payments.map((p) => ({
-        id: p.id,
-        amount: p.amount,
-        credits: p.credits,
-        createdAt: p.createdAt,
-      })),
+      payments.map((p) => {
+        const kind =
+          p.kind ||
+          (Number(p.credits) > 0
+            ? "activation"
+            : p.eventId
+              ? "topup"
+              : "other");
+        const quantity =
+          Number.isFinite(Number(p.quantity)) && Number(p.quantity) > 0
+            ? Math.trunc(Number(p.quantity))
+            : Math.max(0, Number(p.credits) || 0) || 1;
+        return {
+          id: p.id,
+          amount: p.amount,
+          credits: p.credits,
+          createdAt: p.createdAt,
+          kind,
+          purchaseType: kind,
+          quantity,
+          packSize: p.packSize,
+          capacity: p.capacity,
+          unitAmountTtcCents: p.unitAmountTtcCents,
+          currency: p.currency || "EUR",
+          offerCode: p.offerCode,
+          offerPriceId: p.offerPriceId,
+          paymentRef: p.stripeSessionId,
+          status: "paid",
+          eventId: p.eventId || p.event?.id || null,
+          eventTitle: p.event?.title || null,
+        };
+      }),
     );
   } catch (e) {
     console.error("billing/payments", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * Lot 4.3 — stock activations (disponibles vs consommées, par capacité).
+ */
+app.get("/billing/activation-stock", requireAuth, async (req, res) => {
+  try {
+    const userId = req.userId;
+    const [user, activations] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { eventCredits: true },
+      }),
+      prisma.eventActivation.findMany({
+        where: { userId },
+        select: { participantsLimit: true, consumedAt: true },
+      }),
+    ]);
+    if (!user) {
+      return res.status(404).json({ error: "Utilisateur introuvable." });
+    }
+    const stock = summarizeActivationStock({
+      eventCredits: user.eventCredits,
+      activations,
+    });
+    /** @type {Record<string, { available: number, consumed: number }>} */
+    const byCapacity = {};
+    for (const [cap, counts] of Object.entries(stock.byCapacity)) {
+      byCapacity[String(cap)] = counts;
+    }
+    return res.json({
+      availableTotal: stock.availableTotal,
+      consumedTotal: stock.consumedTotal,
+      typedAvailable: stock.typedAvailable,
+      typedConsumed: stock.typedConsumed,
+      legacyAvailable: stock.legacyAvailable,
+      byCapacity,
+    });
+  } catch (e) {
+    console.error("billing/activation-stock", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * Lot 4.3 — historique mouvements activations (faits existants uniquement).
+ * Sources : Payment (achat/recharge), EventActivation consommées, ActivationLedger (grants).
+ */
+app.get("/billing/activation-history", requireAuth, async (req, res) => {
+  try {
+    const userId = req.userId;
+    const rawKind = String(req.query.kind || "")
+      .trim()
+      .toLowerCase();
+    const kindFilter =
+      rawKind &&
+      ["purchase", "grant", "consume", "topup"].includes(rawKind)
+        ? rawKind
+        : null;
+    const pageRaw = Number(req.query.page);
+    const pageSizeRaw = Number(req.query.pageSize);
+    const page =
+      Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
+    const pageSize = Math.min(
+      50,
+      Math.max(
+        5,
+        Number.isFinite(pageSizeRaw) && pageSizeRaw >= 1
+          ? Math.trunc(pageSizeRaw)
+          : 20,
+      ),
+    );
+
+    const [payments, consumed, grants] = await Promise.all([
+      prisma.payment.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          kind: true,
+          credits: true,
+          quantity: true,
+          packSize: true,
+          capacity: true,
+          stripeSessionId: true,
+          eventId: true,
+          createdAt: true,
+          event: { select: { id: true, title: true } },
+        },
+      }),
+      prisma.eventActivation.findMany({
+        where: { userId, consumedAt: { not: null } },
+        orderBy: { consumedAt: "desc" },
+        select: {
+          id: true,
+          participantsLimit: true,
+          consumedAt: true,
+          paymentId: true,
+          eventId: true,
+          event: { select: { id: true, title: true } },
+          payment: { select: { stripeSessionId: true } },
+        },
+      }),
+      // Grants + consommations legacy (sans EventActivation liée).
+      // Purchase/topup/consume typés viennent de Payment / EventActivation (pas de doublon).
+      prisma.activationLedger.findMany({
+        where: {
+          userId,
+          OR: [
+            { kind: LEDGER_KINDS.GRANT },
+            { kind: LEDGER_KINDS.CONSUME, eventActivationId: null },
+          ],
+        },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          kind: true,
+          packSize: true,
+          capacity: true,
+          quantity: true,
+          paymentId: true,
+          eventId: true,
+          eventActivationId: true,
+          note: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    /** @type {ReturnType<typeof normalizeHistoryMovement>[]} */
+    const movements = [];
+
+    for (const p of payments) {
+      const isTopup =
+        p.kind === "topup" ||
+        (Number(p.credits) === 0 && Boolean(p.eventId));
+      const isPurchase =
+        !isTopup &&
+        (p.kind === "activation" || Number(p.credits) > 0);
+      if (!isTopup && !isPurchase) continue;
+      const kind = isTopup ? LEDGER_KINDS.TOPUP : LEDGER_KINDS.PURCHASE;
+      if (kindFilter && kind !== kindFilter) continue;
+      // Payment = source de vérité snapshot (pas de doublon ledger purchase/topup).
+      const qty = isTopup
+        ? 1
+        : Math.max(
+            1,
+            Number(p.quantity) || Number(p.credits) || 1,
+          );
+      movements.push(
+        normalizeHistoryMovement({
+          id: `pay_${p.id}`,
+          date: p.createdAt,
+          kind,
+          capacity: p.capacity ?? p.packSize,
+          packSize: p.packSize ?? p.capacity,
+          quantity: qty,
+          eventId: p.eventId || p.event?.id || null,
+          eventTitle: p.event?.title || null,
+          paymentId: p.id,
+          paymentRef: p.stripeSessionId,
+          note: isTopup
+            ? "Recharge capacité (n’alimente pas le stock)"
+            : null,
+          isEventTopup: isTopup,
+        }),
+      );
+    }
+
+    for (const row of consumed) {
+      if (kindFilter && kindFilter !== LEDGER_KINDS.CONSUME) continue;
+      movements.push(
+        normalizeHistoryMovement({
+          id: `act_${row.id}`,
+          date: row.consumedAt,
+          kind: LEDGER_KINDS.CONSUME,
+          capacity: row.participantsLimit,
+          packSize: row.participantsLimit,
+          quantity: 1,
+          eventId: row.eventId || row.event?.id || null,
+          eventTitle: row.event?.title || null,
+          paymentId: row.paymentId,
+          paymentRef: row.payment?.stripeSessionId || null,
+          note: null,
+          isEventTopup: false,
+        }),
+      );
+    }
+
+    for (const g of grants) {
+      if (kindFilter && kindFilter !== g.kind) continue;
+      movements.push(
+        normalizeHistoryMovement({
+          id: `led_${g.id}`,
+          date: g.createdAt,
+          kind: g.kind,
+          capacity: g.capacity,
+          packSize: g.packSize,
+          quantity: g.quantity,
+          eventId: g.eventId,
+          eventTitle: null,
+          paymentId: g.paymentId,
+          paymentRef: null,
+          note: g.note,
+          isEventTopup: false,
+        }),
+      );
+    }
+
+    movements.sort((a, b) => {
+      const ta = Date.parse(a.date) || 0;
+      const tb = Date.parse(b.date) || 0;
+      return tb - ta;
+    });
+
+    const total = movements.length;
+    const start = (page - 1) * pageSize;
+    const items = movements.slice(start, start + pageSize);
+
+    return res.json({
+      items,
+      page,
+      pageSize,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      kind: kindFilter,
+    });
+  } catch (e) {
+    console.error("billing/activation-history", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
@@ -5433,35 +5734,103 @@ app.patch(
         error: "Delta invalide. Fournissez un entier non nul (positif ou négatif).",
       });
     }
+    const note = body.note != null ? String(body.note).slice(0, 500) : null;
+    const capacity =
+      body.capacity != null || body.packSize != null
+        ? parseTypedCapacity(body.capacity ?? body.packSize)
+        : null;
+
     try {
-      const updated = await prisma.$transaction(async (tx) => {
+      const result = await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
         const current = await tx.user.findUnique({
           where: { id: userId },
-          select: { id: true, email: true, role: true, eventCredits: true, createdAt: true },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            eventCredits: true,
+            createdAt: true,
+          },
         });
         if (!current) {
           const err = new Error("USER_NOT_FOUND");
           err.code = "USER_NOT_FOUND";
           throw err;
         }
-        const nextCredits = Math.max(0, Number(current.eventCredits || 0) + delta);
-        return tx.user.update({
+
+        if (delta > 0) {
+          // Lot 4.3 — attribution typée obligatoire (cohérence stock).
+          if (!capacity) {
+            const err = new Error("CAPACITY_REQUIRED");
+            err.code = "CAPACITY_REQUIRED";
+            throw err;
+          }
+          await grantTypedActivations(tx, {
+            userId,
+            capacity,
+            quantity: delta,
+            source: ACTIVATION_SOURCES.ADMIN,
+            note: note || "Attribution administrative",
+          });
+        } else {
+          await revokeCreditsSafely(tx, {
+            userId,
+            delta,
+            note: note || undefined,
+          });
+        }
+
+        const updated = await tx.user.findUnique({
           where: { id: userId },
-          data: { eventCredits: nextCredits },
-          select: { id: true, email: true, role: true, eventCredits: true, createdAt: true },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            eventCredits: true,
+            createdAt: true,
+          },
         });
+        const typedAvailable = await tx.eventActivation.count({
+          where: { userId, consumedAt: null },
+        });
+        return {
+          user: updated,
+          typedAvailable,
+          capacity: delta > 0 ? capacity : null,
+          quantity: delta,
+        };
       });
+
       return res.json({
         ok: true,
         user: {
-          ...updated,
-          eventCredits: Math.max(0, Number(updated.eventCredits || 0)),
+          ...result.user,
+          eventCredits: Math.max(0, Number(result.user?.eventCredits || 0)),
         },
+        typedAvailable: result.typedAvailable,
+        capacity: result.capacity,
+        quantity: result.quantity,
       });
     } catch (e) {
       if (e?.code === "USER_NOT_FOUND") {
         return res.status(404).json({ error: "Utilisateur introuvable." });
+      }
+      if (e?.code === "CAPACITY_REQUIRED") {
+        return res.status(400).json({
+          error:
+            "Capacité requise pour une attribution (capacity ou packSize : 50, 100, 200, 500, 1000).",
+          code: "CAPACITY_REQUIRED",
+        });
+      }
+      if (
+        e?.message &&
+        String(e.message).includes("grantTypedActivations: capacité")
+      ) {
+        return res.status(400).json({
+          error: "Capacité invalide (50, 100, 200, 500 ou 1000).",
+          code: "INVALID_CAPACITY",
+        });
       }
       console.error("internal/users/:userId/event-credits", e);
       return res.status(500).json({ error: "Erreur serveur." });
@@ -11712,7 +12081,35 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
       if (!isFreeStart && activation) {
         await tx.eventActivation.update({
           where: { id: activation.id },
-          data: { consumedAt: new Date() },
+          data: {
+            consumedAt: new Date(),
+            eventId,
+          },
+        });
+        await tx.activationLedger.create({
+          data: {
+            userId: req.userId,
+            kind: LEDGER_KINDS.CONSUME,
+            packSize: participantsLimit,
+            capacity: participantsLimit,
+            quantity: 1,
+            eventActivationId: activation.id,
+            eventId,
+            note: usedLegacyCredits ? null : undefined,
+          },
+        });
+      } else if (!isFreeStart && usedLegacyCredits) {
+        // Consommation legacy (crédits sans ligne typée) — tracée sans inventer d’EventActivation.
+        await tx.activationLedger.create({
+          data: {
+            userId: req.userId,
+            kind: LEDGER_KINDS.CONSUME,
+            packSize: participantsLimit,
+            capacity: participantsLimit,
+            quantity: 1,
+            eventId,
+            note: "Consommation crédit legacy (non typé)",
+          },
         });
       }
 
