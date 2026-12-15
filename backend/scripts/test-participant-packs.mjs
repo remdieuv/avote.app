@@ -92,7 +92,7 @@ test("server.js : saturation sans isLocked + topup idempotent", () => {
   assert.match(src, /ne pas poser isLocked/);
   assert.match(src, /create-topup-session/);
   assert.match(src, /kind: "participant_topup"/);
-  assert.match(src, /stripePriceIdForPack/);
+  assert.match(src, /resolveStripePriceIdForOffer/);
   assert.equal(PARTICIPANT_PACKS[50].envPriceKey, "STRIPE_PRICE_PACK_50");
   const voteIdx = src.indexOf("limitReached: true");
   assert.ok(voteIdx > 0);

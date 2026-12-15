@@ -150,6 +150,8 @@ export function PricingLaunchOffers() {
                 <div className="pricing-card-cta">
                   <CheckoutEventButton
                     pack={/** @type {50|100|250|500|1000} */ (meta.pack)}
+                    unitAmountTtcCents={meta.amountTtcCents}
+                    unitPriceLabel={meta.priceLabel}
                     label={`Choisir ${meta.priceLabel}`}
                     style={
                       featured || index === 2 ? btnPrimary : btnSecondary

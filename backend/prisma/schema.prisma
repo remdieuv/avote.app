@@ -917,11 +917,21 @@ model Payment {
   amount          Int
   credits         Int
   createdAt       DateTime @default(now())
+  /** Lot 4.2 — snapshot achat (droits acquis / historique). */
+  kind                 String?
+  quantity             Int      @default(1)
+  unitAmountTtcCents   Int?
+  currency             String?  @default("EUR")
+  packSize             Int?
+  capacity             Int?
+  offerCode            String?
+  offerPriceId         String?
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   eventActivations EventActivation[]
 
   @@index([userId, createdAt])
+  @@index([userId, kind, createdAt])
 }
 
 model EventActivation {
