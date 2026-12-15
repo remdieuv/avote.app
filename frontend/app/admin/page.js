@@ -174,6 +174,9 @@ export default function AdminPage() {
   const [publicConfirmed, setPublicConfirmed] = useState(false);
   /** @type {[Array<{ id?: string; isPublic?: boolean; displayName?: string }>, Function]} */
   const [organizerProfiles, setOrganizerProfiles] = useState([]);
+  /** @type {[Array<{ id: string; name?: string; organizerProfileId?: string|null; isDefault?: boolean }>, Function]} */
+  const [eventTemplates, setEventTemplates] = useState([]);
+  const [eventTemplateId, setEventTemplateId] = useState("");
   /** @type {[Array<{ id: string; slug?: string; label?: string }>, Function]} */
   const [discoverThemes, setDiscoverThemes] = useState([]);
   const [structuredInfo, setStructuredInfo] = useState(() =>
@@ -232,9 +235,12 @@ export default function AdminPage() {
     let cancelled = false;
     (async () => {
       try {
-        const [profilesRes, themesRes] = await Promise.all([
+        const [profilesRes, themesRes, templatesRes] = await Promise.all([
           adminFetch(`${apiBaseBrowser()}/me/profiles`, { cache: "no-store" }),
           adminFetch(`${apiBaseBrowser()}/discover/themes`, {
+            cache: "no-store",
+          }),
+          adminFetch(`${apiBaseBrowser()}/me/event-templates`, {
             cache: "no-store",
           }),
         ]);
@@ -246,6 +252,11 @@ export default function AdminPage() {
               ? body
               : [];
           if (!cancelled) setOrganizerProfiles(list);
+        }
+        if (templatesRes.ok) {
+          const body = await templatesRes.json().catch(() => ({}));
+          const list = Array.isArray(body?.templates) ? body.templates : [];
+          if (!cancelled) setEventTemplates(list);
         }
         if (themesRes.ok) {
           const body = await themesRes.json().catch(() => ({}));
@@ -613,12 +624,17 @@ export default function AdminPage() {
     const createOrganizerProfileId = String(
       structuredInfo?.organizerProfileId || "",
     ).trim();
+    const createEventTemplateId = String(eventTemplateId || "").trim();
     const payload = {
       title: eventTitle.trim(),
       ...(descTrim ? { description: descTrim } : {}),
       /** Lot 2 — snapshot mini-site côté serveur à la création seulement. */
       ...(createOrganizerProfileId
         ? { organizerProfileId: createOrganizerProfileId }
+        : {}),
+      /** Lot 3 — instantané modèle (salle / mini-site), indépendant ensuite. */
+      ...(createEventTemplateId
+        ? { eventTemplateId: createEventTemplateId }
         : {}),
       /** Rétro-compat : anciens serveurs / legacy sans tableau `polls` */
       question: premier.question.trim(),
@@ -1343,6 +1359,9 @@ export default function AdminPage() {
                   onChange={setStructuredInfo}
                   themes={discoverThemes}
                   profiles={organizerProfiles}
+                  templates={eventTemplates}
+                  eventTemplateId={eventTemplateId}
+                  onEventTemplateChange={setEventTemplateId}
                   disabled={creating}
                   idPrefix="create-ev-meta"
                 />

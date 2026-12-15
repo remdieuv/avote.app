@@ -32,6 +32,14 @@ const inputStyle = {
  *   onChange?: (next: import("@/lib/eventDiscoverMeta").EventStructuredInfoForm) => void;
  *   themes?: Array<{ id: string; slug?: string; label?: string }>;
  *   profiles?: Array<{ id: string; displayName?: string; type?: string; isPublic?: boolean }>;
+ *   templates?: Array<{
+ *     id: string;
+ *     name?: string;
+ *     organizerProfileId?: string | null;
+ *     isDefault?: boolean;
+ *   }>;
+ *   eventTemplateId?: string;
+ *   onEventTemplateChange?: (templateId: string) => void;
  *   disabled?: boolean;
  *   idPrefix?: string;
  *   compact?: boolean;
@@ -42,6 +50,9 @@ export function EventStructuredInfoFields({
   onChange,
   themes = [],
   profiles = [],
+  templates = [],
+  eventTemplateId = "",
+  onEventTemplateChange,
   disabled = false,
   idPrefix = "ev-meta",
   compact = false,
@@ -51,6 +62,12 @@ export function EventStructuredInfoFields({
   function patch(partial) {
     onChange?.({ ...v, ...partial });
   }
+
+  const compatibleTemplates = templates.filter((t) => {
+    const tid = t.organizerProfileId || "";
+    if (!v.organizerProfileId) return !tid;
+    return !tid || tid === v.organizerProfileId;
+  });
 
   const primaryOptions = themes;
   const secondaryOptions = themes.filter(
@@ -163,7 +180,18 @@ export function EventStructuredInfoFields({
           id={`${idPrefix}-organizer`}
           value={v.organizerProfileId}
           disabled={disabled}
-          onChange={(e) => patch({ organizerProfileId: e.target.value })}
+          onChange={(e) => {
+            const nextOrg = e.target.value;
+            patch({ organizerProfileId: nextOrg });
+            if (typeof onEventTemplateChange === "function") {
+              const def = templates.find(
+                (t) =>
+                  Boolean(t.isDefault) &&
+                  (t.organizerProfileId || "") === nextOrg,
+              );
+              onEventTemplateChange(def?.id || "");
+            }
+          }}
           style={inputStyle}
         >
           <option value="">— Aucun (OK pour live privé) —</option>
@@ -190,6 +218,41 @@ export function EventStructuredInfoFields({
           rétroactivement les champs, même vides.
         </p>
       </div>
+
+      {typeof onEventTemplateChange === "function" ? (
+        <div>
+          <label style={labelStyle} htmlFor={`${idPrefix}-template`}>
+            Modèle d’événement
+          </label>
+          <select
+            id={`${idPrefix}-template`}
+            value={eventTemplateId}
+            disabled={disabled}
+            onChange={(e) => onEventTemplateChange(e.target.value)}
+            style={inputStyle}
+          >
+            <option value="">— Aucun (création standard) —</option>
+            {compatibleTemplates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name || t.id}
+                {t.isDefault ? " · défaut" : ""}
+              </option>
+            ))}
+          </select>
+          <p
+            style={{
+              margin: "0.32rem 0 0",
+              fontSize: "0.72rem",
+              color: "#64748b",
+              lineHeight: 1.4,
+            }}
+          >
+            Applique un instantané salle / mini-site à la création. Vous pourrez
+            tout personnaliser ensuite. Le modèle par défaut du profil est
+            sélectionné automatiquement.
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }

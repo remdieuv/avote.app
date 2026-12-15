@@ -156,6 +156,7 @@ model User {
   landingMessages   EventLandingMessage[]
   eventArticles     EventArticle[]
   organizerProfiles OrganizerProfile[]
+  eventTemplates    EventTemplate[]
   eventFavorites    EventFavorite[]
   organizerFollows  OrganizerFollow[]
   eventGuestAccesses EventGuestAccess[]
@@ -490,12 +491,38 @@ model OrganizerProfile {
   updatedAt   DateTime             @updatedAt
 
   events  Event[]
+  eventTemplates EventTemplate[]
   follows OrganizerFollow[]
   slugAliases OrganizerProfileSlugAlias[]
 
   @@index([ownerUserId, type])
   @@index([isPublic, type])
   @@index([organizationCategory])
+}
+
+/**
+ * V1A Lot 3 — modèle d’événement réutilisable (snapshot présentation salle + mini-site).
+ * Indépendant des événements : modifier/supprimer un modèle ne les altère pas.
+ * isDefault : au plus un par (ownerUserId, organizerProfileId) — appliqué côté API.
+ */
+model EventTemplate {
+  id                 String            @id @default(cuid())
+  ownerUserId        String
+  owner              User              @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  /** Profil organisateur associé (facultatif). */
+  organizerProfileId String?
+  organizerProfile   OrganizerProfile? @relation(fields: [organizerProfileId], references: [id], onDelete: SetNull)
+  name               String
+  /** Modèle par défaut pour ce profil (ou sans profil si null). */
+  isDefault          Boolean           @default(false)
+  /** Snapshot JSON whitelist (voir lib/eventTemplates.js). */
+  settings           Json
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([ownerUserId, createdAt])
+  @@index([ownerUserId, organizerProfileId])
+  @@index([organizerProfileId, isDefault])
 }
 
 /**
