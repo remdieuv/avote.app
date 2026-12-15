@@ -125,6 +125,7 @@
     "test:test-mode-activation-copy": "node scripts/test-test-mode-activation-copy.mjs",
     "test:participant-packs": "node scripts/test-participant-packs.mjs",
     "test:offer-catalog-lot41": "node scripts/test-offer-catalog-lot41.mjs",
+    "test:checkout-quantity-lot42": "node scripts/test-checkout-quantity-lot42.mjs",
     "test:free-offer": "node scripts/test-free-offer.mjs",
     "test:test-mode-replay": "node scripts/test-test-mode-replay-poll.mjs",
     "test:lot4": "npm run test:test-mode-parity && npm run test:test-mode-replay",

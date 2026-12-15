@@ -1,17 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import { parseParticipantPackSize } from "@/lib/participantPacks";
 import {
-  PARTICIPANT_PACKS,
-  parseParticipantPackSize,
-} from "@/lib/participantPacks";
+  CHECKOUT_QTY_MAX,
+  CHECKOUT_QTY_MIN,
+  clampCheckoutQuantity,
+  formatEurosFromCents,
+  totalAmountTtcCents,
+} from "@/lib/checkoutQuantity";
 
 /**
+ * Achat activations (qty ≥ 1). Prix unitaire = catalogue API (centimes).
  * @param {{
  *   label: string;
  *   loadingLabel?: string;
  *   pack: 50 | 100 | 250 | 500 | 1000;
+ *   unitAmountTtcCents?: number;
+ *   unitPriceLabel?: string;
+ *   showQuantity?: boolean;
  *   style?: React.CSSProperties;
  *   className?: string;
  * }} props
@@ -20,12 +28,27 @@ export function CheckoutEventButton({
   label,
   loadingLabel = "Redirection...",
   pack: packProp,
+  unitAmountTtcCents: unitCentsProp,
+  unitPriceLabel,
+  showQuantity = true,
   style,
   className,
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [quantity, setQuantity] = useState(CHECKOUT_QTY_MIN);
   const pack = parseParticipantPackSize(packProp);
+
+  const unitCents = useMemo(() => {
+    const n = Math.trunc(Number(unitCentsProp));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }, [unitCentsProp]);
+
+  const totalCents = totalAmountTtcCents(unitCents, quantity);
+  const unitLabel =
+    unitPriceLabel ||
+    (unitCents > 0 ? formatEurosFromCents(unitCents) : "");
+  const totalLabel = unitCents > 0 ? formatEurosFromCents(totalCents) : "";
 
   async function handleClick() {
     if (loading) return;
@@ -33,6 +56,7 @@ export function CheckoutEventButton({
       setError("Pack invalide.");
       return;
     }
+    const qty = clampCheckoutQuantity(quantity);
     setLoading(true);
     setError("");
     try {
@@ -41,31 +65,138 @@ export function CheckoutEventButton({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pack }),
+          body: JSON.stringify({ pack, quantity: qty }),
         },
       );
       const body = await res.json().catch(() => ({}));
       if (res.status === 503 && body?.error === "STRIPE_PRICE_MISSING") {
         throw new Error("PRICE_MISSING");
       }
+      if (res.status === 400 && body?.error === "INVALID_QUANTITY") {
+        throw new Error("INVALID_QUANTITY");
+      }
+      if (res.status === 400 && body?.error === "INVALID_PACK") {
+        throw new Error("INVALID_PACK");
+      }
       if (!res.ok || typeof body?.url !== "string" || !body.url) {
         throw new Error("CHECKOUT_FAILED");
       }
       window.location.href = body.url;
     } catch (e) {
+      const msg = e?.message;
       setError(
-        e?.message === "PRICE_MISSING"
+        msg === "PRICE_MISSING"
           ? "Paiement temporairement indisponible (configuration Stripe)."
-          : "Impossible de lancer le paiement. Réessayez.",
+          : msg === "INVALID_QUANTITY"
+            ? `Quantité invalide (${CHECKOUT_QTY_MIN}–${CHECKOUT_QTY_MAX}).`
+            : msg === "INVALID_PACK"
+              ? "Offre invalide."
+              : "Impossible de lancer le paiement. Réessayez.",
       );
       setLoading(false);
     }
   }
 
-  const packMeta = pack ? PARTICIPANT_PACKS[pack] : null;
+  function bump(delta) {
+    setQuantity((q) => clampCheckoutQuantity(q + delta));
+  }
 
   return (
     <div style={{ width: "100%" }}>
+      {showQuantity ? (
+        <div
+          className="checkout-qty-row"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.55rem",
+            marginBottom: "0.55rem",
+            flexWrap: "wrap",
+          }}
+        >
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.35rem",
+              fontSize: "0.78rem",
+              fontWeight: 750,
+              color: "#475569",
+            }}
+          >
+            Quantité
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                border: "1px solid #e2e8f0",
+                borderRadius: "10px",
+                overflow: "hidden",
+                background: "#fff",
+              }}
+            >
+              <button
+                type="button"
+                aria-label="Diminuer la quantité"
+                disabled={loading || quantity <= CHECKOUT_QTY_MIN}
+                onClick={() => bump(-1)}
+                style={qtyBtnStyle}
+              >
+                −
+              </button>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={CHECKOUT_QTY_MIN}
+                max={CHECKOUT_QTY_MAX}
+                value={quantity}
+                disabled={loading}
+                onChange={(e) =>
+                  setQuantity(clampCheckoutQuantity(e.target.value))
+                }
+                aria-label="Nombre d’activations"
+                style={{
+                  width: "2.6rem",
+                  border: "none",
+                  textAlign: "center",
+                  fontWeight: 800,
+                  fontSize: "0.88rem",
+                  color: "#0f172a",
+                  padding: "0.35rem 0",
+                }}
+              />
+              <button
+                type="button"
+                aria-label="Augmenter la quantité"
+                disabled={loading || quantity >= CHECKOUT_QTY_MAX}
+                onClick={() => bump(1)}
+                style={qtyBtnStyle}
+              >
+                +
+              </button>
+            </span>
+          </label>
+          {unitCents > 0 ? (
+            <div
+              style={{
+                textAlign: "right",
+                fontSize: "0.76rem",
+                fontWeight: 700,
+                color: "#64748b",
+                lineHeight: 1.35,
+              }}
+            >
+              <div>
+                {unitLabel} / activation
+              </div>
+              <div style={{ color: "#0f172a", fontWeight: 850, fontSize: "0.88rem" }}>
+                Total {totalLabel}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <button
         type="button"
         onClick={handleClick}
@@ -78,10 +209,16 @@ export function CheckoutEventButton({
         }}
         className={className}
         aria-label={
-          packMeta ? `${label} — ${packMeta.label}` : label
+          pack
+            ? `${label} — ${quantity} activation${quantity > 1 ? "s" : ""}`
+            : label
         }
       >
-        {loading ? loadingLabel : label}
+        {loading
+          ? loadingLabel
+          : quantity > 1 && totalLabel
+            ? `${label} · ${totalLabel}`
+            : label}
       </button>
       {error ? (
         <p
@@ -100,3 +237,15 @@ export function CheckoutEventButton({
     </div>
   );
 }
+
+const qtyBtnStyle = {
+  border: "none",
+  background: "#f8fafc",
+  color: "#334155",
+  width: "2rem",
+  height: "2rem",
+  fontWeight: 900,
+  fontSize: "1rem",
+  cursor: "pointer",
+  lineHeight: 1,
+};

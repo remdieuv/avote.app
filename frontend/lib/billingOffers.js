@@ -188,7 +188,7 @@ export function offerMetaForPack(offers, size) {
     label: boot.label,
     priceLabel: boot.priceLabel,
     eurosTtc: boot.eurosTtc,
-    amountTtcCents: Math.round(boot.eurosTtc * 100),
+    amountTtcCents: Math.round(Number(boot.eurosTtc) * 100),
     kind: "ACTIVATION",
     code: `ACT_${size}`,
     priceConfigured: true,

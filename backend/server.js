@@ -407,6 +407,12 @@ const {
   assertStripeObjectIsTestMode,
   getStripeModeStatus,
 } = require("./lib/stripeModeGuard");
+const {
+  CHECKOUT_QTY_MAX,
+  parseCheckoutQuantity,
+  expectedAmountTtcCents,
+  resolveActivationCreditsFromSession,
+} = require("./lib/checkoutQuantity");
 const { planCapacityTopUp } = require("./lib/capacityTopUp");
 const {
   FREE_PARTICIPANTS_LIMIT,
@@ -2093,13 +2099,12 @@ async function handleCheckoutCompleted(session, io) {
   const kind = String(session?.metadata?.kind || "activation")
     .trim()
     .toLowerCase();
-  const creditsRaw = Number(session?.metadata?.credits);
-  const credits = Number.isFinite(creditsRaw)
-    ? Math.max(1, Math.trunc(creditsRaw))
-    : 1;
   const amount = Number.isFinite(Number(session?.amount_total))
     ? Math.max(0, Math.trunc(Number(session.amount_total)))
     : 0;
+  const currency = String(session?.currency || "eur")
+    .trim()
+    .toUpperCase() || "EUR";
   if (!stripeSessionId || !userId) return;
 
   const packInfo = parsePackFromStripeMetadata(session?.metadata);
@@ -2107,6 +2112,14 @@ async function handleCheckoutCompleted(session, io) {
     console.error("stripe checkout: pack inconnu", session?.metadata);
     return;
   }
+
+  const metaUnit = Number(session?.metadata?.unitAmountTtcCents);
+  const unitAmountTtcCents = Number.isFinite(metaUnit)
+    ? Math.max(0, Math.trunc(metaUnit))
+    : null;
+  const offerCode = String(session?.metadata?.offerCode || "").trim() || null;
+  const offerPriceId =
+    String(session?.metadata?.offerPriceId || "").trim() || null;
 
   if (kind === "participant_topup" || kind === "topup") {
     const eventId = String(session?.metadata?.eventId || "").trim();
@@ -2156,6 +2169,14 @@ async function handleCheckoutCompleted(session, io) {
           stripeSessionId,
           amount,
           credits: 0,
+          kind: "topup",
+          quantity: 1,
+          unitAmountTtcCents,
+          currency,
+          packSize: packInfo.pack,
+          capacity: packInfo.participantsLimit,
+          offerCode,
+          offerPriceId,
         },
       });
       await tx.event.update({
@@ -2181,6 +2202,10 @@ async function handleCheckoutCompleted(session, io) {
     return;
   }
 
+  const credits = resolveActivationCreditsFromSession(session?.metadata, {
+    lineQuantity: session?.metadata?.quantity,
+  });
+
   await prisma.$transaction(async (tx) => {
     const existing = await tx.payment.findUnique({
       where: { stripeSessionId },
@@ -2198,6 +2223,14 @@ async function handleCheckoutCompleted(session, io) {
         stripeSessionId,
         amount,
         credits,
+        kind: "activation",
+        quantity: credits,
+        unitAmountTtcCents,
+        currency,
+        packSize: packInfo.pack,
+        capacity: packInfo.participantsLimit,
+        offerCode,
+        offerPriceId,
       },
     });
     for (let i = 0; i < credits; i += 1) {
@@ -2211,7 +2244,14 @@ async function handleCheckoutCompleted(session, io) {
       });
     }
   });
-  console.log("User crédité:", userId, "pack:", packInfo.pack);
+  console.log(
+    "User crédité:",
+    userId,
+    "pack:",
+    packInfo.pack,
+    "qty:",
+    credits,
+  );
 }
 
 app.use(
@@ -3145,12 +3185,32 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
         packs,
       });
     }
+    const qtyParsed = parseCheckoutQuantity(body.quantity ?? body.qty);
+    if (!qtyParsed.ok) {
+      return res.status(400).json({
+        error: qtyParsed.code,
+        message: qtyParsed.error,
+        maxQuantity: CHECKOUT_QTY_MAX,
+      });
+    }
+    const quantity = qtyParsed.quantity;
     const resolved = await resolveStripePriceIdForOffer(
       prisma,
       pack,
       "ACTIVATION",
     );
     const priceId = String(resolved.stripePriceId || "").trim();
+    const unitAmountTtcCents = Math.max(
+      0,
+      Math.trunc(Number(resolved.amountTtcCents) || 0),
+    );
+    if (!unitAmountTtcCents) {
+      return res.status(503).json({
+        error: "OFFER_PRICE_MISSING",
+        message: `Prix catalogue manquant pour le pack ${pack}.`,
+        pack,
+      });
+    }
     const clientUrl = String(process.env.CLIENT_URL || "").trim();
     if (!priceId) {
       return res.status(503).json({
@@ -3164,25 +3224,39 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
     }
 
     const planType = planTypeForPackSize(pack);
+    const amountTtcCents = expectedAmountTtcCents(unitAmountTtcCents, quantity);
     const session = await getStripeClient().checkout.sessions.create({
       mode: "payment",
-      line_items: [{ price: priceId, quantity: 1 }],
+      line_items: [{ price: priceId, quantity }],
       metadata: {
         kind: "activation",
         userId: String(req.userId || ""),
-        credits: "1",
+        credits: String(quantity),
+        quantity: String(quantity),
         pack: String(pack),
         planType,
         participantsLimit: String(pack),
+        capacity: String(pack),
+        unitAmountTtcCents: String(unitAmountTtcCents),
+        amountTtcCents: String(amountTtcCents),
+        currency: "EUR",
         offerCode: String(resolved.offerCode || `ACT_${pack}`),
         offerPriceId: String(resolved.offerPriceId || ""),
       },
-      success_url: `${clientUrl.replace(/\/$/, "")}/success?session_id={CHECKOUT_SESSION_ID}&pack=${pack}`,
+      success_url: `${clientUrl.replace(/\/$/, "")}/success?session_id={CHECKOUT_SESSION_ID}&pack=${pack}&qty=${quantity}&capacity=${pack}`,
       cancel_url: `${clientUrl.replace(/\/$/, "")}/pricing`,
     });
     assertStripeObjectIsTestMode(session, "checkout.session");
 
-    return res.json({ url: session.url, pack });
+    return res.json({
+      url: session.url,
+      pack,
+      quantity,
+      capacity: pack,
+      unitAmountTtcCents,
+      amountTtcCents,
+      currency: "EUR",
+    });
   } catch (e) {
     if (e instanceof StripeModeError) {
       console.error("billing/create-checkout-session", e.code);
@@ -3193,6 +3267,116 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
     }
     console.error("billing/create-checkout-session", e);
     return res.status(500).json({ error: "Impossible de créer la session de paiement." });
+  }
+});
+
+/**
+ * Statut d’un Checkout (success page) — ne confirme le crédit
+ * qu’après Payment + EventActivation en base (webhook).
+ */
+app.get("/billing/checkout-status", requireAuth, async (req, res) => {
+  try {
+    const sessionId = String(req.query?.session_id || req.query?.sessionId || "").trim();
+    if (!sessionId || !sessionId.startsWith("cs_")) {
+      return res.status(400).json({
+        error: "INVALID_SESSION",
+        message: "session_id Stripe requis.",
+      });
+    }
+
+    const payment = await prisma.payment.findUnique({
+      where: { stripeSessionId: sessionId },
+      select: {
+        id: true,
+        userId: true,
+        amount: true,
+        credits: true,
+        kind: true,
+        quantity: true,
+        unitAmountTtcCents: true,
+        currency: true,
+        packSize: true,
+        capacity: true,
+        offerCode: true,
+        createdAt: true,
+        _count: { select: { eventActivations: true } },
+      },
+    });
+
+    if (payment) {
+      if (String(payment.userId) !== String(req.userId)) {
+        return res.status(404).json({ error: "SESSION_NOT_FOUND" });
+      }
+      const qty = Math.max(1, Math.trunc(Number(payment.quantity || payment.credits) || 1));
+      const activationsCount = Number(payment._count?.eventActivations || 0);
+      const credited =
+        payment.kind === "topup"
+          ? true
+          : activationsCount >= qty && Number(payment.credits) >= qty;
+      return res.json({
+        status: credited ? "credited" : "pending",
+        paymentStatus: "paid",
+        credited,
+        kind: payment.kind || "activation",
+        pack: payment.packSize,
+        capacity: payment.capacity || payment.packSize,
+        quantity: qty,
+        unitAmountTtcCents: payment.unitAmountTtcCents,
+        amountTtcCents: payment.amount,
+        currency: payment.currency || "EUR",
+        offerCode: payment.offerCode,
+        activationsCreated: activationsCount,
+      });
+    }
+
+    // Pas encore en DB : lire Stripe (TEST) sans annoncer un crédit.
+    try {
+      assertFinancialStripeReady();
+      const session = await getStripeClient().checkout.sessions.retrieve(sessionId);
+      assertStripeObjectIsTestMode(session, "checkout.session");
+      if (String(session?.metadata?.userId || "") !== String(req.userId)) {
+        return res.status(404).json({ error: "SESSION_NOT_FOUND" });
+      }
+      const packInfo = parsePackFromStripeMetadata(session.metadata);
+      const qty = resolveActivationCreditsFromSession(session.metadata);
+      const unit = Number(session.metadata?.unitAmountTtcCents);
+      const paymentStatus = String(session.payment_status || "").toLowerCase();
+      const status =
+        paymentStatus === "paid" || session.status === "complete"
+          ? "pending"
+          : session.status === "expired"
+            ? "expired"
+            : "open";
+      return res.json({
+        status,
+        paymentStatus: paymentStatus || session.status || "unknown",
+        credited: false,
+        kind: String(session.metadata?.kind || "activation"),
+        pack: packInfo?.pack ?? null,
+        capacity: packInfo?.participantsLimit ?? packInfo?.pack ?? null,
+        quantity: qty,
+        unitAmountTtcCents: Number.isFinite(unit) ? Math.trunc(unit) : null,
+        amountTtcCents: Number.isFinite(Number(session.amount_total))
+          ? Math.trunc(Number(session.amount_total))
+          : null,
+        currency: String(session.currency || "eur").toUpperCase(),
+        offerCode: session.metadata?.offerCode || null,
+        activationsCreated: 0,
+      });
+    } catch (e) {
+      if (e instanceof StripeModeError) {
+        return res.status(503).json({ error: e.code, message: e.message });
+      }
+      console.error("billing/checkout-status stripe retrieve", e);
+      return res.json({
+        status: "pending",
+        paymentStatus: "unknown",
+        credited: false,
+      });
+    }
+  } catch (e) {
+    console.error("billing/checkout-status", e);
+    return res.status(500).json({ error: "Erreur serveur." });
   }
 });
 
@@ -3259,6 +3443,10 @@ app.post(
         return res.status(500).json({ error: "CLIENT_URL manquant." });
       }
       const planType = planTypeForPackSize(pack);
+      const unitAmountTtcCents = Math.max(
+        0,
+        Math.trunc(Number(resolved.amountTtcCents) || 0),
+      );
       const successBase = `${clientUrl.replace(/\/$/, "")}/admin/event/${encodeURIComponent(eventId)}`;
       const session = await getStripeClient().checkout.sessions.create({
         mode: "payment",
@@ -3270,7 +3458,12 @@ app.post(
           pack: String(pack),
           planType,
           participantsLimit: String(pack),
+          capacity: String(pack),
           credits: "0",
+          quantity: "1",
+          unitAmountTtcCents: String(unitAmountTtcCents),
+          amountTtcCents: String(unitAmountTtcCents),
+          currency: "EUR",
           offerCode: String(resolved.offerCode || `TOPUP_${pack}`),
           offerPriceId: String(resolved.offerPriceId || ""),
         },

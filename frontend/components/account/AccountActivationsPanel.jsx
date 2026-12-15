@@ -236,7 +236,9 @@ export function AccountActivationsPanel() {
               <div className="buy-activation-cta">
                 <CheckoutEventButton
                   pack={size}
-                  label={`Acheter ${meta?.priceLabel || ""}`}
+                  unitAmountTtcCents={meta?.amountTtcCents}
+                  unitPriceLabel={meta?.priceLabel}
+                  label={`Acheter`}
                   style={
                     featured || index === 2 ? PLAN_BTN_PRIMARY : PLAN_BTN_SECONDARY
                   }

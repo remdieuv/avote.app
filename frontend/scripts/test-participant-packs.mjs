@@ -65,7 +65,7 @@ test("CheckoutEventButton + pricing + compte branchent pack=", () => {
     "utf8",
   );
   assert.match(btn, /create-checkout-session/);
-  assert.match(btn, /JSON\.stringify\(\{ pack \}\)/);
+  assert.match(btn, /JSON\.stringify\(\{ pack, quantity: qty \}\)/);
   assert.doesNotMatch(btn, /plan:\s*["']FUN["']/);
   assert.match(pricing, /PricingLaunchOffers/);
   assert.match(pricing, /pricing-packs|#pricing-packs|PricingLaunchOffers/);
