@@ -67,16 +67,29 @@ test("CheckoutEventButton + pricing + compte branchent pack=", () => {
   assert.match(btn, /create-checkout-session/);
   assert.match(btn, /JSON\.stringify\(\{ pack \}\)/);
   assert.doesNotMatch(btn, /plan:\s*["']FUN["']/);
-  assert.match(pricing, /pack=\{size\}/);
-  assert.match(pricing, /PARTICIPANT_PACKS\[size\]/);
-  assert.match(pricing, /pricing-packs/);
-  assert.match(pricing, /FREE_OFFER_LABEL/);
+  assert.match(pricing, /PricingLaunchOffers/);
+  assert.match(pricing, /pricing-packs|#pricing-packs|PricingLaunchOffers/);
+  assert.doesNotMatch(pricing, /["']19€["']/);
+  assert.doesNotMatch(pricing, /PRICING_MODE/);
   assert.match(accountActivations, /pack=\{size\}/);
+  assert.match(accountActivations, /fetchBillingOffers/);
   assert.match(regie, /create-topup-session/);
   assert.match(regie, /Ajouter des participants/);
   assert.match(regie, /startTopupCheckout/);
   assert.match(regie, /startRealLiveFree/);
+  assert.match(regie, /fetchBillingOffers/);
   assert.doesNotMatch(regie, /startRealLive\("FUN"\)/);
+});
+
+test("PricingLaunchOffers lit le catalogue API", () => {
+  const launch = readFileSync(
+    join(here, "../components/billing/PricingLaunchOffers.jsx"),
+    "utf8",
+  );
+  assert.match(launch, /fetchBillingOffers/);
+  assert.match(launch, /CheckoutEventButton/);
+  assert.match(launch, /pricing-packs/);
+  assert.doesNotMatch(launch, /["']19€["']/);
 });
 
 if (failed) {

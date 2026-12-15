@@ -392,10 +392,21 @@ const {
   parseParticipantPackSize,
   packSizeFromPlanType,
   planTypeForPackSize,
-  stripePriceIdForPack,
   listParticipantPacksPublic,
   PARTICIPANT_PACKS,
 } = require("./lib/participantPacks");
+const {
+  listCatalogOffersPublic,
+  listParticipantPacksFromCatalog,
+  resolveStripePriceIdForOffer,
+  seedOfferCatalog,
+} = require("./lib/offerCatalog");
+const {
+  StripeModeError,
+  assertStripeSecretIsTest,
+  assertStripeObjectIsTestMode,
+  getStripeModeStatus,
+} = require("./lib/stripeModeGuard");
 const { planCapacityTopUp } = require("./lib/capacityTopUp");
 const {
   FREE_PARTICIPANTS_LIMIT,
@@ -907,11 +918,33 @@ let stripeClient = null;
 function getStripeClient() {
   if (stripeClient) return stripeClient;
   const secret = String(process.env.STRIPE_SECRET_KEY || "").trim();
-  if (!secret) {
-    throw new Error("STRIPE_SECRET_KEY manquant.");
-  }
+  assertStripeSecretIsTest(secret);
   stripeClient = new Stripe(secret, { apiVersion: "2025-04-30.basil" });
   return stripeClient;
+}
+
+/** Bloque toute op financière si la config Stripe n’est pas MODE TEST. */
+function assertFinancialStripeReady() {
+  const status = getStripeModeStatus();
+  if (!status.financialOpsAllowed) {
+    if (status.mode === "live") {
+      throw new StripeModeError(
+        "AVOTE refuse les clés Stripe Live. Utilisez exclusivement une clé test (sk_test_…).",
+        "STRIPE_LIVE_FORBIDDEN",
+      );
+    }
+    if (status.mode === "missing") {
+      throw new StripeModeError(
+        "STRIPE_SECRET_KEY manquant.",
+        "STRIPE_SECRET_MISSING",
+      );
+    }
+    throw new StripeModeError(
+      "Configuration Stripe incohérente (MODE TEST requis).",
+      "STRIPE_SECRET_INVALID",
+    );
+  }
+  assertStripeSecretIsTest(process.env.STRIPE_SECRET_KEY);
 }
 
 /**
@@ -2189,6 +2222,15 @@ app.use(
 );
 app.use(cookieParser());
 app.post("/stripe/webhook", express.raw({ type: "application/json" }), async (req, res) => {
+  try {
+    assertFinancialStripeReady();
+  } catch (err) {
+    if (err instanceof StripeModeError) {
+      console.error("stripe/webhook refusé:", err.code);
+      return res.status(503).send(err.message);
+    }
+    throw err;
+  }
   const webhookSecret = String(process.env.STRIPE_WEBHOOK_SECRET || "").trim();
   if (!webhookSecret) {
     return res.status(500).send("STRIPE_WEBHOOK_SECRET manquant");
@@ -2205,13 +2247,28 @@ app.post("/stripe/webhook", express.raw({ type: "application/json" }), async (re
     return res.status(400).send(`Webhook Error: ${err.message}`);
   }
 
-  console.log("Stripe webhook reçu:", event.type);
+  try {
+    assertStripeObjectIsTestMode(event, "webhook event");
+  } catch (err) {
+    if (err instanceof StripeModeError) {
+      console.error("stripe/webhook livemode refusé:", err.code);
+      return res.status(503).send(err.message);
+    }
+    throw err;
+  }
+
+  console.log("Stripe webhook reçu:", event.type, "livemode=", Boolean(event.livemode));
   try {
     if (event.type === "checkout.session.completed") {
+      assertStripeObjectIsTestMode(event.data.object, "checkout.session");
       await handleCheckoutCompleted(event.data.object, liveIo);
     }
     return res.json({ received: true });
   } catch (err) {
+    if (err instanceof StripeModeError) {
+      console.error("stripe/webhook", err.code);
+      return res.status(503).send(err.message);
+    }
     console.error("stripe/webhook", err);
     return res.status(500).send("Erreur webhook");
   }
@@ -2495,7 +2552,8 @@ app.get("/auth/me", async (req, res) => {
       activationsByPack,
       activationsAvailable: activationsByPack,
       totalAvailable,
-      packs: listParticipantPacksPublic(),
+      packs: await listParticipantPacksFromCatalog(prisma),
+      stripe: getStripeModeStatus(),
     });
   } catch (e) {
     console.error(e);
@@ -3040,24 +3098,59 @@ app.post(
   },
 );
 
-app.get("/billing/packs", (_req, res) => {
-  return res.json({ packs: listParticipantPacksPublic() });
+app.get("/billing/packs", async (req, res) => {
+  try {
+    const kindRaw = String(req.query?.kind || "")
+      .trim()
+      .toUpperCase();
+    /** @type {("FREE"|"ACTIVATION"|"TOPUP")[]} */
+    let kinds = ["FREE", "ACTIVATION"];
+    if (kindRaw === "TOPUP" || kindRaw === "RECHARGE") {
+      kinds = ["TOPUP"];
+    } else if (kindRaw === "ACTIVATION" || kindRaw === "PAID") {
+      kinds = ["ACTIVATION"];
+    } else if (kindRaw === "FREE") {
+      kinds = ["FREE"];
+    } else if (kindRaw === "ALL") {
+      kinds = ["FREE", "ACTIVATION", "TOPUP"];
+    }
+    const offers = await listCatalogOffersPublic(prisma, { kinds });
+    const packs = await listParticipantPacksFromCatalog(prisma);
+    return res.json({
+      offers,
+      packs,
+      stripe: getStripeModeStatus(),
+    });
+  } catch (e) {
+    console.error("billing/packs", e);
+    return res.status(500).json({
+      error: "Erreur catalogue.",
+      packs: listParticipantPacksPublic(),
+    });
+  }
 });
 
 app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
   try {
+    assertFinancialStripeReady();
     const body = req.body || {};
     const pack =
       parseParticipantPackSize(body.pack ?? body.packSize) ||
       packSizeFromPlanType(body.plan);
     if (!pack) {
+      const packs = await listParticipantPacksFromCatalog(prisma);
       return res.status(400).json({
         error: "INVALID_PACK",
         message: "Pack requis : 50, 100, 250, 500 ou 1000.",
-        packs: listParticipantPacksPublic(),
+        packs,
       });
     }
-    const priceId = stripePriceIdForPack(pack);
+    const resolved = await resolveStripePriceIdForOffer(
+      prisma,
+      pack,
+      "ACTIVATION",
+    );
+    const priceId = String(resolved.stripePriceId || "").trim();
     const clientUrl = String(process.env.CLIENT_URL || "").trim();
     if (!priceId) {
       return res.status(503).json({
@@ -3081,13 +3174,23 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
         pack: String(pack),
         planType,
         participantsLimit: String(pack),
+        offerCode: String(resolved.offerCode || `ACT_${pack}`),
+        offerPriceId: String(resolved.offerPriceId || ""),
       },
       success_url: `${clientUrl.replace(/\/$/, "")}/success?session_id={CHECKOUT_SESSION_ID}&pack=${pack}`,
       cancel_url: `${clientUrl.replace(/\/$/, "")}/pricing`,
     });
+    assertStripeObjectIsTestMode(session, "checkout.session");
 
     return res.json({ url: session.url, pack });
   } catch (e) {
+    if (e instanceof StripeModeError) {
+      console.error("billing/create-checkout-session", e.code);
+      return res.status(503).json({
+        error: e.code,
+        message: e.message,
+      });
+    }
     console.error("billing/create-checkout-session", e);
     return res.status(500).json({ error: "Impossible de créer la session de paiement." });
   }
@@ -3101,6 +3204,7 @@ app.post(
   requireAuth,
   async (req, res) => {
     try {
+      assertFinancialStripeReady();
       const { eventId } = req.params;
       const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
@@ -3108,10 +3212,11 @@ app.post(
       }
       const pack = parseParticipantPackSize(req.body?.pack ?? req.body?.packSize);
       if (!pack) {
+        const packs = await listParticipantPacksFromCatalog(prisma);
         return res.status(400).json({
           error: "INVALID_PACK",
           message: "Pack requis : 50, 100, 250, 500 ou 1000.",
-          packs: listParticipantPacksPublic(),
+          packs,
         });
       }
       const event = await prisma.event.findUnique({
@@ -3140,7 +3245,8 @@ app.post(
           message: "Événement terminé : recharge impossible.",
         });
       }
-      const priceId = stripePriceIdForPack(pack);
+      const resolved = await resolveStripePriceIdForOffer(prisma, pack, "TOPUP");
+      const priceId = String(resolved.stripePriceId || "").trim();
       const clientUrl = String(process.env.CLIENT_URL || "").trim();
       if (!priceId) {
         return res.status(503).json({
@@ -3165,12 +3271,22 @@ app.post(
           planType,
           participantsLimit: String(pack),
           credits: "0",
+          offerCode: String(resolved.offerCode || `TOPUP_${pack}`),
+          offerPriceId: String(resolved.offerPriceId || ""),
         },
         success_url: `${successBase}?topup=ok&pack=${pack}&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${successBase}?topup=cancel`,
       });
+      assertStripeObjectIsTestMode(session, "checkout.session");
       return res.json({ url: session.url, pack, eventId });
     } catch (e) {
+      if (e instanceof StripeModeError) {
+        console.error("events/:eventId/billing/create-topup-session", e.code);
+        return res.status(503).json({
+          error: e.code,
+          message: e.message,
+        });
+      }
       console.error("events/:eventId/billing/create-topup-session", e);
       return res
         .status(500)
@@ -11246,10 +11362,13 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
       });
     }
   } else if (!pack || !startRealResetAppliesToPlan("PACK")) {
+    const packs = await listParticipantPacksFromCatalog(prisma).catch(() =>
+      listParticipantPacksPublic(),
+    );
     return res.status(400).json({
       error: "INVALID_PACK",
       message: "pack requis : 50, 100, 250, 500 ou 1000 — ou free: true.",
-      packs: listParticipantPacksPublic(),
+      packs,
     });
   }
   const planType = isFreeStart ? FREE_PLAN_TYPE : planTypeForPackSize(pack);
@@ -15876,6 +15995,22 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(
     `Chrono question : durée max ${QUESTION_TIMER_SEC_MAX} s (${Math.floor(QUESTION_TIMER_SEC_MAX / 86400)} j)`,
   );
+  const stripeStatus = getStripeModeStatus();
+  console.log(
+    `Stripe mode: ${stripeStatus.mode} (ops financières ${stripeStatus.financialOpsAllowed ? "autorisées TEST" : "bloquées"})`,
+  );
+  seedOfferCatalog(prisma)
+    .then((r) => {
+      console.log(
+        `Catalogue offres: ${r.offersUpserted} upsert, ${r.pricesCreated} prix créés`,
+      );
+    })
+    .catch((e) => {
+      console.warn(
+        "Catalogue offres: seed au démarrage différé (migrate ?)",
+        e?.code || e?.message || e,
+      );
+    });
 
   if (ENABLE_TIMERS) {
     setInterval(async () => {

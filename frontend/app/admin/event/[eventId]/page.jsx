@@ -33,8 +33,12 @@ import {
 } from "@/lib/forms/formUsage";
 import { computeActivationBalance } from "@/lib/activationBalance";
 import {
+  bootstrapBillingOffers,
+  fetchBillingOffers,
+  offerMetaForPack,
+} from "@/lib/billingOffers";
+import {
   PARTICIPANT_PACK_SIZES,
-  PARTICIPANT_PACKS,
   parseParticipantPackSize,
 } from "@/lib/participantPacks";
 import {
@@ -4685,6 +4689,31 @@ export default function RegieEventPage() {
   const [topupBusyPack, setTopupBusyPack] = useState(
     /** @type {number | null} */ (null),
   );
+  const [activationOffers, setActivationOffers] = useState(() =>
+    bootstrapBillingOffers("ACTIVATION").filter((o) => o.pack != null),
+  );
+  const [topupOffers, setTopupOffers] = useState(() =>
+    bootstrapBillingOffers("TOPUP").filter((o) => o.pack != null),
+  );
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [act, top] = await Promise.all([
+        fetchBillingOffers("ACTIVATION"),
+        fetchBillingOffers("TOPUP"),
+      ]);
+      if (cancelled) return;
+      if (act.packs?.length) setActivationOffers(act.packs);
+      if (top.offers?.length) {
+        setTopupOffers(top.offers.filter((o) => o.pack != null));
+      } else if (top.packs?.length) {
+        setTopupOffers(top.packs);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -8938,7 +8967,7 @@ export default function RegieEventPage() {
                 </span>
               </button>
               {startRealPackOptions.map((size) => {
-                const meta = PARTICIPANT_PACKS[size];
+                const meta = offerMetaForPack(activationOffers, size);
                 return (
                   <button
                     key={size}
@@ -8962,9 +8991,9 @@ export default function RegieEventPage() {
                       textAlign: "left",
                     }}
                   >
-                    <span>{meta.label}</span>
+                    <span>{meta?.label || `${size} participants`}</span>
                     <span style={{ fontSize: "0.78rem", fontWeight: 700, opacity: 0.9 }}>
-                      {meta.priceLabel} TTC
+                      {meta?.priceLabel || ""} TTC
                     </span>
                   </button>
                 );
@@ -9048,7 +9077,7 @@ export default function RegieEventPage() {
             </p>
             <div style={{ display: "grid", gap: "0.65rem", marginTop: "0.85rem" }}>
               {PARTICIPANT_PACK_SIZES.map((size) => {
-                const meta = PARTICIPANT_PACKS[size];
+                const meta = offerMetaForPack(topupOffers, size);
                 const busyPack = topupBusyPack === size;
                 return (
                   <button
@@ -9074,9 +9103,11 @@ export default function RegieEventPage() {
                       opacity: topupBusyPack != null && !busyPack ? 0.55 : 1,
                     }}
                   >
-                    <span>{meta.label}</span>
+                    <span>{meta?.label || `${size} participants`}</span>
                     <span style={{ fontSize: "0.78rem", fontWeight: 700, opacity: 0.9 }}>
-                      {busyPack ? "Redirection Stripe…" : `${meta.priceLabel} TTC`}
+                      {busyPack
+                        ? "Redirection Stripe…"
+                        : `${meta?.priceLabel || ""} TTC`}
                     </span>
                   </button>
                 );
@@ -10028,9 +10059,10 @@ export default function RegieEventPage() {
                             activationBalance.byPack?.[String(size)] || 0,
                           );
                           if (n <= 0) return null;
+                          const meta = offerMetaForPack(activationOffers, size);
                           return (
                             <span key={size}>
-                              {PARTICIPANT_PACKS[size].label} : {n}
+                              {meta?.label || `${size} participants`} : {n}
                             </span>
                           );
                         })}

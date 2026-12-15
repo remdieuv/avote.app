@@ -1,9 +1,15 @@
 const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
+const { seedOfferCatalog } = require("../lib/offerCatalog");
 
 const prisma = new PrismaClient();
 
 async function main() {
+  const catalog = await seedOfferCatalog(prisma);
+  console.log(
+    `Seed catalogue : ${catalog.offersUpserted} offre(s), ${catalog.pricesCreated} prix publié(s) créé(s).`,
+  );
+
   const slug = "demo";
   const existing = await prisma.event.findUnique({ where: { slug } });
   if (existing) {
