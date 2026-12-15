@@ -23,6 +23,36 @@ export function listResidenceCountriesFr() {
 }
 
 /**
+ * Libellé FR d’un code ISO (ex. FR → France), sans inventer de pays hors liste.
+ * @param {string | null | undefined} code
+ * @returns {string | null}
+ */
+export function residenceCountryLabel(code) {
+  const c = String(code || "")
+    .trim()
+    .toUpperCase();
+  if (!c || !/^[A-Z]{2}$/.test(c)) return null;
+  const hit = RESIDENCE_COUNTRIES_FR.find((o) => o.code === c);
+  if (hit?.label) return hit.label;
+  return c === "FR" ? "France" : c;
+}
+
+/**
+ * Localisation publique « Rennes · France » (jamais le code brut seul si libellé connu).
+ * @param {{ city?: unknown; countryCode?: unknown } | null | undefined} loc
+ * @returns {string | null}
+ */
+export function formatPublicLocationLine(loc) {
+  const city =
+    typeof loc?.city === "string" && loc.city.trim() ? loc.city.trim() : "";
+  const country = residenceCountryLabel(loc?.countryCode);
+  if (city && country) return `${city} · ${country}`;
+  if (city) return city;
+  if (country) return country;
+  return null;
+}
+
+/**
  * Assure qu’un code déjà stocké reste sélectionnable (pas d’effacement silencieux).
  * @param {readonly { code: string; label: string }[] | { code: string; label: string }[]} options
  * @param {string | null | undefined} currentCode

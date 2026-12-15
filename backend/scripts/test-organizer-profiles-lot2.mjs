@@ -316,6 +316,12 @@ test("frontend : catégories + snapshot create-only + panel", () => {
   assert.match(page, /publicEmail/);
   assert.match(page, /socialLinks/);
   assert.doesNotMatch(page, /streetAddress|adresse privée/i);
+
+  const server = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  assert.match(server, /resolveDiscoverCategory/);
+  assert.match(server, /isLiveConsumed:\s*Boolean\(e\.isLiveConsumed\)/);
+  assert.match(server, /discoverCategory/);
+
 });
 
 if (failed > 0) {

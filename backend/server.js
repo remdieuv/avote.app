@@ -146,6 +146,7 @@ const {
   filterDiscoverRowsByCategory,
   validateEventThemes,
   mapDiscoverEventCard,
+  resolveDiscoverCategory,
   parseDiscoverFavoritesFlag,
   parseDiscoverLimit,
   parseDiscoverOffset,
@@ -3896,25 +3897,36 @@ app.get("/organizers/:slugOrId", optionalAuth, async (req, res) => {
       },
     });
     /** Uniquement visibility PUBLIC — jamais les privés. */
-    const publicEvents = events.map((e) => ({
-      id: e.id,
-      title: e.title,
-      slug: e.slug,
-      city: e.city ?? null,
-      startsAt: e.startsAt ? e.startsAt.toISOString() : null,
-      liveState: String(e.liveState || "").toLowerCase(),
-      landingEnabled: Boolean(e.landingEnabled),
-      landingCoverUrl: absolutizeStoredAssetUrl(e.landingCoverUrl),
-      primaryTheme: e.primaryTheme
-        ? {
-            id: e.primaryTheme.id,
-            slug: e.primaryTheme.slug,
-            label: e.primaryTheme.label,
-          }
-        : null,
-      joinPath: `/join/${e.slug}`,
-      landingPath: e.landingEnabled ? `/e/${e.slug}` : null,
-    }));
+    const publicEvents = events.map((e) => {
+      /** Même logique Découvrir : MODE TEST (isLiveConsumed=false) ≠ « En direct ». */
+      const discoverCategory = resolveDiscoverCategory(e);
+      return {
+        id: e.id,
+        title: e.title,
+        slug: e.slug,
+        city: e.city ?? null,
+        startsAt: e.startsAt ? e.startsAt.toISOString() : null,
+        liveState: String(e.liveState || "").toLowerCase(),
+        isLiveConsumed: Boolean(e.isLiveConsumed),
+        discoverCategory:
+          discoverCategory === "upcoming" ||
+          discoverCategory === "live" ||
+          discoverCategory === "finished"
+            ? discoverCategory
+            : null,
+        landingEnabled: Boolean(e.landingEnabled),
+        landingCoverUrl: absolutizeStoredAssetUrl(e.landingCoverUrl),
+        primaryTheme: e.primaryTheme
+          ? {
+              id: e.primaryTheme.id,
+              slug: e.primaryTheme.slug,
+              label: e.primaryTheme.label,
+            }
+          : null,
+        joinPath: `/join/${e.slug}`,
+        landingPath: e.landingEnabled ? `/e/${e.slug}` : null,
+      };
+    });
 
     return res.json({
       profile: {

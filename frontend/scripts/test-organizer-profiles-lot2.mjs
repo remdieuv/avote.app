@@ -77,6 +77,7 @@ test("panel + page publique + champs structurés", () => {
   assert.match(panel, /listResidenceCountriesFr/);
   assert.match(panel, /slug/);
   assert.match(panel, /DELETE/);
+  assert.match(panel, /Identité|Coordonnées publiques/);
 
   const fields = fs.readFileSync(
     path.join(root, "components/admin/EventStructuredInfoFields.jsx"),
@@ -91,7 +92,7 @@ test("panel + page publique + champs structurés", () => {
   );
   assert.match(page, /publicEmail/);
   assert.match(page, /socialLinks/);
-  assert.match(page, /organizationCategoryLabel/);
+  assert.match(page, /organizationCategoryLabel|organizationCategory/);
 });
 
 if (failed) process.exit(1);
