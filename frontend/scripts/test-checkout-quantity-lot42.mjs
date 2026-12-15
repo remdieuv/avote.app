@@ -43,7 +43,7 @@ test("CheckoutEventButton qty + catalogue cents", () => {
   assert.match(btn, /unitAmountTtcCents/);
   assert.match(btn, /JSON\.stringify\(\{ pack, quantity: qty \}\)/);
   assert.match(btn, /Quantité/);
-  assert.match(btn, /AUTH_REQUIRED/);
+  assert.match(btn, /status === 401/);
 });
 
 test("Pricing + compte passent unitAmountTtcCents", () => {

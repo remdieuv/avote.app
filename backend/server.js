@@ -413,13 +413,6 @@ const {
   expectedAmountTtcCents,
   resolveActivationCreditsFromSession,
 } = require("./lib/checkoutQuantity");
-const {
-  CheckoutPriceError,
-  resolveUsableCheckoutPriceId,
-  stripeErrorPayload,
-  logStripeCheckoutError,
-  compactCheckoutMetadata,
-} = require("./lib/stripeCheckoutPrice");
 const { planCapacityTopUp } = require("./lib/capacityTopUp");
 const {
   FREE_PARTICIPANTS_LIMIT,
@@ -3206,6 +3199,7 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
       pack,
       "ACTIVATION",
     );
+    const priceId = String(resolved.stripePriceId || "").trim();
     const unitAmountTtcCents = Math.max(
       0,
       Math.trunc(Number(resolved.amountTtcCents) || 0),
@@ -3218,23 +3212,23 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
       });
     }
     const clientUrl = String(process.env.CLIENT_URL || "").trim();
+    if (!priceId) {
+      return res.status(503).json({
+        error: "STRIPE_PRICE_MISSING",
+        message: `Price Stripe manquant pour le pack ${pack} (${PARTICIPANT_PACKS[pack].envPriceKey}).`,
+        pack,
+      });
+    }
     if (!clientUrl) {
       return res.status(500).json({ error: "CLIENT_URL manquant." });
     }
 
-    const stripe = getStripeClient();
-    const usable = await resolveUsableCheckoutPriceId(stripe, {
-      pack,
-      catalogPriceId: resolved.stripePriceId,
-    });
-    const priceId = usable.priceId;
-
     const planType = planTypeForPackSize(pack);
     const amountTtcCents = expectedAmountTtcCents(unitAmountTtcCents, quantity);
-    const session = await stripe.checkout.sessions.create({
+    const session = await getStripeClient().checkout.sessions.create({
       mode: "payment",
       line_items: [{ price: priceId, quantity }],
-      metadata: compactCheckoutMetadata({
+      metadata: {
         kind: "activation",
         userId: String(req.userId || ""),
         credits: String(quantity),
@@ -3248,18 +3242,11 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
         currency: "EUR",
         offerCode: String(resolved.offerCode || `ACT_${pack}`),
         offerPriceId: String(resolved.offerPriceId || ""),
-        priceSource: usable.source,
-      }),
+      },
       success_url: `${clientUrl.replace(/\/$/, "")}/success?session_id={CHECKOUT_SESSION_ID}&pack=${pack}&qty=${quantity}&capacity=${pack}`,
       cancel_url: `${clientUrl.replace(/\/$/, "")}/pricing`,
     });
     assertStripeObjectIsTestMode(session, "checkout.session");
-    if (!session?.url) {
-      return res.status(500).json({
-        error: "STRIPE_CHECKOUT_URL_MISSING",
-        message: "Session Stripe créée sans URL Checkout.",
-      });
-    }
 
     return res.json({
       url: session.url,
@@ -3278,21 +3265,7 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
         message: e.message,
       });
     }
-    if (e instanceof CheckoutPriceError) {
-      console.error("billing/create-checkout-session", e.code);
-      return res.status(e.status || 503).json({
-        error: e.code,
-        message: e.message,
-      });
-    }
-    if (e && (e.type || e.rawType || e.statusCode)) {
-      logStripeCheckoutError("billing/create-checkout-session", e);
-      const payload = stripeErrorPayload(e);
-      const status = payload.status;
-      delete payload.status;
-      return res.status(status).json(payload);
-    }
-    console.error("billing/create-checkout-session", e?.message || e);
+    console.error("billing/create-checkout-session", e);
     return res.status(500).json({ error: "Impossible de créer la session de paiement." });
   }
 });
@@ -3457,7 +3430,15 @@ app.post(
         });
       }
       const resolved = await resolveStripePriceIdForOffer(prisma, pack, "TOPUP");
+      const priceId = String(resolved.stripePriceId || "").trim();
       const clientUrl = String(process.env.CLIENT_URL || "").trim();
+      if (!priceId) {
+        return res.status(503).json({
+          error: "STRIPE_PRICE_MISSING",
+          message: `Price Stripe manquant pour le pack ${pack} (${PARTICIPANT_PACKS[pack].envPriceKey}).`,
+          pack,
+        });
+      }
       if (!clientUrl) {
         return res.status(500).json({ error: "CLIENT_URL manquant." });
       }
@@ -3466,17 +3447,11 @@ app.post(
         0,
         Math.trunc(Number(resolved.amountTtcCents) || 0),
       );
-      const stripe = getStripeClient();
-      const usable = await resolveUsableCheckoutPriceId(stripe, {
-        pack,
-        catalogPriceId: resolved.stripePriceId,
-      });
-      const priceId = usable.priceId;
       const successBase = `${clientUrl.replace(/\/$/, "")}/admin/event/${encodeURIComponent(eventId)}`;
-      const session = await stripe.checkout.sessions.create({
+      const session = await getStripeClient().checkout.sessions.create({
         mode: "payment",
         line_items: [{ price: priceId, quantity: 1 }],
-        metadata: compactCheckoutMetadata({
+        metadata: {
           kind: "participant_topup",
           userId: String(req.userId || ""),
           eventId: String(eventId),
@@ -3491,18 +3466,11 @@ app.post(
           currency: "EUR",
           offerCode: String(resolved.offerCode || `TOPUP_${pack}`),
           offerPriceId: String(resolved.offerPriceId || ""),
-          priceSource: usable.source,
-        }),
+        },
         success_url: `${successBase}?topup=ok&pack=${pack}&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${successBase}?topup=cancel`,
       });
       assertStripeObjectIsTestMode(session, "checkout.session");
-      if (!session?.url) {
-        return res.status(500).json({
-          error: "STRIPE_CHECKOUT_URL_MISSING",
-          message: "Session Stripe créée sans URL Checkout.",
-        });
-      }
       return res.json({ url: session.url, pack, eventId });
     } catch (e) {
       if (e instanceof StripeModeError) {
@@ -3512,24 +3480,7 @@ app.post(
           message: e.message,
         });
       }
-      if (e instanceof CheckoutPriceError) {
-        console.error("events/:eventId/billing/create-topup-session", e.code);
-        return res.status(e.status || 503).json({
-          error: e.code,
-          message: e.message,
-        });
-      }
-      if (e && (e.type || e.rawType || e.statusCode)) {
-        logStripeCheckoutError("events/:eventId/billing/create-topup-session", e);
-        const payload = stripeErrorPayload(e);
-        const status = payload.status;
-        delete payload.status;
-        return res.status(status).json(payload);
-      }
-      console.error(
-        "events/:eventId/billing/create-topup-session",
-        e?.message || e,
-      );
+      console.error("events/:eventId/billing/create-topup-session", e);
       return res
         .status(500)
         .json({ error: "Impossible de créer la session de recharge." });

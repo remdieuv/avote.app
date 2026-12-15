@@ -1,7 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import {
+  buildCheckoutLoginHref,
+  consumeCheckoutAuthIntent,
+  resolveCheckoutResumeForPack,
+  saveCheckoutAuthIntent,
+} from "@/lib/checkoutAuthIntent";
 import { parseParticipantPackSize } from "@/lib/participantPacks";
 import {
   CHECKOUT_QTY_MAX,
@@ -13,6 +20,7 @@ import {
 
 /**
  * Achat activations (qty ≥ 1). Prix unitaire = catalogue API (centimes).
+ * Visiteur non connecté / session expirée → login (pack+qty conservés).
  * @param {{
  *   label: string;
  *   loadingLabel?: string;
@@ -34,10 +42,12 @@ export function CheckoutEventButton({
   style,
   className,
 }) {
+  const pathname = usePathname() || "/pricing";
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [quantity, setQuantity] = useState(CHECKOUT_QTY_MIN);
   const pack = parseParticipantPackSize(packProp);
+  const resumeDoneRef = useRef(false);
 
   const unitCents = useMemo(() => {
     const n = Math.trunc(Number(unitCentsProp));
@@ -50,13 +60,26 @@ export function CheckoutEventButton({
     (unitCents > 0 ? formatEurosFromCents(unitCents) : "");
   const totalLabel = unitCents > 0 ? formatEurosFromCents(totalCents) : "";
 
-  async function handleClick() {
-    if (loading) return;
-    if (!pack) {
-      setError("Pack invalide.");
-      return;
-    }
-    const qty = clampCheckoutQuantity(quantity);
+  function redirectToLogin(qty) {
+    const returnPath = pathname.startsWith("/admin/account")
+      ? "/admin/account/activations"
+      : pathname.startsWith("/pricing")
+        ? "/pricing"
+        : pathname || "/pricing";
+    saveCheckoutAuthIntent({
+      pack,
+      quantity: qty,
+      returnPath,
+    });
+    window.location.href = buildCheckoutLoginHref({
+      pack,
+      quantity: qty,
+      returnPath,
+    });
+  }
+
+  async function startCheckout(qty) {
+    if (loading || !pack) return;
     setLoading(true);
     setError("");
     try {
@@ -70,26 +93,16 @@ export function CheckoutEventButton({
       );
       const body = await res.json().catch(() => ({}));
       if (res.status === 401) {
-        throw new Error("AUTH_REQUIRED");
+        // Non connecté ou session expirée → connexion / création compte.
+        redirectToLogin(qty);
+        return;
       }
       if (
         res.status === 503 &&
         (body?.error === "STRIPE_PRICE_MISSING" ||
-          body?.error === "STRIPE_PRICE_INACTIVE" ||
-          body?.error === "STRIPE_PRICE_INVALID" ||
-          body?.error === "STRIPE_PRICE_UNAVAILABLE" ||
-          body?.error === "STRIPE_PRICE_RECURRING" ||
-          body?.error === "STRIPE_PRICE_METERED" ||
           body?.error === "OFFER_PRICE_MISSING")
       ) {
         throw new Error("PRICE_MISSING");
-      }
-      if (
-        res.status === 503 &&
-        typeof body?.error === "string" &&
-        body.error.startsWith("STRIPE_")
-      ) {
-        throw new Error("STRIPE_MODE");
       }
       if (res.status === 400 && body?.error === "INVALID_QUANTITY") {
         throw new Error("INVALID_QUANTITY");
@@ -104,21 +117,45 @@ export function CheckoutEventButton({
     } catch (e) {
       const msg = e?.message;
       setError(
-        msg === "AUTH_REQUIRED"
-          ? "Connectez-vous pour finaliser l’achat."
-          : msg === "PRICE_MISSING"
-            ? "Paiement temporairement indisponible (configuration Stripe)."
-            : msg === "STRIPE_MODE"
-              ? "Paiement indisponible : Stripe MODE TEST requis."
-            : msg === "INVALID_QUANTITY"
-              ? `Quantité invalide (${CHECKOUT_QTY_MIN}–${CHECKOUT_QTY_MAX}).`
-              : msg === "INVALID_PACK"
-                ? "Offre invalide."
-                : "Impossible de lancer le paiement. Réessayez.",
+        msg === "PRICE_MISSING"
+          ? "Paiement temporairement indisponible (configuration Stripe)."
+          : msg === "INVALID_QUANTITY"
+            ? `Quantité invalide (${CHECKOUT_QTY_MIN}–${CHECKOUT_QTY_MAX}).`
+            : msg === "INVALID_PACK"
+              ? "Offre invalide."
+              : "Impossible de lancer le paiement. Réessayez.",
       );
       setLoading(false);
     }
   }
+
+  async function handleClick() {
+    if (loading) return;
+    if (!pack) {
+      setError("Pack invalide.");
+      return;
+    }
+    await startCheckout(clampCheckoutQuantity(quantity));
+  }
+
+  useEffect(() => {
+    if (!pack || resumeDoneRef.current || typeof window === "undefined") return;
+    const searchParams = new URLSearchParams(window.location.search);
+    const resume = resolveCheckoutResumeForPack({
+      pack,
+      searchParams,
+      consumeStorage: false,
+    });
+    if (!resume) return;
+    resumeDoneRef.current = true;
+    setQuantity(resume.quantity);
+    if (resume.autoBuy) {
+      consumeCheckoutAuthIntent();
+      void startCheckout(resume.quantity);
+    }
+    // one-shot reprise post-login (pack+qty)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pack]);
 
   function bump(delta) {
     setQuantity((q) => clampCheckoutQuantity(q + delta));

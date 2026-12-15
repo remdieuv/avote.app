@@ -94,7 +94,6 @@ test("server.js : qty Checkout + status + webhook snapshot", () => {
   assert.match(src, /billing\/checkout-status/);
   assert.match(src, /kind: "activation"/);
   assert.match(src, /resolveActivationCreditsFromSession/);
-  assert.match(src, /resolveUsableCheckoutPriceId/);
   // Top-up reste qty 1
   assert.match(src, /line_items: \[\{ price: priceId, quantity: 1 \}\]/);
   assert.match(src, /if \(existing\) return/);
