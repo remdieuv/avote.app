@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { CreateEventPrepChecklist } from "@/components/admin/CreateEventPrepChecklist";
 import { EventLivePreview } from "@/components/admin/EventLivePreview";
+import { EventOrganizerTemplateFields } from "@/components/admin/EventOrganizerTemplateFields";
 import { EventStructuredInfoFields } from "@/components/admin/EventStructuredInfoFields";
 import { FormBuilderPanel } from "@/components/admin/FormBuilderPanel";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
@@ -892,6 +893,33 @@ export default function AdminPage() {
             onSubmit={handleCreatePoll}
           >
             <section
+              className="admin-section-card admin-section-card--organizer-template"
+              data-testid="create-event-organizer-template"
+            >
+              <h2
+                className="admin-section-title"
+                style={{ marginBottom: "0.35rem" }}
+              >
+                Organisateur et modèle d’événement
+              </h2>
+              <EventOrganizerTemplateFields
+                organizerProfileId={structuredInfo?.organizerProfileId || ""}
+                onOrganizerProfileChange={(nextOrg) => {
+                  setStructuredInfo((prev) => ({
+                    ...(prev || {}),
+                    organizerProfileId: nextOrg,
+                  }));
+                }}
+                profiles={organizerProfiles}
+                templates={eventTemplates}
+                eventTemplateId={eventTemplateId}
+                onEventTemplateChange={setEventTemplateId}
+                disabled={creating}
+                idPrefix="create-org-tpl"
+              />
+            </section>
+
+            <section
               className={`admin-section-card admin-section-card--event-info ${eventInfoOpen ? "is-open" : "is-collapsed"}`}
               data-testid="create-event-info"
             >
@@ -1359,9 +1387,7 @@ export default function AdminPage() {
                   onChange={setStructuredInfo}
                   themes={discoverThemes}
                   profiles={organizerProfiles}
-                  templates={eventTemplates}
-                  eventTemplateId={eventTemplateId}
-                  onEventTemplateChange={setEventTemplateId}
+                  includeOrganizerTemplate={false}
                   disabled={creating}
                   idPrefix="create-ev-meta"
                 />

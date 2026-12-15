@@ -244,7 +244,7 @@ test("frontend : nav + panel + création + save-as-template", () => {
   const fields = fs.readFileSync(
     path.join(
       root,
-      "../frontend/components/admin/EventStructuredInfoFields.jsx",
+      "../frontend/components/admin/EventOrganizerTemplateFields.jsx",
     ),
     "utf8",
   );
@@ -257,7 +257,8 @@ test("frontend : nav + panel + création + save-as-template", () => {
     "utf8",
   );
   assert.match(eventsPage, /save-as-template/);
-  assert.match(eventsPage, /saveEventAsTemplate/);
+  assert.match(eventsPage, /openSaveAsTemplate|confirmSaveAsTemplate/);
+  assert.match(eventsPage, /SaveEventAsTemplateModal/);
 
   const card = fs.readFileSync(
     path.join(
