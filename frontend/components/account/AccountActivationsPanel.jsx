@@ -12,9 +12,11 @@ import {
 } from "@/lib/activationBalance";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
-  PARTICIPANT_PACK_SIZES,
-  PARTICIPANT_PACKS,
-} from "@/lib/participantPacks";
+  bootstrapBillingOffers,
+  fetchBillingOffers,
+  offerMetaForPack,
+} from "@/lib/billingOffers";
+import { PARTICIPANT_PACK_SIZES } from "@/lib/participantPacks";
 import {
   ACCOUNT_ACTIVATIONS_INTRO,
   getAccountActivationExplain,
@@ -51,16 +53,23 @@ export function AccountActivationsPanel() {
   const [activationsAvailable, setActivationsAvailable] = useState(
     /** @type {Record<string, number> | null} */ (null),
   );
+  const [packOffers, setPackOffers] = useState(() =>
+    bootstrapBillingOffers("ACTIVATION").filter((o) => o.pack != null),
+  );
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await adminFetch(`${apiBaseBrowser()}/auth/me`, {
-          cache: "no-store",
-        });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok || cancelled) return;
+        const [meRes, catalog] = await Promise.all([
+          adminFetch(`${apiBaseBrowser()}/auth/me`, { cache: "no-store" }),
+          fetchBillingOffers("ACTIVATION"),
+        ]);
+        if (!cancelled && catalog.packs?.length) {
+          setPackOffers(catalog.packs);
+        }
+        const body = await meRes.json().catch(() => ({}));
+        if (!meRes.ok || cancelled) return;
         const raw =
           typeof body?.eventCredits === "number"
             ? body.eventCredits
@@ -169,13 +178,14 @@ export function AccountActivationsPanel() {
             {PARTICIPANT_PACK_SIZES.map((size) => {
               const n = Number(byPack?.[String(size)] || 0);
               if (n <= 0) return null;
+              const meta = offerMetaForPack(packOffers, size);
               return (
                 <p
                   key={size}
                   style={{ margin: 0, color: "#334155", padding: "0 0.48rem" }}
                 >
                   <span style={{ color: "#64748b", fontWeight: 700 }}>
-                    {PARTICIPANT_PACKS[size].label} :{" "}
+                    {meta?.label || `${size} participants`} :{" "}
                   </span>
                   {formatDisponibles(n)}
                 </p>
@@ -206,7 +216,7 @@ export function AccountActivationsPanel() {
       </p>
       <div className="account-plan-grid">
         {PARTICIPANT_PACK_SIZES.map((size, index) => {
-          const meta = PARTICIPANT_PACKS[size];
+          const meta = offerMetaForPack(packOffers, size);
           const featured = size === 250 || size === 500;
           return (
             <div
@@ -218,7 +228,7 @@ export function AccountActivationsPanel() {
               }
             >
               <p className="account-plan-name">
-                {meta.label} — {meta.priceLabel}
+                {meta?.label || `${size} participants`} — {meta?.priceLabel || ""}
               </p>
               <p className="account-plan-detail">
                 Toutes fonctionnalités • paiement unique
@@ -226,7 +236,7 @@ export function AccountActivationsPanel() {
               <div className="buy-activation-cta">
                 <CheckoutEventButton
                   pack={size}
-                  label={`Acheter ${meta.priceLabel}`}
+                  label={`Acheter ${meta?.priceLabel || ""}`}
                   style={
                     featured || index === 2 ? PLAN_BTN_PRIMARY : PLAN_BTN_SECONDARY
                   }

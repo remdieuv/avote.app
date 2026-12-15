@@ -1,5 +1,7 @@
 /**
- * Packs participants — miroir commercial (TTC) pour pricing / régie.
+ * Packs participants — paliers structurels + bootstrap transition (Lot 4.1).
+ * Source runtime : GET /billing/packs (OfferCatalog). Ne pas réintroduire
+ * d’autres grilles tarifaires contradictoires.
  * @typedef {50 | 100 | 250 | 500 | 1000} ParticipantPackSize
  */
 

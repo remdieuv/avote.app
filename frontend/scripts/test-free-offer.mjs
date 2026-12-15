@@ -76,16 +76,18 @@ test("Régie branche startRealLiveFree + free: true", () => {
 
 test("Pricing : carte gratuite + six offres, démo n’est plus l’unique gratuit", () => {
   const pricing = readFileSync(join(here, "../app/pricing/page.js"), "utf8");
-  assert.match(pricing, /FREE_OFFER_LABEL/);
-  assert.match(pricing, /Démarrer gratuitement/);
-  assert.match(pricing, /Six offres/);
-  assert.match(pricing, /href=\"\/admin\"/);
-  assert.match(pricing, /Recharge possible à tout moment/);
-  // Hero launch ne pousse plus uniquement /join/demo comme gratuit
-  const heroSlice = pricing.slice(
-    pricing.indexOf("pricing-hero-cta"),
-    pricing.indexOf("pricing-packs"),
+  const launch = readFileSync(
+    join(here, "../components/billing/PricingLaunchOffers.jsx"),
+    "utf8",
   );
+  assert.match(pricing, /PricingLaunchOffers/);
+  assert.match(pricing, /Démarrer gratuitement/);
+  assert.match(launch, /FREE_OFFER_LABEL/);
+  assert.match(launch, /Six offres/);
+  assert.match(launch, /href=\"\/admin\"/);
+  assert.match(launch, /Recharge possible à tout moment/);
+  // Hero launch ne pousse plus uniquement /join/demo comme gratuit
+  const heroSlice = pricing.slice(pricing.indexOf("pricing-hero-cta"));
   assert.match(heroSlice, /\/admin/);
   assert.doesNotMatch(heroSlice, /href=\"\/join\/demo\"/);
 });

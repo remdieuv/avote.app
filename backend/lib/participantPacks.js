@@ -1,6 +1,7 @@
 /**
- * Packs participants AVOTE — achat initial et recharges (mêmes paliers).
- * Prix TTC affichés côté FE ; Price IDs Stripe via env.
+ * Packs participants AVOTE — paliers structurels + bootstrap transition.
+ * Source de vérité runtime : OfferCatalog / OfferPrice (Lot 4.1).
+ * eurosTtc / env Price IDs = init seed & fallback uniquement.
  */
 
 /** @typedef {50 | 100 | 250 | 500 | 1000} ParticipantPackSize */

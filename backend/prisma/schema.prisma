@@ -91,6 +91,13 @@ enum ActivationPlanType {
   FREE
 }
 
+/** Lot 4.1 — nature d’une offre catalogue (activations ≠ recharges ≠ gratuit). */
+enum OfferKind {
+  FREE
+  ACTIVATION
+  TOPUP
+}
+
 /** Lot D — profil organisateur (Particulier / Organisation). */
 enum OrganizerProfileType {
   PERSONAL
@@ -931,4 +938,50 @@ model EventActivation {
 
   @@index([userId, consumedAt])
   @@index([userId, planType, consumedAt])
+}
+
+/**
+ * Lot 4.1 — offre commerciale versionnable (source unique FE+BE).
+ * Les montants publiés vivent dans OfferPrice (immuables une fois publiés).
+ */
+model OfferCatalog {
+  id        String             @id @default(cuid())
+  /** Ex. FREE, ACT_50, TOPUP_100 */
+  code      String             @unique
+  kind      OfferKind
+  capacity  Int
+  /** Null pour FREE ; P50…P1000 pour packs payants. */
+  planType  ActivationPlanType?
+  label     String
+  sortOrder Int                @default(0)
+  active    Boolean            @default(true)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  prices    OfferPrice[]
+
+  @@index([kind, active, sortOrder])
+  @@index([capacity, kind])
+}
+
+/**
+ * Prix publié d’une offre. Une fois `publishedAt` posé :
+ * amountTtcCents / currency / stripePriceId ne doivent plus être mutés
+ * (nouvelle ligne pour tout changement — V1C / droits acquis).
+ */
+model OfferPrice {
+  id              String    @id @default(cuid())
+  offerId         String
+  amountTtcCents  Int
+  currency        String    @default("EUR")
+  /** Null pour FREE ou avant association Stripe (transition env). */
+  stripePriceId   String?
+  publishedAt     DateTime?
+  validFrom       DateTime  @default(now())
+  validTo         DateTime?
+  createdAt       DateTime  @default(now())
+
+  offer OfferCatalog @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, publishedAt])
+  @@index([offerId, validTo])
 }

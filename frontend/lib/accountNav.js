@@ -31,7 +31,7 @@ export const ACCOUNT_NAV_ITEMS = Object.freeze([
   {
     id: "templates",
     href: "/admin/account/templates",
-    label: "Mes modèles d’événements",
+    label: "Mes modèles",
     match: "prefix",
     iconId: "templates",
   },
@@ -78,7 +78,7 @@ export const ACCOUNT_HEADER_MENU_ITEMS = Object.freeze([
   },
   {
     href: "/admin/account/templates",
-    label: "Mes modèles d’événements",
+    label: "Mes modèles",
     iconId: "templates",
   },
   {

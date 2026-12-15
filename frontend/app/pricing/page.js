@@ -1,16 +1,7 @@
 import Link from "next/link";
 import { LandingHeader } from "@/components/landing/LandingHeader";
-import { CheckoutEventButton } from "@/components/billing/CheckoutEventButton";
+import { PricingLaunchOffers } from "@/components/billing/PricingLaunchOffers";
 import { marketingContentShellStyle } from "@/lib/marketingLayout";
-import {
-  FREE_OFFER_LABEL,
-  FREE_OFFER_PRICE_LABEL,
-  FREE_PARTICIPANTS_LIMIT,
-} from "@/lib/freeOffer";
-import {
-  PARTICIPANT_PACK_SIZES,
-  PARTICIPANT_PACKS,
-} from "@/lib/participantPacks";
 import { canonicalUrl } from "@/lib/siteSeo";
 
 const PRICING_TITLE = "Tarifs Avote | Vote interactif en direct";
@@ -77,291 +68,7 @@ const btnSecondary = {
   boxShadow: "none",
 };
 
-const SUBSCRIPTION_LINKS = {
-  // TODO: remplacer par les vrais liens Stripe abonnements quand ils seront prêts.
-  proMonthly: "/admin",
-  business: "/admin",
-  agency: "/admin",
-};
-
-const PRICING_MODE =
-  process.env.NEXT_PUBLIC_PRICING_MODE === "full" ? "full" : "launch";
-
-const plans = [
-  {
-    key: "free",
-    name: "Gratuit",
-    price: "0€",
-    unit: "",
-    label: "Live réel permanent — 10 participants",
-    cta: "Démarrer gratuitement",
-    href: "/admin",
-    features: [
-      "Événements illimités",
-      `Jusqu'à ${FREE_PARTICIPANTS_LIMIT} participants / événement`,
-      "Toutes les fonctionnalités incluses",
-      "Sans carte bancaire ni abonnement",
-      "Recharge possible à tout moment",
-    ],
-  },
-  {
-    key: "starter",
-    name: "Starter",
-    price: "19€",
-    unit: "/ événement",
-    label: "Pour petits événements",
-    cta: "Choisir Starter",
-    checkoutPack: 100,
-    href: "/admin",
-    features: [
-      "1 événement",
-      "Jusqu'à 100 participants",
-      "QR code + lien court",
-      "Résultats en direct",
-      "Accès mobile optimisé",
-      "Branding Avote",
-    ],
-  },
-  {
-    key: "pro",
-    name: "Pro Événement",
-    price: "49€",
-    unit: "/ événement",
-    label: "Expérience live complète",
-    sublabel: "Idéal pour événements publics et animations live",
-    cta: "Choisir Pro Événement",
-    checkoutPack: 500,
-    href: "/admin",
-    badge: "Le plus utilisé",
-    featured: true,
-    features: [
-      "1 événement",
-      "Jusqu'à 1 000 participations",
-      "QR code + lien court",
-      "Résultats en direct",
-      "Projection écran / OBS",
-      "Personnalisation visuelle (logo, couleurs)",
-      "Statistiques détaillées + export des résultats",
-    ],
-  },
-  {
-    key: "premium",
-    name: "Premium",
-    price: "99€",
-    unit: "/ événement",
-    label: "Pour gros événements ponctuels",
-    cta: "Choisir Premium",
-    href: "/admin",
-    features: [
-      "1 événement",
-      "Jusqu'à 5 000 participations",
-      "Capacité renforcée pour les gros événements",
-      "Projection écran / OBS",
-      "Personnalisation visuelle avancée",
-      "Statistiques détaillées",
-      "Support prioritaire",
-    ],
-  },
-];
-
-const participationExamples = [
-  {
-    title: "Conférence (100 personnes)",
-    value: "Environ 100 participations",
-  },
-  {
-    title: "Réunion (20 personnes)",
-    value: "Environ 20 participations",
-  },
-  {
-    title: "Jeu concours (300 participants)",
-    value: "Environ 300 participations",
-  },
-];
-
-const offerModes = [
-  {
-    key: "one-shot",
-    title: "Événement ponctuel",
-    text: "Vous avez un besoin unique ? Payez une seule fois, sans engagement mensuel.",
-    points: [
-      "Paiement unique",
-      "Mise en ligne rapide",
-      "Idéal pour conférences, soirées, animations, réunions",
-    ],
-    cta: "Créer mon événement",
-    href: "/admin",
-    featured: true,
-  },
-  {
-    key: "subscription",
-    title: "Abonnement mensuel",
-    text: "Vous organisez des événements régulièrement ? Passez à une formule mensuelle plus rentable.",
-    points: [
-      "Utilisation récurrente",
-      "Plus économique sur la durée",
-      "Idéal pour agences, entreprises, organisateurs réguliers",
-    ],
-    cta: "Voir les abonnements",
-    href: "#subscriptions",
-  },
-];
-
-const eventCompareRows = [
-  { label: "Prix", free: "0€", starter: "19€ / événement", pro: "49€ / événement", premium: "99€ / événement" },
-  { label: "Événements inclus", free: "Illimités", starter: "1", pro: "1", premium: "1" },
-  { label: "Participations incluses", free: "Jusqu'à 10", starter: "Jusqu'à 100", pro: "Jusqu'à 1 000", premium: "Jusqu'à 5 000" },
-  { label: "QR code", free: "Oui", starter: "Oui", pro: "Oui", premium: "Oui" },
-  { label: "Résultats live", free: "Oui", starter: "Oui", pro: "Oui", premium: "Oui" },
-  { label: "Projection écran / OBS", free: "Oui", starter: "Oui", pro: "Oui", premium: "Oui" },
-  { label: "Personnalisation visuelle", free: "Oui", starter: "Oui", pro: "Logo + couleurs", premium: "Avancée" },
-  { label: "Statistiques + export", free: "Oui", starter: "Oui", pro: "Oui", premium: "Oui" },
-  { label: "Recharge capacité", free: "Oui", starter: "Oui", pro: "Oui", premium: "Oui" },
-  { label: "Support", free: "Standard", starter: "Standard", pro: "Prioritaire", premium: "Prioritaire" },
-];
-
-const monthlyPlans = [
-  {
-    key: "pro-monthly",
-    name: "Pro Abonnement",
-    price: "39€",
-    unit: "/ mois",
-    badge: "Le plus rentable pour commencer",
-    featured: true,
-    cta: "Choisir Pro Abonnement",
-    label: "Pour usage régulier",
-    href: SUBSCRIPTION_LINKS.proMonthly,
-    features: [
-      "1 500 participations / mois",
-      "Projection écran / OBS",
-      "Suppression du branding Avote",
-      "Historique complet",
-    ],
-  },
-  {
-    label: "Pour équipes et structures actives",
-    key: "business",
-    name: "Business",
-    price: "79€",
-    unit: "/ mois",
-    cta: "Choisir Business",
-    href: SUBSCRIPTION_LINKS.business,
-    features: [
-      "5 000 participations / mois",
-      "Multi-événements",
-      "Personnalisation complète",
-      "Statistiques + export",
-      "Support prioritaire",
-    ],
-  },
-  {
-    label: "Pour agences et multi-clients",
-    key: "agency",
-    name: "Agence",
-    price: "149€",
-    unit: "/ mois",
-    cta: "Choisir Agence",
-    href: SUBSCRIPTION_LINKS.agency,
-    features: [
-      "20 000 participations / mois",
-      "Gestion multi-événements",
-      "Branding avancé",
-      "Support prioritaire",
-    ],
-  },
-];
-
-function PlanCard({ plan }) {
-  const isExternal = /^https?:\/\//i.test(plan.href);
-  const discoveryText =
-    typeof plan.discoveryTag === "string"
-      ? plan.discoveryTag
-      : plan.key === "pro"
-        ? "Le meilleur choix dans 90% des cas"
-        : "\u00A0";
-  return (
-    <div className="pricing-card-wrap">
-      <div className="pricing-card-badge-row external">
-        {plan.badge ? <span className="pricing-plan-badge">{plan.badge}</span> : <span className="pricing-plan-badge-placeholder" aria-hidden />}
-      </div>
-      <article className={`pricing-card ${plan.featured ? "featured" : ""}`}>
-      <div className="pricing-card-top">
-        <div className="pricing-card-head">
-          <p className="pricing-plan-name">{plan.name}</p>
-        </div>
-        <p className="pricing-plan-label">{plan.label}</p>
-        <p className="pricing-plan-sublabel">{plan.sublabel || "\u00A0"}</p>
-      <div className="pricing-price-box">
-        <p className="pricing-price">
-          <strong>{plan.price}</strong>
-          {plan.unit ? <span>{plan.unit}</span> : null}
-        </p>
-      </div>
-      </div>
-      <ul className="pricing-features">
-        {plan.features.map((feature) => (
-          <li key={feature}>{feature}</li>
-        ))}
-      </ul>
-      <div className="pricing-card-cta">
-        {plan.checkoutPack ? (
-          <CheckoutEventButton
-            pack={plan.checkoutPack}
-            label={plan.cta}
-            style={plan.featured ? btnPrimary : btnSecondary}
-          />
-        ) : isExternal ? (
-          <a href={plan.href} style={plan.featured ? btnPrimary : btnSecondary}>
-            {plan.cta}
-          </a>
-        ) : (
-          <Link href={plan.href} style={plan.featured ? btnPrimary : btnSecondary}>
-            {plan.cta}
-          </Link>
-        )}
-      </div>
-      <p className="pricing-pro-discovery-tag">
-        {discoveryText}
-      </p>
-      </article>
-    </div>
-  );
-}
-
-function MonthlyPlanCard({ plan }) {
-  return (
-    <div className="pricing-card-wrap">
-      <div className="pricing-card-badge-row external">
-        {plan.badge ? <span className="pricing-plan-badge">{plan.badge}</span> : <span className="pricing-plan-badge-placeholder" aria-hidden />}
-      </div>
-      <article className={`pricing-card monthly ${plan.featured ? "featured" : ""}`}>
-      <div className="pricing-card-head">
-        <p className="pricing-plan-name">{plan.name}</p>
-      </div>
-      {plan.label ? <p className="pricing-plan-label">{plan.label}</p> : null}
-      <div className="pricing-price-box">
-        <p className="pricing-price">
-          <strong>{plan.price}</strong>
-          <span>{plan.unit}</span>
-        </p>
-      </div>
-      <ul className="pricing-features">
-        {plan.features.map((feature) => (
-          <li key={feature}>{feature}</li>
-        ))}
-      </ul>
-      <div className="pricing-card-cta">
-        <Link href={plan.href} style={plan.featured ? btnPrimary : btnSecondary}>
-          {plan.cta}
-        </Link>
-      </div>
-      </article>
-    </div>
-  );
-}
-
 export default function PricingPage() {
-  const isLaunchMode = PRICING_MODE === "launch";
   return (
     <div style={shell}>
       <LandingHeader />
@@ -372,269 +79,37 @@ export default function PricingPage() {
             <p className="pricing-eyebrow">Tarifs Avote</p>
             <h1 className="pricing-title">Des tarifs simples pour vos événements en direct</h1>
             <p className="pricing-subtitle">
-              {isLaunchMode
-                ? (
-                  <>
-                    Démarrez gratuitement (10 participants), puis choisissez un pack si besoin.
-                    <br />
-                    Toutes les fonctionnalités sont incluses — recharges possibles à tout moment.
-                  </>
-                )
-                : "Démarrez gratuitement sans carte, payez une seule fois pour plus de capacité, ou choisissez un abonnement mensuel."}
+              Démarrez gratuitement (10 participants), puis choisissez un pack si besoin.
+              <br />
+              Toutes les fonctionnalités sont incluses — recharges possibles à tout moment.
             </p>
             <p className="pricing-micro-reassurance">
               Aucun abonnement requis pour démarrer. Paiement sécurisé avec Stripe pour les packs.
             </p>
             <div className="pricing-hero-cta">
-              {isLaunchMode ? (
-                <div style={{ display: "grid", gap: "0.55rem", justifyItems: "center" }}>
-                  <Link href="/admin" style={btnPrimary}>
-                    Démarrer gratuitement
-                  </Link>
-                  <Link href="#pricing-packs" style={btnSecondary}>
-                    Voir toutes les offres
-                  </Link>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: "0.78rem",
-                      color: "#94a3b8",
-                      fontWeight: 800,
-                    }}
-                  >
-                    👉 10 participants offerts • Sans carte • Recharges cumulatives
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <Link href="/admin" style={btnPrimary}>
-                    Démarrer gratuitement
-                  </Link>
-                  <Link href="/join/demo" style={btnSecondary}>
-                    Voir la démo
-                  </Link>
-                </>
-              )}
+              <div style={{ display: "grid", gap: "0.55rem", justifyItems: "center" }}>
+                <Link href="/admin" style={btnPrimary}>
+                  Démarrer gratuitement
+                </Link>
+                <Link href="#pricing-packs" style={btnSecondary}>
+                  Voir toutes les offres
+                </Link>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "0.78rem",
+                    color: "#94a3b8",
+                    fontWeight: 800,
+                  }}
+                >
+                  10 participants offerts • Sans carte • Recharges cumulatives
+                </p>
+              </div>
             </div>
           </div>
         </section>
 
-        {isLaunchMode ? (
-          <section
-            id="pricing-packs"
-            style={sectionY}
-            aria-labelledby="pricing-packs-title"
-          >
-            <h2 id="pricing-packs-title" className="section-title">
-              Offres de participants
-            </h2>
-            <p className="pricing-section-subtitle">
-              Six offres, un même produit. L’événement gratuit peut être rechargé à tout moment avec les packs payants.
-            </p>
-            <div className="pricing-grid pricing-grid-fun-event">
-              <div className="pricing-card-wrap" key="free">
-                <article className="pricing-card pricing-card-offer featured">
-                  <div className="pricing-card-top">
-                    <div className="pricing-card-head">
-                      <p className="pricing-plan-name">{FREE_OFFER_LABEL}</p>
-                    </div>
-                    <div className="pricing-price-box">
-                      <p className="pricing-price">
-                        <strong>{FREE_OFFER_PRICE_LABEL}</strong>
-                      </p>
-                    </div>
-                  </div>
-                  <ul className="pricing-features pricing-offer-features">
-                    <li>Jusqu’à {FREE_PARTICIPANTS_LIMIT} participants uniques</li>
-                    <li>Événements illimités, sans durée</li>
-                    <li>Toutes les fonctionnalités incluses</li>
-                    <li>Sans carte bancaire ni abonnement</li>
-                    <li>Recharge possible à tout moment</li>
-                  </ul>
-                  <div className="pricing-card-cta">
-                    <Link href="/admin" style={btnPrimary}>
-                      Démarrer gratuitement
-                    </Link>
-                  </div>
-                </article>
-              </div>
-              {PARTICIPANT_PACK_SIZES.map((size, index) => {
-                const meta = PARTICIPANT_PACKS[size];
-                const featured = size === 250 || size === 500;
-                return (
-                  <div className="pricing-card-wrap" key={size}>
-                    <article
-                      className={
-                        featured
-                          ? "pricing-card pricing-card-offer featured"
-                          : "pricing-card pricing-card-offer"
-                      }
-                    >
-                      <div className="pricing-card-top">
-                        <div className="pricing-card-head">
-                          <p className="pricing-plan-name">{meta.label}</p>
-                        </div>
-                        <div className="pricing-price-box">
-                          <p className="pricing-price">
-                            <strong>{meta.priceLabel}</strong>
-                            <span> TTC</span>
-                          </p>
-                        </div>
-                      </div>
-                      <ul className="pricing-features pricing-offer-features">
-                        <li>Jusqu’à {meta.label.replace(" participants", "").replace("1 000", "1000")} participants uniques</li>
-                        <li>Toutes les fonctionnalités incluses</li>
-                        <li>QR, votes live, projection, stats</li>
-                        <li>Recharge possible pendant l’événement</li>
-                      </ul>
-                      <div className="pricing-card-cta">
-                        <CheckoutEventButton
-                          pack={size}
-                          label={`Choisir ${meta.priceLabel}`}
-                          style={featured || index === 2 ? btnPrimary : btnSecondary}
-                        />
-                      </div>
-                    </article>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        ) : (
-          <>
-            <section style={{ ...sectionY, paddingTop: "0.6rem" }} aria-labelledby="pricing-count-title">
-              <div className="pricing-count-wrap">
-                <h2 id="pricing-count-title" className="section-title">
-                  Comment ça se compte ?
-                </h2>
-                <p className="pricing-count-text">
-                  Une participation correspond à une réponse envoyée par un participant.
-                </p>
-                <div className="pricing-count-grid">
-                  {participationExamples.map((example) => (
-                    <article key={example.title} className="pricing-count-card">
-                      <p className="pricing-count-card-title">{example.title}</p>
-                      <p className="pricing-count-card-value">{example.value}</p>
-                    </article>
-                  ))}
-                </div>
-                <p className="pricing-count-note">
-                  Le nombre réel dépend du nombre de personnes qui répondent pendant votre événement.
-                </p>
-              </div>
-            </section>
-
-            <section style={{ ...sectionY, paddingTop: "0.6rem" }} aria-labelledby="pricing-modes-title">
-              <h2 id="pricing-modes-title" className="section-title">
-                Choisissez votre mode d&apos;utilisation
-              </h2>
-              <div className="pricing-mode-grid">
-                {offerModes.map((mode) => (
-                  <article key={mode.key} className={`pricing-mode-card ${mode.featured ? "featured" : ""}`}>
-                    <h3>{mode.title}</h3>
-                    <p className="pricing-mode-text">{mode.text}</p>
-                    <ul>
-                      {mode.points.map((point) => (
-                        <li key={point}>{point}</li>
-                      ))}
-                    </ul>
-                    <Link href={mode.href} style={mode.featured ? btnPrimary : btnSecondary}>
-                      {mode.cta}
-                    </Link>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            <section style={sectionY} aria-labelledby="pricing-cards-title">
-              <h2 id="pricing-cards-title" className="section-title">
-                Choisissez votre formule par événement
-              </h2>
-              <p className="pricing-section-subtitle">
-                Pour un besoin ponctuel, payez une seule fois selon la taille de votre audience.
-              </p>
-              <div className="pricing-grid">
-                {plans.map((plan) => (
-                  <PlanCard key={plan.key} plan={plan} />
-                ))}
-              </div>
-            </section>
-
-            <section style={sectionY} aria-labelledby="pricing-compare-title">
-              <h2 id="pricing-compare-title" className="section-title">
-                Comparatif des offres par événement
-              </h2>
-              <div className="pricing-table-wrap">
-                <table className="pricing-table">
-                  <thead>
-                    <tr>
-                      <th>Fonctionnalités</th>
-                      <th>Gratuit</th>
-                      <th>Starter</th>
-                      <th>Pro Événement</th>
-                      <th>Premium</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {eventCompareRows.map((row) => (
-                      <tr key={row.label}>
-                        <td>{row.label}</td>
-                        <td>{row.free}</td>
-                        <td>{row.starter}</td>
-                        <td>{row.pro}</td>
-                        <td>{row.premium}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <section style={{ ...sectionY, paddingTop: "0.6rem" }} aria-labelledby="pricing-transition-title">
-              <div id="subscriptions" className="pricing-sub-plan">
-                <h2 id="pricing-transition-title" className="pricing-sub-plan-title">
-                  Vous organisez des événements régulièrement ?
-                </h2>
-                <p className="pricing-sub-plan-text">
-                  Passez à un abonnement mensuel Avote pour profiter d&apos;un coût plus avantageux chaque mois.
-                </p>
-              </div>
-            </section>
-
-            <section style={sectionY} aria-labelledby="pricing-monthly-title">
-              <h2 id="pricing-monthly-title" className="section-title">
-                Choisissez votre abonnement
-              </h2>
-              <p className="pricing-monthly-subtitle">
-                Pour un usage récurrent, bénéficiez d&apos;un tarif mensuel plus avantageux.
-              </p>
-              <div className="pricing-monthly-grid">
-                {monthlyPlans.map((plan) => (
-                  <MonthlyPlanCard key={plan.key} plan={plan} />
-                ))}
-              </div>
-            </section>
-
-            <section style={sectionY} className="pricing-final">
-              <h2>Vous prévoyez un très grand événement ?</h2>
-              <p className="pricing-final-sub">
-                Concert, stade, festival, grande opération publique : contactez-nous pour une offre
-                sur mesure adaptée à votre audience et à vos contraintes techniques.
-              </p>
-              <div className="pricing-reassure-grid">
-                <p>Capacité grande échelle</p>
-                <p>Accompagnement personnalisé</p>
-                <p>Infrastructure adaptée</p>
-                <p>Tarification sur devis</p>
-              </div>
-              <div className="pricing-final-cta">
-                <Link href="/admin" style={btnPrimary}>
-                  Nous contacter
-                </Link>
-              </div>
-            </section>
-          </>
-        )}
+        <PricingLaunchOffers />
 
         <section style={{ ...sectionY, paddingTop: "1rem", paddingBottom: "1rem" }}>
           <div className="pricing-bottom-reassurance">
@@ -644,7 +119,6 @@ export default function PricingPage() {
             <span>Fonctionne sans application</span>
           </div>
         </section>
-
       </main>
 
       <footer
