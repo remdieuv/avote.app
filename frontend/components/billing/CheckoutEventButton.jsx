@@ -69,8 +69,27 @@ export function CheckoutEventButton({
         },
       );
       const body = await res.json().catch(() => ({}));
-      if (res.status === 503 && body?.error === "STRIPE_PRICE_MISSING") {
+      if (res.status === 401) {
+        throw new Error("AUTH_REQUIRED");
+      }
+      if (
+        res.status === 503 &&
+        (body?.error === "STRIPE_PRICE_MISSING" ||
+          body?.error === "STRIPE_PRICE_INACTIVE" ||
+          body?.error === "STRIPE_PRICE_INVALID" ||
+          body?.error === "STRIPE_PRICE_UNAVAILABLE" ||
+          body?.error === "STRIPE_PRICE_RECURRING" ||
+          body?.error === "STRIPE_PRICE_METERED" ||
+          body?.error === "OFFER_PRICE_MISSING")
+      ) {
         throw new Error("PRICE_MISSING");
+      }
+      if (
+        res.status === 503 &&
+        typeof body?.error === "string" &&
+        body.error.startsWith("STRIPE_")
+      ) {
+        throw new Error("STRIPE_MODE");
       }
       if (res.status === 400 && body?.error === "INVALID_QUANTITY") {
         throw new Error("INVALID_QUANTITY");
@@ -85,13 +104,17 @@ export function CheckoutEventButton({
     } catch (e) {
       const msg = e?.message;
       setError(
-        msg === "PRICE_MISSING"
-          ? "Paiement temporairement indisponible (configuration Stripe)."
-          : msg === "INVALID_QUANTITY"
-            ? `Quantité invalide (${CHECKOUT_QTY_MIN}–${CHECKOUT_QTY_MAX}).`
-            : msg === "INVALID_PACK"
-              ? "Offre invalide."
-              : "Impossible de lancer le paiement. Réessayez.",
+        msg === "AUTH_REQUIRED"
+          ? "Connectez-vous pour finaliser l’achat."
+          : msg === "PRICE_MISSING"
+            ? "Paiement temporairement indisponible (configuration Stripe)."
+            : msg === "STRIPE_MODE"
+              ? "Paiement indisponible : Stripe MODE TEST requis."
+            : msg === "INVALID_QUANTITY"
+              ? `Quantité invalide (${CHECKOUT_QTY_MIN}–${CHECKOUT_QTY_MAX}).`
+              : msg === "INVALID_PACK"
+                ? "Offre invalide."
+                : "Impossible de lancer le paiement. Réessayez.",
       );
       setLoading(false);
     }

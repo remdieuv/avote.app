@@ -41,6 +41,7 @@
     "test:participant-packs": "node scripts/test-participant-packs.mjs",
     "test:offer-catalog-lot41": "node scripts/test-offer-catalog-lot41.mjs",
     "test:checkout-quantity-lot42": "node scripts/test-checkout-quantity-lot42.mjs",
+    "test:checkout-stripe-price-lot42bis": "node scripts/test-checkout-stripe-price-lot42bis.mjs",
     "test:free-offer": "node scripts/test-free-offer.mjs",
     "test:user-role-migration": "node scripts/test-user-role-migration.mjs",
     "test:consultation-mode": "node scripts/test-consultation-mode.mjs",
