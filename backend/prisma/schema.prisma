@@ -160,6 +160,7 @@ model User {
   reportShareTokens AccountReportShareToken[]
   payments          Payment[]
   eventActivations  EventActivation[]
+  activationLedgers ActivationLedger[]
   landingMessages   EventLandingMessage[]
   eventArticles     EventArticle[]
   organizerProfiles OrganizerProfile[]
@@ -431,6 +432,9 @@ model Event {
   landingProgramItems   EventLandingProgramItem[]
   aboutPartners         EventAboutPartner[]
   guestAccesses         EventGuestAccess[]
+  /** Lot 4.3 — paiements recharge / activations consommées liées. */
+  payments              Payment[]
+  eventActivations      EventActivation[]
 
   @@index([userId])
   @@index([visibility])
@@ -926,12 +930,16 @@ model Payment {
   capacity             Int?
   offerCode            String?
   offerPriceId         String?
+  /** Lot 4.3 — événement associé (recharges). */
+  eventId              String?
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event            Event?            @relation(fields: [eventId], references: [id], onDelete: SetNull)
   eventActivations EventActivation[]
 
   @@index([userId, createdAt])
   @@index([userId, kind, createdAt])
+  @@index([eventId])
 }
 
 model EventActivation {
@@ -942,12 +950,43 @@ model EventActivation {
   participantsLimit Int
   consumedAt        DateTime?
   createdAt         DateTime           @default(now())
+  /** Lot 4.3 — événement consommé (posé au start-real). */
+  eventId           String?
+  /** purchase | admin | legacy — null = historique pré-4.3. */
+  source            String?
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  event   Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
 
   @@index([userId, consumedAt])
   @@index([userId, planType, consumedAt])
+  @@index([userId, createdAt])
+  @@index([eventId])
+}
+
+/**
+ * Lot 4.3 — journal append-only (attributions admin + traçabilité).
+ * Ne remplace pas Payment / EventActivation ; complète l’historique.
+ */
+model ActivationLedger {
+  id                String   @id @default(cuid())
+  userId            String
+  /** purchase | grant | consume | topup */
+  kind              String
+  packSize          Int?
+  capacity          Int?
+  quantity          Int      @default(1)
+  paymentId         String?
+  eventActivationId String?
+  eventId           String?
+  note              String?
+  createdAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, kind, createdAt])
 }
 
 /**
