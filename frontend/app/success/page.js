@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
@@ -13,6 +13,31 @@ import {
 import { parseParticipantPackSize } from "@/lib/participantPacks";
 
 export default function SuccessPage() {
+  return (
+    <div style={shell}>
+      <LandingHeader />
+      <main style={mainWrap}>
+        <Suspense fallback={<SuccessPendingCard />}>
+          <SuccessCheckoutStatus />
+        </Suspense>
+      </main>
+    </div>
+  );
+}
+
+function SuccessPendingCard() {
+  return (
+    <section style={card}>
+      <p style={eyebrow}>Traitement</p>
+      <h1 style={title}>Confirmation du paiement en cours…</h1>
+      <p style={subtitleStyle}>
+        Nous vérifions le paiement et l’attribution des activations.
+      </p>
+    </section>
+  );
+}
+
+function SuccessCheckoutStatus() {
   const search = useSearchParams();
   const sessionId = String(search.get("session_id") || "").trim();
   const packHint = parseParticipantPackSize(search.get("pack"));
@@ -60,10 +85,7 @@ export default function SuccessPage() {
           return;
         }
         const next = {
-          pack:
-            parseParticipantPackSize(body?.pack) ||
-            packHint ||
-            null,
+          pack: parseParticipantPackSize(body?.pack) || packHint || null,
           capacity:
             parseParticipantPackSize(body?.capacity) ||
             capacityHint ||
@@ -142,68 +164,63 @@ export default function SuccessPage() {
           : "Reconnectez-vous ou rouvrez le lien de retour Stripe si besoin.";
 
   return (
-    <div style={shell}>
-      <LandingHeader />
-      <main style={mainWrap}>
-        <section style={card}>
-          <p style={eyebrow}>
-            {status === "credited"
-              ? "Paiement confirmé"
-              : status === "pending" || status === "loading"
-                ? "Traitement"
-                : "Achat"}
-          </p>
-          <h1 style={title}>{headline}</h1>
-          <p style={subtitleStyle}>{subtitle}</p>
+    <section style={card}>
+      <p style={eyebrow}>
+        {status === "credited"
+          ? "Paiement confirmé"
+          : status === "pending" || status === "loading"
+            ? "Traitement"
+            : "Achat"}
+      </p>
+      <h1 style={title}>{headline}</h1>
+      <p style={subtitleStyle}>{subtitle}</p>
 
-          {summary.pack ? (
-            <ul style={facts}>
-              <li>
-                Pack : <strong>{summary.pack} participants</strong>
-              </li>
-              <li>
-                Activations : <strong>{summary.quantity}</strong>
-              </li>
-              <li>
-                Capacité / activation :{" "}
-                <strong>{summary.capacity ?? summary.pack}</strong>
-              </li>
-              {summary.unit ? (
-                <li>
-                  Prix unitaire : <strong>{summary.unit}</strong>
-                </li>
-              ) : null}
-              {summary.amount && status === "credited" ? (
-                <li>
-                  Montant total : <strong>{summary.amount}</strong>
-                </li>
-              ) : summary.amount &&
-                (status === "pending" || status === "loading") ? (
-                <li>
-                  Montant (session) : <strong>{summary.amount}</strong>
-                </li>
-              ) : null}
-            </ul>
+      {summary.pack ? (
+        <ul style={facts}>
+          <li>
+            Pack : <strong>{summary.pack} participants</strong>
+          </li>
+          <li>
+            Activations : <strong>{summary.quantity}</strong>
+          </li>
+          <li>
+            Capacité / activation :{" "}
+            <strong>{summary.capacity ?? summary.pack}</strong>
+          </li>
+          {summary.unit ? (
+            <li>
+              Prix unitaire : <strong>{summary.unit}</strong>
+            </li>
           ) : null}
-
-          {status === "pending" || status === "loading" ? (
-            <p style={activationLine}>
-              Les activations apparaîtront dès que le paiement sera confirmé et
-              attribué.
-            </p>
+          {summary.amount && status === "credited" ? (
+            <li>
+              Montant total : <strong>{summary.amount}</strong>
+            </li>
+          ) : summary.amount &&
+            (status === "pending" || status === "loading") ? (
+            <li>
+              Montant (session) : <strong>{summary.amount}</strong>
+            </li>
           ) : null}
+        </ul>
+      ) : null}
 
-          <div style={ctaWrap}>
-            <Link href="/admin/account/activations" style={btnPrimary}>
-              Mes activations
-            </Link>
-            <Link href="/admin/events" style={btnSecondary}>
-              Mes événements
-            </Link>
-          </div>
-        </section>
-      </main>
-    </div>
+      {status === "pending" || status === "loading" ? (
+        <p style={activationLine}>
+          Les activations apparaîtront dès que le paiement sera confirmé et
+          attribué.
+        </p>
+      ) : null}
+
+      <div style={ctaWrap}>
+        <Link href="/admin/account/activations" style={btnPrimary}>
+          Mes activations
+        </Link>
+        <Link href="/admin/events" style={btnSecondary}>
+          Mes événements
+        </Link>
+      </div>
+    </section>
   );
 }
 

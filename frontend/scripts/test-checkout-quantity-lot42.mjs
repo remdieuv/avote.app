@@ -65,6 +65,7 @@ test("Success : pack / qty / capacité / pas de crédit anticipé", () => {
   assert.match(success, /Capacité \/ activation/);
   assert.match(success, /Confirmation du paiement en cours/);
   assert.match(success, /credited/);
+  assert.match(success, /Suspense/);
 });
 
 test("Régie top-up non touchée (create-topup-session)", () => {
