@@ -1,5 +1,6 @@
 /**
  * Lot 2 bis — constantes / helpers UI profils organisateurs (pas de règles métier).
+ * Catégorie Discover : fournie par l’API via resolveDiscoverCategory (backend).
  */
 
 import { normalizeDiscoverCategory } from "./discoverUi.js";
@@ -30,36 +31,17 @@ export function organizerPublicProfileUrl(slug, opts) {
 }
 
 /**
- * Catégorie Discover approximée depuis le payload public organisateur
- * (liveState + startsAt uniquement — pas d’invention de stats).
- * @param {{ liveState?: unknown; startsAt?: unknown }} event
- * @param {Date} [now]
- * @returns {"upcoming"|"live"|"finished"|null}
- */
-export function discoverCategoryFromOrganizerPublicEvent(event, now = new Date()) {
-  const ls = String(event?.liveState || "")
-    .trim()
-    .toUpperCase();
-  if (ls === "FINISHED") return "finished";
-
-  const startsAt = event?.startsAt ? new Date(event.startsAt) : null;
-  if (!startsAt || Number.isNaN(startsAt.getTime())) return null;
-  if (startsAt.getTime() > now.getTime()) return "upcoming";
-  // Passé sans FINISHED : pas de « live » sans isLiveConsumed → pas de badge inventé.
-  return null;
-}
-
-/**
  * Adapte un événement public organisateur pour `DiscoverEventCard`.
+ * S’appuie sur `discoverCategory` + `isLiveConsumed` du payload (logique Découvrir serveur).
  * @param {Record<string, any>} event
  * @returns {Record<string, any>}
  */
 export function mapOrganizerEventForDiscoverCard(event) {
-  const cat =
-    normalizeDiscoverCategory(event?.discoverCategory) ||
-    discoverCategoryFromOrganizerPublicEvent(event);
+  const cat = normalizeDiscoverCategory(event?.discoverCategory);
   return {
     ...event,
     discoverCategory: cat,
+    /** Explicit boolean : MODE TEST → false (pas de Participer « live » inventé). */
+    isLiveConsumed: event?.isLiveConsumed === true,
   };
 }

@@ -6,7 +6,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  discoverCategoryFromOrganizerPublicEvent,
   mapOrganizerEventForDiscoverCard,
   organizerPublicProfileUrl,
 } from "../lib/organizerProfileUi.js";
@@ -48,29 +47,33 @@ test("URL publique profil", () => {
   );
 });
 
-test("catégorie Discover depuis liveState public (sans inventer live)", () => {
-  assert.equal(
-    discoverCategoryFromOrganizerPublicEvent({
-      liveState: "FINISHED",
-      startsAt: "2020-01-01T00:00:00.000Z",
-    }),
-    "finished",
-  );
-  const future = new Date(Date.now() + 86400000).toISOString();
-  assert.equal(
-    discoverCategoryFromOrganizerPublicEvent({
-      liveState: "IDLE",
-      startsAt: future,
-    }),
-    "upcoming",
-  );
-  const mapped = mapOrganizerEventForDiscoverCard({
-    id: "e1",
-    liveState: "FINISHED",
-    startsAt: "2020-01-01T00:00:00.000Z",
+test("carte Discover : payload API isLiveConsumed + discoverCategory (MODE TEST)", () => {
+  /** Payload orga public après resolveDiscoverCategory serveur (TEST → pas live). */
+  const testMode = mapOrganizerEventForDiscoverCard({
+    id: "e-test",
+    discoverCategory: null,
+    isLiveConsumed: false,
     joinPath: "/join/x",
   });
-  assert.equal(mapped.discoverCategory, "finished");
+  assert.equal(testMode.discoverCategory, null);
+  assert.equal(testMode.isLiveConsumed, false);
+
+  const realLive = mapOrganizerEventForDiscoverCard({
+    id: "e-live",
+    discoverCategory: "live",
+    isLiveConsumed: true,
+    joinPath: "/join/y",
+  });
+  assert.equal(realLive.discoverCategory, "live");
+  assert.equal(realLive.isLiveConsumed, true);
+
+  const finished = mapOrganizerEventForDiscoverCard({
+    id: "e1",
+    discoverCategory: "finished",
+    isLiveConsumed: true,
+    joinPath: "/join/x",
+  });
+  assert.equal(finished.discoverCategory, "finished");
 });
 
 test("panel : sections, violet AVOTE, pas de troncature ellipsis nom", () => {
