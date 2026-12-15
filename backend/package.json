@@ -42,6 +42,7 @@
     "test:offer-catalog-lot41": "node scripts/test-offer-catalog-lot41.mjs",
     "test:checkout-quantity-lot42": "node scripts/test-checkout-quantity-lot42.mjs",
     "test:activation-history-lot43": "node scripts/test-activation-history-lot43.mjs",
+    "test:billing-invoices-lot44": "node scripts/test-billing-invoices-lot44.mjs",
     "test:free-offer": "node scripts/test-free-offer.mjs",
     "test:user-role-migration": "node scripts/test-user-role-migration.mjs",
     "test:consultation-mode": "node scripts/test-consultation-mode.mjs",
