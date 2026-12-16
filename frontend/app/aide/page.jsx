@@ -8,7 +8,7 @@ import { canonicalUrl } from "@/lib/siteSeo";
 
 const TITLE = "Aide et assistance";
 const DESCRIPTION =
-  "FAQ AVOTE : premiers pas, création d’événements, votes, régie, mini-sites, statistiques, activations et compte.";
+  "FAQ AVOTE : premiers pas, mode Live animé, mode Libre-service, création d’événements, votes, mini-sites, statistiques, activations et compte.";
 const CANONICAL = canonicalUrl(HELP_PATH);
 
 export const metadata = {
@@ -34,7 +34,7 @@ export default function AidePage() {
   return (
     <HelpDocumentShell
       title={TITLE}
-      lead="Retrouvez les réponses aux questions fréquentes sur AVOTE, organisées par thème. Les informations reflètent les fonctionnalités disponibles dans le produit."
+      lead="Retrouvez les réponses aux questions fréquentes sur AVOTE, organisées par thème — dont les deux modes Live animé et Libre-service. Les informations reflètent les fonctionnalités disponibles dans le produit."
     >
       {HELP_FAQ_CATEGORIES.map((category) => (
         <section
@@ -44,6 +44,12 @@ export default function AidePage() {
           aria-labelledby={`help-cat-${category.id}`}
         >
           <h2 id={`help-cat-${category.id}`}>{category.title}</h2>
+          {category.introHtml ? (
+            <div
+              className="av-help-category-intro"
+              dangerouslySetInnerHTML={{ __html: category.introHtml }}
+            />
+          ) : null}
           <div className="av-help-faq-list">
             {category.items.map((item) => (
               <details key={item.id} className="av-help-faq-item" id={item.id}>

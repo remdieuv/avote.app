@@ -143,6 +143,33 @@ export function HelpDocumentShell({ title, lead, children }) {
         .av-help-category:first-of-type h2 {
           margin-top: 0.35rem;
         }
+        .av-help-category-intro {
+          margin: 0 0 0.85rem;
+          padding: 0.85rem 1rem;
+          border-radius: 10px;
+          border: 1px solid #e2e8f0;
+          background: #f8fafc;
+        }
+        .av-help-category-intro p {
+          margin: 0;
+          font-size: 0.95rem;
+          color: #334155;
+          line-height: 1.65;
+        }
+        .av-help-category-intro p + p {
+          margin-top: 0.65rem;
+        }
+        .av-help-category-intro strong {
+          color: #1e293b;
+          font-weight: 700;
+        }
+        .av-help-category-intro code {
+          font-size: 0.86em;
+          padding: 0.1em 0.35em;
+          border-radius: 4px;
+          background: #e2e8f0;
+          color: #475569;
+        }
         .av-help-faq-list {
           display: flex;
           flex-direction: column;
@@ -236,6 +263,9 @@ export function HelpDocumentShell({ title, lead, children }) {
           text-underline-offset: 2px;
         }
         @media (max-width: 640px) {
+          .av-help-category-intro {
+            padding: 0.75rem 0.85rem;
+          }
           .av-help-faq-item summary {
             padding: 0.75rem 0.85rem;
             font-size: 0.9rem;

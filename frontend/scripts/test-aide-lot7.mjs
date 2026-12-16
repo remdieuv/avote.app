@@ -43,9 +43,10 @@ function read(rel) {
 
 const EXPECTED_CATEGORY_IDS = [
   "premiers-pas",
+  "mode-anime",
+  "mode-libre-service",
   "creation-config",
   "participation-votes",
-  "regie-diffusion",
   "minisites",
   "stats-resultats",
   "activations-achats",
@@ -59,14 +60,14 @@ test("Route /aide et modules présents", () => {
   assert.ok(existsSync(join(root, "lib/helpFaq.js")));
 });
 
-test("8 catégories FAQ obligatoires + contact", () => {
+test("9 catégories FAQ (modes Live + Libre-service) + contact", () => {
   assert.equal(HELP_CONTACT_EMAIL, "contact@avote.app");
   assert.deepEqual(
     HELP_FAQ_CATEGORIES.map((c) => c.id),
     EXPECTED_CATEGORY_IDS,
   );
-  assert.equal(HELP_FAQ_CATEGORIES.length, 8);
-  assert.ok(helpFaqItemCount() >= 24);
+  assert.equal(HELP_FAQ_CATEGORIES.length, 9);
+  assert.ok(helpFaqItemCount() >= 30);
   for (const cat of HELP_FAQ_CATEGORIES) {
     assert.ok(cat.title.length > 3, cat.id);
     assert.ok(cat.items.length >= 2, `${cat.id} trop court`);
@@ -76,17 +77,34 @@ test("8 catégories FAQ obligatoires + contact", () => {
       assert.doesNotMatch(item.answerHtml, /À valider|TODO|FIXME/i);
     }
   }
+  const modeAnime = HELP_FAQ_CATEGORIES.find((c) => c.id === "mode-anime");
+  const modeSs = HELP_FAQ_CATEGORIES.find((c) => c.id === "mode-libre-service");
+  assert.ok(modeAnime?.introHtml?.includes("Live animé"));
+  assert.ok(modeSs?.introHtml?.includes("Libre-service"));
+  assert.equal(
+    HELP_FAQ_CATEGORIES.some((c) => c.id === "regie-diffusion"),
+    false,
+    "catégorie Régie fusionnée dans Mode animé",
+  );
 });
 
 test("Contenu calé sur features réelles (pas d’invention)", () => {
   const blob = HELP_FAQ_CATEGORIES.map((c) =>
-    c.items.map((i) => i.answerHtml).join(" "),
+    [
+      c.introHtml || "",
+      ...c.items.map((i) => i.answerHtml),
+    ].join(" "),
   ).join(" ");
   assert.match(blob, new RegExp(String(FREE_PARTICIPANTS_LIMIT)));
   assert.match(blob, /MODE TEST/);
   assert.match(blob, /Choix unique/);
   assert.match(blob, /Quiz/);
   assert.match(blob, /Concours/);
+  assert.match(blob, /Live animé/);
+  assert.match(blob, /Libre-service/);
+  assert.match(blob, /catalogue/i);
+  assert.match(blob, /Ouvrir la consultation/);
+  assert.match(blob, /Mettre en pause/);
   assert.match(blob, /\/join\//);
   assert.match(blob, /\/screen\//);
   assert.match(blob, /\/overlay\//);
@@ -108,12 +126,14 @@ test("Contenu calé sur features réelles (pas d’invention)", () => {
   assert.match(blob, /connexion Google n’est pas disponible|Google n’est pas disponible/i);
 });
 
-test("Page + shell : marketing 1440, contact, pas de ticket/chatbot", () => {
+test("Page + shell : marketing 1440, intros modes, pas de ticket/chatbot", () => {
   const page = read("app/aide/page.jsx");
   assert.match(page, /HelpDocumentShell/);
   assert.match(page, /HELP_FAQ_CATEGORIES/);
   assert.match(page, /HELP_CONTACT_EMAIL/);
   assert.match(page, /canonicalUrl\(HELP_PATH\)/);
+  assert.match(page, /introHtml/);
+  assert.match(page, /av-help-category-intro/);
   assert.doesNotMatch(page, /ticket|chatbot|zendesk|intercom/i);
 
   const shell = read("components/help/HelpDocumentShell.jsx");
@@ -121,6 +141,7 @@ test("Page + shell : marketing 1440, contact, pas de ticket/chatbot", () => {
   assert.match(shell, /LandingHeader/);
   assert.match(shell, /PublicSiteFooter/);
   assert.match(shell, /max-width:\s*none/);
+  assert.match(shell, /av-help-category-intro/);
   assert.doesNotMatch(shell, /max-width:\s*46rem|max-width:\s*720px|max-width:\s*48rem/);
   assert.match(shell, /contact@avote\.app|HELP_CONTACT_EMAIL/);
 });
