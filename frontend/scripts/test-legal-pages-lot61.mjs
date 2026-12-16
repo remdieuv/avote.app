@@ -156,8 +156,12 @@ test("Shell légal + footer public branchés", () => {
   const shell = read("components/legal/LegalDocumentShell.jsx");
   assert.match(shell, /LandingHeader/);
   assert.match(shell, /PublicSiteFooter/);
+  assert.match(shell, /marketingContentShellStyle/);
   assert.match(shell, /LEGAL_DOCUMENTS_UPDATED_AT/);
   assert.match(shell, /Dernière mise à jour/);
+  // AV-290 — même largeur que pages marketing (pas de plafond interne type 46rem)
+  assert.doesNotMatch(shell, /max-width:\s*46rem/);
+  assert.match(shell, /\.av-legal-doc\s*\{[^}]*max-width:\s*none/s);
 
   const footer = read("components/landing/PublicSiteFooter.jsx");
   assert.match(footer, /LEGAL_NAV_ITEMS/);
