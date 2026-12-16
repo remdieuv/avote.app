@@ -23,7 +23,7 @@ function test(name, fn) {
   }
 }
 
-test("menu header : libellés exacts, following, pas d’aide", () => {
+test("menu header : libellés exacts, following (aide = rubrique espace, pas menu header)", () => {
   const labels = ACCOUNT_HEADER_MENU_ITEMS.map((i) => i.label);
   assert.deepEqual(labels, [
     "Mon espace personnel",
@@ -41,17 +41,20 @@ test("menu header : libellés exacts, following, pas d’aide", () => {
   );
 });
 
-test("nav sections opérationnelles + iconId + following", () => {
+test("nav sections opérationnelles + iconId + following + aide", () => {
   const ids = ACCOUNT_NAV_ITEMS.map((i) => i.id);
   assert.ok(ids.includes("following"));
   assert.ok(ids.includes("overview"));
-  assert.ok(!ids.includes("help"));
+  assert.ok(ids.includes("help"));
   assert.ok(!ids.includes("rgpd"));
   assert.ok(
     ACCOUNT_NAV_ITEMS.every((i) => typeof i.iconId === "string" && i.iconId),
   );
   const following = ACCOUNT_NAV_ITEMS.find((i) => i.id === "following");
   assert.equal(following?.href, "/admin/following");
+  const help = ACCOUNT_NAV_ITEMS.find((i) => i.id === "help");
+  assert.equal(help?.href, "/aide");
+  assert.equal(help?.label, "Aide et assistance");
 });
 
 test("isAccountNavActive exact vs prefix + following", () => {
@@ -70,6 +73,10 @@ test("isAccountNavActive exact vs prefix + following", () => {
   const following = ACCOUNT_NAV_ITEMS.find((i) => i.id === "following");
   assert.equal(isAccountNavActive("/admin/following", following), true);
   assert.equal(isAccountNavActive("/admin/account", following), false);
+  const help = ACCOUNT_NAV_ITEMS.find((i) => i.id === "help");
+  assert.equal(isAccountNavActive("/aide", help), true);
+  assert.equal(isAccountNavActive("/aide/extra", help), false);
+  assert.equal(isAccountNavActive("/admin/account", help), false);
 });
 
 test("initiales, nom d’affichage, hasPersonName (anti-doublon e-mail)", () => {

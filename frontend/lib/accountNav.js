@@ -63,6 +63,13 @@ export const ACCOUNT_NAV_ITEMS = Object.freeze([
     match: "prefix",
     iconId: "following",
   },
+  {
+    id: "help",
+    href: "/aide",
+    label: "Aide et assistance",
+    match: "exact",
+    iconId: "help",
+  },
 ]);
 
 /**

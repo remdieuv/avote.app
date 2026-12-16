@@ -5,7 +5,7 @@ import {
 
 /**
  * Lot C bis SEO — sitemap.xml
- * Statiques : /, /pricing, /discover, documents légaux
+ * Statiques : /, /pricing, /discover, /aide, documents légaux
  * + mini-sites publics éligibles (terminés inclus), auto via API.
  * Exclut privés, invitations, ?reh=, filtres Discover.
  * Erreur backend → throw (pas de sitemap tronqué silencieux).
@@ -28,6 +28,11 @@ export default async function sitemap() {
       url: `${origin}/discover`,
       changeFrequency: "hourly",
       priority: 0.9,
+    },
+    {
+      url: `${origin}/aide`,
+      changeFrequency: "monthly",
+      priority: 0.6,
     },
     {
       url: `${origin}/mentions-legales`,
