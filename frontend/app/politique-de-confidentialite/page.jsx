@@ -123,12 +123,14 @@ export default function PolitiqueConfidentialitePage() {
 
       <h3>2.4. Votes, quiz et sondages</h3>
       <p>
-        Les votes sont associés à un identifiant technique de session
-        navigateur (<code>voterSessionId</code>, stocké en localStorage), et
-        non à une identité nominative : aucun e-mail, nom, adresse IP ou
-        compte utilisateur n’est enregistré sur le vote lui-même. Cet
-        identifiant sert notamment à l’unicité du vote et au suivi de la
-        capacité participants.
+        Les votes sont <strong>pseudonymisés</strong>, et non anonymisés. Ils
+        sont associés à un identifiant technique de session navigateur (
+        <code>voterSessionId</code>, stocké en localStorage), sans e-mail, nom,
+        adresse IP ni compte utilisateur sur l’enregistrement de vote
+        lui-même. Cet identifiant sert à l’unicité du vote et au suivi de la
+        capacité participants. Il ne constitue pas une anonymisation
+        irréversible : en cas de formulaire ou de concours renseigné, des
+        données nominatives peuvent être liées à la même session.
       </p>
 
       <h3>2.5. Formulaires, contacts et concours</h3>
@@ -201,12 +203,11 @@ export default function PolitiqueConfidentialitePage() {
         </li>
       </ul>
       <p>
-        À la date de cette politique, AVOTE n’utilise pas d’outil d’analyse
-        d’audience marketing tiers (de type Google Analytics ou Plausible) et
-        n’affiche pas de bandeau de consentement aux cookies non essentiels.
-        Les tableaux de bord « analytics » proposés aux organisateurs
-        présentent des agrégats de participation, et non un tracking
-        publicitaire.
+        À la date de cette politique, le code du site public AVOTE n’intègre
+        pas Google Analytics, Google Tag Manager, gtag ni Plausible. Aucun
+        bandeau de consentement aux cookies non essentiels n’est affiché. Les
+        tableaux de bord « analytics » proposés aux organisateurs présentent
+        des agrégats de participation, et non un tracking publicitaire.
       </p>
 
       <h2>5. Destinataires et sous-traitants</h2>
@@ -221,24 +222,58 @@ export default function PolitiqueConfidentialitePage() {
           <li key={p.role}>
             <strong>{p.role} :</strong> {p.name}
             {p.address ? ` — ${p.address}` : ""}
+            {p.phone ? ` — Tél. ${p.phone}` : ""}
+            {p.email ? ` — ${p.email}` : ""}
             {p.extra ? ` ${p.extra}` : ""}
           </li>
         ))}
       </ul>
       <p>
-        Certains de ces prestataires sont situés hors de l’Union européenne.
-        Les transferts éventuels s’effectuent dans le cadre des garanties
-        prévues par le droit applicable (notamment clauses contractuelles types
-        ou mécanismes équivalents mis en place par le prestataire).
+        Certains de ces prestataires sont situés hors de l’Espace économique
+        européen. Les transferts de données personnelles vers ces pays
+        s’effectuent uniquement dans le cadre des garanties prévues au chapitre
+        V du RGPD, selon le mécanisme applicable au prestataire concerné
+        (décision d’adéquation de la Commission européenne, clauses
+        contractuelles types, ou autre outil reconnu). Les détails des
+        garanties mises en place par chaque prestataire peuvent être obtenus
+        sur demande auprès de{" "}
+        <a href={`mailto:${o.email}`}>{o.email}</a> ou consultés dans la
+        documentation du prestataire.
       </p>
 
       <h2>6. Durée de conservation</h2>
       <p>
-        Les données sont conservées pendant la durée nécessaire aux finalités
-        décrites ci-dessus, puis supprimées ou anonymisées, sous réserve des
-        obligations légales de conservation (notamment comptables et
-        fiscales). Aucune grille de durées chiffrées distincte n’est publiée à
-        ce jour.
+        Les données sont conservées selon les critères suivants, puis
+        supprimées ou anonymisées :
+      </p>
+      <ul>
+        <li>
+          <strong>Compte et profil</strong> : pendant la durée d’activité du
+          compte, puis le temps nécessaire au traitement d’une demande de
+          suppression ou à la clôture du compte ;
+        </li>
+        <li>
+          <strong>Sessions et sécurité</strong> : le temps nécessaire à la
+          gestion de la session et à la sécurité du service (cookie de session
+          limité dans le temps) ;
+        </li>
+        <li>
+          <strong>Votes et identifiants de session de vote</strong> : le temps
+          nécessaire au fonctionnement de l’événement et à l’unicité des
+          réponses ;
+        </li>
+        <li>
+          <strong>Contacts / formulaires</strong> : sous la responsabilité de
+          l’organisateur, selon la finalité de sa collecte ;
+        </li>
+        <li>
+          <strong>Facturation et paiements</strong> : pendant la durée exigée
+          par les obligations légales comptables et fiscales applicables.
+        </li>
+      </ul>
+      <p>
+        Aucune grille de durées chiffrées distincte n’est publiée à ce jour au
+        delà de ces critères.
       </p>
 
       <h2>7. Vos droits</h2>
@@ -257,7 +292,16 @@ export default function PolitiqueConfidentialitePage() {
         ).
       </p>
       <p>
-        Pour exercer vos droits relatifs aux traitements AVOTE :{" "}
+        Lorsque le traitement repose sur votre consentement (par exemple un
+        consentement marketing recueilli au profit d’un organisateur), vous
+        pouvez retirer ce consentement à tout moment, sans que cela n’affecte
+        la licéité du traitement effectué avant le retrait. Le retrait
+        s’exerce auprès de l’organisateur concerné pour les communications
+        qu’il émet, ou auprès d’AVOTE pour les traitements dont AVOTE est
+        responsable, via <a href={`mailto:${o.email}`}>{o.email}</a>.
+      </p>
+      <p>
+        Pour exercer vos autres droits relatifs aux traitements AVOTE :{" "}
         <a href={`mailto:${o.email}`}>{o.email}</a>. Pour les données
         collectées via un formulaire d’événement, contactez en priorité
         l’organisateur concerné ; AVOTE peut assister techniquement dans la

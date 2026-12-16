@@ -104,14 +104,24 @@ export default function MentionsLegalesPage() {
 
       <h2>4. Hébergement et prestataires techniques</h2>
       <p>
-        Le fonctionnement d’AVOTE repose sur les prestataires techniques
-        suivants :
+        Conformément aux obligations d’identification des hébergeurs, le
+        fonctionnement d’AVOTE repose sur les prestataires techniques suivants
+        (dénomination, adresse et coordonnées de contact publiées par chaque
+        prestataire) :
       </p>
       <ul>
         {LEGAL_TECH_PROCESSORS.map((p) => (
           <li key={p.role}>
             <strong>{p.role} :</strong> {p.name}
             {p.address ? ` — ${p.address}` : ""}
+            {p.phone ? ` — Tél. ${p.phone}` : ""}
+            {p.email ? (
+              <>
+                {" "}
+                —{" "}
+                <a href={`mailto:${p.email}`}>{p.email}</a>
+              </>
+            ) : null}
             {p.website ? (
               <>
                 {" "}

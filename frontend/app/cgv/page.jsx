@@ -157,11 +157,10 @@ export default function CgvPage() {
         contrat, sans avoir à motiver sa décision.
       </p>
       <p>
-        Pour exercer ce droit, le consommateur adresse sa demande à{" "}
-        <a href={`mailto:${o.email}`}>{o.email}</a> (ou utilise le formulaire
-        de rétractation type prévu par le Code de la consommation). AVOTE
-        rembourse les sommes versées dans les délais légaux, sous réserve des
-        exceptions prévues par la loi.
+        Pour exercer ce droit, le consommateur adresse sa demande claire à{" "}
+        <a href={`mailto:${o.email}`}>{o.email}</a>, ou utilise le formulaire
+        type ci-dessous. AVOTE rembourse les sommes versées dans les délais
+        légaux, sous réserve des exceptions prévues par la loi.
       </p>
       <p>
         Conformément à l’article L221-28 du Code de la consommation, le droit
@@ -171,8 +170,39 @@ export default function CgvPage() {
         consommateur et renoncement exprès à son droit de rétractation. À la
         date des présentes CGV, le parcours de paiement ne recueille pas encore
         ce double consentement formalisé : en l’état, le droit de rétractation
-        du consommateur n’est donc pas écarté sur ce fondement.
+        du consommateur n’est donc pas écarté sur ce fondement. Aucune
+        modification du parcours Checkout n’est apportée par les présentes
+        CGV.
       </p>
+
+      <h3>7.1. Formulaire type de rétractation</h3>
+      <p>
+        (Veuillez compléter et renvoyer le présent formulaire uniquement si
+        vous souhaitez vous rétracter du contrat.)
+      </p>
+      <p>
+        À l’attention de {o.legalName} (nom commercial {o.tradeName}),{" "}
+        {o.addressOneLine}, e-mail : {o.email} :
+      </p>
+      <p>
+        Je/nous (*) vous notifie/notifions (*) par la présente ma/notre (*)
+        rétractation du contrat portant sur la prestation de services
+        ci-dessous :
+      </p>
+      <ul>
+        <li>Commandé le (*) / reçu le (*) : ____________________________</li>
+        <li>Nom du (des) consommateur(s) : ____________________________</li>
+        <li>
+          Adresse du (des) consommateur(s) : ____________________________
+        </li>
+        <li>
+          Signature du (des) consommateur(s) (uniquement en cas de
+          notification de ce formulaire sur papier) :
+          ____________________________
+        </li>
+        <li>Date : ____________________________</li>
+      </ul>
+      <p>(*) Rayez la mention inutile.</p>
 
       <h2>8. Remboursements</h2>
       <p>
@@ -183,13 +213,42 @@ export default function CgvPage() {
         implémentée dans le produit à ce jour.
       </p>
 
-      <h2>9. Garanties légales</h2>
+      <h2>9. Garanties légales relatives aux services numériques</h2>
       <p>
-        Le consommateur bénéficie des garanties légales applicables aux
-        services numériques et à la conformité, dans les conditions prévues par
-        le Code de la consommation et le Code civil. Aucune garantie
-        commerciale supplémentaire n’est promise au-delà de la délivrance du
-        crédit de capacité tel que décrit dans le produit.
+        Le consommateur bénéficie de plein droit de la{" "}
+        <strong>garantie légale de conformité</strong> applicable aux contenus
+        et services numériques, prévue aux articles L224-25-12 et suivants du
+        Code de la consommation.
+      </p>
+      <ul>
+        <li>
+          AVOTE est responsable de la conformité du service numérique au
+          contrat, y compris des mises à jour nécessaires au maintien de la
+          conformité lorsque celles-ci sont prévues ;
+        </li>
+        <li>
+          en cas de défaut de conformité, le consommateur peut exiger la mise
+          en conformité du service, ou, à défaut, une réduction du prix ou la
+          résolution du contrat, dans les conditions prévues par le Code de la
+          consommation ;
+        </li>
+        <li>
+          pour une prestation de fourniture unique (tel le crédit de capacité
+          délivré après paiement), le professionnel répond des défauts de
+          conformité qui apparaissent dans un délai de deux (2) ans à compter
+          de la fourniture ;
+        </li>
+        <li>
+          la garantie légale de conformité s’applique indépendamment de toute
+          garantie commerciale éventuelle.
+        </li>
+      </ul>
+      <p>
+        Le consommateur bénéficie également des dispositions du Code civil
+        relatives à la responsabilité du fait des produits défectueux et, le
+        cas échéant, des vices cachés, dans les conditions légales. Aucune
+        garantie commerciale supplémentaire n’est promise au-delà de la
+        délivrance du crédit de capacité tel que décrit dans le produit.
       </p>
 
       <h2>10. Médiation de la consommation</h2>
@@ -200,29 +259,25 @@ export default function CgvPage() {
         litige l’opposant à un professionnel.
       </p>
       <p>
-        À la date des présentes CGV, <strong>aucun médiateur de la
-        consommation n’a encore été désigné</strong> par AVOTE. Cette
-        désignation est requise avant toute commercialisation live auprès des
-        consommateurs. En attendant, vous pouvez adresser toute réclamation à{" "}
-        <a href={`mailto:${o.email}`}>{o.email}</a>. Vous pouvez également
-        saisir les juridictions compétentes ou, le cas échéant, utiliser la
-        plateforme européenne de règlement en ligne des litiges (
-        <a
-          href="https://ec.europa.eu/consumers/odr"
-          rel="noopener noreferrer"
-          target="_blank"
-        >
-          ec.europa.eu/consumers/odr
-        </a>
-        ).
+        À la date des présentes CGV,{" "}
+        <strong>
+          aucun médiateur de la consommation n’a encore été désigné
+        </strong>{" "}
+        par AVOTE. Cette désignation est requise avant toute commercialisation
+        live auprès des consommateurs. En attendant, vous pouvez adresser toute
+        réclamation à <a href={`mailto:${o.email}`}>{o.email}</a>, puis saisir
+        les juridictions compétentes si nécessaire.
       </p>
 
       <h2>11. Responsabilité</h2>
       <p>
         AVOTE met en œuvre les moyens raisonnables pour délivrer la capacité
-        achetée. Dans les limites autorisées par la loi, AVOTE ne répond pas
-        des dommages indirects ni des conséquences liées à l’organisation de
-        l’événement par le client. Aucun plafond contractuel de responsabilité
+        achetée. Sous réserve des dispositions légales impératives,
+        notamment des droits irréductibles du consommateur, AVOTE ne répond
+        pas des dommages indirects ni des conséquences liées à l’organisation
+        de l’événement par le client. Aucune limitation de responsabilité ne
+        s’applique en cas de dol ou de faute lourde, ni lorsqu’une règle
+        d’ordre public l’interdit. Aucun plafond contractuel de responsabilité
         n’est fixé par les présentes CGV.
       </p>
 

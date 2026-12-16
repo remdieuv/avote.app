@@ -131,7 +131,7 @@ export default function CguPage() {
         CGV).
       </p>
 
-      <h2>6. Votes, quiz, sondages et anonymat</h2>
+      <h2>6. Votes, quiz, sondages et pseudonymisation</h2>
       <p>
         Les participants peuvent répondre à différents types de questions
         (choix unique ou multiple, oui/non, notation, classement, texte libre,
@@ -139,12 +139,16 @@ export default function CguPage() {
         activées).
       </p>
       <p>
-        Les votes sont enregistrés de façon <strong>pseudonyme</strong> via un
-        identifiant de session navigateur, sans rattachement nominatif sur
-        l’enregistrement de vote. Les résultats présentés sont principalement
-        des agrégats. Cet anonymat technique ne s’applique pas lorsque le
+        Les votes sont enregistrés de façon <strong>pseudonymisée</strong>, et
+        non anonymisée : ils sont associés à un identifiant technique de
+        session navigateur (<code>voterSessionId</code>), sans e-mail, nom,
+        adresse IP ni compte utilisateur sur l’enregistrement de vote
+        lui-même. Cet identifiant permet notamment l’unicité du vote et le
+        suivi de capacité ; il ne constitue pas une anonymisation irréversible.
+        Les résultats présentés sont principalement des agrégats. Lorsqu’un
         participant renseigne volontairement des données personnelles via un
-        formulaire, un concours ou un dispositif équivalent.
+        formulaire, un concours ou un dispositif équivalent, ces données
+        peuvent être liées à la même session.
       </p>
       <p>
         Toute tentative de fraude, d’automatisation non autorisée ou de
@@ -195,10 +199,13 @@ export default function CguPage() {
       <p>
         AVOTE fournit une plateforme technique. AVOTE n’est pas partie aux
         relations entre organisateur et participants, et n’exerce pas de
-        contrôle éditorial a priori sur les contenus de l’organisateur. Dans
-        les limites autorisées par la loi, AVOTE ne répond que des dommages
+        contrôle éditorial a priori sur les contenus de l’organisateur. Sous
+        réserve des dispositions légales impératives, notamment des droits
+        irréductibles du consommateur, AVOTE ne répond que des dommages
         directs prouvés résultant d’une faute d’AVOTE dans la fourniture du
-        service. Aucun plafond contractuel de responsabilité n’est fixé par les
+        service. Aucune limitation de responsabilité ne s’applique en cas de
+        dol ou de faute lourde, ni lorsqu’une règle d’ordre public l’interdit.
+        Aucun plafond contractuel de responsabilité n’est fixé par les
         présentes CGU.
       </p>
 

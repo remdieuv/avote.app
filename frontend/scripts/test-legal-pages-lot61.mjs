@@ -92,27 +92,35 @@ test("Mentions légales : exploitant + hébergeurs + directeur", () => {
 test("Politique confidentialité : traitements réels + pas de DPO inventé", () => {
   const src = read("app/politique-de-confidentialite/page.jsx");
   assert.match(src, /voterSessionId/);
+  assert.match(src, /pseudonymis/);
+  assert.match(src, /non anonymis/);
   assert.match(src, /organisateur/);
   assert.match(src, /avote_token/);
   assert.match(src, /Aucun délégué à la protection des données/);
   assert.match(src, /Durée de conservation/);
+  assert.match(src, /retirer ce consentement/);
+  assert.match(src, /chapitre\s+V\s+du\s+RGPD/);
+  assert.match(src, /Google Analytics/);
+  assert.match(src, /n’intègre|n'intègre/);
   assert.match(src, /CNIL/);
   assert.doesNotMatch(src, /À valider/);
   assert.doesNotMatch(src, /av-legal-callout/);
 });
 
-test("CGU : comptes, événements, anonymat, responsabilités", () => {
+test("CGU : comptes, événements, pseudonymisation, responsabilités conso", () => {
   const src = read("app/cgu/page.jsx");
   assert.match(src, /visibilité/);
   assert.match(src, /Discover/);
-  assert.match(src, /pseudonyme/);
+  assert.match(src, /pseudonymis/);
+  assert.match(src, /non anonymis/);
   assert.match(src, /Responsabilité de l’organisateur|Responsabilité de l'organisateur/);
+  assert.match(src, /irréductibles du consommateur/);
   assert.match(src, /Aucun plafond contractuel/);
   assert.doesNotMatch(src, /À valider/);
   assert.doesNotMatch(src, /av-legal-callout/);
 });
 
-test("CGV : packs, franchise TVA, Stripe TEST, rétractation, médiateur non désigné", () => {
+test("CGV : rétractation, formulaire type, garanties numériques, sans ODR", () => {
   const src = read("app/cgv/page.jsx");
   assert.match(src, /Activations/);
   assert.match(src, /Recharges|top-up/i);
@@ -122,10 +130,26 @@ test("CGV : packs, franchise TVA, Stripe TEST, rétractation, médiateur non dé
   assert.match(src, /TVA non applicable/);
   assert.match(src, /MODE TEST/);
   assert.match(src, /rétractation/i);
+  assert.match(src, /Formulaire type de rétractation/);
+  assert.match(src, /Rayez la mention inutile/);
+  assert.match(src, /L224-25-12/);
+  assert.match(src, /garantie légale de conformité/);
   assert.match(src, /n’est donc pas écarté|n'est donc pas écarté/);
   assert.match(src, /aucun médiateur/i);
+  assert.match(src, /irréductibles du consommateur/);
+  assert.doesNotMatch(src, /ec\.europa\.eu\/consumers\/odr/);
+  assert.doesNotMatch(src, /plateforme européenne de règlement/);
   assert.doesNotMatch(src, /À valider/);
   assert.doesNotMatch(src, /av-legal-callout/);
+});
+
+test("Mentions hébergeurs : téléphone ou e-mail de contact", () => {
+  const src = read("app/mentions-legales/page.jsx");
+  assert.match(src, /p\.phone/);
+  assert.match(src, /p\.email/);
+  assert.match(src, /identification des hébergeurs/);
+  const withContact = LEGAL_TECH_PROCESSORS.filter((p) => p.phone || p.email);
+  assert.ok(withContact.length === LEGAL_TECH_PROCESSORS.length);
 });
 
 test("Shell légal + footer public branchés", () => {
