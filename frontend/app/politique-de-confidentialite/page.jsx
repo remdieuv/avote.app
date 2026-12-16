@@ -249,8 +249,9 @@ export default function PolitiqueConfidentialitePage() {
       <ul>
         <li>
           <strong>Compte et profil</strong> : pendant la durée d’activité du
-          compte, puis le temps nécessaire au traitement d’une demande de
-          suppression ou à la clôture du compte ;
+          compte, puis le temps nécessaire au traitement manuel d’une demande
+          de suppression (formulée depuis l’espace « Mes données
+          personnelles ») ou à la clôture du compte ;
         </li>
         <li>
           <strong>Sessions et sécurité</strong> : le temps nécessaire à la
@@ -297,8 +298,32 @@ export default function PolitiqueConfidentialitePage() {
         pouvez retirer ce consentement à tout moment, sans que cela n’affecte
         la licéité du traitement effectué avant le retrait. Le retrait
         s’exerce auprès de l’organisateur concerné pour les communications
-        qu’il émet, ou auprès d’AVOTE pour les traitements dont AVOTE est
-        responsable, via <a href={`mailto:${o.email}`}>{o.email}</a>.
+        qu’il émet. Pour d’éventuels consentements personnels enregistrés sur
+        votre compte AVOTE, vous pouvez les consulter et les retirer depuis{" "}
+        <Link href="/admin/account/donnees">Mes données personnelles</Link>{" "}
+        (espace connecté). À ce jour, AVOTE ne collecte pas de consentement
+        marketing ou de notification au niveau du compte.
+      </p>
+      <p>
+        Depuis votre espace personnel (
+        <Link href="/admin/account/donnees">Mes données personnelles</Link>
+        ), vous pouvez télécharger un export ZIP de vos données de compte
+        (informations, profils organisateurs, modèles, historique d’achats et
+        d’activations, événements, favoris, organisateurs suivis,
+        consentements). Cet export exclut les mots de passe et secrets, les
+        données de tiers (notamment les contacts collectés pour vos
+        événements) et les votes individuels des participants.
+      </p>
+      <p>
+        Vous pouvez également y formuler une{" "}
+        <strong>demande de suppression de compte</strong>, après confirmation
+        d’identité. Cette demande est transmise à{" "}
+        <a href={`mailto:${o.email}`}>{o.email}</a> et traitée{" "}
+        <strong>manuellement</strong> : aucune suppression automatique n’est
+        déclenchée depuis l’interface. La clôture peut entraîner le retrait de
+        vos événements, mini-sites, profils organisateurs et activations non
+        utilisées. Les factures et données nécessaires aux obligations légales
+        comptables et fiscales sont conservées.
       </p>
       <p>
         Pour exercer vos autres droits relatifs aux traitements AVOTE :{" "}
@@ -306,11 +331,6 @@ export default function PolitiqueConfidentialitePage() {
         collectées via un formulaire d’événement, contactez en priorité
         l’organisateur concerné ; AVOTE peut assister techniquement dans la
         mesure du possible.
-      </p>
-      <p>
-        À ce jour, le service ne propose pas d’interface en libre-service de
-        suppression de compte ni d’export automatisé de l’ensemble des données
-        du compte. Les demandes sont traitées via le contact ci-dessus.
       </p>
 
       <h2>8. Sécurité</h2>

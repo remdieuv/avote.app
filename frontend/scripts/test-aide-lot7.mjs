@@ -164,12 +164,14 @@ test("Espace personnel : rubrique Aide et assistance", () => {
   assert.match(icons, /help:\s*IconAccountHelp/);
 });
 
-test("Menu Mon compte : Aide et assistance sous Organisateurs suivis", () => {
+test("Menu Mon compte : Aide et assistance après Mes données personnelles", () => {
   const labels = ACCOUNT_HEADER_MENU_ITEMS.map((i) => i.label);
   const followingIdx = labels.indexOf("Organisateurs suivis");
+  const dataIdx = labels.indexOf("Mes données personnelles");
   const helpIdx = labels.indexOf("Aide et assistance");
   assert.ok(followingIdx >= 0);
-  assert.equal(helpIdx, followingIdx + 1);
+  assert.equal(dataIdx, followingIdx + 1);
+  assert.equal(helpIdx, dataIdx + 1);
   const help = ACCOUNT_HEADER_MENU_ITEMS[helpIdx];
   assert.equal(help.href, "/aide");
   assert.equal(help.iconId, "help");

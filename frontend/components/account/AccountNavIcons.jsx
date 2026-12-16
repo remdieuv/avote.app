@@ -103,6 +103,19 @@ export function IconAccountHelp({ size = 18 }) {
   );
 }
 
+export function IconAccountPersonalData({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <path
+        d="M14.2 3.5H8.2A1.8 1.8 0 0 0 6.4 5.3v13.4a1.8 1.8 0 0 0 1.8 1.8h7.6a1.8 1.8 0 0 0 1.8-1.8V7.2L14.2 3.5Z"
+        {...stroke}
+      />
+      <path d="M14 3.6V7h3.4" {...stroke} />
+      <path d="M9.2 11.2h5.6M9.2 14.2h5.6M9.2 17.2h3.4" {...stroke} />
+    </Svg>
+  );
+}
+
 /** @type {Record<string, (p: { size?: number }) => import("react").ReactNode>} */
 export const ACCOUNT_NAV_ICON_MAP = Object.freeze({
   overview: IconAccountOverview,
@@ -113,6 +126,7 @@ export const ACCOUNT_NAV_ICON_MAP = Object.freeze({
   purchases: IconAccountPurchases,
   security: IconAccountSecurity,
   following: IconAccountFollowing,
+  personalData: IconAccountPersonalData,
   help: IconAccountHelp,
   /** Alias menu header « Mon espace personnel » */
   space: IconAccountOverview,

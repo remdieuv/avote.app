@@ -79,6 +79,14 @@ const {
   resetPasswordWithToken,
   GENERIC_OK_MESSAGE,
 } = require("./lib/passwordReset");
+const {
+  collectAndBuildPersonalDataZip,
+  listAccountConsents,
+} = require("./lib/personalDataExport");
+const {
+  createAccountDeletionRequest,
+  getPendingDeletionRequest,
+} = require("./lib/accountDeletionRequest");
 const { isDisallowedDemoQuestionText } = require("./lib/demoQuestionGuard");
 const {
   assertEventOwnedBy,
@@ -933,6 +941,23 @@ const accountAnalyticsShareLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Trop de requêtes. Réessayez plus tard." },
+});
+
+/** V1A Lot 6.2 — export / demande suppression (plafonds serrés). */
+const personalDataExportLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Trop d’exports. Réessayez plus tard." },
+});
+
+const accountDeletionRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Trop de tentatives. Réessayez plus tard." },
 });
 
 /** CORS navigateur → API (www + localhost + Previews Vercel AVOTE uniquement). */
@@ -2947,6 +2972,131 @@ app.delete("/me/profile/photo", requireAuth, async (req, res) => {
     return res.status(500).json({ error: "Impossible de supprimer la photo." });
   }
 });
+
+/**
+ * V1A Lot 6.2 — export ZIP des données personnelles du compte.
+ * Exclut secrets, données tiers, votes individuels participants.
+ */
+app.get(
+  "/me/personal-data/export.zip",
+  requireAuth,
+  personalDataExportLimiter,
+  async (req, res) => {
+    try {
+      const result = await collectAndBuildPersonalDataZip(prisma, req.userId);
+      if (!result.ok) {
+        return res.status(result.status || 400).json({ error: result.error });
+      }
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${result.filename}"`,
+      );
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).send(result.buffer);
+    } catch (e) {
+      console.error("GET /me/personal-data/export.zip", e);
+      return res
+        .status(500)
+        .json({ error: "Impossible de préparer l’export des données." });
+    }
+  },
+);
+
+/**
+ * V1A Lot 6.2 — consentements personnels plateforme (existants uniquement).
+ * Pas de système marketing / notifications nouveau.
+ */
+app.get("/me/personal-data/consents", requireAuth, async (req, res) => {
+  try {
+    const consents = listAccountConsents();
+    return res.json({
+      consents,
+      pendingDeletionRequest: await getPendingDeletionRequest(prisma, req.userId),
+      notice:
+        "Aucun consentement marketing ou de notification n’est collecté au niveau du compte AVOTE à ce jour. Les consentements marketing éventuels donnés lors d’un événement relèvent de l’organisateur concerné.",
+    });
+  } catch (e) {
+    console.error("GET /me/personal-data/consents", e);
+    return res.status(500).json({ error: "Impossible de charger les consentements." });
+  }
+});
+
+/**
+ * Retrait d’un consentement personnel plateforme existant.
+ * V1A : aucun consentement plateforme n’est stocké — 404 systématique.
+ */
+app.post(
+  "/me/personal-data/consents/:consentId/withdraw",
+  requireAuth,
+  accountDeletionRequestLimiter,
+  async (req, res) => {
+    try {
+      const originGate = assertSameOriginMutation(req);
+      if (!originGate.ok) {
+        return res.status(originGate.status).json({ error: originGate.error });
+      }
+      return res.status(404).json({
+        error: "Consentement introuvable ou déjà retiré.",
+      });
+    } catch (e) {
+      console.error("POST /me/personal-data/consents/:id/withdraw", e);
+      return res.status(500).json({ error: "Impossible de retirer le consentement." });
+    }
+  },
+);
+
+/** Statut de la demande de suppression (si PENDING). */
+app.get("/me/personal-data/deletion-request", requireAuth, async (req, res) => {
+  try {
+    const pending = await getPendingDeletionRequest(prisma, req.userId);
+    return res.json({ pendingDeletionRequest: pending });
+  } catch (e) {
+    console.error("GET /me/personal-data/deletion-request", e);
+    return res.status(500).json({ error: "Impossible de charger la demande." });
+  }
+});
+
+/**
+ * Demande sécurisée de suppression de compte — traitement manuel uniquement.
+ * Aucune suppression automatique / destructive.
+ */
+app.post(
+  "/me/personal-data/deletion-request",
+  requireAuth,
+  accountDeletionRequestLimiter,
+  async (req, res) => {
+    try {
+      const originGate = assertSameOriginMutation(req);
+      if (!originGate.ok) {
+        return res.status(originGate.status).json({ error: originGate.error });
+      }
+      const body = req.body ?? {};
+      const result = await createAccountDeletionRequest(prisma, {
+        userId: req.userId,
+        password: typeof body.password === "string" ? body.password : "",
+        confirmPhrase:
+          typeof body.confirmPhrase === "string" ? body.confirmPhrase : "",
+        note: typeof body.note === "string" ? body.note : "",
+      });
+      if (!result.ok) {
+        return res.status(result.status || 400).json({ error: result.error });
+      }
+      return res.json({
+        success: true,
+        alreadyPending: Boolean(result.alreadyPending),
+        request: result.request,
+        message: result.message,
+        mailWarning: result.mailWarning || undefined,
+      });
+    } catch (e) {
+      console.error("POST /me/personal-data/deletion-request", e);
+      return res
+        .status(500)
+        .json({ error: "Impossible d’enregistrer la demande de suppression." });
+    }
+  },
+);
 
 app.post("/auth/change-password", authAttemptLimiter, requireAuth, async (req, res) => {
   try {

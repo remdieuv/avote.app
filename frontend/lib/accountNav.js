@@ -64,6 +64,13 @@ export const ACCOUNT_NAV_ITEMS = Object.freeze([
     iconId: "following",
   },
   {
+    id: "personal-data",
+    href: "/admin/account/donnees",
+    label: "Mes données personnelles",
+    match: "prefix",
+    iconId: "personalData",
+  },
+  {
     id: "help",
     href: "/aide",
     label: "Aide et assistance",
@@ -107,6 +114,11 @@ export const ACCOUNT_HEADER_MENU_ITEMS = Object.freeze([
     href: "/admin/following",
     label: "Organisateurs suivis",
     iconId: "following",
+  },
+  {
+    href: "/admin/account/donnees",
+    label: "Mes données personnelles",
+    iconId: "personalData",
   },
   {
     href: "/aide",

@@ -175,6 +175,26 @@ model User {
   authSessions        AuthSession[]
   emailActionTokens   EmailActionToken[]
   securityActivities  SecurityActivity[]
+  accountDeletionRequests AccountDeletionRequest[]
+}
+
+/**
+ * V1A Lot 6.2 — demande de suppression de compte (traitement manuel uniquement).
+ * Aucune cascade destructive automatique depuis ce modèle.
+ */
+model AccountDeletionRequest {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /** PENDING | CANCELLED | PROCESSED */
+  status      String    @default("PENDING")
+  note        String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  processedAt DateTime?
+
+  @@index([userId, status, createdAt])
+  @@index([status, createdAt])
 }
 
 /** Jetons de réinitialisation mot de passe (usage unique, hashés). */

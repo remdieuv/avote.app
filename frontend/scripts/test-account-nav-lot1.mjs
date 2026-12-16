@@ -23,7 +23,7 @@ function test(name, fn) {
   }
 }
 
-test("menu header : libellés exacts, following + aide avant déconnexion", () => {
+test("menu header : libellés exacts, données perso puis aide avant déconnexion", () => {
   const labels = ACCOUNT_HEADER_MENU_ITEMS.map((i) => i.label);
   assert.deepEqual(labels, [
     "Mon espace personnel",
@@ -33,6 +33,7 @@ test("menu header : libellés exacts, following + aide avant déconnexion", () =
     "Achats et factures",
     "Connexion et sécurité",
     "Organisateurs suivis",
+    "Mes données personnelles",
     "Aide et assistance",
   ]);
   const help = ACCOUNT_HEADER_MENU_ITEMS.find(
@@ -41,18 +42,21 @@ test("menu header : libellés exacts, following + aide avant déconnexion", () =
   assert.equal(help?.href, "/aide");
   assert.equal(help?.iconId, "help");
   const followingIdx = labels.indexOf("Organisateurs suivis");
+  const dataIdx = labels.indexOf("Mes données personnelles");
   const helpIdx = labels.indexOf("Aide et assistance");
-  assert.equal(helpIdx, followingIdx + 1);
+  assert.equal(dataIdx, followingIdx + 1);
+  assert.equal(helpIdx, dataIdx + 1);
   assert.equal(ACCOUNT_PURCHASE_HREF, "/admin/account/activations");
   assert.ok(
     ACCOUNT_HEADER_MENU_ITEMS.every((i) => typeof i.iconId === "string" && i.iconId),
   );
 });
 
-test("nav sections opérationnelles + iconId + following + aide", () => {
+test("nav sections opérationnelles + iconId + following + données + aide", () => {
   const ids = ACCOUNT_NAV_ITEMS.map((i) => i.id);
   assert.ok(ids.includes("following"));
   assert.ok(ids.includes("overview"));
+  assert.ok(ids.includes("personal-data"));
   assert.ok(ids.includes("help"));
   assert.ok(!ids.includes("rgpd"));
   assert.ok(
@@ -60,9 +64,13 @@ test("nav sections opérationnelles + iconId + following + aide", () => {
   );
   const following = ACCOUNT_NAV_ITEMS.find((i) => i.id === "following");
   assert.equal(following?.href, "/admin/following");
+  const personalData = ACCOUNT_NAV_ITEMS.find((i) => i.id === "personal-data");
+  assert.equal(personalData?.href, "/admin/account/donnees");
+  assert.equal(personalData?.label, "Mes données personnelles");
   const help = ACCOUNT_NAV_ITEMS.find((i) => i.id === "help");
   assert.equal(help?.href, "/aide");
   assert.equal(help?.label, "Aide et assistance");
+  assert.ok(ids.indexOf("personal-data") < ids.indexOf("help"));
 });
 
 test("isAccountNavActive exact vs prefix + following", () => {
