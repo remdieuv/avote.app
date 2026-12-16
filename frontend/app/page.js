@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { LandingHeader } from "@/components/landing/LandingHeader";
+import { PublicSiteFooter } from "@/components/landing/PublicSiteFooter";
 import {
   HERO_EYEBROW,
   HERO_FEATURE_CATEGORIES,
@@ -1299,17 +1300,7 @@ export default function HomePage() {
         </section>
       </main>
 
-      <footer
-        style={{
-          borderTop: "1px solid #e2e8f0",
-          padding: "1.5rem 1.25rem",
-          textAlign: "center",
-          fontSize: "0.875rem",
-          color: "#94a3b8",
-        }}
-      >
-        © {new Date().getFullYear()} Avote
-      </footer>
+      <PublicSiteFooter />
 
       <style>{`
         .landing-hero {

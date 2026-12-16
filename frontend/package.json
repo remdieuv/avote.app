@@ -27,6 +27,7 @@
     "test:marketing-widths": "node scripts/test-marketing-desktop-widths.mjs",
     "test:discover-ui": "node scripts/test-discover-ui.mjs",
     "test:discover-lot-c-seo": "node scripts/test-discover-lot-c-seo.mjs",
+    "test:legal-pages": "node scripts/test-legal-pages-lot61.mjs",
     "test:favorites-follows-ui": "node scripts/test-favorites-follows-ui.mjs",
     "test:event-invites-ui": "node scripts/test-event-invites-ui.mjs",
     "test:landing-hero": "node scripts/test-landing-hero.mjs",
