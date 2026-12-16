@@ -47,6 +47,7 @@ const EMPTY_PROFILE = {
  *   eventTitle: string | null;
  *   invoiceNumber: string | null;
  *   hasInvoice: boolean;
+ *   hasHostedInvoice: boolean;
  *   isTestMode: boolean;
  * }} PurchaseRow
  */
@@ -91,11 +92,6 @@ export function AccountPurchasesPanel() {
   const [profileMsg, setProfileMsg] = useState(
     /** @type {{ type: "ok"|"err"; text: string } | null} */ (null),
   );
-  const [fiscal, setFiscal] = useState(
-    /** @type {{ ready?: boolean; missing?: string[]; warnings?: string[]; notes?: string[] } | null} */ (
-      null
-    ),
-  );
   const [profileOpen, setProfileOpen] = useState(false);
 
   const loadPayments = useCallback(async (kind, pageNum) => {
@@ -135,6 +131,7 @@ export function AccountPurchasesPanel() {
         eventTitle: x?.eventTitle ? String(x.eventTitle) : null,
         invoiceNumber: x?.invoiceNumber ? String(x.invoiceNumber) : null,
         hasInvoice: Boolean(x?.hasInvoice || x?.invoiceAvailable),
+        hasHostedInvoice: Boolean(x?.hasHostedInvoice),
         isTestMode: x?.isTestMode !== false,
       }));
       setPayments(rows);
@@ -185,7 +182,6 @@ export function AccountPurchasesPanel() {
         countryCode: p.countryCode || "FR",
         billingEmail: p.billingEmail || "",
       });
-      if (body.fiscal) setFiscal(body.fiscal);
       setProfileOpen(Boolean(p.addressLine1 || p.companyName || p.siret));
     } catch {
       /* ignore */
@@ -250,10 +246,15 @@ export function AccountPurchasesPanel() {
     }
   }
 
-  async function downloadInvoice(paymentId) {
+  /**
+   * @param {string} paymentId
+   * @param {"pdf"|"hosted"} doc
+   */
+  async function openInvoiceDoc(paymentId, doc) {
     try {
+      const qs = new URLSearchParams({ format: "json", doc });
       const res = await adminFetch(
-        `${apiBaseBrowser()}/billing/payments/${encodeURIComponent(paymentId)}/invoice?format=json`,
+        `${apiBaseBrowser()}/billing/payments/${encodeURIComponent(paymentId)}/invoice?${qs}`,
         { cache: "no-store" },
       );
       const body = await res.json().catch(() => ({}));
@@ -389,25 +390,6 @@ export function AccountPurchasesPanel() {
           Profil indépendant de vos profils organisateurs. Les modifications
           s&apos;appliquent aux futurs achats uniquement.
         </p>
-        {fiscal && (!fiscal.ready || (fiscal.warnings && fiscal.warnings.length > 0)) ? (
-          <div
-            style={{
-              marginBottom: "0.75rem",
-              padding: "0.55rem 0.65rem",
-              borderRadius: "10px",
-              border: "1px solid #fed7aa",
-              background: "#fff7ed",
-              fontSize: "0.78rem",
-              fontWeight: 650,
-              color: "#9a3412",
-              lineHeight: 1.45,
-            }}
-          >
-            {!fiscal.ready
-              ? "Paramètres vendeur AVOTE incomplets (configuration Stripe / variables BILLING_SELLER_*). Aucun taux de TVA n’est inventé côté application."
-              : "Vérifiez les paramètres fiscaux Stripe (TVA / Stripe Tax) avant une mise en production."}
-          </div>
-        ) : null}
         {profileLoading ? (
           <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem", fontWeight: 600 }}>
             Chargement du profil…
@@ -590,6 +572,19 @@ export function AccountPurchasesPanel() {
       {/* Historique */}
       <article style={ACCOUNT_CARD}>
         <h2 style={ACCOUNT_CARD_TITLE}>Historique des paiements</h2>
+        <p
+          style={{
+            margin: "0 0 0.75rem",
+            color: "#64748b",
+            fontSize: "0.78rem",
+            fontWeight: 600,
+            lineHeight: 1.45,
+          }}
+        >
+          Le PDF facture Stripe peut encore afficher le montant dû après
+          paiement (comportement natif). Utilisez « Preuve de paiement » pour
+          la page Stripe indiquant le règlement.
+        </p>
         <div
           style={{
             display: "flex",
@@ -647,7 +642,7 @@ export function AccountPurchasesPanel() {
                     <th>Montant</th>
                     <th>Statut</th>
                     <th>Facture</th>
-                    <th>PDF</th>
+                    <th>Documents</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -674,15 +669,24 @@ export function AccountPurchasesPanel() {
                           ? p.invoiceNumber
                           : "Facture indisponible"}
                       </td>
-                      <td data-label="PDF">
+                      <td data-label="Documents">
                         {p.hasInvoice ? (
-                          <button
-                            type="button"
-                            className="account-billing-pdf-btn"
-                            onClick={() => downloadInvoice(p.id)}
-                          >
-                            Télécharger
-                          </button>
+                          <div className="account-billing-doc-actions">
+                            <button
+                              type="button"
+                              className="account-billing-pdf-btn"
+                              onClick={() => openInvoiceDoc(p.id, "pdf")}
+                            >
+                              PDF
+                            </button>
+                            <button
+                              type="button"
+                              className="account-billing-pdf-btn account-billing-hosted-btn"
+                              onClick={() => openInvoiceDoc(p.id, "hosted")}
+                            >
+                              Preuve de paiement
+                            </button>
+                          </div>
                         ) : (
                           <span className="account-billing-pdf-na">—</span>
                         )}
@@ -848,6 +852,11 @@ export function AccountPurchasesPanel() {
           border-radius: 999px;
           padding: 0.12rem 0.45rem;
         }
+        #account-purchases-panel .account-billing-doc-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.35rem;
+        }
         #account-purchases-panel .account-billing-pdf-btn {
           border: 1px solid #ddd6fe;
           background: #f5f3ff;
@@ -857,6 +866,11 @@ export function AccountPurchasesPanel() {
           font-size: 0.74rem;
           font-weight: 800;
           cursor: pointer;
+        }
+        #account-purchases-panel .account-billing-hosted-btn {
+          border-color: #a7f3d0;
+          background: #ecfdf5;
+          color: #166534;
         }
         #account-purchases-panel .account-billing-pdf-na {
           color: #94a3b8;

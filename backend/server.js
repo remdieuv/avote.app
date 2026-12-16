@@ -432,6 +432,8 @@ const {
   resolveInvoiceFromCheckoutSession,
   attachInvoiceToPayment,
   checkoutInvoiceOptions,
+  INVOICE_MEMO,
+  STRIPE_PDF_AMOUNT_DUE_NOTE,
 } = require("./lib/stripeCustomer");
 const { planCapacityTopUp } = require("./lib/capacityTopUp");
 const {
@@ -2135,11 +2137,12 @@ async function handleCheckoutCompleted(session, io) {
         ? String(customerRef.id)
         : null;
 
-  /** @type {{ stripeInvoiceId: string|null, invoiceNumber: string|null, invoicePdfUrl: string|null }} */
+  /** @type {{ stripeInvoiceId: string|null, invoiceNumber: string|null, invoicePdfUrl: string|null, hostedInvoiceUrl: string|null }} */
   let invoiceRefs = {
     stripeInvoiceId: null,
     invoiceNumber: null,
     invoicePdfUrl: null,
+    hostedInvoiceUrl: null,
   };
   try {
     invoiceRefs = await resolveInvoiceFromCheckoutSession(
@@ -2228,6 +2231,7 @@ async function handleCheckoutCompleted(session, io) {
           stripeInvoiceId: invoiceRefs.stripeInvoiceId,
           invoiceNumber: invoiceRefs.invoiceNumber,
           invoicePdfUrl: invoiceRefs.invoicePdfUrl,
+          hostedInvoiceUrl: invoiceRefs.hostedInvoiceUrl,
         },
       });
       await tx.event.update({
@@ -2298,6 +2302,7 @@ async function handleCheckoutCompleted(session, io) {
         stripeInvoiceId: invoiceRefs.stripeInvoiceId,
         invoiceNumber: invoiceRefs.invoiceNumber,
         invoicePdfUrl: invoiceRefs.invoicePdfUrl,
+        hostedInvoiceUrl: invoiceRefs.hostedInvoiceUrl,
       },
     });
     for (let i = 0; i < credits; i += 1) {
@@ -2385,6 +2390,9 @@ async function handleInvoiceUpdated(invoice) {
     stripeInvoiceId: invoiceId,
     invoiceNumber: invoice.number ? String(invoice.number) : null,
     invoicePdfUrl: invoice.invoice_pdf ? String(invoice.invoice_pdf) : null,
+    hostedInvoiceUrl: invoice.hosted_invoice_url
+      ? String(invoice.hosted_invoice_url)
+      : null,
     stripeCustomerId: customerId,
   });
 }
@@ -3367,7 +3375,7 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
     const planType = planTypeForPackSize(pack);
     const amountTtcCents = expectedAmountTtcCents(unitAmountTtcCents, quantity);
     const stripe = getStripeClient();
-    const { customerId } = await ensureStripeCustomer({
+    const { customerId, checkoutLocale } = await ensureStripeCustomer({
       stripe,
       prisma,
       userId: req.userId,
@@ -3393,10 +3401,12 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
       metadata: meta,
       ...checkoutInvoiceOptions({
         customerId,
-        description: `AVOTE — ${quantity} activation(s) ${pack} participants`,
+        locale: checkoutLocale || "fr",
+        description: INVOICE_MEMO,
         metadata: {
           ...meta,
           checkoutKind: "activation",
+          packLabel: `${quantity}×${pack}`,
         },
       }),
       success_url: `${clientUrl.replace(/\/$/, "")}/success?session_id={CHECKOUT_SESSION_ID}&pack=${pack}&qty=${quantity}&capacity=${pack}`,
@@ -3605,7 +3615,7 @@ app.post(
       );
       const successBase = `${clientUrl.replace(/\/$/, "")}/admin/event/${encodeURIComponent(eventId)}`;
       const stripe = getStripeClient();
-      const { customerId } = await ensureStripeCustomer({
+      const { customerId, checkoutLocale } = await ensureStripeCustomer({
         stripe,
         prisma,
         userId: req.userId,
@@ -3632,10 +3642,12 @@ app.post(
         metadata: meta,
         ...checkoutInvoiceOptions({
           customerId,
-          description: `AVOTE — recharge +${pack} participants`,
+          locale: checkoutLocale || "fr",
+          description: INVOICE_MEMO,
           metadata: {
             ...meta,
             checkoutKind: "topup",
+            packLabel: `topup+${pack}`,
           },
         }),
         success_url: `${successBase}?topup=ok&pack=${pack}&session_id={CHECKOUT_SESSION_ID}`,
@@ -3709,6 +3721,9 @@ function mapPaymentRow(p) {
     stripeInvoiceId: p.stripeInvoiceId || null,
     hasInvoice,
     invoiceAvailable: hasInvoice,
+    hasHostedInvoice: Boolean(p.hostedInvoiceUrl),
+    /** PDF Stripe conserve « Amount due » après paiement (comportement natif). */
+    pdfShowsAmountDueByDesign: hasInvoice,
     isTestMode: true,
   };
 }
@@ -3764,6 +3779,7 @@ app.get("/billing/payments", requireAuth, async (req, res) => {
       stripeInvoiceId: true,
       invoiceNumber: true,
       invoicePdfUrl: true,
+      hostedInvoiceUrl: true,
       event: { select: { id: true, title: true } },
     };
 
@@ -3833,10 +3849,10 @@ app.get("/billing/profile", requireAuth, async (req, res) => {
     if (!user) {
       return res.status(404).json({ error: "Utilisateur introuvable." });
     }
+    // AV-287 — pas de détail fiscal / noms d’env côté client.
     return res.json({
       profile: serializeBillingProfile(user.billingProfile, user),
       hasStripeCustomer: Boolean(user.stripeCustomerId),
-      fiscal: assessSellerFiscalReadiness(),
       isTestMode: true,
     });
   } catch (e) {
@@ -3897,28 +3913,42 @@ app.put("/billing/profile", requireAuth, async (req, res) => {
   }
 });
 
-/** Prérequis vendeur / fiscaux (sans inventer de TVA). */
-app.get("/billing/fiscal-status", requireAuth, async (_req, res) => {
-  try {
-    return res.json({
-      ...assessSellerFiscalReadiness(),
-      isTestMode: true,
-      stripeMode: getStripeModeStatus().mode,
-    });
-  } catch (e) {
-    console.error("billing/fiscal-status", e);
-    return res.status(500).json({ error: "Erreur serveur." });
-  }
-});
+/** Prérequis vendeur / fiscaux — admin interne uniquement (pas d’exposition client). */
+app.get(
+  "/billing/fiscal-status",
+  requireAuth,
+  requireAdmin,
+  async (_req, res) => {
+    try {
+      return res.json({
+        ...assessSellerFiscalReadiness(),
+        isTestMode: true,
+        stripeMode: getStripeModeStatus().mode,
+        pdfAmountDueNote: STRIPE_PDF_AMOUNT_DUE_NOTE,
+      });
+    } catch (e) {
+      console.error("billing/fiscal-status", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
 
 /**
  * Téléchargement PDF facture — droits stricts (owner only).
  * Rafraîchit l’URL Stripe ; pas d’invention pour anciens paiements.
  */
+/**
+ * Documents facture — owner only.
+ * ?doc=pdf (défaut) | hosted (page Stripe avec statut payé / reçu).
+ * Le PDF conserve « Amount due » après paiement (comportement natif Stripe).
+ */
 app.get("/billing/payments/:paymentId/invoice", requireAuth, async (req, res) => {
   try {
     assertFinancialStripeReady();
     const paymentId = String(req.params.paymentId || "").trim();
+    const doc = String(req.query.doc || "pdf")
+      .trim()
+      .toLowerCase();
     if (!paymentId) {
       return res.status(400).json({ error: "paymentId requis." });
     }
@@ -3929,6 +3959,7 @@ app.get("/billing/payments/:paymentId/invoice", requireAuth, async (req, res) =>
         stripeInvoiceId: true,
         invoiceNumber: true,
         invoicePdfUrl: true,
+        hostedInvoiceUrl: true,
       },
     });
     if (!payment) {
@@ -3947,12 +3978,9 @@ app.get("/billing/payments/:paymentId/invoice", requireAuth, async (req, res) =>
     const pdfUrl = invoice.invoice_pdf
       ? String(invoice.invoice_pdf)
       : payment.invoicePdfUrl;
-    if (!pdfUrl) {
-      return res.status(404).json({
-        error: "INVOICE_UNAVAILABLE",
-        message: "Facture indisponible",
-      });
-    }
+    const hostedUrl = invoice.hosted_invoice_url
+      ? String(invoice.hosted_invoice_url)
+      : payment.hostedInvoiceUrl;
 
     await attachInvoiceToPayment(prisma, {
       paymentId: payment.id,
@@ -3960,21 +3988,38 @@ app.get("/billing/payments/:paymentId/invoice", requireAuth, async (req, res) =>
       invoiceNumber: invoice.number
         ? String(invoice.number)
         : payment.invoiceNumber,
-      invoicePdfUrl: pdfUrl,
+      invoicePdfUrl: pdfUrl || null,
+      hostedInvoiceUrl: hostedUrl || null,
     });
+
+    const targetUrl =
+      doc === "hosted" || doc === "receipt" ? hostedUrl : pdfUrl;
+    if (!targetUrl) {
+      return res.status(404).json({
+        error: "INVOICE_UNAVAILABLE",
+        message: "Facture indisponible",
+      });
+    }
 
     const wantsJson =
       String(req.query.format || "").toLowerCase() === "json" ||
       (req.headers.accept || "").includes("application/json");
     if (wantsJson) {
       return res.json({
-        url: pdfUrl,
+        url: targetUrl,
+        pdfUrl: pdfUrl || null,
+        hostedInvoiceUrl: hostedUrl || null,
+        doc: doc === "hosted" || doc === "receipt" ? "hosted" : "pdf",
         invoiceNumber: invoice.number || payment.invoiceNumber,
         stripeInvoiceId: invoice.id,
+        status: invoice.status || null,
+        amountDue: invoice.amount_due,
+        amountPaid: invoice.amount_paid,
+        pdfAmountDueNote: STRIPE_PDF_AMOUNT_DUE_NOTE,
         isTestMode: true,
       });
     }
-    return res.redirect(302, pdfUrl);
+    return res.redirect(302, targetUrl);
   } catch (e) {
     if (e instanceof StripeModeError) {
       return res.status(503).json({ error: e.code, message: e.message });

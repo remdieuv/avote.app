@@ -32,7 +32,7 @@ test("AccountPurchasesPanel : sections pro + filtres + pagination", () => {
   assert.match(src, /Professionnel/);
   assert.match(src, /account-billing-table/);
   assert.match(src, /Facture indisponible/);
-  assert.match(src, /Télécharger/);
+  assert.match(src, /PDF|Preuve de paiement|Télécharger/);
   assert.match(src, /Précédent/);
   assert.match(src, /Suivant/);
   assert.match(src, /MODE TEST/);

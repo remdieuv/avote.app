@@ -189,9 +189,10 @@ test("FE purchases : tableau + profil + PDF", () => {
   assert.match(panel, /Facture indisponible/);
   assert.match(panel, /MODE TEST/);
   assert.match(panel, /\/billing\/profile/);
-  assert.match(panel, /\/invoice\?format=json/);
+  assert.match(panel, /\/invoice\?/);
   assert.match(panel, /Retrouvez l'historique de vos achats et paiements/);
   assert.doesNotMatch(panel, /jspdf|pdfmake/i);
+  assert.doesNotMatch(panel, /BILLING_SELLER_/);
 });
 
 if (failed) {
