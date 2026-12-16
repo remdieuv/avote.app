@@ -13,7 +13,10 @@ import {
   HELP_PATH,
   helpFaqItemCount,
 } from "../lib/helpFaq.js";
-import { ACCOUNT_NAV_ITEMS } from "../lib/accountNav.js";
+import {
+  ACCOUNT_HEADER_MENU_ITEMS,
+  ACCOUNT_NAV_ITEMS,
+} from "../lib/accountNav.js";
 import { FREE_PARTICIPANTS_LIMIT } from "../lib/freeOffer.js";
 import { PARTICIPANT_PACK_SIZES } from "../lib/participantPacks.js";
 
@@ -138,6 +141,17 @@ test("Espace personnel : rubrique Aide et assistance", () => {
   assert.equal(help.iconId, "help");
   const icons = read("components/account/AccountNavIcons.jsx");
   assert.match(icons, /help:\s*IconAccountHelp/);
+});
+
+test("Menu Mon compte : Aide et assistance sous Organisateurs suivis", () => {
+  const labels = ACCOUNT_HEADER_MENU_ITEMS.map((i) => i.label);
+  const followingIdx = labels.indexOf("Organisateurs suivis");
+  const helpIdx = labels.indexOf("Aide et assistance");
+  assert.ok(followingIdx >= 0);
+  assert.equal(helpIdx, followingIdx + 1);
+  const help = ACCOUNT_HEADER_MENU_ITEMS[helpIdx];
+  assert.equal(help.href, "/aide");
+  assert.equal(help.iconId, "help");
 });
 
 test("Sitemap inclut /aide", () => {

@@ -108,6 +108,11 @@ export const ACCOUNT_HEADER_MENU_ITEMS = Object.freeze([
     label: "Organisateurs suivis",
     iconId: "following",
   },
+  {
+    href: "/aide",
+    label: "Aide et assistance",
+    iconId: "help",
+  },
 ]);
 
 /** CTA achat depuis le menu (section activations opérationnelle). */
