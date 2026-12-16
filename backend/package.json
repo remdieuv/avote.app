@@ -44,6 +44,7 @@
     "test:activation-history-lot43": "node scripts/test-activation-history-lot43.mjs",
     "test:billing-invoices-lot44": "node scripts/test-billing-invoices-lot44.mjs",
     "test:billing-invoice-finalize-av287": "node scripts/test-billing-invoice-finalize-av287.mjs",
+    "test:billing-footer-native-av288": "node scripts/test-billing-footer-native-av288.mjs",
     "test:free-offer": "node scripts/test-free-offer.mjs",
     "test:user-role-migration": "node scripts/test-user-role-migration.mjs",
     "test:consultation-mode": "node scripts/test-consultation-mode.mjs",

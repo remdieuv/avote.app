@@ -10,10 +10,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const {
   INVOICE_MEMO,
-  INVOICE_FOOTER_CONTACT,
-  INVOICE_FOOTER_TEST,
   STRIPE_PDF_AMOUNT_DUE_NOTE,
-  buildInvoiceFooter,
   resolvePreferredLocales,
   resolveCheckoutLocale,
   checkoutInvoiceOptions,
@@ -35,15 +32,9 @@ function test(name, fn) {
   }
 }
 
-test("Mémo + footer facture (contact + MODE TEST)", () => {
+test("Mémo facture conservé (pas de footer API)", () => {
   assert.match(INVOICE_MEMO, /Merci de votre confiance/);
   assert.match(INVOICE_MEMO, /AVOTE/);
-  assert.match(INVOICE_FOOTER_CONTACT, /contact@avote\.app/);
-  assert.match(INVOICE_FOOTER_CONTACT, /www\.avote\.app/);
-  assert.match(INVOICE_FOOTER_TEST, /MODE TEST/);
-  const footer = buildInvoiceFooter();
-  assert.match(footer, /contact@avote\.app/);
-  assert.match(footer, /MODE TEST/);
 });
 
 test("Locales FR pour clients français", () => {
@@ -54,20 +45,26 @@ test("Locales FR pour clients français", () => {
   assert.equal(resolveCheckoutLocale("US"), "auto");
 });
 
-test("checkoutInvoiceOptions : mémo + footer + locale", () => {
+test("checkoutInvoiceOptions : mémo + locale, sans footer (Dashboard Stripe)", () => {
   const opts = checkoutInvoiceOptions({
     customerId: "cus_x",
     locale: "fr",
   });
   assert.equal(opts.locale, "fr");
   assert.equal(opts.invoice_creation.invoice_data.description, INVOICE_MEMO);
-  assert.match(opts.invoice_creation.invoice_data.footer, /contact@avote\.app/);
-  assert.match(opts.invoice_creation.invoice_data.footer, /MODE TEST/);
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(
+      opts.invoice_creation.invoice_data,
+      "footer",
+    ),
+    false,
+  );
 });
 
 test("Note PDF Amount due documentée (comportement natif)", () => {
   assert.match(STRIPE_PDF_AMOUNT_DUE_NOTE, /Amount due|montant dû/i);
   assert.match(STRIPE_PDF_AMOUNT_DUE_NOTE, /ne se met pas à jour|hébergée|reçu/i);
+  assert.match(STRIPE_PDF_AMOUNT_DUE_NOTE, /pas d’option native|pas d'option native/i);
 });
 
 test("Fiscal readiness : placements admin, pas d’invention TVA", () => {

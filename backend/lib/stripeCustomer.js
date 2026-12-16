@@ -11,32 +11,18 @@ const {
   resolveCustomerDisplayName,
 } = require("./billingProfile");
 
-/** Mémo facture (invoice_data.description). */
+/** Mémo facture (invoice_data.description) — distinct du pied de page légal Dashboard. */
 const INVOICE_MEMO =
   "Merci de votre confiance et d'avoir choisi AVOTE.";
 
-/** Bas de page contact. */
-const INVOICE_FOOTER_CONTACT =
-  "Pour toute question, contactez-nous à contact@avote.app — www.avote.app";
-
-/** Mention MODE TEST (conserver sur factures TEST). */
-const INVOICE_FOOTER_TEST =
-  "Facture générée via Stripe (MODE TEST). Document à usage de test.";
-
 /**
- * Cause documentée Stripe : le PDF facture conserve « Amount due » après paiement.
- * La preuve de règlement est le reçu / la page hébergée (hosted_invoice_url).
+ * Cause documentée Stripe : le PDF facture conserve « Montant dû » après paiement.
+ * Aucune option API simple pour un PDF « acquitté » ; la preuve = reçu / page hébergée.
+ * @see https://docs.stripe.com/receipts
  * @see https://docs.stripe.com/invoicing/dashboard#invoice-receipts
  */
 const STRIPE_PDF_AMOUNT_DUE_NOTE =
-  "Le PDF Stripe affiche le montant dû au moment de l’émission et ne se met pas à jour après paiement. Le statut payé et le reste dû à 0 € sont visibles sur la page facture hébergée / le reçu.";
-
-/**
- * @returns {string}
- */
-function buildInvoiceFooter() {
-  return `${INVOICE_FOOTER_CONTACT}\n${INVOICE_FOOTER_TEST}`;
-}
+  "Le PDF Stripe affiche le montant dû au moment de l’émission et ne se met pas à jour après paiement (pas d’option native simple pour un PDF acquitté). Le statut payé et le reste dû à 0 € sont visibles sur la page facture hébergée / le reçu.";
 
 /**
  * Locales Stripe pour clients FR (PDF / e-mails facture).
@@ -325,7 +311,9 @@ async function attachInvoiceToPayment(prisma, data) {
 }
 
 /**
- * Options Checkout : Customer + facture native (mémo / footer / locales via Customer).
+ * Options Checkout : Customer + facture native.
+ * Mémo via description ; pied de page légal = Dashboard Stripe uniquement
+ * (ne pas passer `footer` ici — ça écrase le bas de page Dashboard).
  * @param {{
  *   customerId: string,
  *   description?: string,
@@ -345,10 +333,9 @@ function checkoutInvoiceOptions(opts) {
     invoice_creation: {
       enabled: true,
       invoice_data: {
-        // Mémo facture (Stripe : description)
+        // Mémo uniquement — pas de footer API (source = Dashboard Stripe).
         description: opts.description || INVOICE_MEMO,
         metadata: opts.metadata || {},
-        footer: buildInvoiceFooter(),
       },
     },
   };
@@ -356,10 +343,7 @@ function checkoutInvoiceOptions(opts) {
 
 module.exports = {
   INVOICE_MEMO,
-  INVOICE_FOOTER_CONTACT,
-  INVOICE_FOOTER_TEST,
   STRIPE_PDF_AMOUNT_DUE_NOTE,
-  buildInvoiceFooter,
   resolvePreferredLocales,
   resolveCheckoutLocale,
   ensureStripeCustomer,
