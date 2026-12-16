@@ -1,8 +1,11 @@
 import Link from "next/link";
+import { HELP_FOOTER_ITEM } from "@/lib/helpFaq";
 import { LEGAL_NAV_ITEMS } from "@/lib/legalSite";
 
+const FOOTER_NAV_ITEMS = [HELP_FOOTER_ITEM, ...LEGAL_NAV_ITEMS];
+
 /**
- * Footer public marketing : copyright + liens documents légaux.
+ * Footer public marketing : copyright + Aide + documents légaux.
  * @param {{ compact?: boolean }} [props]
  */
 export function PublicSiteFooter({ compact = false } = {}) {
@@ -13,9 +16,9 @@ export function PublicSiteFooter({ compact = false } = {}) {
       <div className="av-public-footer-inner">
         <nav
           className="av-public-footer-nav"
-          aria-label="Documents légaux"
+          aria-label="Aide et documents légaux"
         >
-          {LEGAL_NAV_ITEMS.map((item, i) => (
+          {FOOTER_NAV_ITEMS.map((item, i) => (
             <span key={item.href} className="av-public-footer-nav-item">
               {i > 0 ? (
                 <span className="av-public-footer-sep" aria-hidden>

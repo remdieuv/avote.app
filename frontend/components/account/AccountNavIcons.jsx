@@ -93,6 +93,16 @@ export function IconAccountTemplates({ size = 18 }) {
   );
 }
 
+export function IconAccountHelp({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <circle cx="12" cy="12" r="8.2" {...stroke} />
+      <path d="M9.6 9.4a2.4 2.4 0 0 1 4.5.9c0 1.4-1.4 2-2.1 2.5" {...stroke} />
+      <circle cx="12" cy="16.2" r="0.85" fill="currentColor" stroke="none" />
+    </Svg>
+  );
+}
+
 /** @type {Record<string, (p: { size?: number }) => import("react").ReactNode>} */
 export const ACCOUNT_NAV_ICON_MAP = Object.freeze({
   overview: IconAccountOverview,
@@ -103,6 +113,7 @@ export const ACCOUNT_NAV_ICON_MAP = Object.freeze({
   purchases: IconAccountPurchases,
   security: IconAccountSecurity,
   following: IconAccountFollowing,
+  help: IconAccountHelp,
   /** Alias menu header « Mon espace personnel » */
   space: IconAccountOverview,
 });

@@ -78,6 +78,15 @@ test("Pages légales : shell marketing 1440 sans plafond interne", () => {
   assert.match(legal, /\.av-legal-doc\s*\{[^}]*max-width:\s*none/s);
 });
 
+test("Page aide : shell marketing 1440 sans plafond interne", () => {
+  const help = read("components/help/HelpDocumentShell.jsx");
+  assert.match(help, /marketingContentShellStyle/);
+  assert.doesNotMatch(help, /max-width:\s*46rem|max-width:\s*720px|max-width:\s*48rem/);
+  assert.match(help, /\.av-help-doc\s*\{[^}]*max-width:\s*none/s);
+  const page = read("app/aide/page.jsx");
+  assert.match(page, /HelpDocumentShell/);
+});
+
 test("Rapport partagé + landings événement via token marketing", () => {
   const report = read("app/report/account/[token]/page.jsx");
   assert.match(report, /marketingContentShellStyle/);

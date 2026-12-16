@@ -165,7 +165,8 @@ test("Shell légal + footer public branchés", () => {
 
   const footer = read("components/landing/PublicSiteFooter.jsx");
   assert.match(footer, /LEGAL_NAV_ITEMS/);
-  assert.match(footer, /Documents légaux/);
+  assert.match(footer, /HELP_FOOTER_ITEM/);
+  assert.match(footer, /Aide et documents légaux/);
   assert.deepEqual(
     LEGAL_NAV_ITEMS.map((i) => i.href),
     [
@@ -193,6 +194,7 @@ test("Sitemap inclut les 4 documents légaux", () => {
   assert.match(sitemap, /\/politique-de-confidentialite/);
   assert.match(sitemap, /\/cgu/);
   assert.match(sitemap, /\/cgv/);
+  assert.match(sitemap, /\/aide/);
 });
 
 if (failed > 0) {
