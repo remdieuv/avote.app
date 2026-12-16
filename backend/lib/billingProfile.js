@@ -194,9 +194,10 @@ function resolveCustomerDisplayName(profile, user = {}) {
 }
 
 /**
- * Prérequis vendeur / fiscaux (sans inventer de TVA).
- * Les factures Stripe utilisent la config Dashboard ; AVOTE ne force aucun taux.
- * @returns {{ ready: boolean, missing: string[], warnings: string[], notes: string[] }}
+ * Prérequis vendeur / fiscaux (admin only — sans inventer de TVA).
+ * Les factures Stripe utilisent surtout le Dashboard ; les env Railway
+ * BILLING_SELLER_* servent au statut interne AVOTE, pas à inventer un régime.
+ * @returns {{ ready: boolean, missing: string[], warnings: string[], notes: string[], placements: object[], seller: object }}
  */
 function assessSellerFiscalReadiness() {
   /** @type {string[]} */
@@ -214,18 +215,62 @@ function assessSellerFiscalReadiness() {
 
   if (!sellerName) missing.push("BILLING_SELLER_NAME");
   if (!sellerAddress) missing.push("BILLING_SELLER_ADDRESS");
-  if (!sellerSiret) warnings.push("BILLING_SELLER_SIRET (recommandé FR)");
-  if (!sellerVat) warnings.push("BILLING_SELLER_VAT (si assujetti TVA)");
+  if (!sellerSiret) warnings.push("BILLING_SELLER_SIRET");
+  if (!sellerVat) warnings.push("BILLING_SELLER_VAT");
   if (!sellerEmail) warnings.push("BILLING_SELLER_EMAIL");
 
+  /** Emplacements attendus (manuel — aucune valeur inventée). */
+  const placements = [
+    {
+      key: "BILLING_SELLER_NAME",
+      expected: "Raison sociale / nom commercial AVOTE (texte libre réel)",
+      where: "Railway → Variables d’environnement (backend) ; miroir Dashboard Stripe → Settings → Business → Public details / Business name",
+    },
+    {
+      key: "BILLING_SELLER_ADDRESS",
+      expected: "Adresse légale complète du vendeur",
+      where: "Railway env ; Dashboard Stripe → Settings → Business → Business details / Address",
+    },
+    {
+      key: "BILLING_SELLER_SIRET",
+      expected: "SIRET (ou identifiant local) si applicable — ne pas inventer",
+      where: "Railway env ; éventuellement champ légal / Tax ID Dashboard Stripe",
+    },
+    {
+      key: "BILLING_SELLER_VAT",
+      expected: "N° TVA intracommunautaire si assujetti — laisser vide sinon ; ne pas inventer",
+      where: "Railway env ; Dashboard Stripe → Tax IDs / Business settings",
+    },
+    {
+      key: "BILLING_SELLER_EMAIL",
+      expected: "E-mail de contact facturation (ex. contact@avote.app)",
+      where: "Railway env ; Dashboard Stripe → Public details / Support email",
+    },
+    {
+      key: "STRIPE_DASHBOARD_BRANDING",
+      expected: "Logo, couleurs, nom affiché sur factures PDF",
+      where: "Dashboard Stripe TEST → Settings → Branding",
+    },
+    {
+      key: "STRIPE_CUSTOMER_EMAILS",
+      expected: "Successful payments / Invoice emails activés pour l’envoi auto",
+      where: "Dashboard Stripe TEST → Settings → Customer emails",
+    },
+    {
+      key: "STRIPE_TAX",
+      expected: "Ne pas activer Stripe Tax sans validation métier / juridique",
+      where: "Dashboard Stripe → Tax — rester désactivé jusqu’à GO explicite",
+    },
+  ];
+
   notes.push(
-    "Les factures sont générées nativement par Stripe (MODE TEST). Le nom / adresse vendeur et les paramètres fiscaux doivent être configurés dans le Dashboard Stripe et/ou via les variables BILLING_SELLER_*.",
+    "Les factures sont générées nativement par Stripe (MODE TEST). Identité vendeur = Dashboard Stripe en priorité ; BILLING_SELLER_* = suivi interne AVOTE uniquement.",
   );
   notes.push(
-    "AVOTE n’applique aucun taux de TVA arbitraire. Activez Stripe Tax ou configurez les taxes dans le Dashboard si requis.",
+    "AVOTE n’applique aucun taux de TVA arbitraire. Ne pas activer Stripe Tax sans validation.",
   );
   notes.push(
-    "L’envoi automatique des factures par e-mail dépend des réglages Stripe (Customer emails / Invoice emails).",
+    "Réservé à l’admin interne : ne jamais exposer les noms de variables d’environnement aux clients.",
   );
 
   return {
@@ -233,6 +278,7 @@ function assessSellerFiscalReadiness() {
     missing,
     warnings,
     notes,
+    placements,
     seller: {
       name: sellerName || null,
       address: sellerAddress || null,

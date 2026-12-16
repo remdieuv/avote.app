@@ -939,6 +939,8 @@ model Payment {
   stripeInvoiceId      String?  @unique
   invoiceNumber        String?
   invoicePdfUrl        String?
+  /** AV-287 — page hébergée Stripe (statut payé / reçu). */
+  hostedInvoiceUrl     String?
   stripeCustomerId     String?
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
