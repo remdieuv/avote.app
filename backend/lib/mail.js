@@ -466,6 +466,95 @@ ${avoteFooterHtml()}`;
   return { to: email, subject, text, html };
 }
 
+/**
+ * Lot 6.2 — alerte interne (traitement manuel, pas de suppression auto).
+ * @param {{
+ *   requestId: string;
+ *   userId: string;
+ *   email: string;
+ *   firstName?: string | null;
+ *   lastName?: string | null;
+ *   eventsCount?: number;
+ *   organizerProfilesCount?: number;
+ *   unusedActivations?: number;
+ *   note?: string | null;
+ *   createdAt?: string;
+ * }} summary
+ */
+function buildAccountDeletionRequestStaffEmail(summary) {
+  const requestId = String(summary.requestId || "").trim();
+  const email = String(summary.email || "").trim();
+  const subject = `[AVOTE] Demande suppression compte — ${email || requestId}`;
+  const lines = [
+    "Demande de suppression de compte (traitement manuel — aucune suppression automatique).",
+    "",
+    `Demande id : ${requestId}`,
+    `User id : ${summary.userId || ""}`,
+    `E-mail : ${email}`,
+    `Prénom : ${summary.firstName || "—"}`,
+    `Nom : ${summary.lastName || "—"}`,
+    `Événements : ${Number(summary.eventsCount) || 0}`,
+    `Profils organisateurs : ${Number(summary.organizerProfilesCount) || 0}`,
+    `Activations non consommées : ${Number(summary.unusedActivations) || 0}`,
+    `Créée le (UTC) : ${summary.createdAt || ""}`,
+    `Note utilisateur : ${summary.note || "—"}`,
+    "",
+    "Conserver les factures / obligations légales. Ne pas supprimer automatiquement.",
+  ];
+  const text = lines.join("\n");
+  const html = `<p><strong>Demande de suppression de compte</strong> (traitement manuel — aucune suppression automatique).</p>
+<ul>
+<li>Demande id : <code>${escapeHtml(requestId)}</code></li>
+<li>User id : <code>${escapeHtml(String(summary.userId || ""))}</code></li>
+<li>E-mail : ${escapeHtml(email)}</li>
+<li>Événements : ${Number(summary.eventsCount) || 0}</li>
+<li>Profils organisateurs : ${Number(summary.organizerProfilesCount) || 0}</li>
+<li>Activations non consommées : ${Number(summary.unusedActivations) || 0}</li>
+<li>Note : ${escapeHtml(summary.note || "—")}</li>
+</ul>
+<p style="color:#64748b;font-size:14px">Conserver les factures / obligations légales.</p>
+${avoteFooterHtml()}`;
+  return { to: "contact@avote.app", subject, text, html };
+}
+
+/**
+ * Lot 6.2 — accusé de réception utilisateur.
+ * @param {{ email: string; requestId: string }} opts
+ */
+function buildAccountDeletionRequestUserEmail(opts) {
+  const email = String(opts.email || "").trim();
+  const requestId = String(opts.requestId || "").trim();
+  const subject = "Votre demande de suppression de compte AVOTE";
+  const text = [
+    "Bonjour,",
+    "",
+    "Nous avons bien reçu votre demande de suppression de compte AVOTE.",
+    `Référence : ${requestId}`,
+    "",
+    "Cette demande sera traitée manuellement. Aucune suppression automatique n’est effectuée.",
+    "Les factures et données nécessaires aux obligations légales peuvent être conservées.",
+    "Si vous n’êtes pas à l’origine de cette demande, contactez immédiatement contact@avote.app.",
+    "",
+    "— L’équipe AVOTE",
+  ].join("\n");
+  const html = `<p>Bonjour,</p>
+<p>Nous avons bien reçu votre demande de suppression de compte AVOTE.</p>
+<p>Référence : <code>${escapeHtml(requestId)}</code></p>
+<p>Cette demande sera traitée manuellement. Aucune suppression automatique n’est effectuée. Les factures et données nécessaires aux obligations légales peuvent être conservées.</p>
+<p style="color:#64748b;font-size:14px">Si vous n’êtes pas à l’origine de cette demande, contactez immédiatement <a href="mailto:contact@avote.app">contact@avote.app</a>.</p>
+${avoteFooterHtml()}`;
+  return { to: email, subject, text, html };
+}
+
+/** @param {string} s */
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 module.exports = {
   resolveMailTransportMode,
   sendMail,
@@ -474,6 +563,8 @@ module.exports = {
   buildEmailChangeConfirmEmail,
   buildEmailChangedNotifyOldEmail,
   buildPasswordChangedEmail,
+  buildAccountDeletionRequestStaffEmail,
+  buildAccountDeletionRequestUserEmail,
   defaultFromAddress,
   formatMailValidityLabel,
   isTransientSmtpError,

@@ -93,6 +93,7 @@
     "test:account-security-lot5-http": "node scripts/test-account-security-lot5-http.mjs",
     "test:account-security-lot5-bis-auth": "node scripts/test-account-security-lot5-bis-auth.mjs",
     "test:account-security-lot5-bis-http": "node scripts/test-account-security-lot5-bis-http.mjs",
+    "test:personal-data-lot62": "node scripts/test-personal-data-lot62.mjs",
     "postinstall": "prisma generate"
   },
   "keywords": [],

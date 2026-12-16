@@ -99,10 +99,17 @@ test("Politique confidentialité : traitements réels + pas de DPO inventé", ()
   assert.match(src, /Aucun délégué à la protection des données/);
   assert.match(src, /Durée de conservation/);
   assert.match(src, /retirer ce consentement/);
+  assert.match(src, /\/admin\/account\/donnees/);
+  assert.match(src, /export ZIP/);
+  assert.match(src, /demande de suppression de compte/);
   assert.match(src, /chapitre\s+V\s+du\s+RGPD/);
   assert.match(src, /Google Analytics/);
   assert.match(src, /n’intègre|n'intègre/);
   assert.match(src, /CNIL/);
+  assert.doesNotMatch(
+    src,
+    /ne propose pas d’interface en libre-service de\s+suppression de compte/,
+  );
   assert.doesNotMatch(src, /À valider/);
   assert.doesNotMatch(src, /av-legal-callout/);
 });
