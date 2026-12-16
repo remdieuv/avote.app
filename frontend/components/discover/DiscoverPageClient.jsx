@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LandingHeader } from "@/components/landing/LandingHeader";
+import { PublicSiteFooter } from "@/components/landing/PublicSiteFooter";
 import { DiscoverEventCard } from "@/components/discover/DiscoverEventCard";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
@@ -844,6 +845,8 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
           </Link>
         </section>
       </main>
+
+      <PublicSiteFooter />
 
       <style>{discoverPageCss}</style>
     </div>

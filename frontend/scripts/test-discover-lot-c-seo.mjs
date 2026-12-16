@@ -276,6 +276,10 @@ test("sitemap : institutionnels + API + pas de catch silencieux + pas reh", () =
   assert.match(sitemap, /serverBackendOrigin/);
   assert.match(sitemap, /\/discover/);
   assert.match(sitemap, /\/pricing/);
+  assert.match(sitemap, /\/mentions-legales/);
+  assert.match(sitemap, /\/politique-de-confidentialite/);
+  assert.match(sitemap, /\/cgu/);
+  assert.match(sitemap, /\/cgv/);
   assert.match(sitemap, /url:\s*`\$\{origin\}\/`/);
   assert.match(sitemap, /reh=/);
   assert.match(sitemap, /includes\("reh="\)/);

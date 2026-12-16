@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LandingHeader } from "@/components/landing/LandingHeader";
+import { PublicSiteFooter } from "@/components/landing/PublicSiteFooter";
 import { PricingLaunchOffers } from "@/components/billing/PricingLaunchOffers";
 import { marketingContentShellStyle } from "@/lib/marketingLayout";
 import { canonicalUrl } from "@/lib/siteSeo";
@@ -121,17 +122,7 @@ export default function PricingPage() {
         </section>
       </main>
 
-      <footer
-        style={{
-          borderTop: "1px solid #e2e8f0",
-          padding: "1.5rem 1.25rem",
-          textAlign: "center",
-          fontSize: "0.875rem",
-          color: "#94a3b8",
-        }}
-      >
-        © {new Date().getFullYear()} Avote
-      </footer>
+      <PublicSiteFooter />
 
       <style>{`
         .pricing-hero-wrap {
