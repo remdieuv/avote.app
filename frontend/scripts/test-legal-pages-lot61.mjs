@@ -43,10 +43,29 @@ test("Identité exploitant fournie (pas inventée)", () => {
   assert.equal(LEGAL_OPERATOR.vatNumber, "FR22420817496");
   assert.equal(LEGAL_OPERATOR.email, "contact@avote.app");
   assert.equal(LEGAL_OPERATOR.siteUrl, "https://www.avote.app");
+  assert.equal(LEGAL_OPERATOR.publicationDirector, "Rémi DUVAL");
   assert.match(LEGAL_OPERATOR.vatRegime, /franchise/i);
   assert.ok(LEGAL_DOCUMENTS_UPDATED_AT.length > 0);
   assert.equal(LEGAL_NAV_ITEMS.length, 4);
-  assert.ok(LEGAL_TECH_PROCESSORS.length >= 4);
+  assert.ok(LEGAL_TECH_PROCESSORS.length >= 5);
+});
+
+test("Hébergeurs : adresses officielles renseignées", () => {
+  for (const p of LEGAL_TECH_PROCESSORS) {
+    assert.ok(p.name, `name manquant pour ${p.role}`);
+    assert.ok(p.address && p.address.length > 10, `adresse manquante pour ${p.role}`);
+  }
+  const blob = LEGAL_TECH_PROCESSORS.map((p) => `${p.name} ${p.address}`).join(
+    " | ",
+  );
+  assert.match(blob, /Vercel/);
+  assert.match(blob, /Covina/);
+  assert.match(blob, /Railway/);
+  assert.match(blob, /Supabase/);
+  assert.match(blob, /Cloudinary/);
+  assert.match(blob, /Stripe Payments Europe/);
+  assert.match(blob, /Dublin/);
+  assert.match(blob, /Resend|Plus Five Five/);
 });
 
 test("Quatre routes page.jsx présentes", () => {
@@ -61,22 +80,25 @@ test("Quatre routes page.jsx présentes", () => {
   }
 });
 
-test("Mentions légales : exploitant + hébergeurs + callouts", () => {
+test("Mentions légales : exploitant + hébergeurs + directeur", () => {
   const src = read("app/mentions-legales/page.jsx");
   assert.match(src, /LEGAL_OPERATOR/);
   assert.match(src, /LEGAL_TECH_PROCESSORS/);
   assert.match(src, /Directeur de la publication/);
-  assert.match(src, /Information manquante/);
+  assert.doesNotMatch(src, /À valider/);
+  assert.doesNotMatch(src, /av-legal-callout/);
 });
 
-test("Politique confidentialité : votes pseudonymes + leads orga + cookies", () => {
+test("Politique confidentialité : traitements réels + pas de DPO inventé", () => {
   const src = read("app/politique-de-confidentialite/page.jsx");
   assert.match(src, /voterSessionId/);
   assert.match(src, /organisateur/);
   assert.match(src, /avote_token/);
-  assert.match(src, /Durées de conservation/);
-  assert.match(src, /Information manquante/);
+  assert.match(src, /Aucun délégué à la protection des données/);
+  assert.match(src, /Durée de conservation/);
   assert.match(src, /CNIL/);
+  assert.doesNotMatch(src, /À valider/);
+  assert.doesNotMatch(src, /av-legal-callout/);
 });
 
 test("CGU : comptes, événements, anonymat, responsabilités", () => {
@@ -85,18 +107,25 @@ test("CGU : comptes, événements, anonymat, responsabilités", () => {
   assert.match(src, /Discover/);
   assert.match(src, /pseudonyme/);
   assert.match(src, /Responsabilité de l’organisateur|Responsabilité de l'organisateur/);
-  assert.match(src, /MODE TEST|offre gratuite|10 participants/i);
+  assert.match(src, /Aucun plafond contractuel/);
+  assert.doesNotMatch(src, /À valider/);
+  assert.doesNotMatch(src, /av-legal-callout/);
 });
 
-test("CGV : packs, franchise TVA, Stripe TEST, rétractation, médiateur", () => {
+test("CGV : packs, franchise TVA, Stripe TEST, rétractation, médiateur non désigné", () => {
   const src = read("app/cgv/page.jsx");
   assert.match(src, /Activations/);
   assert.match(src, /Recharges|top-up/i);
-  assert.match(src, /franchise/);
+  assert.match(src, /o\.vatRegime/);
+  assert.match(LEGAL_OPERATOR.vatRegime, /franchise/i);
+  assert.match(src, /293/);
+  assert.match(src, /TVA non applicable/);
   assert.match(src, /MODE TEST/);
   assert.match(src, /rétractation/i);
-  assert.match(src, /médiateur/i);
-  assert.match(src, /Information manquante|À valider/);
+  assert.match(src, /n’est donc pas écarté|n'est donc pas écarté/);
+  assert.match(src, /aucun médiateur/i);
+  assert.doesNotMatch(src, /À valider/);
+  assert.doesNotMatch(src, /av-legal-callout/);
 });
 
 test("Shell légal + footer public branchés", () => {

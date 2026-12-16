@@ -1,6 +1,6 @@
 /**
  * Identité éditeur / vendeur AVOTE pour pages légales publiques.
- * Source : données fournies Lot 6.1 (ne pas inventer d’autres valeurs).
+ * Source : données Lot 6.1 + coordonnées prestataires (sources officielles).
  */
 
 /** Date affichée « Dernière mise à jour » (Europe/Paris). */
@@ -25,8 +25,7 @@ export const LEGAL_OPERATOR = Object.freeze({
   email: "contact@avote.app",
   siteUrl: "https://www.avote.app",
   siteDisplay: "www.avote.app",
-  /** Directeur de la publication : entrepreneur individuel (à confirmer si besoin). */
-  publicationDirector: "Rémi Duval",
+  publicationDirector: "Rémi DUVAL",
 });
 
 /** @typedef {{ href: string; label: string }} LegalNavItem */
@@ -43,39 +42,56 @@ export const LEGAL_NAV_ITEMS = Object.freeze([
 ]);
 
 /**
- * Hébergeurs / sous-traitants techniques identifiés dans le code produit.
- * Adresses légales complètes non versionnées dans le dépôt → à valider.
- * @type {readonly { role: string; name: string; note: string }[]}
+ * Hébergeurs / sous-traitants techniques (code produit + sources officielles).
+ * @type {readonly {
+ *  role: string;
+ *  name: string;
+ *  address: string;
+ *  website?: string;
+ *  extra?: string;
+ * }[]}
  */
 export const LEGAL_TECH_PROCESSORS = Object.freeze([
   {
     role: "Hébergement du site (front)",
     name: "Vercel Inc.",
-    note: "Adresse légale complète à confirmer depuis les mentions du prestataire.",
+    address: "440 N Barranca Ave #4133, Covina, CA 91723, United States",
+    website: "https://vercel.com",
   },
   {
     role: "Hébergement de l’API",
-    name: "Railway",
-    note: "Adresse légale complète à confirmer depuis les mentions du prestataire.",
+    name: "Railway Corporation",
+    address: "548 Market St PMB 68956, San Francisco, CA 94104, United States",
+    website: "https://railway.com",
   },
   {
     role: "Base de données (PostgreSQL)",
-    name: "Supabase",
-    note: "Adresse légale complète à confirmer depuis les mentions du prestataire.",
+    name: "Supabase Pte. Ltd. / Supabase, Inc.",
+    address:
+      "65 Chulia Street #38-02/03, OCBC Centre, Singapore 049513",
+    website: "https://supabase.com",
   },
   {
-    role: "Hébergement / diffusion de médias",
-    name: "Cloudinary",
-    note: "Adresse légale complète à confirmer depuis les mentions du prestataire.",
+    role: "Hébergement et diffusion de médias",
+    name: "Cloudinary Ltd.",
+    address:
+      "20 Aharon Bart St., Building C, 2nd floor, Petah Tikva, 4951448, Israel",
+    website: "https://cloudinary.com",
   },
   {
     role: "Paiements en ligne",
-    name: "Stripe",
-    note: "Paiements actuellement en MODE TEST uniquement. Adresse légale à confirmer.",
+    name: "Stripe Payments Europe, Limited",
+    address: "One Wilton Park, Wilton Place, Dublin 2, D02 FX04, Ireland",
+    website: "https://stripe.com",
+    extra:
+      "Les paiements AVOTE sont actuellement opérés en MODE TEST Stripe uniquement.",
   },
   {
     role: "Envoi d’e-mails transactionnels",
-    name: "Resend et/ou SMTP configuré",
-    note: "Prestataire effectif selon configuration serveur ; à préciser en production.",
+    name: "Plus Five Five, Inc. (Resend)",
+    address: "2261 Market Street #5039, San Francisco, CA 94114, United States",
+    website: "https://resend.com",
+    extra:
+      "Lorsque Resend n’est pas utilisé, les e-mails peuvent être envoyés via un serveur SMTP configuré par l’éditeur.",
   },
 ]);

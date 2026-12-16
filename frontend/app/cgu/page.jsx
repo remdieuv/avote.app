@@ -40,8 +40,8 @@ export default function CguPage() {
       <h2>1. Objet et éditeur</h2>
       <p>
         AVOTE est un service en ligne d’animation d’événements participatifs
-        (votes, quiz, sondages, formulaires, diffusion, mini-sites, etc.), édité
-        par <strong>{o.legalName}</strong> (nom commercial{" "}
+        (votes, quiz, sondages, formulaires, diffusion, mini-sites), édité par{" "}
+        <strong>{o.legalName}</strong> (nom commercial{" "}
         <strong>{o.tradeName}</strong>), SIRET {o.siret}, {o.addressOneLine}.
       </p>
       <p>
@@ -63,7 +63,7 @@ export default function CguPage() {
         </li>
         <li>
           <strong>Compte</strong> : espace authentifié permettant de créer et
-          gérer des événements et profils.
+          gérer des événements et des profils.
         </li>
         <li>
           <strong>Organisateur</strong> : utilisateur qui crée ou administre un
@@ -71,7 +71,7 @@ export default function CguPage() {
         </li>
         <li>
           <strong>Participant</strong> : personne qui vote ou interagit via les
-          interfaces de participation (ex. salle de vote, mini-site).
+          interfaces de participation (salle de vote, mini-site, etc.).
         </li>
       </ul>
 
@@ -82,22 +82,21 @@ export default function CguPage() {
           {o.siteDisplay}
         </a>{" "}
         et les URL associées. Certaines fonctionnalités nécessitent un compte
-        (création d’événements, facturation, contacts, etc.). La participation
-        à un vote live peut s’effectuer sans compte, via un identifiant
-        technique de navigateur.
+        (création d’événements, facturation, gestion des contacts, etc.). La
+        participation à un vote live peut s’effectuer sans compte, via un
+        identifiant technique de navigateur.
       </p>
       <p>
         AVOTE s’efforce d’assurer une disponibilité raisonnable du service,
-        sans garantie d’accessibilité ininterrompue. Des maintenances,
-        incidents ou dépendances chez des prestataires tiers peuvent survenir.
+        sans garantie d’accessibilité ininterrompue. Des maintenances, incidents
+        ou dépendances chez des prestataires tiers peuvent survenir.
       </p>
 
       <h2>4. Compte et profils</h2>
       <p>
-        L’inscription se fait par e-mail et mot de passe (longueur minimale
-        requise par le service). L’utilisateur s’engage à fournir des
-        informations exactes et à préserver la confidentialité de ses
-        identifiants.
+        L’inscription s’effectue par e-mail et mot de passe. L’utilisateur
+        s’engage à fournir des informations exactes et à préserver la
+        confidentialité de ses identifiants.
       </p>
       <p>
         Un compte peut comporter un profil privé (coordonnées non publiques) et
@@ -108,27 +107,28 @@ export default function CguPage() {
       </p>
       <p>
         L’utilisateur peut gérer ses sessions et la sécurité de son compte via
-        les écrans prévus à cet effet. La suppression self-service du compte
-        n’est pas encore proposée dans le produit&nbsp;; toute demande doit être
-        adressée à <a href={`mailto:${o.email}`}>{o.email}</a>.
+        les écrans prévus à cet effet. Pour toute demande de suppression de
+        compte, contactez <a href={`mailto:${o.email}`}>{o.email}</a> : aucune
+        interface de suppression en libre-service n’est proposée à ce jour.
       </p>
 
       <h2>5. Événements publics et privés</h2>
       <p>
-        Un événement peut être configuré en visibilité <strong>privée</strong>{" "}
-        (par défaut) ou <strong>publique</strong>. La visibilité publique
-        conditionne notamment l’éligibilité à l’annuaire Discover et au
-        référencement, sous réserve des critères du service. Elle ne constitue
-        pas, à elle seule, un mécanisme de contrôle d’accès au vote live&nbsp;:
-        l’accès à la salle de participation repose sur la connaissance de
-        l’URL / slug (et le cas échéant d’autres dispositifs prévus par le
-        produit, comme des invitations pour certains espaces souvenirs).
+        Un événement peut être configuré en visibilité{" "}
+        <strong>privée</strong> (par défaut) ou <strong>publique</strong>. La
+        visibilité publique conditionne notamment l’éligibilité à l’annuaire
+        Discover et au référencement, sous réserve des critères du service.
+        Elle ne constitue pas, à elle seule, un contrôle d’accès au vote live :
+        l’accès à la salle de participation repose sur la connaissance de l’URL
+        ou du slug (et, le cas échéant, sur d’autres dispositifs prévus par le
+        produit, tels que des invitations pour certains espaces).
       </p>
       <p>
-        L’organisateur choisit le mode de consultation (live / libre-service),
+        L’organisateur choisit le mode de consultation (live ou libre-service),
         les questions, la capacité participants et les contenus associés. Un
         événement peut démarrer avec l’offre gratuite permanente (10
-        participants) ou avec une activation / recharge payante (voir CGV).
+        participants) ou avec une activation ou une recharge payante (voir
+        CGV).
       </p>
 
       <h2>6. Votes, quiz, sondages et anonymat</h2>
@@ -147,46 +147,47 @@ export default function CguPage() {
         formulaire, un concours ou un dispositif équivalent.
       </p>
       <p>
-        Toute tentative de fraude, multi-compte abusif, automatisation non
-        autorisée ou perturbation du service est interdite.
+        Toute tentative de fraude, d’automatisation non autorisée ou de
+        perturbation du service est interdite.
       </p>
 
       <h2>7. Collecte de contacts par les organisateurs</h2>
       <p>
         Les organisateurs peuvent configurer des formulaires (contact,
-        inscription, concours, consultation citoyenne, personnalisé, etc.). Les
-        informations saisies sont destinées à l’organisateur pour traiter la
-        participation ou la demande&nbsp;; elles ne sont pas affichées sur
-        l’écran de diffusion ni dans la salle de vote. L’organisateur peut
-        exporter ses contacts depuis son espace authentifié.
+        inscription, concours, consultation citoyenne, formulaire
+        personnalisé, etc.). Les informations saisies sont destinées à
+        l’organisateur pour traiter la participation ou la demande ; elles ne
+        sont pas affichées sur l’écran de diffusion ni dans la salle de vote.
+        L’organisateur peut exporter ses contacts depuis son espace
+        authentifié.
       </p>
       <p>
         L’organisateur est responsable du respect de la réglementation
         applicable à ses traitements (information des personnes, bases légales,
-        conservation, honorabilité des demandes marketing, etc.). AVOTE fournit
-        l’outil et des mentions / cases de consentement dans le parcours
+        conservation, communications marketing, etc.). AVOTE fournit l’outil et
+        des mentions ainsi que des cases de consentement dans le parcours
         produit.
       </p>
 
       <h2>8. Contenu et responsabilités</h2>
       <h3>8.1. Responsabilité de l’organisateur</h3>
-      <p>L’organisateur garantit notamment&nbsp;:</p>
+      <p>L’organisateur garantit notamment :</p>
       <ul>
         <li>
           la licéité des contenus qu’il publie (textes, images, articles,
-          liens, données de profil)&nbsp;;
+          liens, données de profil) ;
         </li>
         <li>
-          le respect des droits de tiers (propriété intellectuelle, image,
-          vie privée)&nbsp;;
+          le respect des droits de tiers (propriété intellectuelle, image, vie
+          privée) ;
         </li>
         <li>
           la conformité de ses événements et de ses collectes de données au
-          droit applicable&nbsp;;
+          droit applicable ;
         </li>
         <li>
-          qu’il dispose des autorisations nécessaires pour organiser l’événement
-          concerné.
+          qu’il dispose des autorisations nécessaires pour organiser
+          l’événement concerné.
         </li>
       </ul>
 
@@ -194,31 +195,27 @@ export default function CguPage() {
       <p>
         AVOTE fournit une plateforme technique. AVOTE n’est pas partie aux
         relations entre organisateur et participants, et n’exerce pas de
-        contrôle éditorial a priori sur les contenus organisateur. Dans les
-        limites autorisées par la loi, la responsabilité d’AVOTE est limitée
-        aux dommages directs prouvés résultant d’une faute d’AVOTE dans la
-        fourniture du service.
-      </p>
-      <p className="av-legal-callout">
-        <strong>À valider juridiquement :</strong> plafonds de responsabilité,
-        exclusions détaillées, et formulation exacte face aux consommateurs /
-        professionnels.
+        contrôle éditorial a priori sur les contenus de l’organisateur. Dans
+        les limites autorisées par la loi, AVOTE ne répond que des dommages
+        directs prouvés résultant d’une faute d’AVOTE dans la fourniture du
+        service. Aucun plafond contractuel de responsabilité n’est fixé par les
+        présentes CGU.
       </p>
 
       <h2>9. Comportements interdits</h2>
-      <p>Il est notamment interdit&nbsp;:</p>
+      <p>Il est notamment interdit :</p>
       <ul>
         <li>
           d’utiliser le service à des fins illicites, diffamatoires, haineuses,
-          frauduleuses ou portant atteinte aux mineurs&nbsp;;
+          frauduleuses ou portant atteinte aux mineurs ;
         </li>
         <li>
           de tenter d’accéder sans autorisation aux comptes, données ou
-          infrastructures&nbsp;;
+          infrastructures ;
         </li>
         <li>
-          d’entraver le fonctionnement du service (surcharge abusive, reverse
-          engineering hostile, etc.).
+          d’entraver le fonctionnement du service (surcharge abusive,
+          automatisation hostile, etc.).
         </li>
       </ul>
       <p>
@@ -229,7 +226,7 @@ export default function CguPage() {
       <h2>10. Propriété intellectuelle</h2>
       <p>
         AVOTE demeure propriétaire de ses éléments de plateforme. Les contenus
-        fournis par l’organisateur restent sa propriété&nbsp;; l’organisateur
+        fournis par l’organisateur restent sa propriété ; l’organisateur
         concède à AVOTE une licence non exclusive nécessaire à l’hébergement, à
         l’affichage et au fonctionnement du service.
       </p>
@@ -241,10 +238,6 @@ export default function CguPage() {
         service après publication vaut acceptation des nouvelles CGU, sous
         réserve des dispositions légales impératives.
       </p>
-      <p className="av-legal-callout">
-        <strong>À valider :</strong> modalités de notification des
-        modifications substantielles (e-mail, bandeau, acceptation explicite).
-      </p>
 
       <h2>12. Droit applicable et litiges</h2>
       <p>
@@ -253,7 +246,7 @@ export default function CguPage() {
         français sont compétents.
       </p>
       <p>
-        Contact&nbsp;: <a href={`mailto:${o.email}`}>{o.email}</a> —{" "}
+        Contact : <a href={`mailto:${o.email}`}>{o.email}</a> —{" "}
         {o.phoneDisplay}.
       </p>
     </LegalDocumentShell>

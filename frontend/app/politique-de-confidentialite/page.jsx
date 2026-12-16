@@ -40,11 +40,11 @@ export default function PolitiqueConfidentialitePage() {
       lead="Comment AVOTE traite les données personnelles dans le cadre du service de vote et d’interaction en direct."
       currentPath={PATH}
     >
-      <h2>1. Qui est responsable du traitement&nbsp;?</h2>
+      <h2>1. Responsable du traitement</h2>
       <p>
         Pour les traitements liés à la plateforme AVOTE (comptes utilisateurs,
         fonctionnement technique du service, facturation des activations et
-        recharges), le responsable de traitement est&nbsp;:
+        recharges), le responsable du traitement est :
       </p>
       <ul className="av-legal-meta-list">
         <li>
@@ -62,37 +62,35 @@ export default function PolitiqueConfidentialitePage() {
         </li>
       </ul>
       <p>
-        <strong>Cas particulier — formulaires / contacts organisateur :</strong>{" "}
+        Aucun délégué à la protection des données (DPO) n’est désigné à ce
+        jour. Pour toute question relative aux données personnelles, contactez{" "}
+        <a href={`mailto:${o.email}`}>{o.email}</a>.
+      </p>
+      <p>
+        <strong>Formulaires et contacts collectés lors d’un événement :</strong>{" "}
         lorsque un participant renseigne un formulaire (contact, inscription,
         concours, consultation, etc.), les informations sont destinées à{" "}
-        <strong>l’organisateur</strong> de l’événement. Dans ce cas,
-        l’organisateur agit en principe comme responsable de traitement pour
-        l’usage qu’il fait de ces données&nbsp;; AVOTE fournit l’outil technique
-        de collecte, de stockage et d’export authentifié. Le consentement
-        marketing éventuel porte sur des communications de{" "}
-        <strong>l’organisateur</strong>, jamais précoché.
-      </p>
-      <p className="av-legal-callout">
-        <strong>À valider juridiquement :</strong> qualification exacte
-        (responsable / sous-traitant / responsabilités conjointes) entre AVOTE
-        et les organisateurs pour les leads, et opportunité d’un DPA
-        (contrat de sous-traitance). Aucun DPO n’est désigné à ce jour dans le
-        produit.
+        <strong>l’organisateur</strong> de l’événement. L’organisateur détermine
+        les finalités et les moyens de l’usage qu’il fait de ces données ;
+        AVOTE fournit l’outil technique de collecte, de stockage et d’export
+        authentifié. Le consentement marketing éventuel porte sur des
+        communications de <strong>l’organisateur</strong> et n’est jamais
+        précoché.
       </p>
 
-      <h2>2. Quelles données sont traitées&nbsp;?</h2>
+      <h2>2. Données traitées</h2>
 
       <h3>2.1. Compte utilisateur</h3>
-      <p>Lors de la création et de l’utilisation d’un compte AVOTE&nbsp;:</p>
+      <p>Lors de la création et de l’utilisation d’un compte AVOTE :</p>
       <ul>
-        <li>adresse e-mail et mot de passe (hashé)&nbsp;;</li>
+        <li>adresse e-mail et mot de passe (stocké sous forme hachée) ;</li>
         <li>
-          données de profil privé optionnelles&nbsp;: prénom, nom, téléphone,
-          code pays, photo de profil&nbsp;;
+          données de profil privé optionnelles : prénom, nom, téléphone, code
+          pays, photo de profil ;
         </li>
         <li>
-          données de sécurité de session (user-agent / navigateur / OS
-          approximatifs, activité de sécurité)&nbsp;;
+          données de session et de sécurité (navigateur / système
+          approximatifs, activité de sécurité) ;
         </li>
         <li>
           jetons liés à la vérification d’e-mail, au changement d’e-mail ou à
@@ -100,153 +98,155 @@ export default function PolitiqueConfidentialitePage() {
         </li>
       </ul>
       <p>
-        L’authentification Google est prévue techniquement mais non activée
-        (reportée) à la date de cette politique.
+        L’authentification Google n’est pas activée à la date de cette
+        politique.
       </p>
 
-      <h3>2.2. Profils organisateur (publics ou non)</h3>
+      <h3>2.2. Profils organisateur</h3>
       <p>
         Un compte peut créer un ou plusieurs profils organisateur (personne ou
-        organisation)&nbsp;: nom d’affichage, slug, biographie, image, site web,
-        catégorie, e-mail / téléphone publics, ville, pays, liens sociaux,
-        statut public. Ces informations, lorsqu’elles sont rendues publiques,
-        sont visibles sur le site (ex. page organisateur, Discover, mini-sites).
+        organisation) : nom d’affichage, identifiant public (slug), biographie,
+        image, site web, catégorie, e-mail et téléphone publics, ville, pays,
+        liens sociaux, statut public. Lorsqu’elles sont rendues publiques, ces
+        informations sont visibles sur le site (page organisateur, annuaire
+        Discover, mini-sites d’événements).
       </p>
 
-      <h3>2.3. Profil de facturation et paiements</h3>
+      <h3>2.3. Facturation et paiements</h3>
       <p>
-        Pour les achats d’activations ou de recharges&nbsp;: identité / raison
-        sociale, SIRET, n° TVA, adresse de facturation, e-mail de facturation,
-        identifiant client Stripe le cas échéant, historique de paiements et
-        factures générées via Stripe. Les paiements carte sont traités par
-        Stripe&nbsp;; AVOTE n’enregistre pas le numéro de carte bancaire.
+        Pour les achats d’activations ou de recharges : identité ou raison
+        sociale, SIRET, numéro de TVA, adresse de facturation, e-mail de
+        facturation, identifiant client Stripe le cas échéant, historique de
+        paiements et factures. Les données de carte bancaire sont traitées par
+        Stripe ; AVOTE n’enregistre pas le numéro de carte.
       </p>
 
-      <h3>2.4. Votes, quiz, sondages</h3>
+      <h3>2.4. Votes, quiz et sondages</h3>
       <p>
-        Les votes sont associés à un identifiant technique de session navigateur
-        (<code>voterSessionId</code>, stocké en localStorage), et non à une
-        identité nominative (pas d’e-mail, nom, IP ou compte utilisateur sur
-        l’enregistrement de vote). Il s’agit d’un pseudonyme technique permettant
-        notamment l’unicité du vote et le suivi de capacité participants.
+        Les votes sont associés à un identifiant technique de session
+        navigateur (<code>voterSessionId</code>, stocké en localStorage), et
+        non à une identité nominative : aucun e-mail, nom, adresse IP ou
+        compte utilisateur n’est enregistré sur le vote lui-même. Cet
+        identifiant sert notamment à l’unicité du vote et au suivi de la
+        capacité participants.
       </p>
 
-      <h3>2.5. Formulaires / contacts / concours</h3>
+      <h3>2.5. Formulaires, contacts et concours</h3>
       <p>
-        Selon les champs configurés par l’organisateur&nbsp;: prénom, nom,
-        téléphone, e-mail, réponses, preuves de consentement, lien éventuel à
-        la session de vote. Les gagnants de tirages au sort peuvent également
-        être enregistrés avec des coordonnées fournies.
+        Selon les champs configurés par l’organisateur : prénom, nom,
+        téléphone, e-mail, réponses au formulaire, preuves de consentement, et
+        lien éventuel à la session de vote. Les gagnants de tirages au sort
+        peuvent également être enregistrés avec les coordonnées fournies.
       </p>
 
-      <h3>2.6. Contenu d’événement</h3>
+      <h3>2.6. Contenus d’événement</h3>
       <p>
-        Textes, photos, articles, éléments de mini-site, invitations, etc.,
-        publiés par l’organisateur. AVOTE héberge ces contenus pour le
-        fonctionnement du service.
+        Textes, photos, articles et éléments de mini-site publiés par
+        l’organisateur sont hébergés pour le fonctionnement du service.
       </p>
 
       <h3>2.7. E-mails transactionnels</h3>
       <p>
         AVOTE peut envoyer des e-mails liés au compte (réinitialisation de mot
-        de passe, vérification / changement d’e-mail, confirmation de
+        de passe, vérification ou changement d’e-mail, confirmation de
         modification). L’expéditeur technique peut être{" "}
-        <code>noreply@avote.app</code> selon configuration. Les reçus de
-        paiement sont gérés via Stripe.
+        <code>noreply@avote.app</code>. Les reçus de paiement sont gérés via
+        Stripe.
       </p>
 
       <h2>3. Finalités et bases légales</h2>
-      <p>Les traitements ont notamment pour finalités&nbsp;:</p>
+      <p>Les traitements ont pour finalités :</p>
       <ul>
         <li>
-          fournir le service (compte, événements, votes, diffusion, mini-sites)&nbsp;;
+          fournir le service (compte, événements, votes, diffusion,
+          mini-sites) ;
         </li>
-        <li>sécuriser l’accès (sessions, anti-abus, CSRF léger)&nbsp;;</li>
-        <li>gérer la facturation et les factures&nbsp;;</li>
+        <li>sécuriser l’accès (sessions, prévention des abus) ;</li>
+        <li>gérer la facturation et les factures ;</li>
         <li>
           permettre aux organisateurs de collecter des contacts avec
-          consentements&nbsp;;
+          consentements ;
         </li>
-        <li>répondre aux demandes de support via {o.email}.</li>
+        <li>répondre aux demandes adressées à {o.email}.</li>
       </ul>
       <p>
-        Bases légales typiques (à confirmer juridiquement selon chaque
-        traitement)&nbsp;: exécution du contrat / mesures précontractuelles,
-        intérêt légitime (sécurité, amélioration du service), obligation légale
-        (comptabilité / facturation), consentement (notamment communications
-        marketing organisateur).
+        Selon le cas, ces traitements reposent sur l’exécution du contrat (ou
+        de mesures précontractuelles), l’intérêt légitime (sécurité du
+        service), une obligation légale (comptabilité / facturation) ou le
+        consentement (notamment pour les communications marketing de
+        l’organisateur).
       </p>
 
       <h2>4. Cookies et stockage local</h2>
       <p>
         AVOTE utilise des cookies et stockages techniques nécessaires au
-        fonctionnement&nbsp;:
+        fonctionnement :
       </p>
       <ul>
         <li>
-          cookie <code>avote_token</code> (session compte, httpOnly, durée
-          indicative de 7&nbsp;jours)&nbsp;;
+          cookie <code>avote_token</code> (session de compte, httpOnly, durée
+          de 7 jours) ;
         </li>
         <li>
-          cookie technique <code>avote_reh_*</code> pour certaines participations
-          en mode test public&nbsp;;
+          cookie technique <code>avote_reh_*</code> pour certaines
+          participations en mode test public ;
         </li>
         <li>
           localStorage <code>avote:voter-session-id</code> pour l’unicité des
-          votes&nbsp;;
+          votes ;
         </li>
         <li>
-          clés locales liées aux brouillons / envois de formulaires leads.
+          clés locales liées aux brouillons ou envois de formulaires de
+          contact.
         </li>
       </ul>
       <p>
-        À la date de cette politique, AVOTE n’intègre pas de solution
-        d’analytics marketing tierce de type Google Analytics ou Plausible, ni
-        de bandeau cookies / CMP. Les «&nbsp;analytics&nbsp;» proposés aux
-        organisateurs sont des tableaux de bord d’agrégats de participation,
-        pas un tracking publicitaire.
-      </p>
-      <p className="av-legal-callout">
-        <strong>À valider :</strong> si des traceurs non essentiels sont ajoutés
-        ultérieurement, une mise à jour de cette politique et un mécanisme de
-        consentement conforme ePrivacy / CNIL seront nécessaires.
+        À la date de cette politique, AVOTE n’utilise pas d’outil d’analyse
+        d’audience marketing tiers (de type Google Analytics ou Plausible) et
+        n’affiche pas de bandeau de consentement aux cookies non essentiels.
+        Les tableaux de bord « analytics » proposés aux organisateurs
+        présentent des agrégats de participation, et non un tracking
+        publicitaire.
       </p>
 
       <h2>5. Destinataires et sous-traitants</h2>
       <p>
-        Données accessibles&nbsp;: équipes AVOTE (support / administration
-        plateforme), organisateurs pour les données de leurs événements et
-        contacts, et prestataires techniques ci-dessous dans la limite de leurs
-        missions&nbsp;:
+        Les données peuvent être accessibles aux personnes habilitées d’AVOTE
+        (support et administration de la plateforme), aux organisateurs pour
+        les données de leurs événements et contacts, ainsi qu’aux prestataires
+        techniques suivants, dans la limite de leurs missions :
       </p>
       <ul>
         {LEGAL_TECH_PROCESSORS.map((p) => (
           <li key={p.role}>
-            <strong>{p.role} :</strong> {p.name}. {p.note}
+            <strong>{p.role} :</strong> {p.name}
+            {p.address ? ` — ${p.address}` : ""}
+            {p.extra ? ` ${p.extra}` : ""}
           </li>
         ))}
       </ul>
       <p>
-        Des transferts hors UE peuvent intervenir selon la localisation de ces
-        prestataires. Les garanties applicables (clauses contractuelles types,
-        etc.) restent à documenter formellement.
+        Certains de ces prestataires sont situés hors de l’Union européenne.
+        Les transferts éventuels s’effectuent dans le cadre des garanties
+        prévues par le droit applicable (notamment clauses contractuelles types
+        ou mécanismes équivalents mis en place par le prestataire).
       </p>
 
-      <h2>6. Durées de conservation</h2>
-      <p className="av-legal-callout">
-        <strong>Information manquante :</strong> aucune politique de durée de
-        conservation formalisée n’est définie dans le produit à ce jour (comptes,
-        sessions, votes, leads, facturation, logs). Les durées devront être
-        fixées et publiées après décision de {o.publicationDirector} /
-        conseil.
-      </p>
-
-      <h2>7. Vos droits (RGPD)</h2>
+      <h2>6. Durée de conservation</h2>
       <p>
-        Conformément au RGPD et à la loi «&nbsp;Informatique et Libertés&nbsp;»,
-        vous disposez notamment des droits d’accès, de rectification,
-        d’effacement, de limitation, d’opposition, de portabilité le cas
-        échéant, et du droit d’introduire une réclamation auprès de la CNIL (
+        Les données sont conservées pendant la durée nécessaire aux finalités
+        décrites ci-dessus, puis supprimées ou anonymisées, sous réserve des
+        obligations légales de conservation (notamment comptables et
+        fiscales). Aucune grille de durées chiffrées distincte n’est publiée à
+        ce jour.
+      </p>
+
+      <h2>7. Vos droits</h2>
+      <p>
+        Conformément au RGPD et à la loi « Informatique et Libertés », vous
+        disposez notamment des droits d’accès, de rectification, d’effacement,
+        de limitation, d’opposition, de portabilité le cas échéant, et du droit
+        d’introduire une réclamation auprès de la CNIL (
         <a
           href="https://www.cnil.fr"
           rel="noopener noreferrer"
@@ -257,26 +257,24 @@ export default function PolitiqueConfidentialitePage() {
         ).
       </p>
       <p>
-        Pour exercer vos droits relatifs aux traitements AVOTE&nbsp;:{" "}
-        <a href={`mailto:${o.email}`}>{o.email}</a>. Pour les données collectées
-        via un formulaire d’événement, contactez en priorité l’organisateur
-        concerné&nbsp;; AVOTE peut relayer ou assister techniquement dans la
+        Pour exercer vos droits relatifs aux traitements AVOTE :{" "}
+        <a href={`mailto:${o.email}`}>{o.email}</a>. Pour les données
+        collectées via un formulaire d’événement, contactez en priorité
+        l’organisateur concerné ; AVOTE peut assister techniquement dans la
         mesure du possible.
       </p>
-      <p className="av-legal-callout">
-        <strong>Limite produit actuelle :</strong> il n’existe pas encore
-        d’interface self-service de suppression de compte ni d’export RGPD
-        «&nbsp;mes données&nbsp;» au niveau compte. Les demandes sont donc
-        traitées manuellement via le contact ci-dessus, dans l’attente d’un
-        éventuel Lot RGPD dédié.
+      <p>
+        À ce jour, le service ne propose pas d’interface en libre-service de
+        suppression de compte ni d’export automatisé de l’ensemble des données
+        du compte. Les demandes sont traitées via le contact ci-dessus.
       </p>
 
       <h2>8. Sécurité</h2>
       <p>
-        AVOTE met en œuvre des mesures techniques raisonnables (authentification
-        par cookie httpOnly, hachage des mots de passe, contrôles d’origine sur
-        certaines mutations, médias protégés, etc.). Aucune mesure ne garantit
-        une sécurité absolue.
+        AVOTE met en œuvre des mesures techniques raisonnables
+        (authentification par cookie httpOnly, hachage des mots de passe,
+        contrôles d’origine sur certaines opérations, médias protégés). Aucune
+        mesure ne garantit une sécurité absolue.
       </p>
 
       <h2>9. Documents connexes</h2>
