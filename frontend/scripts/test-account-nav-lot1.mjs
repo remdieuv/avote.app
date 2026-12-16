@@ -23,7 +23,7 @@ function test(name, fn) {
   }
 }
 
-test("menu header : libellés exacts, following (aide = rubrique espace, pas menu header)", () => {
+test("menu header : libellés exacts, following + aide avant déconnexion", () => {
   const labels = ACCOUNT_HEADER_MENU_ITEMS.map((i) => i.label);
   assert.deepEqual(labels, [
     "Mon espace personnel",
@@ -33,8 +33,16 @@ test("menu header : libellés exacts, following (aide = rubrique espace, pas men
     "Achats et factures",
     "Connexion et sécurité",
     "Organisateurs suivis",
+    "Aide et assistance",
   ]);
-  assert.ok(!labels.some((l) => /aide/i.test(l)));
+  const help = ACCOUNT_HEADER_MENU_ITEMS.find(
+    (i) => i.label === "Aide et assistance",
+  );
+  assert.equal(help?.href, "/aide");
+  assert.equal(help?.iconId, "help");
+  const followingIdx = labels.indexOf("Organisateurs suivis");
+  const helpIdx = labels.indexOf("Aide et assistance");
+  assert.equal(helpIdx, followingIdx + 1);
   assert.equal(ACCOUNT_PURCHASE_HREF, "/admin/account/activations");
   assert.ok(
     ACCOUNT_HEADER_MENU_ITEMS.every((i) => typeof i.iconId === "string" && i.iconId),

@@ -40,6 +40,8 @@ test("HeaderAuthCta : libellés et cibles", () => {
   assert.doesNotMatch(src, /Créer un événement/);
   const nav = read("lib/accountNav.js");
   assert.match(nav, /href:\s*"\/admin\/account"/);
+  assert.match(nav, /label:\s*"Aide et assistance"/);
+  assert.match(nav, /href:\s*"\/aide"/);
 });
 
 test("LandingHeader : SiteHeader unifié", () => {
