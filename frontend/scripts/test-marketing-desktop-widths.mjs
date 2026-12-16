@@ -71,6 +71,13 @@ test("Pages marketing utilisent le shell 1440", () => {
   }
 });
 
+test("Pages légales : shell marketing 1440 sans plafond interne", () => {
+  const legal = read("components/legal/LegalDocumentShell.jsx");
+  assert.match(legal, /marketingContentShellStyle/);
+  assert.doesNotMatch(legal, /max-width:\s*46rem/);
+  assert.match(legal, /\.av-legal-doc\s*\{[^}]*max-width:\s*none/s);
+});
+
 test("Rapport partagé + landings événement via token marketing", () => {
   const report = read("app/report/account/[token]/page.jsx");
   assert.match(report, /marketingContentShellStyle/);

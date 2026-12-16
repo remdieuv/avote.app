@@ -69,9 +69,12 @@ export function LegalDocumentShell({ title, lead, children, currentPath }) {
       </main>
       <PublicSiteFooter />
       <style>{`
+        /* Largeur = conteneur marketing (1440px + padding) — pas de plafond interne. */
         .av-legal-doc {
-          max-width: 46rem;
-          margin: 0 auto;
+          width: 100%;
+          max-width: none;
+          margin: 0;
+          box-sizing: border-box;
         }
         .av-legal-doc-header {
           margin-bottom: 1.75rem;
