@@ -750,6 +750,17 @@ function ScreenResultsChoixClassiques({
         >
           {questionAffichee}
         </h1>
+        <PollQuestionDescription
+          description={poll?.description}
+          variant="screen"
+          style={{
+            marginTop: "0.3rem",
+            fontSize: compact
+              ? "clamp(0.85rem, 2vw, 1.15rem)"
+              : "clamp(0.95rem, 2.3vw, 1.35rem)",
+            maxWidth: "40ch",
+          }}
+        />
         {voteOuvertResultats ? (
           <p
             style={{
@@ -1128,6 +1139,11 @@ function ScreenResultsLeadCrm({ shell, poll, questionProgress = null }) {
       >
         {questionAffichee}
       </h1>
+      <PollQuestionDescription
+        description={poll?.description}
+        variant="screen"
+        style={{ maxWidth: "28ch", marginTop: "0.35rem" }}
+      />
       <p
         style={{
           margin: 0,
@@ -1392,6 +1408,15 @@ export function ScreenResults(props) {
           >
             {questionAffichee}
           </h1>
+          <PollQuestionDescription
+            description={poll?.description}
+            variant="screen"
+            style={{
+              marginTop: "0.35rem",
+              maxWidth: "36ch",
+              color: "rgba(226, 232, 240, 0.9)",
+            }}
+          />
         </header>
         <section
           style={{

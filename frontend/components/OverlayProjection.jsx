@@ -32,6 +32,7 @@ import {
 } from "@/lib/publicTestParticipation";
 import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 
 const FADE_MS = 260;
 
@@ -1242,7 +1243,7 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
             {questionText ? (
               <p
                 style={{
-                  margin: "0 0 0.55rem 0",
+                  margin: "0 0 0.35rem 0",
                   fontSize: v.questionRem,
                   fontWeight: 700,
                   lineHeight: 1.35,
@@ -1257,6 +1258,20 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
                 {questionText}
               </p>
             ) : null}
+            <PollQuestionDescription
+              description={poll?.description}
+              variant="compact"
+              style={{
+                margin: "0 0 0.55rem 0",
+                color: th.textMuted,
+                fontSize: `calc(${v.questionRem} * 0.78)`,
+                maxWidth: "42ch",
+                display: "-webkit-box",
+                WebkitLineClamp: 3,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+              }}
+            />
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
               {visibleOptions.map((opt, i) => {
                 const optVotes =
@@ -1514,6 +1529,16 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
               >
                 {questionText}
               </p>
+              <PollQuestionDescription
+                description={poll?.description}
+                variant="compact"
+                style={{
+                  margin: "0 0 0.45rem 0",
+                  color: th.textMuted,
+                  fontSize: `calc(${v.questionRem} * 0.78)`,
+                  maxWidth: "42ch",
+                }}
+              />
               {chronoActif ? (
                 <p
                   style={{

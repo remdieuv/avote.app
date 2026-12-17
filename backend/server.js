@@ -14372,7 +14372,8 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     const descriptionChanging =
       descPatch.present &&
       !isPollDescriptionUnchanged(poll.description, descPatch.value);
-    const pollOpenForVotes = isPollOpenForVotes({
+    // État réel au moment de la requête (rechargé ci-dessous si changement).
+    let pollOpenForVotes = isPollOpenForVotes({
       consultationMode: poll.event?.consultationMode,
       voteState: poll.event?.voteState,
       activePollId: poll.event?.activePollId,
@@ -14384,13 +14385,64 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       isLocked: poll.event?.isLocked,
       canAcceptSelfServiceVote,
     });
-    const descGuard = evaluatePollDescriptionChangeGuards({
+    let descGuard = evaluatePollDescriptionChangeGuards({
       isLocked: poll.event?.isLocked,
       descriptionChanging,
       pollOpenForVotes,
     });
     if (!descGuard.ok) {
       return res.status(descGuard.status).json({ error: descGuard.error });
+    }
+    /**
+     * GQ.1 — relecture juste avant écriture si la description change :
+     * couvre l’ouverture d’un vote entre ouverture du formulaire et enregistrement.
+     */
+    if (descriptionChanging) {
+      const fresh = await prisma.poll.findUnique({
+        where: { id: pollId },
+        select: {
+          id: true,
+          status: true,
+          type: true,
+          description: true,
+          event: {
+            select: {
+              isLocked: true,
+              consultationMode: true,
+              voteState: true,
+              activePollId: true,
+              selfServiceOpen: true,
+              selfServiceSelectedPollIds: true,
+            },
+          },
+        },
+      });
+      if (!fresh) {
+        return res.status(404).json({ error: "Sondage introuvable." });
+      }
+      pollOpenForVotes = isPollOpenForVotes({
+        consultationMode: fresh.event?.consultationMode,
+        voteState: fresh.event?.voteState,
+        activePollId: fresh.event?.activePollId,
+        pollId: fresh.id,
+        pollStatus: fresh.status,
+        pollType: fresh.type,
+        selfServiceOpen: fresh.event?.selfServiceOpen,
+        selectedPollIds: fresh.event?.selfServiceSelectedPollIds,
+        isLocked: fresh.event?.isLocked,
+        canAcceptSelfServiceVote,
+      });
+      descGuard = evaluatePollDescriptionChangeGuards({
+        isLocked: fresh.event?.isLocked,
+        descriptionChanging: !isPollDescriptionUnchanged(
+          fresh.description,
+          descPatch.value,
+        ),
+        pollOpenForVotes,
+      });
+      if (!descGuard.ok) {
+        return res.status(descGuard.status).json({ error: descGuard.error });
+      }
     }
     const guard = evaluatePollPatchGuards({
       isLocked: poll.event?.isLocked,

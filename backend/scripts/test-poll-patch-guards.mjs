@@ -139,8 +139,12 @@ test("server.js PATCH : options + guards + emit sync", () => {
   const src = readFileSync(join(here, "../server.js"), "utf8");
   const patchIdx = src.indexOf('app.patch("/polls/:pollId"');
   assert.ok(patchIdx > 0);
-  // GQ.1 allonge le handler (description) — fenêtre élargie pour rester robuste.
-  const slice = src.slice(patchIdx, patchIdx + 12000);
+  // GQ.1 allonge le handler (description + relecture) — borne jusqu’à la route suivante.
+  const nextRoute = src.indexOf("\napp.", patchIdx + 10);
+  const slice = src.slice(
+    patchIdx,
+    nextRoute > patchIdx ? nextRoute : patchIdx + 30000,
+  );
   assert.ok(slice.includes("evaluatePollPatchGuards"));
   assert.ok(slice.includes("wantsOptionsChange"));
   assert.ok(slice.includes("applyPollOptionsPatch"));

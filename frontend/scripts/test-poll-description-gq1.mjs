@@ -193,14 +193,32 @@ test("surfaces d’affichage : PollQuestionDescription", () => {
   const pe = readFileSync(join(here, "../components/PollExperience.jsx"), "utf8");
   const sq = readFileSync(join(here, "../components/ScreenQuestion.jsx"), "utf8");
   const sr = readFileSync(join(here, "../components/ScreenResults.jsx"), "utf8");
+  const ov = readFileSync(join(here, "../components/OverlayProjection.jsx"), "utf8");
   const ms = readFileSync(
     join(here, "../components/minisite/MiniSiteResultDetail.jsx"),
+    "utf8",
+  );
+  const mj = readFileSync(
+    join(here, "../components/minisite/MiniSiteJournal.jsx"),
+    "utf8",
+  );
+  const ar = readFileSync(
+    join(here, "../components/articles/ArticleResultBlock.jsx"),
+    "utf8",
+  );
+  const ss = readFileSync(
+    join(here, "../components/admin/SelfServiceResultsModal.jsx"),
     "utf8",
   );
   assert.ok(pe.includes("PollQuestionDescription"));
   assert.ok(sq.includes("PollQuestionDescription"));
   assert.ok(sr.includes("PollQuestionDescription"));
+  assert.equal((sr.match(/PollQuestionDescription/g) || []).length >= 4, true);
+  assert.ok(ov.includes("PollQuestionDescription"));
   assert.ok(ms.includes("PollQuestionDescription"));
+  assert.ok(mj.includes("PollQuestionDescription"));
+  assert.ok(ar.includes("PollQuestionDescription"));
+  assert.ok(ss.includes("PollQuestionDescription"));
 });
 
 if (failed > 0) {

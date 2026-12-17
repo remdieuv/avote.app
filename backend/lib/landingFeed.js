@@ -60,6 +60,10 @@ function landingResultCardFromPoll(poll, contestWinners) {
       (poll.question && String(poll.question).trim()) ||
       (poll.title && String(poll.title).trim()) ||
       "Question",
+    description:
+      typeof poll.description === "string" && poll.description.trim()
+        ? poll.description
+        : null,
     type: String(poll.type || ""),
     votersCount,
     answers: answersTotal,

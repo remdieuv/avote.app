@@ -106,6 +106,7 @@ async function loadJournalAutoItems(db, event) {
       id: true,
       title: true,
       question: true,
+      description: true,
       type: true,
       status: true,
       leadEnabled: true,
@@ -133,6 +134,10 @@ async function loadJournalAutoItems(db, event) {
       (poll.question && String(poll.question).trim()) ||
       (poll.title && String(poll.title).trim()) ||
       "Question";
+    const description =
+      typeof poll.description === "string" && poll.description.trim()
+        ? poll.description
+        : null;
 
     // Publication de question (catalogue public) — date = createdAt.
     if (
@@ -157,6 +162,7 @@ async function loadJournalAutoItems(db, event) {
           label: "Nouvelle question",
           pollId: poll.id,
           question,
+          description,
         },
       });
     }
@@ -185,6 +191,7 @@ async function loadJournalAutoItems(db, event) {
           label: "Résultat publié",
           pollId: poll.id,
           question,
+          description,
         },
         result,
       });

@@ -19,6 +19,7 @@ import {
 } from "@/lib/miniSiteJournalFilters";
 import { ResultBarsChart } from "@/components/minisite/MiniSiteResultsCharts";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 
 /**
  * Fil Journal public (Lot 3) — actualités manuelles + auto fiables.
@@ -815,6 +816,10 @@ function JournalItemCard({ item, accent, slug, compact = false }) {
         >
           {formatFrenchDisplayText(question)}
         </p>
+        <PollQuestionDescription
+          description={item.auto.description}
+          variant="minisite"
+        />
       </article>
     );
   }
@@ -864,6 +869,10 @@ function JournalItemCard({ item, accent, slug, compact = false }) {
         >
           {formatFrenchDisplayText(question)}
         </h3>
+        <PollQuestionDescription
+          description={item.auto.description ?? result?.description}
+          variant="minisite"
+        />
         {!compact && options.length > 0 ? (
           <div style={{ marginTop: "0.75rem" }}>
             <ResultBarsChart
