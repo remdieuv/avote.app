@@ -9,6 +9,7 @@ import { LandingHybridFeed } from "@/components/event/LandingHybridFeed";
 import { MiniSiteHome } from "@/components/minisite/MiniSiteHome";
 import { MiniSiteGalleryPreview } from "@/components/minisite/MiniSiteGallery";
 import { MiniSiteJournalPreview } from "@/components/minisite/MiniSiteJournal";
+import { MiniSiteLatestExchanges } from "@/components/minisite/exchanges/MiniSiteLatestExchanges";
 import { MiniSiteShell } from "@/components/minisite/MiniSiteShell";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
@@ -272,6 +273,12 @@ export function EventLandingPageClient({
             accent={accent}
           />
         ) : null}
+
+        <MiniSiteLatestExchanges
+          slug={slug}
+          landingPayload={payload}
+          accent={accent}
+        />
 
         {galleryTabOn && galleryPreview ? (
           <MiniSiteGalleryPreview

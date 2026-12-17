@@ -16,6 +16,8 @@ import {
   ArticleParticipationProvider,
   useArticleParticipation,
 } from "@/components/articles/ArticleParticipationContext";
+import { ExchangesDiscussion } from "@/components/minisite/exchanges/ExchangesDiscussion";
+import { isJournalCommentsVisible } from "@/lib/exchangesCapabilities";
 
 /**
  * Page individuelle Journal — actualité courte ou article publié.
@@ -162,6 +164,7 @@ export function MiniSiteNewsDetail({ slug, messageId, landingPayload }) {
           accent={accent}
           participation={participation}
           articleResults={articleResults}
+          landingPayload={landingPayload}
           primaryColor={
             typeof landingPayload?.primaryColor === "string"
               ? landingPayload.primaryColor
@@ -284,6 +287,7 @@ function ArticleDetailView({
   accent,
   participation,
   articleResults,
+  landingPayload,
   primaryColor,
 }) {
   const [bodyDoc, setBodyDoc] = useState(
@@ -469,6 +473,39 @@ function ArticleDetailView({
           articleResults={liveArticleResults}
         />
       </div>
+      {isJournalCommentsVisible(landingPayload) &&
+      typeof article?.id === "string" &&
+      article.id.trim() ? (
+        <section
+          aria-label="Commentaires"
+          data-testid="article-exchanges-section"
+          style={{
+            marginTop: "2rem",
+            paddingTop: "1.35rem",
+            borderTop: "1px solid rgba(15,23,42,0.08)",
+          }}
+        >
+          <h2
+            style={{
+              margin: 0,
+              fontSize: "1.15rem",
+              fontWeight: 760,
+              letterSpacing: "-0.02em",
+              color: "#0f172a",
+            }}
+          >
+            Commentaires
+          </h2>
+          <ExchangesDiscussion
+            slug={slug}
+            context="ARTICLE"
+            articleId={article.id.trim()}
+            enabled
+            accent={accent}
+            emptyLabel="Aucun commentaire pour le moment."
+          />
+        </section>
+      ) : null}
     </article>
     </ArticleParticipationProvider>
   );

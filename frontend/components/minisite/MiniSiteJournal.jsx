@@ -20,6 +20,8 @@ import {
 import { ResultBarsChart } from "@/components/minisite/MiniSiteResultsCharts";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
+import { ExchangesDiscussion } from "@/components/minisite/exchanges/ExchangesDiscussion";
+import { isJournalCommentsVisible } from "@/lib/exchangesCapabilities";
 
 /**
  * Fil Journal public (Lot 3) — actualités manuelles + auto fiables.
@@ -34,6 +36,7 @@ export function MiniSiteJournal({ slug, landingPayload }) {
       ? landingPayload.primaryColor
       : null,
   );
+  const journalCommentsEnabled = isJournalCommentsVisible(landingPayload);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [data, setData] = useState(
@@ -280,6 +283,7 @@ export function MiniSiteJournal({ slug, landingPayload }) {
                 item={item}
                 accent={accent}
                 slug={slug}
+                journalCommentsEnabled={journalCommentsEnabled}
               />
             </li>
           ))}
@@ -366,7 +370,13 @@ export function MiniSiteJournalPreview({ slug, items, accent }) {
   );
 }
 
-function JournalItemCard({ item, accent, slug, compact = false }) {
+function JournalItemCard({
+  item,
+  accent,
+  slug,
+  compact = false,
+  journalCommentsEnabled = false,
+}) {
   const type = String(item?.type || "");
   const at =
     typeof item?.occurredAt === "string"
@@ -523,103 +533,15 @@ function JournalItemCard({ item, accent, slug, compact = false }) {
   }
 
   if (type === "photo" && item.photo) {
-    const image =
-      typeof item.photo.url === "string"
-        ? resolveApiAssetUrlNullable(item.photo.url.trim())
-        : null;
-    if (!image) return null;
-    const caption =
-      typeof item.photo.caption === "string" && item.photo.caption.trim()
-        ? item.photo.caption.trim()
-        : "";
-    const captionText = compact ? excerptFrenchText(caption, 160) : caption;
-    const dateLabel =
-      typeof item.photo.createdAt === "string"
-        ? formatJournalDate(item.photo.createdAt)
-        : at;
-
     return (
-      <article
-        style={{
-          borderRadius: "16px",
-          border: "1px solid rgba(15,23,42,0.06)",
-          background: "#fff",
-          boxShadow: "0 8px 24px rgba(15,23,42,0.05)",
-          overflow: "hidden",
-        }}
-        data-testid="journal-moment-card"
-      >
-        {!compact ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={image}
-            alt={caption || "Moment de l’événement"}
-            loading="lazy"
-            style={{
-              display: "block",
-              width: "100%",
-              aspectRatio: "4 / 3",
-              maxHeight: "min(75vw, 440px)",
-              objectFit: "cover",
-              background: "#e2e8f0",
-            }}
-          />
-        ) : null}
-        <div
-          style={{
-            padding: compact ? "0.85rem 1rem" : "0.95rem 1.1rem 1.1rem",
-            display: compact ? "grid" : "block",
-            gridTemplateColumns: compact ? "72px minmax(0, 1fr)" : undefined,
-            gap: compact ? "0.75rem" : undefined,
-            alignItems: "start",
-          }}
-        >
-          {compact ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={image}
-              alt={caption || "Moment de l’événement"}
-              loading="lazy"
-              style={{
-                width: 72,
-                height: 72,
-                objectFit: "cover",
-                borderRadius: 10,
-                background: "#e2e8f0",
-                display: "block",
-              }}
-            />
-          ) : null}
-          <div style={{ minWidth: 0 }}>
-            <p
-              style={{
-                margin: 0,
-                fontSize: "0.68rem",
-                fontWeight: 800,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: accent,
-              }}
-            >
-              Moment{dateLabel ? ` · ${dateLabel}` : ""}
-            </p>
-            {captionText ? (
-              <p
-                style={{
-                  margin: "0.4rem 0 0",
-                  fontSize: "0.95rem",
-                  lineHeight: 1.5,
-                  color: "#334155",
-                  whiteSpace: compact ? "normal" : "pre-wrap",
-                  overflowWrap: "anywhere",
-                }}
-              >
-                {formatFrenchDisplayText(captionText)}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      </article>
+      <JournalMomentCard
+        photo={item.photo}
+        accent={accent}
+        slug={slug}
+        compact={compact}
+        dateFallback={at}
+        journalCommentsEnabled={journalCommentsEnabled}
+      />
     );
   }
 
@@ -908,6 +830,198 @@ function JournalItemCard({ item, accent, slug, compact = false }) {
   }
 
   return null;
+}
+
+/**
+ * Moment Journal — likes/galerie inchangés ; discussion ouverte explicitement.
+ * @param {{
+ *   photo: Record<string, unknown>;
+ *   accent: string;
+ *   slug: string;
+ *   compact?: boolean;
+ *   dateFallback?: string;
+ *   journalCommentsEnabled?: boolean;
+ * }} props
+ */
+function JournalMomentCard({
+  photo,
+  accent,
+  slug,
+  compact = false,
+  dateFallback = "",
+  journalCommentsEnabled = false,
+}) {
+  const [discussionOpen, setDiscussionOpen] = useState(false);
+  const image =
+    typeof photo.url === "string"
+      ? resolveApiAssetUrlNullable(photo.url.trim())
+      : null;
+  if (!image) return null;
+  const caption =
+    typeof photo.caption === "string" && photo.caption.trim()
+      ? photo.caption.trim()
+      : "";
+  const captionText = compact ? excerptFrenchText(caption, 160) : caption;
+  const dateLabel =
+    typeof photo.createdAt === "string"
+      ? formatJournalDate(photo.createdAt)
+      : dateFallback;
+  const photoId = typeof photo.id === "string" ? photo.id.trim() : "";
+  const canDiscuss = journalCommentsEnabled && !compact && Boolean(photoId);
+
+  return (
+    <article
+      style={{
+        borderRadius: "16px",
+        border: "1px solid rgba(15,23,42,0.06)",
+        background: "#fff",
+        boxShadow: "0 8px 24px rgba(15,23,42,0.05)",
+        overflow: "hidden",
+      }}
+      data-testid="journal-moment-card"
+    >
+      {!compact ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={image}
+          alt={caption || "Moment de l’événement"}
+          loading="lazy"
+          style={{
+            display: "block",
+            width: "100%",
+            aspectRatio: "4 / 3",
+            maxHeight: "min(75vw, 440px)",
+            objectFit: "cover",
+            background: "#e2e8f0",
+          }}
+        />
+      ) : null}
+      <div
+        style={{
+          padding: compact ? "0.85rem 1rem" : "0.95rem 1.1rem 1.1rem",
+          display: compact ? "grid" : "block",
+          gridTemplateColumns: compact ? "72px minmax(0, 1fr)" : undefined,
+          gap: compact ? "0.75rem" : undefined,
+          alignItems: "start",
+        }}
+      >
+        {compact ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={image}
+            alt={caption || "Moment de l’événement"}
+            loading="lazy"
+            style={{
+              width: 72,
+              height: 72,
+              objectFit: "cover",
+              borderRadius: 10,
+              background: "#e2e8f0",
+              display: "block",
+            }}
+          />
+        ) : null}
+        <div style={{ minWidth: 0 }}>
+          <p
+            style={{
+              margin: 0,
+              fontSize: "0.68rem",
+              fontWeight: 800,
+              letterSpacing: "0.08em",
+              textTransform: "uppercase",
+              color: accent,
+            }}
+          >
+            Moment{dateLabel ? ` · ${dateLabel}` : ""}
+          </p>
+          {captionText ? (
+            <p
+              style={{
+                margin: "0.4rem 0 0",
+                fontSize: "0.95rem",
+                lineHeight: 1.5,
+                color: "#334155",
+                whiteSpace: compact ? "normal" : "pre-wrap",
+                overflowWrap: "anywhere",
+              }}
+            >
+              {formatFrenchDisplayText(captionText)}
+            </p>
+          ) : null}
+          {canDiscuss ? (
+            <div style={{ marginTop: "0.75rem" }}>
+              {!discussionOpen ? (
+                <button
+                  type="button"
+                  data-testid="journal-moment-open-discussion"
+                  onClick={() => setDiscussionOpen(true)}
+                  style={{
+                    border: "1px solid rgba(15,23,42,0.12)",
+                    background: "#fff",
+                    borderRadius: 999,
+                    padding: "0.45rem 0.9rem",
+                    fontSize: "0.84rem",
+                    fontWeight: 720,
+                    color: accent,
+                    cursor: "pointer",
+                  }}
+                >
+                  Voir la discussion
+                </button>
+              ) : (
+                <div data-testid="journal-moment-discussion">
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "0.45rem",
+                      marginBottom: "0.35rem",
+                    }}
+                  >
+                    <h3
+                      style={{
+                        margin: 0,
+                        fontSize: "0.95rem",
+                        fontWeight: 740,
+                        color: "#0f172a",
+                      }}
+                    >
+                      Discussion
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setDiscussionOpen(false)}
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        color: "#64748b",
+                        fontWeight: 650,
+                        fontSize: "0.82rem",
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    >
+                      Masquer
+                    </button>
+                  </div>
+                  <ExchangesDiscussion
+                    slug={slug}
+                    context="PHOTO"
+                    photoId={photoId}
+                    enabled
+                    accent={accent}
+                    emptyLabel="Aucun commentaire pour le moment."
+                  />
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
 }
 
 function formatJournalDate(iso) {

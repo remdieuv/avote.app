@@ -218,6 +218,18 @@ function registerEventCommentRoutes(app, deps) {
             code: target.code,
           });
         }
+        const variantRaw =
+          typeof req.query.variant === "string"
+            ? req.query.variant.trim().toLowerCase()
+            : "default";
+        const variant = variantRaw === "latest" ? "latest" : "default";
+        // Teaser Accueil : discussion générale EVENT uniquement.
+        if (variant === "latest" && target.context !== "EVENT") {
+          return res.status(400).json({
+            error: "Le teaser Accueil ne concerne que la discussion générale.",
+            code: "VARIANT_CONTEXT_MISMATCH",
+          });
+        }
         const listed = await listRootComments(prisma, {
           eventId: loaded.event.id,
           context: target.context,
@@ -226,13 +238,22 @@ function registerEventCommentRoutes(app, deps) {
           cursor: typeof req.query.cursor === "string" ? req.query.cursor : null,
           limit: req.query.limit,
           viewerUserId: loaded.access.userId || null,
+          variant,
         });
+        const targetCommentsClosed =
+          target.context === "ARTICLE"
+            ? Boolean(target.article?.commentsClosed)
+            : target.context === "PHOTO"
+              ? Boolean(target.photo?.commentsClosed)
+              : false;
         return res.json({
           ...listed,
           settings: mapExchangesSettingsPublic(loaded.event),
           context: target.context,
           articleId: target.articleId,
           photoId: target.photoId,
+          /** Fermeture individuelle article/Moment (lecture toujours possible si mode journal OK). */
+          targetCommentsClosed,
         });
       } catch (e) {
         console.error("GET /events/slug/:slug/comments", e);

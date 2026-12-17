@@ -31,23 +31,34 @@ function test(name, fn) {
 const journal = read("components/minisite/MiniSiteJournal.jsx");
 const home = read("app/e/[slug]/EventLandingPageClient.jsx");
 
-const photoStart = journal.indexOf('if (type === "photo" && item.photo)');
-const photoEnd = journal.indexOf('if (type === "article" && item.article)');
-const photoBranch = photoStart >= 0 && photoEnd > photoStart ? journal.slice(photoStart, photoEnd) : "";
+const photoDispatchStart = journal.indexOf('if (type === "photo" && item.photo)');
+const photoDispatchEnd = journal.indexOf('if (type === "article" && item.article)');
+const photoDispatch =
+  photoDispatchStart >= 0 && photoDispatchEnd > photoDispatchStart
+    ? journal.slice(photoDispatchStart, photoDispatchEnd)
+    : "";
+const momentStart = journal.indexOf("function JournalMomentCard");
+const momentEnd = journal.indexOf("function formatJournalDate");
+const photoBranch =
+  momentStart >= 0 && momentEnd > momentStart
+    ? journal.slice(momentStart, momentEnd)
+    : "";
 
 test("JournalItemCard gère le type photo", () => {
-  assert.ok(photoBranch, "branche photo absente");
+  assert.ok(photoDispatch, "branche photo absente");
+  assert.match(photoDispatch, /JournalMomentCard/);
+  assert.ok(photoBranch, "JournalMomentCard absent");
   assert.match(photoBranch, /data-testid="journal-moment-card"/);
 });
 
 test("image résolue via resolveApiAssetUrlNullable, carte ignorée sans image", () => {
-  assert.match(photoBranch, /resolveApiAssetUrlNullable\(item\.photo\.url/);
+  assert.match(photoBranch, /resolveApiAssetUrlNullable\(photo\.url/);
   assert.match(photoBranch, /if \(!image\) return null;/);
 });
 
 test("libellé « Moment » + date", () => {
   assert.match(photoBranch, /Moment\{dateLabel \? ` · \$\{dateLabel\}` : ""\}/);
-  assert.match(photoBranch, /formatJournalDate\(item\.photo\.createdAt\)/);
+  assert.match(photoBranch, /formatJournalDate\(photo\.createdAt\)/);
 });
 
 test("légende facultative, extrait en compact", () => {
