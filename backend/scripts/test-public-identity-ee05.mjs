@@ -574,8 +574,9 @@ async function run() {
     assert.equal(EMAIL_VERIFY_OBSERVED.tokenTtlMs, 24 * 60 * 60 * 1000);
     assert.equal(EMAIL_VERIFY_OBSERVED.resendCooldownMs, 60 * 1000);
     assert.equal(EMAIL_VERIFY_OBSERVED.ipRateLimitMax, 20);
-    assert.ok(EMAIL_VERIFY_OBSERVED.gapsVsBrief.length >= 1);
-    assert.match(EMAIL_VERIFY_OBSERVED.gapsVsBrief[0].expectation, /5/);
+    // EE.3 complète le plafond 5/h — plus d’écart brief sur ce point.
+    assert.equal(EMAIL_VERIFY_OBSERVED.maxPerHourPerAccount, 5);
+    assert.equal(EMAIL_VERIFY_OBSERVED.gapsVsBrief.length, 0);
   });
 
   await test("frontend helpers + PublicIdentityAvatar existent ; AccountAvatar intact", () => {

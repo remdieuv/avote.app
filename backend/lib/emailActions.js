@@ -22,6 +22,9 @@ const {
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const CHANGE_TTL_MS = 60 * 60 * 1000;
 const VERIFY_COOLDOWN_MS = 60 * 1000;
+/** EE.0.5 / EE.3 — plafond 5 demandes de vérification / heure / compte. */
+const VERIFY_MAX_PER_HOUR = 5;
+const VERIFY_HOUR_MS = 60 * 60 * 1000;
 /** Même plafond pour renvoi / nouvelle demande de changement d’e-mail. */
 const CHANGE_COOLDOWN_MS = 60 * 1000;
 const VERIFY_TTL_MINUTES = 24 * 60;
@@ -106,6 +109,24 @@ async function requestEmailVerification(userId) {
       status: 429,
       error: `Veuillez patienter ${waitSec} s avant un nouvel envoi.`,
       code: "EMAIL_VERIFY_COOLDOWN",
+    };
+  }
+
+  const hourStart = new Date(Date.now() - VERIFY_HOUR_MS);
+  const sentLastHour = await prisma.emailActionToken.count({
+    where: {
+      userId,
+      scope: "VERIFY_EMAIL",
+      createdAt: { gte: hourStart },
+    },
+  });
+  if (sentLastHour >= VERIFY_MAX_PER_HOUR) {
+    return {
+      ok: false,
+      status: 429,
+      error:
+        "Trop de demandes de vérification pour cette heure. Réessayez plus tard.",
+      code: "EMAIL_VERIFY_HOUR_LIMIT",
     };
   }
 
@@ -841,6 +862,8 @@ module.exports = {
   VERIFY_TTL_MS,
   CHANGE_TTL_MS,
   VERIFY_COOLDOWN_MS,
+  VERIFY_MAX_PER_HOUR,
+  VERIFY_HOUR_MS,
   CHANGE_COOLDOWN_MS,
   hashEmailActionToken,
   generateEmailActionToken,

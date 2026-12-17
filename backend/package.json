@@ -101,6 +101,7 @@
     "test:event-comments-ee1-pg": "node scripts/test-event-comments-ee1-pg.mjs",
     "test:exchanges-ee2-minisite": "node scripts/test-exchanges-ee2-minisite.mjs",
     "test:exchanges-ee2-validation": "node scripts/test-exchanges-ee2-validation.mjs",
+    "test:exchanges-ee3-participant": "node scripts/test-exchanges-ee3-participant.mjs",
     "postinstall": "prisma generate"
   },
   "keywords": [],

@@ -67,6 +67,7 @@ export function MiniSiteExchangesTab({ slug, landingPayload }) {
         enabled
         accent={accent}
         limit={20}
+        returnPath={`/e/${encodeURIComponent(slug)}/echanges`}
         emptyLabel={
           closed
             ? "Aucun échange publié."
