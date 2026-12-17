@@ -61,6 +61,9 @@ async function createAccountDeletionRequest(prisma, opts) {
       email: true,
       firstName: true,
       lastName: true,
+      /** EE.0.5 — à traiter manuellement avec le reste du compte (pas de purge auto). */
+      publicDisplayName: true,
+      publicDisplayNameUpdatedAt: true,
       passwordHash: true,
       provider: true,
       _count: {
@@ -125,6 +128,10 @@ async function createAccountDeletionRequest(prisma, opts) {
     email: user.email,
     firstName: user.firstName || null,
     lastName: user.lastName || null,
+    publicDisplayName: user.publicDisplayName || null,
+    publicDisplayNameUpdatedAt: user.publicDisplayNameUpdatedAt
+      ? user.publicDisplayNameUpdatedAt.toISOString()
+      : null,
     eventsCount: user._count.events,
     organizerProfilesCount: user._count.organizerProfiles,
     unusedActivations,

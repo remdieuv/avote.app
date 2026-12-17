@@ -151,6 +151,14 @@ model User {
   /** Adresse e-mail en attente de confirmation de changement (la courante reste active). */
   pendingEmail    String?
   /**
+   * EE.0.5 — identité publique participant (pseudo).
+   * Null jusqu’à choix explicite ; jamais dérivé du prénom/nom/e-mail privés.
+   * Unicité non obligatoire. Pas d’historique public des renames.
+   */
+  publicDisplayName          String?
+  /** Horodatage de la dernière définition / modification du pseudo public. */
+  publicDisplayNameUpdatedAt DateTime?
+  /**
    * Version des JWT de compte. Incrémentée à révocation globale / change mdp / change e-mail.
    * Les JWT legacy sans `v` ne sont acceptés que si authTokenVersion === 0 (fenêtre bornée).
    */

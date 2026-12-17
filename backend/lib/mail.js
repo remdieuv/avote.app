@@ -493,6 +493,8 @@ function buildAccountDeletionRequestStaffEmail(summary) {
     `E-mail : ${email}`,
     `Prénom : ${summary.firstName || "—"}`,
     `Nom : ${summary.lastName || "—"}`,
+    `Pseudo public (EE.0.5) : ${summary.publicDisplayName || "—"}`,
+    `Pseudo public modifié le (UTC) : ${summary.publicDisplayNameUpdatedAt || "—"}`,
     `Événements : ${Number(summary.eventsCount) || 0}`,
     `Profils organisateurs : ${Number(summary.organizerProfilesCount) || 0}`,
     `Activations non consommées : ${Number(summary.unusedActivations) || 0}`,
@@ -500,6 +502,7 @@ function buildAccountDeletionRequestStaffEmail(summary) {
     `Note utilisateur : ${summary.note || "—"}`,
     "",
     "Conserver les factures / obligations légales. Ne pas supprimer automatiquement.",
+    "Traiter aussi l’identité publique (publicDisplayName) lors de la suppression manuelle.",
   ];
   const text = lines.join("\n");
   const html = `<p><strong>Demande de suppression de compte</strong> (traitement manuel — aucune suppression automatique).</p>
@@ -507,12 +510,13 @@ function buildAccountDeletionRequestStaffEmail(summary) {
 <li>Demande id : <code>${escapeHtml(requestId)}</code></li>
 <li>User id : <code>${escapeHtml(String(summary.userId || ""))}</code></li>
 <li>E-mail : ${escapeHtml(email)}</li>
+<li>Pseudo public : ${escapeHtml(String(summary.publicDisplayName || "—"))}</li>
 <li>Événements : ${Number(summary.eventsCount) || 0}</li>
 <li>Profils organisateurs : ${Number(summary.organizerProfilesCount) || 0}</li>
 <li>Activations non consommées : ${Number(summary.unusedActivations) || 0}</li>
 <li>Note : ${escapeHtml(summary.note || "—")}</li>
 </ul>
-<p style="color:#64748b;font-size:14px">Conserver les factures / obligations légales.</p>
+<p style="color:#64748b;font-size:14px">Conserver les factures / obligations légales. Traiter aussi l’identité publique (publicDisplayName).</p>
 ${avoteFooterHtml()}`;
   return { to: "contact@avote.app", subject, text, html };
 }

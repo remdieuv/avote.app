@@ -177,10 +177,13 @@ function encodePrivatePhotoRef(filename) {
  *   photoUrl?: string | null;
  *   createdAt?: Date | string | null;
  *   lastLoginAt?: Date | string | null;
+ *   publicDisplayName?: string | null;
+ *   publicDisplayNameUpdatedAt?: Date | string | null;
  * }} user
  * @param {{ photoDisplayUrl?: string | null }} [opts]
  */
 function mapUserProfileJson(user, opts = {}) {
+  const { mapPublicIdentityOwnerJson } = require("./publicIdentity");
   const createdAt =
     user.createdAt instanceof Date
       ? user.createdAt.toISOString()
@@ -200,6 +203,7 @@ function mapUserProfileJson(user, opts = {}) {
       : typeof user.emailVerifiedAt === "string"
         ? user.emailVerifiedAt
         : null;
+  const publicIdentity = mapPublicIdentityOwnerJson(user);
   return {
     id: user.id,
     email: user.email,
@@ -224,6 +228,13 @@ function mapUserProfileJson(user, opts = {}) {
         ? user.pendingEmail.trim().toLowerCase()
         : null,
     eventCredits: Math.max(0, Number(user.eventCredits || 0)),
+    /** EE.0.5 — identité publique (distincte du profil privé). */
+    publicDisplayName: publicIdentity.publicDisplayName,
+    publicDisplayNameUpdatedAt: publicIdentity.publicDisplayNameUpdatedAt,
+    publicAvatarInitials: publicIdentity.publicAvatarInitials,
+    hasPublicIdentity: publicIdentity.hasPublicIdentity,
+    canChangePublicDisplayName: publicIdentity.canChangePublicDisplayName,
+    nextPublicDisplayNameChangeAt: publicIdentity.nextPublicDisplayNameChangeAt,
   };
 }
 
