@@ -96,15 +96,11 @@ export function EventCommentsWorkspace({
         cursor,
       });
       if (!res.ok || body?.available === false) {
-        if (body?.code === "EXCHANGES_RUNTIME_DISABLED") {
-          setAvailable(false);
-        } else {
-          setError(
-            typeof body?.error === "string"
-              ? body.error
-              : "Chargement impossible.",
-          );
-        }
+        setError(
+          typeof body?.error === "string"
+            ? body.error
+            : "Chargement impossible.",
+        );
         setLoading(false);
         setLoadingMore(false);
         return;

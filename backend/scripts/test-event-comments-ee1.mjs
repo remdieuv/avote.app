@@ -514,9 +514,6 @@ function seedBase() {
 }
 
 async function run() {
-  // Runtime exchanges activé pour les tests unitaires isolés (verrou prod par défaut).
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
-
   // ——— Architecture et migrations ———
   await test("schéma Prisma : enums + modèles EventComment*", () => {
     assert.match(schema, /enum EventExchangesMode/);
@@ -617,14 +614,19 @@ async function run() {
     assert.equal(comments.CONTRIBUTION_RULES_LEGALLY_EFFECTIVE, false);
   });
 
-  await test("verrou runtime anti-activation prématurée", () => {
-    const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-    delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-    assert.equal(comments.isExchangesRuntimeEnabled(), false);
-    assert.equal(comments.assertExchangesRuntimeEnabled().code, "EXCHANGES_RUNTIME_DISABLED");
-    process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
-    assert.equal(comments.isExchangesRuntimeEnabled(), true);
-    process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev || "true";
+  await test("EE.6 — plus de verrou global AVOTE_EE1_EXCHANGES_ENABLED", () => {
+    assert.doesNotMatch(libSrc, /AVOTE_EE1_EXCHANGES_ENABLED/);
+    assert.doesNotMatch(routesSrc, /AVOTE_EE1_EXCHANGES_ENABLED/);
+    assert.equal(typeof comments.isExchangesRuntimeEnabled, "undefined");
+    assert.equal(typeof comments.assertExchangesRuntimeEnabled, "undefined");
+    const mapped = comments.mapExchangesOrgaSettingsResponse({
+      exchangesGeneralMode: "OFF",
+      exchangesJournalMode: "OFF",
+      exchangesRequirePremoderation: false,
+      miniSiteShowLatestExchanges: false,
+    });
+    assert.equal(mapped.available, true);
+    assert.equal(mapped.settings.exchangesGeneralMode, "OFF");
   });
 
   // ——— Publication et identité ———

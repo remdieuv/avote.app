@@ -505,8 +505,7 @@ model Event {
   miniSiteTabAbout   Boolean @default(false)
   /**
    * EE.2 — Accueil : bloc facultatif « Derniers échanges » (max 3).
-   * Défaut OFF. Pas d’UI config orga dans EE.2 (EE.4).
-   * Visible uniquement si le verrou runtime + échanges généraux OPEN|CLOSED.
+   * Défaut OFF. Config orga EE.4+. Visible si échanges généraux OPEN|CLOSED.
    */
   miniSiteShowLatestExchanges Boolean @default(false)
   /**

@@ -28,7 +28,6 @@ export default function AdminInternalModerationPage() {
         }
         const isAvail = avail.body?.available === true;
         setAvailable(isAvail);
-        // Continuité dossiers : compteurs / retention même si verrou OFF.
         const [cRes, rRes] = await Promise.all([
           fetchModerationCounters(),
           fetchRetentionSimulation(),
@@ -56,13 +55,6 @@ export default function AdminInternalModerationPage() {
         <p style={{ margin: "0.35rem 0 0", color: "#64748b", fontSize: "0.9rem" }}>
           Intervention plateforme sur signalements, contenus sensibles, suspensions et recours.
           La modération courante reste à la charge des organisateurs.
-          {available === false ? (
-            <>
-              {" "}
-              Verrou échanges OFF : les interfaces publiques/orga restent masquées, mais le
-              traitement des dossiers existants et des obligations RGPD reste possible.
-            </>
-          ) : null}
         </p>
       </div>
       {error ? <p style={{ margin: 0, color: "#b91c1c" }}>{error}</p> : null}

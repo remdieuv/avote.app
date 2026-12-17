@@ -263,7 +263,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
   const [livePreviewOpen, setLivePreviewOpen] = useState(
     () => liveAdminPreviewDefault(LIVE_ADMIN_DEFAULT_SECTION),
   );
-  /** EE.4 — verrou runtime : section Échanges masquée si false. */
+  /** EE.4 / EE.6 — section Échanges si settings API available. */
   const [exchangesAdminAvailable, setExchangesAdminAvailable] = useState(false);
   const [exchangesSettings, setExchangesSettings] = useState(
     /** @type {Record<string, unknown> | null} */ (null),

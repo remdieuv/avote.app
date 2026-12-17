@@ -2,7 +2,7 @@
  * EE.2 — capacités publiques échanges + flag Accueil + injection onglet.
  * Exécution : node backend/scripts/test-exchanges-ee2-minisite.mjs
  *
- * Tests avec verrou ON = environnement isolé (mutation process.env locale).
+ * EE.6 — modes événementiels seuls (plus de verrou global).
  */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const {
-  isExchangesRuntimeEnabled,
   mapMiniSiteExchangesPublic,
   withExchangesMiniSiteTab,
 } = require("../lib/eventComments.js");
@@ -52,25 +51,7 @@ await test("schéma + migration additive miniSiteShowLatestExchanges", () => {
   assert.doesNotMatch(migration, /DROP COLUMN|DELETE FROM/i);
 });
 
-await test("verrou OFF : aucune capacité publique exposée", () => {
-  const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  assert.equal(isExchangesRuntimeEnabled(), false);
-  const caps = mapMiniSiteExchangesPublic({
-    exchangesGeneralMode: "OPEN",
-    exchangesJournalMode: "OPEN",
-    miniSiteShowLatestExchanges: true,
-  });
-  assert.equal(caps, null);
-  if (prev === undefined) delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  else process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev;
-});
-
-await test("verrou ON isolé : capacités effectives + homeLatest", () => {
-  const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
-  assert.equal(isExchangesRuntimeEnabled(), true);
-
+await test("EE.6 — modes OFF : capacités sans onglet public", () => {
   const off = mapMiniSiteExchangesPublic({
     exchangesGeneralMode: "OFF",
     exchangesJournalMode: "OFF",
@@ -80,7 +61,9 @@ await test("verrou ON isolé : capacités effectives + homeLatest", () => {
   assert.equal(off?.general, null);
   assert.equal(off?.journal, null);
   assert.equal(off?.homeLatest, false);
+});
 
+await test("capacités effectives OPEN/CLOSED + homeLatest", () => {
   const open = mapMiniSiteExchangesPublic({
     exchangesGeneralMode: "OPEN",
     exchangesJournalMode: "CLOSED",
@@ -96,9 +79,6 @@ await test("verrou ON isolé : capacités effectives + homeLatest", () => {
     miniSiteShowLatestExchanges: false,
   });
   assert.equal(homeOff?.homeLatest, false);
-
-  if (prev === undefined) delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  else process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev;
 });
 
 await test("onglet Échanges après Journal / avant À propos", () => {
@@ -162,8 +142,6 @@ await test("listRootComments expose variant latest (sans pin)", () => {
 });
 
 await test("capacités : pas de nom de variable d’env dans le JSON public", () => {
-  const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
   const caps = mapMiniSiteExchangesPublic({
     exchangesGeneralMode: "OPEN",
     exchangesJournalMode: "OPEN",
@@ -173,8 +151,8 @@ await test("capacités : pas de nom de variable d’env dans le JSON public", ()
   assert.doesNotMatch(json, /AVOTE_EE1_EXCHANGES_ENABLED/);
   assert.doesNotMatch(json, /runtime/i);
   assert.doesNotMatch(json, /verrou/i);
-  if (prev === undefined) delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  else process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev;
+  const lib = readFileSync(join(root, "lib/eventComments.js"), "utf8");
+  assert.doesNotMatch(lib, /AVOTE_EE1_EXCHANGES_ENABLED/);
 });
 
 if (failed > 0) {

@@ -1,12 +1,10 @@
 /**
  * EE.5 — Administration AVOTE, modération globale et préparation RGPD.
  * Réutilise EventComment* / User.contributionsSuspendedAt — pas de 2e système.
- * Verrou AVOTE_EE1_EXCHANGES_ENABLED : pas d’UI/menu/API publiques inutiles si OFF.
+ * EE.6 — plus de verrou global : modes événementiels + droits admin.
  */
 const crypto = require("crypto");
 const {
-  isExchangesRuntimeEnabled,
-  assertExchangesRuntimeEnabled,
   isAdminExchangesRestrictionActive,
   moderateCommentStatus,
   setPlatformContributionsSuspended,
@@ -122,18 +120,15 @@ function mapAdminRestrictionPublic(event) {
 }
 
 /**
- * Disponibilité rubrique Modération.
- * - available : verrou runtime (UI publique / orga).
- * - dossierContinuity : toujours true — traitement des dossiers existants
- *   (signalements, recours, RGPD) reste possible même si verrou OFF.
- * @param {NodeJS.ProcessEnv} [env]
+ * Disponibilité rubrique Modération (EE.6 — toujours disponible selon droits admin).
+ * - available : true (plus de verrou global).
+ * - dossierContinuity / showModerationNav : traitement dossiers + nav.
  */
-function mapModerationAdminAvailability(env = process.env) {
-  const available = isExchangesRuntimeEnabled(env);
+function mapModerationAdminAvailability() {
   return {
-    available,
+    available: true,
     dossierContinuity: true,
-    /** Nav super-admin : visible pour continuité dossiers même si verrou OFF. */
+    /** Nav super-admin : toujours visible pour les admins plateforme. */
     showModerationNav: true,
   };
 }
@@ -892,9 +887,6 @@ async function liftEventExchangesAdminRestriction(prisma, opts) {
  * }} opts
  */
 async function submitIllicitContentReport(prisma, opts) {
-  const runtime = assertExchangesRuntimeEnabled();
-  if (!runtime.ok) return runtime;
-
   // Honeypot : accepter silencieusement sans créer de dossier réel exploitable.
   if (String(opts.honeypot || "").trim()) {
     return {

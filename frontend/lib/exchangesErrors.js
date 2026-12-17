@@ -15,7 +15,6 @@ const CODE_MESSAGES = {
     "Vos contributions sont temporairement suspendues. Les autres usages d’AVOTE restent disponibles.",
   EVENT_COMMENT_BLOCKED:
     "Vous ne pouvez pas commenter sur cet événement pour le moment.",
-  EXCHANGES_RUNTIME_DISABLED: "Les échanges ne sont pas disponibles.",
   EXCHANGES_OFF: "Les échanges ne sont pas activés sur cet événement.",
   EXCHANGES_CLOSED: "Les échanges sont fermés.",
   EXCHANGES_NOT_OPEN: "La discussion n’est pas ouverte à la contribution.",

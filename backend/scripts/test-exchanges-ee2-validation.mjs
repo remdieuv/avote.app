@@ -1,5 +1,5 @@
 /**
- * EE.2 — validation complémentaire (teaser Accueil sans pin, commentsClosed, verrou).
+ * EE.2 — validation complémentaire (teaser Accueil sans pin, commentsClosed). EE.6 sans verrou.
  * DB mémoire (comme EE.1) + asserts routes/schema. Pas de prod.
  *
  * Exécution : node backend/scripts/test-exchanges-ee2-validation.mjs
@@ -267,7 +267,6 @@ function addReply(s, parentId, opts = {}) {
 }
 
 async function run() {
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
 
   await test("schema + migration Accueil flag défaut false", () => {
     assert.match(
@@ -465,9 +464,7 @@ async function run() {
     assert.equal(write.code, "EXCHANGES_CLOSED");
   });
 
-  await test("verrou OFF : listRootComments refuse", async () => {
-    const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-    delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
+  await test("EE.6 — listRootComments sans verrou global", async () => {
     const s = seed();
     addRoot(s, { body: "x" });
     const listed = await comments.listRootComments(s.api, {
@@ -475,9 +472,12 @@ async function run() {
       context: "EVENT",
       variant: "latest",
     });
-    assert.equal(listed.ok, false);
-    assert.equal(listed.code, "EXCHANGES_RUNTIME_DISABLED");
-    process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev || "true";
+    assert.equal(listed.ok, true);
+    assert.ok(Array.isArray(listed.items));
+    assert.doesNotMatch(
+      fs.readFileSync(path.join(root, "lib/eventComments.js"), "utf8"),
+      /AVOTE_EE1_EXCHANGES_ENABLED/,
+    );
   });
 
   await test("HTTP-sim : décision variant latest (contrat route)", () => {

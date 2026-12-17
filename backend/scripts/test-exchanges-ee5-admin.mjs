@@ -492,19 +492,13 @@ await test("migrations EE.5 additive présentes", () => {
   assert.doesNotMatch(mig2000, /DROP TABLE|DELETE FROM/i);
 });
 
-await test("verrou OFF — availability false + continuité dossiers", () => {
-  const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  const off = admin.mapModerationAdminAvailability();
-  assert.equal(off.available, false);
-  assert.equal(off.dossierContinuity, true);
-  assert.equal(off.showModerationNav, true);
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
-  const on = admin.mapModerationAdminAvailability();
-  assert.equal(on.available, true);
-  assert.equal(on.dossierContinuity, true);
-  if (prev === undefined) delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  else process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev;
+await test("EE.6 — availability admin toujours true + continuité dossiers", () => {
+  const avail = admin.mapModerationAdminAvailability();
+  assert.equal(avail.available, true);
+  assert.equal(avail.dossierContinuity, true);
+  assert.equal(avail.showModerationNav, true);
+  assert.doesNotMatch(adminSrc, /AVOTE_EE1_EXCHANGES_ENABLED/);
+  assert.doesNotMatch(libSrc, /AVOTE_EE1_EXCHANGES_ENABLED/);
 });
 
 await test("routes internes + public illicit + recours + deletion", () => {
@@ -517,8 +511,8 @@ await test("routes internes + public illicit + recours + deletion", () => {
   assert.match(routesSrc, /exchanges-deletion-execute/);
   assert.match(routesSrc, /recordOrganizerRestrictiveDecision/);
   assert.match(routesSrc, /requireAdmin/);
-  assert.match(routesSrc, /EXCHANGES_RUNTIME_DISABLED/);
-  assert.match(routesSrc, /Continuité dossiers/);
+  assert.doesNotMatch(routesSrc, /EXCHANGES_RUNTIME_DISABLED/);
+  assert.doesNotMatch(routesSrc, /AVOTE_EE1_EXCHANGES_ENABLED/);
 });
 
 await test("NONE | CLOSED | OFF + max restrictif orga/admin", () => {
@@ -594,7 +588,6 @@ await test("isolation votes / voterSessionId", () => {
 });
 
 // ——— Unitaire mémoire ———
-process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
 process.env.MAIL_ALLOW_LOG = "1";
 
 await test("compteurs plateforme distinguent signalements / commentaires", async () => {
@@ -969,19 +962,16 @@ await test("recours : refus tiers + listMyDecisions", async () => {
   assert.equal(mine.decisions[0].id, dec.decision.id);
 });
 
-await test("illicite refusé si verrou OFF", async () => {
-  const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
+await test("EE.6 — illicite accepté sans verrou global", async () => {
   const prisma = createMemoryPrisma({});
   const r = await admin.submitIllicitContentReport(prisma, {
     contentLocator: "https://example/x",
     explanation: "Contenu potentiellement illicite détaillé ici.",
     declareGoodFaith: true,
   });
-  assert.equal(r.ok, false);
-  assert.equal(r.code, "EXCHANGES_RUNTIME_DISABLED");
-  if (prev === undefined) delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  else process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev;
+  assert.equal(r.ok, true);
+  assert.ok(r.reference);
+  assert.doesNotMatch(adminSrc, /assertExchangesRuntimeEnabled|isExchangesRuntimeEnabled/);
 });
 
 if (failed) {

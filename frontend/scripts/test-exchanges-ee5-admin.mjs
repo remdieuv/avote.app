@@ -25,7 +25,7 @@ function test(name, fn) {
   }
 }
 
-test("shell : nav Modération avec continuité dossiers si verrou OFF", () => {
+test("shell : nav Modération (disponibilité admin EE.6)", () => {
   const src = read("components/internal-admin/InternalAdminShell.jsx");
   assert.match(src, /fetchModerationAvailability/);
   assert.match(src, /showModerationNav/);

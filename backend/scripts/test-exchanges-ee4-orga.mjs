@@ -559,27 +559,22 @@ function seedBase() {
   };
 }
 
-await test("verrou OFF → mapExchangesOrgaSettingsResponse available false", () => {
-  const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
+await test("EE.6 — orga settings always available (même modes OFF)", () => {
   const s = seedBase();
-  const mapped = comments.mapExchangesOrgaSettingsResponse(s.event);
-  assert.deepEqual(mapped, { available: false });
-  if (prev === undefined) delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  else process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev;
-});
+  s.event.exchangesGeneralMode = "OFF";
+  s.event.exchangesJournalMode = "OFF";
+  const off = comments.mapExchangesOrgaSettingsResponse(s.event);
+  assert.equal(off.available, true);
+  assert.equal(off.settings.exchangesGeneralMode, "OFF");
 
-await test("verrou ON → settings incluent teaser Accueil", () => {
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
-  const s = seedBase();
-  const mapped = comments.mapExchangesOrgaSettingsResponse(s.event);
+  const s2 = seedBase();
+  const mapped = comments.mapExchangesOrgaSettingsResponse(s2.event);
   assert.equal(mapped.available, true);
   assert.equal(mapped.settings.miniSiteShowLatestExchanges, false);
   assert.equal(mapped.settings.exchangesGeneralMode, "OPEN");
 });
 
 await test("update settings teaser + modes", async () => {
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
   const s = seedBase();
   const upd = await comments.updateExchangesSettings(s.api, {
     eventId: s.eventId,
@@ -595,22 +590,20 @@ await test("update settings teaser + modes", async () => {
   assert.equal(upd.settings.exchangesRequirePremoderation, true);
 });
 
-await test("verrou OFF bloque activation settings", async () => {
-  const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
+await test("EE.6 — activation settings sans verrou global", async () => {
   const s = seedBase();
-  const denied = await comments.updateExchangesSettings(s.api, {
+  s.event.exchangesGeneralMode = "OFF";
+  const ok = await comments.updateExchangesSettings(s.api, {
     eventId: s.eventId,
     actorUserId: s.orgUserId,
     exchangesGeneralMode: "OPEN",
   });
-  assert.equal(denied.ok, false);
-  assert.equal(denied.code, "EXCHANGES_RUNTIME_DISABLED");
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev || "true";
+  assert.equal(ok.ok, true);
+  assert.equal(ok.settings.exchangesGeneralMode, "OPEN");
+  assert.doesNotMatch(libSrc, /AVOTE_EE1_EXCHANGES_ENABLED/);
 });
 
 await test("compteurs dédupliqués signalés", async () => {
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
   const s = seedBase();
   const counters = await comments.getModerationCounters(s.api, {
     eventId: s.eventId,
@@ -623,7 +616,6 @@ await test("compteurs dédupliqués signalés", async () => {
 });
 
 await test("listModerationComments filtres + recherche", async () => {
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
   const s = seedBase();
   const all = await comments.listModerationComments(s.api, {
     eventId: s.eventId,
@@ -662,7 +654,6 @@ await test("listModerationComments filtres + recherche", async () => {
 });
 
 await test("approve / reject / hide / restore transitions", async () => {
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
   const s = seedBase();
   const approved = await comments.moderateCommentStatus(s.api, {
     commentId: "c_pend",
@@ -691,7 +682,6 @@ await test("approve / reject / hide / restore transitions", async () => {
 });
 
 await test("signalements orga sans identité déclarant + review", async () => {
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
   const s = seedBase();
   const listed = await comments.listCommentReportsForOrga(s.api, {
     eventId: s.eventId,
@@ -713,7 +703,6 @@ await test("signalements orga sans identité déclarant + review", async () => {
 });
 
 await test("block / unblock event-scoped", async () => {
-  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
   const s = seedBase();
   const blocked = await comments.blockUserOnEvent(s.api, {
     eventId: s.eventId,
@@ -737,7 +726,7 @@ await test("block / unblock event-scoped", async () => {
   assert.equal(unblocked.ok, true);
 });
 
-await test("routes EE.4 présentes + verrou orga", () => {
+await test("routes EE.4 présentes (orga config/modération)", () => {
   assert.match(routesSrc, /comments\/moderation\/counters/);
   assert.match(routesSrc, /comment-reports\/:reportId\/review/);
   assert.match(routesSrc, /comments\/official/);

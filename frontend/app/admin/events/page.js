@@ -166,7 +166,7 @@ function AdminEventsPageInner() {
   const [saveTemplateModal, setSaveTemplateModal] = useState(null);
   const [saveTemplateBusy, setSaveTemplateBusy] = useState(false);
   const [saveTemplateError, setSaveTemplateError] = useState("");
-  /** EE.4 — un seul check verrou pour toute la liste (zéro UI si OFF). */
+  /** EE.4 / EE.6 — disponibilité settings échanges (contrat API available). */
   const [exchangesAdminAvailable, setExchangesAdminAvailable] = useState(false);
   const skipUrlWriteRef = useRef(true);
   const lastWrittenHrefRef = useRef(

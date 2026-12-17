@@ -107,7 +107,8 @@ export function parseLandingAdminSection(raw, opts = {}) {
 }
 
 /**
- * Sections visibles orga — masque « Échanges » si verrou runtime OFF.
+ * Sections visibles orga — « Échanges » si l’API settings est disponible.
+ * EE.6 : plus de verrou global ; available reste le contrat API orga.
  * @param {boolean} exchangesAvailable
  */
 export function landingAdminSectionsForOrga(exchangesAvailable) {

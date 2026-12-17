@@ -40,20 +40,6 @@ const CURRENT_CONTRIBUTION_RULES_VERSION = "ee1-v1-draft";
 /** false tant que le texte juridique n’est pas validé (EE.3+). */
 const CONTRIBUTION_RULES_LEGALLY_EFFECTIVE = false;
 
-/**
- * Verrou global anti-activation / exploitation publique prématurée.
- * Défaut OFF (env absent ou autre que true/1/yes).
- * Tests isolés : AVOTE_EE1_EXCHANGES_ENABLED=true
- * Absence d’UI ≠ protection : sans ce flag, OPEN en base reste inexploitable
- * publiquement et l’API orga ne peut pas activer OPEN/CLOSED.
- */
-function isExchangesRuntimeEnabled(env = process.env) {
-  const v = String(env.AVOTE_EE1_EXCHANGES_ENABLED || "")
-    .trim()
-    .toLowerCase();
-  return v === "1" || v === "true" || v === "yes";
-}
-
 const EXCHANGES_MODES = Object.freeze(["OFF", "OPEN", "CLOSED"]);
 const COMMENT_CONTEXTS = Object.freeze(["EVENT", "ARTICLE", "PHOTO"]);
 const COMMENT_STATUSES = Object.freeze([
@@ -934,8 +920,6 @@ function rootThreadWhere(target) {
  * }} opts
  */
 async function listRootComments(prisma, opts) {
-  const runtime = assertExchangesRuntimeEnabled();
-  if (!runtime.ok) return runtime;
   const variant = String(opts.variant || "default").toLowerCase() === "latest"
     ? "latest"
     : "default";
@@ -1090,8 +1074,6 @@ function commentModerationInclude() {
  * }} opts
  */
 async function listReplies(prisma, opts) {
-  const runtime = assertExchangesRuntimeEnabled();
-  if (!runtime.ok) return runtime;
   const limit = parsePageLimit(opts.limit, REPLY_PAGE_DEFAULT, REPLY_PAGE_MAX);
   const cursor = decodeCommentCursor(opts.cursor);
   /** @type {any} */
@@ -1155,9 +1137,6 @@ async function createComment(prisma, opts) {
       error: "Requête invalide.",
     };
   }
-
-  const runtime = assertExchangesRuntimeEnabled();
-  if (!runtime.ok) return runtime;
 
   const now = opts.now instanceof Date ? opts.now : new Date();
   const parentId = opts.parentId ? String(opts.parentId).trim() : null;
@@ -1333,21 +1312,6 @@ async function createComment(prisma, opts) {
 }
 
 /**
- * Verrou runtime : sans AVOTE_EE1_EXCHANGES_ENABLED, pas d’exploitation publique
- * ni d’activation OPEN/CLOSED (défaut sûr avant EE.2/EE.3/EE.4).
- */
-function assertExchangesRuntimeEnabled() {
-  if (isExchangesRuntimeEnabled()) return { ok: true };
-  return {
-    ok: false,
-    status: 403,
-    code: "EXCHANGES_RUNTIME_DISABLED",
-    error:
-      "Les échanges événementiels ne sont pas encore activables publiquement.",
-  };
-}
-
-/**
  * Modification auteur.
  * @param {import("@prisma/client").PrismaClient} prisma
  * @param {{
@@ -1359,9 +1323,6 @@ function assertExchangesRuntimeEnabled() {
  * }} opts
  */
 async function editComment(prisma, opts) {
-  const runtime = assertExchangesRuntimeEnabled();
-  if (!runtime.ok) return runtime;
-
   const now = opts.now instanceof Date ? opts.now : new Date();
   const commentId = String(opts.commentId || "").trim();
   const userId = String(opts.user?.id || "").trim();
@@ -2081,24 +2042,6 @@ async function updateExchangesSettings(prisma, opts) {
       error: "Aucun paramètre à mettre à jour.",
     };
   }
-  // Anti-activation prématurée : sans runtime flag, seul le maintien/retour OFF
-  // (et prémod=false, teaser=false) est autorisé — l’API orga ne contourne pas le verrou.
-  if (!isExchangesRuntimeEnabled()) {
-    const activating =
-      (data.exchangesGeneralMode && data.exchangesGeneralMode !== "OFF") ||
-      (data.exchangesJournalMode && data.exchangesJournalMode !== "OFF") ||
-      data.exchangesRequirePremoderation === true ||
-      data.miniSiteShowLatestExchanges === true;
-    if (activating) {
-      return {
-        ok: false,
-        status: 403,
-        code: "EXCHANGES_RUNTIME_DISABLED",
-        error:
-          "Activation des échanges bloquée tant que AVOTE_EE1_EXCHANGES_ENABLED n’est pas activé (verrou anti-activation prématurée).",
-      };
-    }
-  }
   const updated = await prisma.event.update({
     where: { id: opts.eventId },
     data,
@@ -2202,15 +2145,10 @@ function mapExchangesSettingsPublic(event) {
 }
 
 /**
- * Payload orga settings + disponibilité runtime (sans nommer la variable d’env).
- * Verrou OFF → available:false, pas de settings (zéro UI orga).
+ * Payload orga settings — toujours disponible (config/modération même si modes OFF).
  * @param {any} event
- * @param {NodeJS.ProcessEnv} [env]
  */
-function mapExchangesOrgaSettingsResponse(event, env = process.env) {
-  if (!isExchangesRuntimeEnabled(env)) {
-    return { available: false };
-  }
+function mapExchangesOrgaSettingsResponse(event) {
   return {
     available: true,
     settings: mapExchangesSettingsPublic(event),
@@ -2218,23 +2156,19 @@ function mapExchangesOrgaSettingsResponse(event, env = process.env) {
 }
 
 /**
- * Capacités publiques effectives pour le mini-site (EE.2).
- * Ne révèle jamais le nom de variable d’environnement ni un message technique
- * de verrou. Si runtime OFF → null (le landing omet le champ `exchanges`).
+ * Capacités publiques effectives pour le mini-site (EE.2 / EE.6).
+ * Référence : modes OPEN/CLOSED/OFF de l’événement (et restriction admin).
  *
  * @param {any} event
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {null | {
+ * @returns {{
  *   available: true;
  *   general: null | { status: 'open' | 'closed' };
  *   journal: null | { status: 'open' | 'closed' };
  *   homeLatest: boolean;
  * }}
  */
-function mapMiniSiteExchangesPublic(event, env = process.env) {
-  if (!isExchangesRuntimeEnabled(env)) return null;
-
-  // Modes effectifs (restriction admin → CLOSED si base ≠ OFF).
+function mapMiniSiteExchangesPublic(event) {
+  // Modes effectifs (restriction admin → CLOSED/OFF selon mode admin).
   const generalMode = resolveExchangesModeForContext(event, "EVENT");
   const journalMode = resolveExchangesModeForContext(event, "ARTICLE");
   const generalVisible = generalMode === "OPEN" || generalMode === "CLOSED";
@@ -2347,9 +2281,6 @@ async function getModerationCounters(prisma, opts) {
  * }} opts
  */
 async function listModerationComments(prisma, opts) {
-  const runtime = assertExchangesRuntimeEnabled();
-  if (!runtime.ok) return runtime;
-
   const eventId = String(opts.eventId || "");
   const limit = parsePageLimit(opts.limit, COMMENT_PAGE_DEFAULT, COMMENT_PAGE_MAX);
   const cursor = decodeCommentCursor(opts.cursor);
@@ -2454,8 +2385,6 @@ async function listModerationComments(prisma, opts) {
  * @param {{ eventId: string }} opts
  */
 async function listEventCommentBlocks(prisma, opts) {
-  const runtime = assertExchangesRuntimeEnabled();
-  if (!runtime.ok) return runtime;
   const rows = await prisma.eventCommentBlock.findMany({
     where: { eventId: opts.eventId, liftedAt: null },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -2492,8 +2421,6 @@ async function listEventCommentBlocks(prisma, opts) {
  * @param {{ eventId: string; commentId: string }} opts
  */
 async function listCommentReportsForOrga(prisma, opts) {
-  const runtime = assertExchangesRuntimeEnabled();
-  if (!runtime.ok) return runtime;
   const comment = await prisma.eventComment.findUnique({
     where: { id: opts.commentId },
     select: { id: true, eventId: true },
@@ -2548,8 +2475,6 @@ async function listCommentReportsForOrga(prisma, opts) {
  * }} opts
  */
 async function reviewCommentReport(prisma, opts) {
-  const runtime = assertExchangesRuntimeEnabled();
-  if (!runtime.ok) return runtime;
   const next = String(opts.status || "").toUpperCase();
   if (next !== "REVIEWED" && next !== "DISMISSED") {
     return {
@@ -2653,8 +2578,6 @@ module.exports = {
   STATUS_TRANSITIONS,
   MODERATION_ACTIONS,
   EE1_ISOLATION,
-  isExchangesRuntimeEnabled,
-  assertExchangesRuntimeEnabled,
   lockUserRowForCommentAbuse,
   unicodeLength,
   normalizeCommentBody,
