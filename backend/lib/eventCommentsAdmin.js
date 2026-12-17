@@ -104,11 +104,13 @@ function mapAdminRestrictionPublic(event) {
     Boolean(event?.exchangesAdminRestrictedAt) &&
     !event?.exchangesAdminRestrictionLiftedAt;
   if (!active && !event?.exchangesAdminRestrictedAt) {
-    return { active: false };
+    return { active: false, mode: null };
   }
+  const modeRaw = String(event?.exchangesAdminRestrictionMode || "CLOSED").toUpperCase();
   return {
     active,
     scope: event?.exchangesAdminRestrictionScope || null,
+    mode: active ? (modeRaw === "OFF" ? "OFF" : "CLOSED") : null,
     reason: active ? event?.exchangesAdminRestrictionReason || null : null,
     restrictedAt: event?.exchangesAdminRestrictedAt
       ? new Date(event.exchangesAdminRestrictedAt).toISOString()
@@ -120,14 +122,20 @@ function mapAdminRestrictionPublic(event) {
 }
 
 /**
- * Disponibilité rubrique Modération (verrou runtime).
+ * Disponibilité rubrique Modération.
+ * - available : verrou runtime (UI publique / orga).
+ * - dossierContinuity : toujours true — traitement des dossiers existants
+ *   (signalements, recours, RGPD) reste possible même si verrou OFF.
  * @param {NodeJS.ProcessEnv} [env]
  */
 function mapModerationAdminAvailability(env = process.env) {
-  if (!isExchangesRuntimeEnabled(env)) {
-    return { available: false };
-  }
-  return { available: true };
+  const available = isExchangesRuntimeEnabled(env);
+  return {
+    available,
+    dossierContinuity: true,
+    /** Nav super-admin : visible pour continuité dossiers même si verrou OFF. */
+    showModerationNav: true,
+  };
 }
 
 /**
@@ -660,6 +668,7 @@ async function listSuspendedContributionUsers(prisma, opts = {}) {
  *   eventId: string;
  *   actorUserId: string;
  *   scope: string;
+ *   mode?: 'CLOSED'|'OFF';
  *   reason: string;
  *   notifyOrganizer?: boolean;
  * }} opts
@@ -674,6 +683,16 @@ async function setEventExchangesAdminRestriction(prisma, opts) {
       error: "Périmètre de restriction invalide.",
     };
   }
+  const modeRaw = String(opts.mode || "CLOSED").toUpperCase();
+  if (modeRaw !== "CLOSED" && modeRaw !== "OFF") {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_MODE",
+      error: "Mode de restriction invalide (CLOSED ou OFF).",
+    };
+  }
+  const mode = modeRaw;
   const reason = String(opts.reason || "").trim();
   if (!reason) {
     return {
@@ -703,6 +722,7 @@ async function setEventExchangesAdminRestriction(prisma, opts) {
     data: {
       exchangesAdminRestrictedAt: now,
       exchangesAdminRestrictionScope: scope,
+      exchangesAdminRestrictionMode: mode,
       exchangesAdminRestrictionReason: reason.slice(0, 2000),
       exchangesAdminRestrictedByUserId: opts.actorUserId,
       exchangesAdminRestrictionLiftedAt: null,
@@ -713,6 +733,7 @@ async function setEventExchangesAdminRestriction(prisma, opts) {
       exchangesJournalMode: true,
       exchangesAdminRestrictedAt: true,
       exchangesAdminRestrictionScope: true,
+      exchangesAdminRestrictionMode: true,
       exchangesAdminRestrictionReason: true,
       exchangesAdminRestrictionLiftedAt: true,
     },
@@ -725,6 +746,7 @@ async function setEventExchangesAdminRestriction(prisma, opts) {
     reason,
     meta: {
       scope,
+      mode,
       preservedGeneralMode: event.exchangesGeneralMode,
       preservedJournalMode: event.exchangesJournalMode,
     },
@@ -739,7 +761,7 @@ async function setEventExchangesAdminRestriction(prisma, opts) {
     subjectUserId: event.userId,
     nature: "ADMIN_RESTRICT_EXCHANGES",
     reason,
-    scope,
+    scope: `${scope}:${mode}`,
   });
 
   let communication = null;
@@ -779,6 +801,7 @@ async function liftEventExchangesAdminRestriction(prisma, opts) {
       exchangesAdminRestrictedAt: true,
       exchangesAdminRestrictionLiftedAt: true,
       exchangesAdminRestrictionScope: true,
+      exchangesAdminRestrictionMode: true,
     },
   });
   if (!event) {
@@ -803,6 +826,7 @@ async function liftEventExchangesAdminRestriction(prisma, opts) {
       exchangesJournalMode: true,
       exchangesAdminRestrictedAt: true,
       exchangesAdminRestrictionScope: true,
+      exchangesAdminRestrictionMode: true,
       exchangesAdminRestrictionReason: true,
       exchangesAdminRestrictionLiftedAt: true,
     },
@@ -1617,7 +1641,7 @@ async function listModerationAppeals(prisma, opts = {}) {
 }
 
 /**
- * Traitement recours — n’auto-restaure rien.
+ * Traitement recours — n’auto-restaure rien sauf applyRemediation explicite.
  * @param {import("@prisma/client").PrismaClient} prisma
  * @param {{
  *   appealId: string;
@@ -1625,6 +1649,7 @@ async function listModerationAppeals(prisma, opts = {}) {
  *   status: string;
  *   finalDecisionNote: string;
  *   notify?: boolean;
+ *   applyRemediation?: boolean;
  * }} opts
  */
 async function reviewModerationAppeal(prisma, opts) {
@@ -1661,6 +1686,15 @@ async function reviewModerationAppeal(prisma, opts) {
     },
   });
 
+  /** @type {object | null} */
+  let remediation = null;
+  if (next === "OVERTURNED" && opts.applyRemediation === true && appeal.decision) {
+    remediation = await applyAppealRemediation(prisma, {
+      decision: appeal.decision,
+      actorUserId: opts.actorUserId,
+    });
+  }
+
   // Historique préservé : nouvelle décision liée, sans effacer l’ancienne.
   const decision = await createModerationDecision(prisma, {
     authority: "PLATFORM",
@@ -1676,6 +1710,8 @@ async function reviewModerationAppeal(prisma, opts) {
       previousDecisionId: appeal.decisionId,
       previousDecisionReference: appeal.decision?.reference,
       autoRestore: false,
+      applyRemediation: Boolean(opts.applyRemediation),
+      remediation,
     },
   });
 
@@ -1686,7 +1722,12 @@ async function reviewModerationAppeal(prisma, opts) {
       actorUserId: opts.actorUserId,
       action: PLATFORM_MOD_ACTIONS.APPEAL_DECIDE,
       reason: note || next,
-      meta: { appealId: appeal.id, status: next, autoRestore: false },
+      meta: {
+        appealId: appeal.id,
+        status: next,
+        autoRestore: false,
+        applyRemediation: Boolean(opts.applyRemediation),
+      },
     });
   }
 
@@ -1704,8 +1745,129 @@ async function reviewModerationAppeal(prisma, opts) {
     appeal: mapAppealJson(updated),
     decision: decision.ok ? decision.decision : null,
     communication,
-    note: "Aucune restauration automatique de commentaire ni levée automatique de suspension.",
+    remediation,
+    note: opts.applyRemediation
+      ? "Infirmation enregistrée ; remediation explicite tentée si autorisée."
+      : "Aucune restauration automatique de commentaire ni levée automatique de suspension.",
   };
+}
+
+/**
+ * Exécution explicite d’une infirmation (jamais implicite).
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{ decision: any; actorUserId: string }} opts
+ */
+async function applyAppealRemediation(prisma, opts) {
+  const d = opts.decision;
+  const nature = String(d.nature || "");
+  /** @type {Record<string, unknown>} */
+  const out = { nature, applied: [] };
+
+  if (nature === "SUSPEND_CONTRIBUTIONS" && d.subjectUserId) {
+    const r = await setPlatformContributionsSuspended(prisma, {
+      userId: d.subjectUserId,
+      actorUserId: opts.actorUserId,
+      suspend: false,
+    });
+    out.applied.push({ type: "UNSUSPEND", ok: r.ok });
+  }
+
+  if (
+    (nature === "HIDE" || nature === "DELETE" || nature === "REJECT") &&
+    d.commentId &&
+    d.eventId
+  ) {
+    const r = await moderateCommentStatus(prisma, {
+      commentId: d.commentId,
+      eventId: d.eventId,
+      actorUserId: opts.actorUserId,
+      action: "RESTORE",
+      reason: "Remediation explicite suite à recours infirmé",
+      isPlatformAdmin: true,
+    });
+    out.applied.push({ type: "RESTORE_COMMENT", ok: r.ok, code: r.code || null });
+  }
+
+  if (nature === "ADMIN_RESTRICT_EXCHANGES" && d.eventId) {
+    const r = await liftEventExchangesAdminRestriction(prisma, {
+      eventId: d.eventId,
+      actorUserId: opts.actorUserId,
+      reason: "Remediation explicite suite à recours infirmé",
+      notifyOrganizer: false,
+    });
+    out.applied.push({ type: "LIFT_ADMIN_RESTRICTION", ok: r.ok });
+  }
+
+  if (nature === "EVENT_COMMENT_BLOCK" && d.eventId && d.subjectUserId) {
+    const {
+      unblockUserOnEvent,
+    } = require("./eventComments");
+    const r = await unblockUserOnEvent(prisma, {
+      eventId: d.eventId,
+      userId: d.subjectUserId,
+      actorUserId: opts.actorUserId,
+    });
+    out.applied.push({ type: "UNBLOCK_EVENT", ok: Boolean(r.ok !== false) });
+  }
+
+  return out;
+}
+
+/**
+ * Décision organisateur (EE.4) → ModerationDecision + communication optionnelle.
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{
+ *   actorUserId: string;
+ *   eventId: string;
+ *   commentId?: string | null;
+ *   subjectUserId?: string | null;
+ *   nature: string;
+ *   reason?: string | null;
+ *   targetType?: string;
+ *   targetId?: string;
+ *   notify?: boolean;
+ * }} opts
+ */
+async function recordOrganizerRestrictiveDecision(prisma, opts) {
+  const reason =
+    String(opts.reason || "").trim() ||
+    `Décision de modération organisateur (${opts.nature})`;
+  const decision = await createModerationDecision(prisma, {
+    authority: "ORGANIZER",
+    actorUserId: opts.actorUserId,
+    targetType: opts.targetType || "COMMENT",
+    targetId: opts.targetId || opts.commentId || opts.eventId,
+    eventId: opts.eventId,
+    commentId: opts.commentId || null,
+    subjectUserId: opts.subjectUserId || null,
+    nature: opts.nature,
+    reason,
+    foundationNote:
+      "Décision organisateur — fondement juridique définitif non affirmé (règles provisoires).",
+  });
+  let communication = null;
+  if (opts.notify !== false && decision.ok && opts.subjectUserId) {
+    communication = await communicateDecision(prisma, {
+      decisionId: decision.decision.id,
+      templateKey: `orga_${String(opts.nature).toLowerCase()}`,
+      recipientUserId: opts.subjectUserId,
+    });
+  }
+  return { decision: decision.ok ? decision.decision : null, communication };
+}
+
+/**
+ * Décisions concernant l’utilisateur connecté (pour dépôt de recours).
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{ userId: string }} opts
+ */
+async function listMyModerationDecisions(prisma, opts) {
+  const rows = await prisma.moderationDecision.findMany({
+    where: { subjectUserId: String(opts.userId || "") },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+  return { ok: true, decisions: rows.map(mapDecisionJson) };
 }
 
 /**
@@ -1762,11 +1924,21 @@ async function simulateRetentionPurge(prisma, opts = {}) {
   };
 }
 
+/** Phrase obligatoire pour toute exécution destructive (placeholders). */
+const EXCHANGES_DELETION_CONFIRM_PHRASE = "appliquer placeholders echanges";
+
 /**
- * Prépare le traitement échanges d’une suppression de compte (manuel).
+ * Prépare / exécute le traitement échanges d’une suppression de compte (manuel).
  * dryRun=true par défaut — aucune écriture.
+ * Exécution destructive : requireAdmin + confirmPhrase exacte + dryRun:false.
+ * Ne supprime pas le compte ; ne touche pas aux votes ; préserve réponses tiers.
  * @param {import("@prisma/client").PrismaClient} prisma
- * @param {{ userId: string; dryRun?: boolean; actorUserId?: string }} opts
+ * @param {{
+ *   userId: string;
+ *   dryRun?: boolean;
+ *   actorUserId?: string;
+ *   confirmPhrase?: string;
+ * }} opts
  */
 async function prepareAccountExchangesDeletion(prisma, opts) {
   const userId = String(opts.userId || "").trim();
@@ -1793,6 +1965,8 @@ async function prepareAccountExchangesDeletion(prisma, opts) {
     preserveThirdPartyReplies: true,
     clearPublicIdentity: true,
     dryRun,
+    integratedWithAccountDeletionRequest: true,
+    triggeredByUserDeletionRequestAlone: false,
   };
 
   if (dryRun) {
@@ -1800,8 +1974,27 @@ async function prepareAccountExchangesDeletion(prisma, opts) {
       ok: true,
       dryRun: true,
       plan,
+      confirmPhraseRequired: EXCHANGES_DELETION_CONFIRM_PHRASE,
       note:
-        "Aucune écriture. Le traitement réel reste manuel / administratif — pas de suppression auto de compte.",
+        "Aucune écriture. Le traitement réel reste manuel / administratif — pas de suppression auto de compte. Une simple demande utilisateur ne déclenche pas cette opération.",
+    };
+  }
+
+  const phrase = String(opts.confirmPhrase || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "");
+  const expected = EXCHANGES_DELETION_CONFIRM_PHRASE.normalize("NFD").replace(
+    /\p{M}/gu,
+    "",
+  );
+  if (phrase !== expected) {
+    return {
+      ok: false,
+      status: 400,
+      code: "CONFIRM_REQUIRED",
+      error: `Exécution refusée. Saisissez exactement : « ${EXCHANGES_DELETION_CONFIRM_PHRASE} ».`,
     };
   }
 
@@ -1832,9 +2025,9 @@ async function prepareAccountExchangesDeletion(prisma, opts) {
   return {
     ok: true,
     dryRun: false,
-    plan,
+    plan: { ...plan, dryRun: false },
     processedComments: comments.length,
-    note: "Placeholders appliqués ; réponses de tiers préservées. Compte non supprimé automatiquement.",
+    note: "Placeholders appliqués ; réponses de tiers préservées. Compte non supprimé automatiquement. Aucun rapprochement avec les votes.",
   };
 }
 
@@ -1967,8 +2160,12 @@ module.exports = {
   fileModerationAppeal,
   listModerationAppeals,
   reviewModerationAppeal,
+  applyAppealRemediation,
+  recordOrganizerRestrictiveDecision,
+  listMyModerationDecisions,
   mapAppealJson,
   simulateRetentionPurge,
   prepareAccountExchangesDeletion,
+  EXCHANGES_DELETION_CONFIRM_PHRASE,
   collectExchangesPersonalData,
 };

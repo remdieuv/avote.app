@@ -461,45 +461,98 @@ function createMemoryPrisma(seed = {}) {
 }
 
 // ——— Structure ———
-await test("schema EE.5 models + enums", () => {
+await test("schema EE.5 models + enums + mode restriction", () => {
   assert.match(schemaSrc, /model EventIllicitContentReport/);
   assert.match(schemaSrc, /model ModerationDecision/);
   assert.match(schemaSrc, /model ModerationAppeal/);
   assert.match(schemaSrc, /model ModerationCommunicationLog/);
   assert.match(schemaSrc, /exchangesAdminRestrictedAt/);
+  assert.match(schemaSrc, /exchangesAdminRestrictionMode/);
+  assert.match(schemaSrc, /enum EventExchangesAdminRestrictionMode/);
   assert.match(schemaSrc, /enum IllicitContentReportStatus/);
   assert.match(schemaSrc, /enum ModerationAppealStatus/);
 });
 
-await test("verrou OFF — availability false", () => {
+await test("migrations EE.5 additive présentes", () => {
+  const mig1900 = fs.readFileSync(
+    path.join(root, "prisma/migrations/20261217190000_ee5_admin_moderation_rgpd/migration.sql"),
+    "utf8",
+  );
+  const mig2000 = fs.readFileSync(
+    path.join(
+      root,
+      "prisma/migrations/20261217200000_ee5_admin_restriction_mode/migration.sql",
+    ),
+    "utf8",
+  );
+  assert.match(mig1900, /CREATE TABLE IF NOT EXISTS "ModerationDecision"/);
+  assert.doesNotMatch(mig1900, /DROP TABLE|DELETE FROM/i);
+  assert.match(mig2000, /EventExchangesAdminRestrictionMode/);
+  assert.match(mig2000, /ADD COLUMN IF NOT EXISTS "exchangesAdminRestrictionMode"/);
+  assert.doesNotMatch(mig2000, /DROP TABLE|DELETE FROM/i);
+});
+
+await test("verrou OFF — availability false + continuité dossiers", () => {
   const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
   delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  assert.equal(admin.mapModerationAdminAvailability().available, false);
+  const off = admin.mapModerationAdminAvailability();
+  assert.equal(off.available, false);
+  assert.equal(off.dossierContinuity, true);
+  assert.equal(off.showModerationNav, true);
   process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
-  assert.equal(admin.mapModerationAdminAvailability().available, true);
+  const on = admin.mapModerationAdminAvailability();
+  assert.equal(on.available, true);
+  assert.equal(on.dossierContinuity, true);
   if (prev === undefined) delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
   else process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev;
 });
 
-await test("routes internes + public illicit + recours", () => {
+await test("routes internes + public illicit + recours + deletion", () => {
   assert.match(routesSrc, /\/internal\/moderation\/availability/);
   assert.match(routesSrc, /\/internal\/moderation\/counters/);
   assert.match(routesSrc, /\/public\/illicit-content-reports/);
   assert.match(routesSrc, /\/me\/moderation-appeals/);
+  assert.match(routesSrc, /\/me\/moderation-decisions/);
+  assert.match(routesSrc, /exchanges-deletion-preview/);
+  assert.match(routesSrc, /exchanges-deletion-execute/);
+  assert.match(routesSrc, /recordOrganizerRestrictiveDecision/);
   assert.match(routesSrc, /requireAdmin/);
   assert.match(routesSrc, /EXCHANGES_RUNTIME_DISABLED/);
+  assert.match(routesSrc, /Continuité dossiers/);
 });
 
-await test("restriction admin force CLOSED sans toucher OFF", () => {
-  const event = {
+await test("NONE | CLOSED | OFF + max restrictif orga/admin", () => {
+  const none = {
+    exchangesGeneralMode: "OPEN",
+    exchangesJournalMode: "OPEN",
+    exchangesAdminRestrictedAt: null,
+    exchangesAdminRestrictionLiftedAt: null,
+  };
+  assert.equal(comments.resolveExchangesModeForContext(none, "EVENT"), "OPEN");
+
+  const closed = {
     exchangesGeneralMode: "OPEN",
     exchangesJournalMode: "OFF",
     exchangesAdminRestrictedAt: new Date(),
     exchangesAdminRestrictionScope: "ALL",
+    exchangesAdminRestrictionMode: "CLOSED",
     exchangesAdminRestrictionLiftedAt: null,
   };
-  assert.equal(comments.resolveExchangesModeForContext(event, "EVENT"), "CLOSED");
-  assert.equal(comments.resolveExchangesModeForContext(event, "ARTICLE"), "OFF");
+  assert.equal(comments.resolveExchangesModeForContext(closed, "EVENT"), "CLOSED");
+  // Journal déjà OFF orga : max restrictif reste OFF (admin CLOSED ne « relève » pas).
+  assert.equal(comments.resolveExchangesModeForContext(closed, "ARTICLE"), "OFF");
+
+  const off = {
+    ...closed,
+    exchangesAdminRestrictionMode: "OFF",
+    exchangesJournalMode: "OPEN",
+  };
+  assert.equal(comments.resolveExchangesModeForContext(off, "EVENT"), "OFF");
+  assert.equal(comments.resolveExchangesModeForContext(off, "ARTICLE"), "OFF");
+
+  assert.equal(comments.mostRestrictiveExchangesMode("OPEN", "CLOSED"), "CLOSED");
+  assert.equal(comments.mostRestrictiveExchangesMode("CLOSED", "OFF"), "OFF");
+  assert.equal(comments.mostRestrictiveExchangesMode("OPEN", "OFF"), "OFF");
 });
 
 await test("orga settings exposent adminRestriction", () => {
@@ -594,11 +647,13 @@ await test("restriction admin + levée préserve modes orga", async () => {
     eventId: eid,
     actorUserId: actor,
     scope: "GENERAL",
+    mode: "CLOSED",
     reason: "Incident de sécurité",
     notifyOrganizer: false,
   });
   assert.equal(set.ok, true);
   assert.equal(set.preservedSettings.exchangesGeneralMode, "OPEN");
+  assert.equal(set.adminRestriction.mode, "CLOSED");
   const event = prisma._state.events[eid];
   assert.equal(
     comments.resolveExchangesModeForContext(event, "EVENT"),
@@ -610,6 +665,22 @@ await test("restriction admin + levée préserve modes orga", async () => {
     comments.resolveExchangesModeForContext(event, "EVENT"),
     "CLOSED",
   );
+  const setOff = await admin.setEventExchangesAdminRestriction(prisma, {
+    eventId: eid,
+    actorUserId: actor,
+    scope: "ALL",
+    mode: "OFF",
+    reason: "Désactivation administrative",
+    notifyOrganizer: false,
+  });
+  assert.equal(setOff.ok, true);
+  assert.equal(setOff.adminRestriction.mode, "OFF");
+  assert.equal(
+    comments.resolveExchangesModeForContext(prisma._state.events[eid], "EVENT"),
+    "OFF",
+  );
+  // Journal orga CLOSED : levée ne doit pas « activer » — reste CLOSED.
+  prisma._state.events[eid].exchangesJournalMode = "OFF";
   const lift = await admin.liftEventExchangesAdminRestriction(prisma, {
     eventId: eid,
     actorUserId: actor,
@@ -620,6 +691,64 @@ await test("restriction admin + levée préserve modes orga", async () => {
     comments.resolveExchangesModeForContext(prisma._state.events[eid], "EVENT"),
     "OPEN",
   );
+  assert.equal(
+    comments.resolveExchangesModeForContext(
+      prisma._state.events[eid],
+      "ARTICLE",
+    ),
+    "OFF",
+  );
+});
+
+await test("décision organisateur → ModerationDecision", async () => {
+  const orga = cuid("org");
+  const author = cuid("au");
+  const eid = cuid("e");
+  const cid = cuid("cm");
+  const prisma = createMemoryPrisma({
+    users: {
+      [orga]: { id: orga, email: "o@t" },
+      [author]: { id: author, email: "a@t" },
+    },
+    events: { [eid]: { id: eid, userId: orga } },
+    comments: {
+      [cid]: {
+        id: cid,
+        eventId: eid,
+        authorUserId: author,
+        status: "PUBLISHED",
+        body: "x",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    },
+  });
+  const recorded = await admin.recordOrganizerRestrictiveDecision(prisma, {
+    actorUserId: orga,
+    eventId: eid,
+    commentId: cid,
+    subjectUserId: author,
+    nature: "HIDE",
+    reason: "Hors sujet",
+    notify: false,
+  });
+  assert.ok(recorded.decision?.reference);
+  assert.equal(recorded.decision.authority, "ORGANIZER");
+  assert.equal(recorded.decision.nature, "HIDE");
+  assert.equal(recorded.decision.subjectUserId, author);
+
+  const block = await admin.recordOrganizerRestrictiveDecision(prisma, {
+    actorUserId: orga,
+    eventId: eid,
+    subjectUserId: author,
+    nature: "EVENT_COMMENT_BLOCK",
+    reason: "Abus",
+    targetType: "USER_EVENT_BLOCK",
+    targetId: author,
+    notify: false,
+  });
+  assert.ok(block.decision?.reference);
+  assert.equal(block.decision.nature, "EVENT_COMMENT_BLOCK");
 });
 
 await test("signalement illicite sans compte + honeypot + ack", async () => {
@@ -751,7 +880,7 @@ await test("simulation retention non destructive", async () => {
   assert.equal(sim.hypotheses.rejectedCommentsDays, 30);
 });
 
-await test("préparation suppression compte dry-run", async () => {
+await test("préparation suppression compte dry-run + confirmPhrase", async () => {
   const uid = cuid("u");
   const eid = cuid("e");
   const cid = cuid("cm");
@@ -781,8 +910,63 @@ await test("préparation suppression compte dry-run", async () => {
   });
   assert.equal(preview.ok, true);
   assert.equal(preview.dryRun, true);
+  assert.equal(preview.plan.triggeredByUserDeletionRequestAlone, false);
   assert.equal(prisma._state.commentsDb[cid].status, "PUBLISHED");
   assert.equal(prisma._state.commentsDb[cid].body, "hello");
+
+  const refused = await admin.prepareAccountExchangesDeletion(prisma, {
+    userId: uid,
+    dryRun: false,
+    confirmPhrase: "mauvaise phrase",
+  });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, "CONFIRM_REQUIRED");
+  assert.equal(prisma._state.commentsDb[cid].status, "PUBLISHED");
+
+  const applied = await admin.prepareAccountExchangesDeletion(prisma, {
+    userId: uid,
+    dryRun: false,
+    confirmPhrase: admin.EXCHANGES_DELETION_CONFIRM_PHRASE,
+  });
+  assert.equal(applied.ok, true);
+  assert.equal(applied.dryRun, false);
+  assert.equal(prisma._state.commentsDb[cid].status, "DELETED");
+  assert.equal(prisma._state.commentsDb[cid].body, "");
+  assert.equal(prisma._state.users[uid].publicDisplayName, null);
+});
+
+await test("recours : refus tiers + listMyDecisions", async () => {
+  const subject = cuid("s");
+  const stranger = cuid("x");
+  const actor = cuid("adm");
+  const prisma = createMemoryPrisma({
+    users: {
+      [subject]: { id: subject, email: "s@t" },
+      [stranger]: { id: stranger, email: "x@t" },
+      [actor]: { id: actor, email: "a@t" },
+    },
+  });
+  const dec = await admin.createModerationDecision(prisma, {
+    authority: "PLATFORM",
+    actorUserId: actor,
+    targetType: "USER_CONTRIBUTIONS",
+    targetId: subject,
+    subjectUserId: subject,
+    nature: "SUSPEND_CONTRIBUTIONS",
+    reason: "Test",
+  });
+  const forbidden = await admin.fileModerationAppeal(prisma, {
+    decisionId: dec.decision.id,
+    appellantUserId: stranger,
+    motive: "Je tente un recours sur un dossier tiers",
+  });
+  assert.equal(forbidden.ok, false);
+  assert.equal(forbidden.code, "FORBIDDEN");
+
+  const mine = await admin.listMyModerationDecisions(prisma, { userId: subject });
+  assert.equal(mine.ok, true);
+  assert.equal(mine.decisions.length, 1);
+  assert.equal(mine.decisions[0].id, dec.decision.id);
 });
 
 await test("illicite refusé si verrou OFF", async () => {

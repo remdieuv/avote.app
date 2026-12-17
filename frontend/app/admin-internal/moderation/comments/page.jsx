@@ -28,11 +28,12 @@ export default function AdminModerationCommentsPage() {
   const load = useCallback(async () => {
     setError(null);
     const avail = await fetchModerationAvailability();
-    if (!avail.res.ok || avail.body?.available !== true) {
+    if (!avail.res.ok) {
+      setError(avail.body?.error || "Accès refusé");
       setAvailable(false);
       return;
     }
-    setAvailable(true);
+    setAvailable(avail.body?.available === true);
     const { res, body } = await fetchModerationComments({
       page,
       limit: 20,
@@ -80,9 +81,6 @@ export default function AdminModerationCommentsPage() {
     }
   }
 
-  if (available === false) {
-    return <EmptyState text="Modération indisponible (verrou échanges OFF)." />;
-  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>

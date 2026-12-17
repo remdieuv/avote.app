@@ -497,12 +497,15 @@ function buildAccountDeletionRequestStaffEmail(summary) {
     `Pseudo public modifié le (UTC) : ${summary.publicDisplayNameUpdatedAt || "—"}`,
     `Événements : ${Number(summary.eventsCount) || 0}`,
     `Profils organisateurs : ${Number(summary.organizerProfilesCount) || 0}`,
+    `Commentaires échanges (EE.5) : ${Number(summary.eventCommentsCount) || 0}`,
     `Activations non consommées : ${Number(summary.unusedActivations) || 0}`,
     `Créée le (UTC) : ${summary.createdAt || ""}`,
     `Note utilisateur : ${summary.note || "—"}`,
     "",
     "Conserver les factures / obligations légales. Ne pas supprimer automatiquement.",
     "Traiter aussi l’identité publique (publicDisplayName) lors de la suppression manuelle.",
+    "EE.5 — prévisualiser les placeholders échanges via POST /internal/moderation/users/:userId/exchanges-deletion-preview (dry-run).",
+    "Exécution destructive uniquement via /exchanges-deletion-execute + phrase de confirmation (jamais auto).",
   ];
   const text = lines.join("\n");
   const html = `<p><strong>Demande de suppression de compte</strong> (traitement manuel — aucune suppression automatique).</p>
@@ -513,10 +516,11 @@ function buildAccountDeletionRequestStaffEmail(summary) {
 <li>Pseudo public : ${escapeHtml(String(summary.publicDisplayName || "—"))}</li>
 <li>Événements : ${Number(summary.eventsCount) || 0}</li>
 <li>Profils organisateurs : ${Number(summary.organizerProfilesCount) || 0}</li>
+<li>Commentaires échanges (EE.5) : ${Number(summary.eventCommentsCount) || 0}</li>
 <li>Activations non consommées : ${Number(summary.unusedActivations) || 0}</li>
 <li>Note : ${escapeHtml(summary.note || "—")}</li>
 </ul>
-<p style="color:#64748b;font-size:14px">Conserver les factures / obligations légales. Traiter aussi l’identité publique (publicDisplayName).</p>
+<p style="color:#64748b;font-size:14px">Conserver les factures / obligations légales. Traiter aussi l’identité publique (publicDisplayName). EE.5 : preview dry-run exchanges-deletion-preview ; exécution destructive protégée (confirmPhrase), jamais auto.</p>
 ${avoteFooterHtml()}`;
   return { to: "contact@avote.app", subject, text, html };
 }

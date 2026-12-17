@@ -106,7 +106,7 @@ export async function unsuspendContributions(userId, payload = {}) {
 
 /**
  * @param {string} eventId
- * @param {{ scope: string; reason: string; notify?: boolean }} payload
+ * @param {{ scope: string; mode?: 'CLOSED'|'OFF'; reason: string; notify?: boolean }} payload
  */
 export async function restrictEventExchanges(eventId, payload) {
   return modFetch(
@@ -180,7 +180,7 @@ export async function fetchAppeals(query = {}) {
 
 /**
  * @param {string} appealId
- * @param {{ status: string; finalDecisionNote: string; notify?: boolean }} payload
+ * @param {{ status: string; finalDecisionNote: string; notify?: boolean; applyRemediation?: boolean }} payload
  */
 export async function reviewAppeal(appealId, payload) {
   return modFetch(

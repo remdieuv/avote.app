@@ -210,6 +210,23 @@ function isCommentContext(ctx) {
   return COMMENT_CONTEXTS.includes(String(ctx || ""));
 }
 
+/** Rang de restrictivité : OFF > CLOSED > OPEN. */
+const EXCHANGES_MODE_RANK = Object.freeze({ OFF: 0, CLOSED: 1, OPEN: 2 });
+
+/**
+ * Condition la plus restrictive entre deux modes.
+ * @param {string} a
+ * @param {string} b
+ * @returns {'OFF'|'CLOSED'|'OPEN'}
+ */
+function mostRestrictiveExchangesMode(a, b) {
+  const ma = String(a || "OFF").toUpperCase();
+  const mb = String(b || "OFF").toUpperCase();
+  const ra = EXCHANGES_MODE_RANK[ma] ?? 0;
+  const rb = EXCHANGES_MODE_RANK[mb] ?? 0;
+  return ra <= rb ? /** @type {'OFF'|'CLOSED'|'OPEN'} */ (ma) : /** @type {'OFF'|'CLOSED'|'OPEN'} */ (mb);
+}
+
 /**
  * EE.5 — restriction administrative prioritaire active pour un contexte.
  * Distincte de la préférence orga (exchanges*Mode) qui est conservée.
@@ -233,7 +250,8 @@ function isAdminExchangesRestrictionActive(event, context) {
 
 /**
  * Mode d’échanges applicable au contexte.
- * EE.5 : si restriction admin active, OPEN → CLOSED (OFF reste OFF).
+ * EE.5 : restriction admin NONE (absente) | CLOSED | OFF.
+ * Applique systématiquement le max restrictif entre config orga et restriction AVOTE.
  * L’orga ne peut pas annuler cette surcharge via exchanges*Mode.
  * @param {{
  *   exchangesGeneralMode?: string;
@@ -241,6 +259,7 @@ function isAdminExchangesRestrictionActive(event, context) {
  *   exchangesAdminRestrictedAt?: Date | string | null;
  *   exchangesAdminRestrictionLiftedAt?: Date | string | null;
  *   exchangesAdminRestrictionScope?: string | null;
+ *   exchangesAdminRestrictionMode?: string | null;
  * }} event
  * @param {'EVENT'|'ARTICLE'|'PHOTO'} context
  */
@@ -249,11 +268,12 @@ function resolveExchangesModeForContext(event, context) {
     context === "EVENT"
       ? String(event?.exchangesGeneralMode || "OFF")
       : String(event?.exchangesJournalMode || "OFF");
-  if (isAdminExchangesRestrictionActive(event, context)) {
-    if (base === "OFF") return "OFF";
-    return "CLOSED";
+  if (!isAdminExchangesRestrictionActive(event, context)) {
+    return base;
   }
-  return base;
+  const adminModeRaw = String(event?.exchangesAdminRestrictionMode || "CLOSED").toUpperCase();
+  const adminMode = adminModeRaw === "OFF" ? "OFF" : "CLOSED";
+  return mostRestrictiveExchangesMode(base, adminMode);
 }
 
 /**
@@ -2090,6 +2110,7 @@ async function updateExchangesSettings(prisma, opts) {
       miniSiteShowLatestExchanges: true,
       exchangesAdminRestrictedAt: true,
       exchangesAdminRestrictionScope: true,
+      exchangesAdminRestrictionMode: true,
       exchangesAdminRestrictionReason: true,
       exchangesAdminRestrictionLiftedAt: true,
     },
@@ -2166,12 +2187,17 @@ function mapExchangesSettingsPublic(event) {
       ? {
           active: true,
           scope: event?.exchangesAdminRestrictionScope || null,
+          mode:
+            String(event?.exchangesAdminRestrictionMode || "CLOSED").toUpperCase() ===
+            "OFF"
+              ? "OFF"
+              : "CLOSED",
           reason: event?.exchangesAdminRestrictionReason || null,
           restrictedAt: event?.exchangesAdminRestrictedAt
             ? new Date(event.exchangesAdminRestrictedAt).toISOString()
             : null,
         }
-      : { active: false },
+      : { active: false, mode: null },
   };
 }
 
@@ -2635,6 +2661,8 @@ module.exports = {
   escapePlainText,
   isExchangesMode,
   isCommentContext,
+  EXCHANGES_MODE_RANK,
+  mostRestrictiveExchangesMode,
   isAdminExchangesRestrictionActive,
   resolveExchangesModeForContext,
   canTransitionStatus,

@@ -52,6 +52,7 @@ const EVENT_COMMENT_SELECT = Object.freeze({
   miniSiteShowLatestExchanges: true,
   exchangesAdminRestrictedAt: true,
   exchangesAdminRestrictionScope: true,
+  exchangesAdminRestrictionMode: true,
   exchangesAdminRestrictionReason: true,
   exchangesAdminRestrictionLiftedAt: true,
 });
@@ -851,6 +852,29 @@ function registerEventCommentRoutes(app, deps) {
             code: result.code,
           });
         }
+        // EE.5 — actions restrictives orga → ModerationDecision réelle.
+        let organizerDecision = null;
+        if (["REJECT", "HIDE", "DELETE"].includes(action)) {
+          const commentRow = await prisma.eventComment.findUnique({
+            where: { id: String(req.params.commentId || "") },
+            select: { id: true, authorUserId: true },
+          });
+          const recorded = await adminMod.recordOrganizerRestrictiveDecision(
+            prisma,
+            {
+              actorUserId: req.userId,
+              eventId: loaded.event.id,
+              commentId: commentRow?.id || null,
+              subjectUserId: commentRow?.authorUserId || null,
+              nature: action,
+              reason: req.body?.reason,
+              notify: req.body?.notify !== false,
+            },
+          );
+          organizerDecision = recorded.decision;
+          result.organizerDecision = organizerDecision;
+          result.communication = recorded.communication;
+        }
         return res.json(result);
       } catch (e) {
         console.error(`moderation ${action}`, e);
@@ -1049,9 +1073,10 @@ function registerEventCommentRoutes(app, deps) {
             available: false,
           });
         }
+        const blockedUserId = String(req.body?.userId || "");
         const result = await blockUserOnEvent(prisma, {
           eventId: loaded.event.id,
-          userId: String(req.body?.userId || ""),
+          userId: blockedUserId,
           actorUserId: req.userId,
           reason: req.body?.reason,
         });
@@ -1061,10 +1086,31 @@ function registerEventCommentRoutes(app, deps) {
             code: result.code,
           });
         }
+        let organizerDecision = null;
+        let communication = null;
+        if (!result.alreadyBlocked) {
+          const recorded = await adminMod.recordOrganizerRestrictiveDecision(
+            prisma,
+            {
+              actorUserId: req.userId,
+              eventId: loaded.event.id,
+              subjectUserId: blockedUserId,
+              nature: "EVENT_COMMENT_BLOCK",
+              reason: req.body?.reason,
+              targetType: "USER_EVENT_BLOCK",
+              targetId: blockedUserId,
+              notify: req.body?.notify !== false,
+            },
+          );
+          organizerDecision = recorded.decision;
+          communication = recorded.communication;
+        }
         return res.status(201).json({
           ok: true,
           blockId: result.block?.id,
           alreadyBlocked: Boolean(result.alreadyBlocked),
+          organizerDecision,
+          communication,
         });
       } catch (e) {
         console.error("POST comment-blocks", e);
@@ -1340,18 +1386,8 @@ function registerEventCommentRoutes(app, deps) {
   );
 
   // ——— EE.5 — Modération plateforme (rubrique admin-internal) ———
-  function requireExchangesRuntimeForModerationUi(req, res) {
-    const availability = adminMod.mapModerationAdminAvailability();
-    if (!availability.available) {
-      res.status(403).json({
-        error: "Rubrique Modération indisponible (verrou échanges OFF).",
-        code: "EXCHANGES_RUNTIME_DISABLED",
-        available: false,
-      });
-      return false;
-    }
-    return true;
-  }
+  // Continuité dossiers/RGPD : routes admin ci-dessous restent accessibles
+  // même si AVOTE_EE1_EXCHANGES_ENABLED est OFF (requireAdmin seul).
 
   app.get(
     "/internal/moderation/availability",
@@ -1368,9 +1404,13 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (_req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(_req, res)) return;
         const counters = await adminMod.getPlatformModerationCounters(prisma);
-        return res.json({ ok: true, available: true, counters });
+        const availability = adminMod.mapModerationAdminAvailability();
+        return res.json({
+          ok: true,
+          ...availability,
+          counters,
+        });
       } catch (e) {
         console.error("GET internal/moderation/counters", e);
         return res.status(500).json({ error: "Erreur serveur." });
@@ -1384,7 +1424,6 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const result = await adminMod.listPlatformComments(prisma, {
           eventId: req.query.eventId,
           organizerUserId: req.query.organizerUserId,
@@ -1413,7 +1452,6 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const action = String(req.params.action || "").toUpperCase();
         const body = req.body ?? {};
         const result = await adminMod.platformModerateComment(prisma, {
@@ -1443,7 +1481,6 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const result = await adminMod.listPlatformOrdinaryReports(prisma, {
           status: req.query.status,
           page: req.query.page,
@@ -1463,7 +1500,6 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const result = await adminMod.listSuspendedContributionUsers(prisma, {
           page: req.query.page,
           limit: req.query.limit,
@@ -1482,12 +1518,12 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const body = req.body ?? {};
         const result = await adminMod.setEventExchangesAdminRestriction(prisma, {
           eventId: String(req.params.eventId || ""),
           actorUserId: req.userId,
           scope: body.scope,
+          mode: body.mode,
           reason: body.reason,
           notifyOrganizer: body.notify !== false,
         });
@@ -1511,7 +1547,6 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const body = req.body ?? {};
         const result = await adminMod.liftEventExchangesAdminRestriction(prisma, {
           eventId: String(req.params.eventId || ""),
@@ -1539,7 +1574,6 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const result = await adminMod.listIllicitContentReports(prisma, {
           status: req.query.status,
           page: req.query.page,
@@ -1559,7 +1593,6 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const result = await adminMod.getIllicitContentReport(prisma, {
           reportId: String(req.params.reportId || ""),
           actorUserId: req.userId,
@@ -1584,7 +1617,6 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const body = req.body ?? {};
         const result = await adminMod.updateIllicitContentReport(prisma, {
           reportId: String(req.params.reportId || ""),
@@ -1613,7 +1645,6 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const result = await adminMod.listModerationAppeals(prisma, {
           status: req.query.status,
           page: req.query.page,
@@ -1633,7 +1664,6 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        if (!requireExchangesRuntimeForModerationUi(req, res)) return;
         const body = req.body ?? {};
         const result = await adminMod.reviewModerationAppeal(prisma, {
           appealId: String(req.params.appealId || ""),
@@ -1641,6 +1671,7 @@ function registerEventCommentRoutes(app, deps) {
           status: body.status,
           finalDecisionNote: body.finalDecisionNote,
           notify: body.notify !== false,
+          applyRemediation: body.applyRemediation === true,
         });
         if (!result.ok) {
           return res.status(result.status || 400).json({
@@ -1692,6 +1723,34 @@ function registerEventCommentRoutes(app, deps) {
         return res.json(result);
       } catch (e) {
         console.error("POST exchanges-deletion-preview", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  // Exécution destructive protégée (confirmPhrase + requireAdmin) — jamais auto.
+  app.post(
+    "/internal/moderation/users/:userId/exchanges-deletion-execute",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await adminMod.prepareAccountExchangesDeletion(prisma, {
+          userId: String(req.params.userId || ""),
+          dryRun: false,
+          actorUserId: req.userId,
+          confirmPhrase: body.confirmPhrase,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST exchanges-deletion-execute", e);
         return res.status(500).json({ error: "Erreur serveur." });
       }
     },
@@ -1773,6 +1832,18 @@ function registerEventCommentRoutes(app, deps) {
       });
     } catch (e) {
       console.error("GET me/moderation-appeals", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/me/moderation-decisions", requireAuth, async (req, res) => {
+    try {
+      const result = await adminMod.listMyModerationDecisions(prisma, {
+        userId: req.userId,
+      });
+      return res.json(result);
+    } catch (e) {
+      console.error("GET me/moderation-decisions", e);
       return res.status(500).json({ error: "Erreur serveur." });
     }
   });

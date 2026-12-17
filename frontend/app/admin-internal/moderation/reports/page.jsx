@@ -19,11 +19,11 @@ export default function AdminModerationReportsPage() {
     (async () => {
       const avail = await fetchModerationAvailability();
       if (cancelled) return;
-      if (!avail.res.ok || avail.body?.available !== true) {
+      if (!avail.res.ok) {
         setAvailable(false);
         return;
       }
-      setAvailable(true);
+      setAvailable(avail.body?.available === true);
       const { res, body } = await fetchOrdinaryReports({ status, limit: 50 });
       if (cancelled) return;
       if (!res.ok) {
@@ -37,9 +37,6 @@ export default function AdminModerationReportsPage() {
     };
   }, [status]);
 
-  if (available === false) {
-    return <EmptyState text="Modération indisponible (verrou échanges OFF)." />;
-  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>

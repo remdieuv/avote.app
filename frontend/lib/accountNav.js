@@ -71,6 +71,13 @@ export const ACCOUNT_NAV_ITEMS = Object.freeze([
     iconId: "personalData",
   },
   {
+    id: "moderation-appeals",
+    href: "/admin/account/recours",
+    label: "Recours de modération",
+    match: "prefix",
+    iconId: "security",
+  },
+  {
     id: "help",
     href: "/aide",
     label: "Aide et assistance",
@@ -119,6 +126,11 @@ export const ACCOUNT_HEADER_MENU_ITEMS = Object.freeze([
     href: "/admin/account/donnees",
     label: "Mes données personnelles",
     iconId: "personalData",
+  },
+  {
+    href: "/admin/account/recours",
+    label: "Recours de modération",
+    iconId: "security",
   },
   {
     href: "/aide",

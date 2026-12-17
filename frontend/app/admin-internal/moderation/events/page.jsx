@@ -14,6 +14,7 @@ export default function AdminEventRestrictionsPage() {
   const [available, setAvailable] = useState(/** @type {boolean | null} */ (null));
   const [eventId, setEventId] = useState("");
   const [scope, setScope] = useState("ALL");
+  const [mode, setMode] = useState("CLOSED");
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState(/** @type {string | null} */ (null));
   const [error, setError] = useState(/** @type {string | null} */ (null));
@@ -43,6 +44,7 @@ export default function AdminEventRestrictionsPage() {
     try {
       const { res, body } = await restrictEventExchanges(eventId.trim(), {
         scope,
+        mode,
         reason,
         notify: true,
       });
@@ -51,7 +53,7 @@ export default function AdminEventRestrictionsPage() {
         return;
       }
       setMessage(
-        `Restriction active (${body.adminRestriction?.scope}). Préférences orga conservées : general=${body.preservedSettings?.exchangesGeneralMode}, journal=${body.preservedSettings?.exchangesJournalMode}.`,
+        `Restriction active (${body.adminRestriction?.scope} / ${body.adminRestriction?.mode || mode}). Préférences orga conservées : general=${body.preservedSettings?.exchangesGeneralMode}, journal=${body.preservedSettings?.exchangesJournalMode}.`,
       );
     } catch (e) {
       setError(e?.message || "Erreur");
@@ -88,9 +90,6 @@ export default function AdminEventRestrictionsPage() {
     }
   }
 
-  if (available === false) {
-    return <EmptyState text="Modération indisponible (verrou échanges OFF)." />;
-  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem", maxWidth: "560px" }}>
@@ -118,6 +117,17 @@ export default function AdminEventRestrictionsPage() {
           <option value="JOURNAL">JOURNAL</option>
         </select>
       </label>
+      <label style={label}>
+        Mode de restriction
+        <select value={mode} onChange={(e) => setMode(e.target.value)} style={input}>
+          <option value="CLOSED">CLOSED — lecture seule</option>
+          <option value="OFF">OFF — invisible / inaccessible publiquement</option>
+        </select>
+      </label>
+      <p style={{ margin: 0, fontSize: "0.8rem", color: "#64748b" }}>
+        Aucune restriction = ne pas appeler Restreindre (état NONE). Le mode effectif est toujours
+        le plus restrictif entre config organisateur et restriction AVOTE.
+      </p>
       <label style={label}>
         Motif
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} style={input} />

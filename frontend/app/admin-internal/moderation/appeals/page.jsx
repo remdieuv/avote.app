@@ -14,15 +14,17 @@ export default function AdminAppealsPage() {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [note, setNote] = useState("");
+  const [applyRemediation, setApplyRemediation] = useState(false);
   const [busyId, setBusyId] = useState(/** @type {string | null} */ (null));
 
   async function load() {
     const avail = await fetchModerationAvailability();
-    if (!avail.res.ok || avail.body?.available !== true) {
+    if (!avail.res.ok) {
+      setError(avail.body?.error || "Accès refusé");
       setAvailable(false);
       return;
     }
-    setAvailable(true);
+    setAvailable(avail.body?.available === true);
     const { res, body } = await fetchAppeals({ limit: 50 });
     if (!res.ok) {
       setError(body?.error || `Erreur ${res.status}`);
@@ -48,6 +50,7 @@ export default function AdminAppealsPage() {
         status,
         finalDecisionNote: note,
         notify: true,
+        applyRemediation: status === "OVERTURNED" ? applyRemediation : false,
       });
       if (!res.ok) {
         setError(body?.error || `Erreur ${res.status}`);
@@ -62,9 +65,6 @@ export default function AdminAppealsPage() {
     }
   }
 
-  if (available === false) {
-    return <EmptyState text="Modération indisponible (verrou échanges OFF)." />;
-  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
@@ -87,6 +87,14 @@ export default function AdminAppealsPage() {
           rows={3}
           style={{ display: "block", width: "100%", maxWidth: "560px", marginTop: "0.25rem", padding: "0.45rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
         />
+      </label>
+      <label style={{ fontSize: "0.82rem", display: "inline-flex", gap: "0.4rem", alignItems: "center", color: "#475569" }}>
+        <input
+          type="checkbox"
+          checked={applyRemediation}
+          onChange={(e) => setApplyRemediation(e.target.checked)}
+        />
+        Si infirmation (OVERTURNED) : exécuter explicitement la remediation (restauration / unsuspend / levée) — jamais automatique
       </label>
       <TableWrap>
         {rows.length === 0 ? (

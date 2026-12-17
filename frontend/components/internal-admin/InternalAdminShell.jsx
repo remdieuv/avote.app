@@ -21,8 +21,8 @@ export function InternalAdminShell({ children }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState(null);
-  /** EE.5 — menu Modération uniquement si verrou échanges ON (pas d’appel UI inutile si OFF). */
-  const [moderationAvailable, setModerationAvailable] = useState(false);
+  /** EE.5 — nav Modération : continuité dossiers même si verrou OFF. */
+  const [showModerationNav, setShowModerationNav] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,10 +54,16 @@ export function InternalAdminShell({ children }) {
         try {
           const avail = await fetchModerationAvailability();
           if (!cancelled) {
-            setModerationAvailable(avail.res.ok && avail.body?.available === true);
+            // Continuité dossiers/RGPD : showModerationNav reste true même si available=false.
+            setShowModerationNav(
+              avail.res.ok &&
+                (avail.body?.showModerationNav === true ||
+                  avail.body?.dossierContinuity === true ||
+                  avail.body?.available === true),
+            );
           }
         } catch {
-          if (!cancelled) setModerationAvailable(false);
+          if (!cancelled) setShowModerationNav(false);
         }
       } catch {
         if (!cancelled) router.replace(`/login?next=${encodeURIComponent(path)}`);
@@ -70,12 +76,12 @@ export function InternalAdminShell({ children }) {
   }, [router]);
 
   const nav = useMemo(() => {
-    if (!moderationAvailable) return BASE_NAV;
+    if (!showModerationNav) return BASE_NAV;
     return [
       ...BASE_NAV,
       { href: "/admin-internal/moderation", label: "Modération" },
     ];
-  }, [moderationAvailable]);
+  }, [showModerationNav]);
 
   const activeHref = useMemo(() => {
     const exact = nav.find((x) => x.href === pathname);

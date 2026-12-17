@@ -169,6 +169,16 @@ enum EventExchangesAdminRestrictionScope {
   ALL
 }
 
+/**
+ * EE.5 — intensité d’une restriction administrative active.
+ * CLOSED = lecture seule ; OFF = invisible / inaccessible publiquement.
+ * Absence de restriction = champs null (équivalent NONE).
+ */
+enum EventExchangesAdminRestrictionMode {
+  CLOSED
+  OFF
+}
+
 /** EE.5 — cycle de traitement d’un signalement de contenu potentiellement illicite. */
 enum IllicitContentReportStatus {
   RECEIVED
@@ -572,6 +582,8 @@ model Event {
    */
   exchangesAdminRestrictedAt          DateTime?
   exchangesAdminRestrictionScope      EventExchangesAdminRestrictionScope?
+  /** CLOSED | OFF lorsque restriction active ; null si aucune restriction. */
+  exchangesAdminRestrictionMode       EventExchangesAdminRestrictionMode?
   exchangesAdminRestrictionReason     String?
   exchangesAdminRestrictedByUserId    String?
   exchangesAdminRestrictedBy          User?     @relation("EventExchangesAdminRestrictor", fields: [exchangesAdminRestrictedByUserId], references: [id], onDelete: SetNull)

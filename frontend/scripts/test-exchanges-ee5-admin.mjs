@@ -25,15 +25,16 @@ function test(name, fn) {
   }
 }
 
-test("shell : menu Modération conditionnel au verrou", () => {
+test("shell : nav Modération avec continuité dossiers si verrou OFF", () => {
   const src = read("components/internal-admin/InternalAdminShell.jsx");
   assert.match(src, /fetchModerationAvailability/);
-  assert.match(src, /moderationAvailable/);
+  assert.match(src, /showModerationNav/);
+  assert.match(src, /dossierContinuity/);
   assert.match(src, /admin-internal\/moderation/);
   assert.match(src, /label: "Modération"/);
 });
 
-test("pages moderation présentes", () => {
+test("pages moderation + parcours recours compte présentes", () => {
   for (const p of [
     "app/admin-internal/moderation/page.jsx",
     "app/admin-internal/moderation/comments/page.jsx",
@@ -42,11 +43,25 @@ test("pages moderation présentes", () => {
     "app/admin-internal/moderation/appeals/page.jsx",
     "app/admin-internal/moderation/suspended/page.jsx",
     "app/admin-internal/moderation/events/page.jsx",
+    "app/admin/account/recours/page.jsx",
     "app/signaler-contenu-illicite/page.jsx",
     "lib/internalModerationApi.js",
   ]) {
     assert.ok(fs.existsSync(path.join(root, p)), p);
   }
+});
+
+test("UI restrictions : modes CLOSED|OFF + recours applyRemediation", () => {
+  const events = read("app/admin-internal/moderation/events/page.jsx");
+  assert.match(events, /value=\"CLOSED\"/);
+  assert.match(events, /value=\"OFF\"/);
+  assert.match(events, /\bmode\b/);
+  const appeals = read("app/admin-internal/moderation/appeals/page.jsx");
+  assert.match(appeals, /applyRemediation/);
+  const recours = read("app/admin/account/recours/page.jsx");
+  assert.match(recours, /me\/moderation-appeals/);
+  assert.match(recours, /me\/moderation-decisions/);
+  assert.match(recours, /déclarants externes/);
 });
 
 test("formulaire illicite : honeypot + bonne foi + sans compte", () => {
