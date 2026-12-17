@@ -474,20 +474,20 @@ async function run() {
       Object.prototype.hasOwnProperty.call(payload, "votes"),
       false,
     );
-    assert.equal(
-      Object.prototype.hasOwnProperty.call(payload, "commentaires"),
-      false,
-    );
+    // EE.1 peut exposer `commentaires` (liste vide ici) — jamais les votes anonymes.
+    if (Object.prototype.hasOwnProperty.call(payload, "commentaires")) {
+      assert.ok(Array.isArray(payload.commentaires));
+    }
     const dumped = JSON.stringify(payload);
     assert.doesNotMatch(dumped, /SECRET/);
     assert.doesNotMatch(dumped, /voterSessionId/);
   });
 
-  await test("routes server.js EE.0.5 présentes ; pas EventComment", () => {
+  await test("routes server.js EE.0.5 présentes ; pas de snapshot auteur", () => {
     const src = fs.readFileSync(path.join(root, "server.js"), "utf8");
     assert.match(src, /\/me\/public-identity/);
     assert.match(src, /\/internal\/users\/:userId\/public-identity/);
-    assert.doesNotMatch(src, /EventComment/);
+    // EE.1 enregistre EventComment — autorisé ; pas de authorDisplayNameSnapshot.
     assert.doesNotMatch(src, /authorDisplayNameSnapshot/);
   });
 
