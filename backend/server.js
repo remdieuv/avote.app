@@ -25,6 +25,11 @@ const {
   mapUserProfileJson,
 } = require("./lib/userProfile");
 const {
+  mapPublicIdentityOwnerJson,
+  updatePublicDisplayName,
+  adminRectifyPublicDisplayName,
+} = require("./lib/publicIdentity");
+const {
   generateInviteCode,
   hashInviteCode,
   verifyInviteCode,
@@ -2740,6 +2745,8 @@ app.get("/auth/me", async (req, res) => {
         lastLoginAt: true,
         emailVerifiedAt: true,
         pendingEmail: true,
+        publicDisplayName: true,
+        publicDisplayNameUpdatedAt: true,
       },
     });
     if (!user) {
@@ -2798,6 +2805,10 @@ app.patch("/me/profile", requireAuth, async (req, res) => {
         photoUrl: true,
         createdAt: true,
         lastLoginAt: true,
+        emailVerifiedAt: true,
+        pendingEmail: true,
+        publicDisplayName: true,
+        publicDisplayNameUpdatedAt: true,
       },
     });
     const photoDisplayUrl = resolveUserPhotoDisplayUrl(updated.photoUrl, updated.id);
@@ -2807,6 +2818,66 @@ app.patch("/me/profile", requireAuth, async (req, res) => {
   } catch (e) {
     console.error("PATCH /me/profile", e);
     return res.status(500).json({ error: "Impossible de mettre à jour le profil." });
+  }
+});
+
+/**
+ * EE.0.5 — identité publique participant (pseudo).
+ * Distincte du profil privé ; pas de snapshot ; pas de re-verify e-mail.
+ */
+app.get("/me/public-identity", requireAuth, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: {
+        publicDisplayName: true,
+        publicDisplayNameUpdatedAt: true,
+        emailVerifiedAt: true,
+      },
+    });
+    if (!user) {
+      return res.status(401).json({ error: "Compte introuvable." });
+    }
+    return res.json({
+      identity: mapPublicIdentityOwnerJson(user),
+      emailVerified: Boolean(user.emailVerifiedAt),
+      emailVerifiedAt:
+        user.emailVerifiedAt instanceof Date
+          ? user.emailVerifiedAt.toISOString()
+          : null,
+    });
+  } catch (e) {
+    console.error("GET /me/public-identity", e);
+    return res.status(500).json({ error: "Impossible de charger l’identité publique." });
+  }
+});
+
+app.patch("/me/public-identity", requireAuth, async (req, res) => {
+  try {
+    const body = req.body ?? {};
+    const result = await updatePublicDisplayName(prisma, {
+      userId: req.userId,
+      publicDisplayName: body.publicDisplayName,
+    });
+    if (!result.ok) {
+      /** @type {Record<string, unknown>} */
+      const payload = { error: result.error, code: result.code };
+      if (result.nextPublicDisplayNameChangeAt) {
+        payload.nextPublicDisplayNameChangeAt =
+          result.nextPublicDisplayNameChangeAt;
+      }
+      return res.status(result.status || 400).json(payload);
+    }
+    return res.json({
+      ok: true,
+      unchanged: Boolean(result.unchanged),
+      identity: result.identity,
+    });
+  } catch (e) {
+    console.error("PATCH /me/public-identity", e);
+    return res
+      .status(500)
+      .json({ error: "Impossible de mettre à jour l’identité publique." });
   }
 });
 
@@ -2916,6 +2987,10 @@ app.post(
           photoUrl: true,
           createdAt: true,
           lastLoginAt: true,
+          emailVerifiedAt: true,
+          pendingEmail: true,
+          publicDisplayName: true,
+          publicDisplayNameUpdatedAt: true,
         },
       });
       if (existing?.photoUrl && existing.photoUrl !== storedRef) {
@@ -2959,6 +3034,10 @@ app.delete("/me/profile/photo", requireAuth, async (req, res) => {
         photoUrl: true,
         createdAt: true,
         lastLoginAt: true,
+        emailVerifiedAt: true,
+        pendingEmail: true,
+        publicDisplayName: true,
+        publicDisplayNameUpdatedAt: true,
       },
     });
     if (existing?.photoUrl) {
@@ -6264,6 +6343,7 @@ app.get("/internal/users", requireAuth, requireAdmin, async (_req, res) => {
         eventCredits: true,
         role: true,
         createdAt: true,
+        publicDisplayName: true,
         _count: { select: { events: true } },
       },
     });
@@ -6275,6 +6355,8 @@ app.get("/internal/users", requireAuth, requireAdmin, async (_req, res) => {
         eventCredits: Math.max(0, Number(u.eventCredits || 0)),
         createdAt: u.createdAt,
         eventCount: u._count?.events ?? 0,
+        /** EE.0.5 — lecture seule ; rectification via PATCH dédié (pas d’UI complexe). */
+        publicDisplayName: u.publicDisplayName ?? null,
       })),
     });
   } catch (e) {
@@ -6282,6 +6364,40 @@ app.get("/internal/users", requireAuth, requireAdmin, async (_req, res) => {
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
+
+/**
+ * EE.0.5 — rectification exceptionnelle du pseudo public (ADMIN / RGPD manuel).
+ * Bypass délai 30 j ; pas de contournement pour non-ADMIN.
+ */
+app.patch(
+  "/internal/users/:userId/public-identity",
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    const { userId } = req.params;
+    try {
+      const result = await adminRectifyPublicDisplayName(prisma, {
+        actorUserId: req.userId,
+        targetUserId: userId,
+        publicDisplayName: req.body?.publicDisplayName,
+      });
+      if (!result.ok) {
+        return res.status(result.status || 400).json({
+          error: result.error,
+          code: result.code,
+        });
+      }
+      return res.json({
+        ok: true,
+        unchanged: Boolean(result.unchanged),
+        identity: result.identity,
+      });
+    } catch (e) {
+      console.error("internal/users/:userId/public-identity", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
 
 app.patch(
   "/internal/users/:userId/role",

@@ -344,6 +344,12 @@ async function issueEmailChangeConfirmation(userId, newEmail, opts) {
         where: { userId, scope: "CONFIRM_EMAIL_CHANGE", usedAt: null },
         data: { usedAt: now },
       });
+      // EE.0.5 — invalide aussi les VERIFY_EMAIL ouverts : l’ancienne adresse
+      // ne doit plus pouvoir être « re-vérifiée » pendant un changement en cours.
+      await tx.emailActionToken.updateMany({
+        where: { userId, scope: "VERIFY_EMAIL", usedAt: null },
+        data: { usedAt: now },
+      });
       await tx.emailActionToken.create({
         data: {
           userId,

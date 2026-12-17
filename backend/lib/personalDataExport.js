@@ -57,6 +57,14 @@ function buildPersonalDataPayload(data) {
       provider: u.provider ?? null,
       role: u.role ?? null,
       emailVerifiedAt: iso(/** @type {any} */ (u.emailVerifiedAt)),
+      /** EE.0.5 — identité publique (pseudo) ; distincte du profil privé. */
+      publicDisplayName:
+        typeof u.publicDisplayName === "string" && u.publicDisplayName.trim()
+          ? u.publicDisplayName.trim()
+          : null,
+      publicDisplayNameUpdatedAt: iso(
+        /** @type {any} */ (u.publicDisplayNameUpdatedAt),
+      ),
       lastLoginAt: iso(/** @type {any} */ (u.lastLoginAt)),
       createdAt: iso(/** @type {any} */ (u.createdAt)),
       updatedAt: iso(/** @type {any} */ (u.updatedAt)),
@@ -279,6 +287,8 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
         provider: true,
         role: true,
         emailVerifiedAt: true,
+        publicDisplayName: true,
+        publicDisplayNameUpdatedAt: true,
         lastLoginAt: true,
         createdAt: true,
         updatedAt: true,
