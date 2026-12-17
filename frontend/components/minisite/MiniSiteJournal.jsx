@@ -1012,6 +1012,7 @@ function JournalMomentCard({
                     photoId={photoId}
                     enabled
                     accent={accent}
+                    returnPath={`/e/${encodeURIComponent(slug)}/journal`}
                     emptyLabel="Aucun commentaire pour le moment."
                   />
                 </div>

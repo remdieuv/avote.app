@@ -4,6 +4,10 @@ import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import {
+  loadExchangesReturnPath,
+  sanitizeExchangesReturnPath,
+} from "@/lib/exchangesDraft";
 
 function ConfirmEmailInner() {
   const searchParams = useSearchParams();
@@ -11,8 +15,17 @@ function ConfirmEmailInner() {
     () => String(searchParams.get("token") || "").trim(),
     [searchParams],
   );
+  const nextFromQuery = useMemo(
+    () => sanitizeExchangesReturnPath(searchParams.get("next")),
+    [searchParams],
+  );
   const [status, setStatus] = useState(/** @type {"idle"|"busy"|"ok"|"err"} */ ("idle"));
   const [message, setMessage] = useState("");
+  const [returnPath, setReturnPath] = useState(/** @type {string | null} */ (null));
+
+  useEffect(() => {
+    setReturnPath(nextFromQuery || loadExchangesReturnPath());
+  }, [nextFromQuery]);
 
   useEffect(() => {
     if (!token) {
@@ -97,6 +110,14 @@ function ConfirmEmailInner() {
         </p>
         {status === "ok" || status === "err" ? (
           <p style={{ margin: 0, fontSize: "0.9rem" }}>
+            {returnPath ? (
+              <>
+                <Link href={returnPath} style={{ color: "#0f766e", fontWeight: 700 }}>
+                  Retour à la discussion
+                </Link>
+                {" · "}
+              </>
+            ) : null}
             <Link href="/admin/account/security" style={{ color: "#5b21b6", fontWeight: 700 }}>
               Connexion et sécurité
             </Link>

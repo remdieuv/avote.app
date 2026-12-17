@@ -502,6 +502,7 @@ function ArticleDetailView({
             articleId={article.id.trim()}
             enabled
             accent={accent}
+            returnPath={`/e/${encodeURIComponent(slug)}/journal/${encodeURIComponent(String(messageId || "").trim())}`}
             emptyLabel="Aucun commentaire pour le moment."
           />
         </section>

@@ -1,10 +1,11 @@
 "use client";
 
 import { ExchangesCommentList } from "@/components/minisite/exchanges/ExchangesCommentList";
+import { ExchangesContributionPanel } from "@/components/minisite/exchanges/ExchangesContributionPanel";
 import { useExchangesComments } from "@/lib/useExchangesComments";
 
 /**
- * Discussion mutualisée EVENT | ARTICLE | PHOTO (lecture seule EE.2).
+ * Discussion mutualisée EVENT | ARTICLE | PHOTO (lecture EE.2 + contribution EE.3).
  * @param {{
  *   slug: string;
  *   context: 'EVENT' | 'ARTICLE' | 'PHOTO';
@@ -15,6 +16,7 @@ import { useExchangesComments } from "@/lib/useExchangesComments";
  *   limit?: number;
  *   emptyLabel?: string;
  *   closedLabel?: string;
+ *   returnPath?: string | null;
  * }} props
  */
 export function ExchangesDiscussion({
@@ -27,6 +29,7 @@ export function ExchangesDiscussion({
   limit = 20,
   emptyLabel,
   closedLabel,
+  returnPath = null,
 }) {
   const {
     items,
@@ -39,6 +42,9 @@ export function ExchangesDiscussion({
     hasMore,
     loadMore,
     retry,
+    refresh,
+    upsertRootComment,
+    replaceComment,
   } = useExchangesComments({
     slug,
     context,
@@ -50,22 +56,62 @@ export function ExchangesDiscussion({
 
   if (!enabled || unavailable) return null;
 
+  const canContribute = !closed && !targetClosed;
+
   return (
-    <ExchangesCommentList
-      slug={slug}
-      items={items}
-      loading={loading}
-      loadingMore={loadingMore}
-      error={error}
-      closed={closed}
-      targetClosed={targetClosed}
-      unavailable={unavailable}
-      hasMore={hasMore}
-      onLoadMore={loadMore}
-      onRetry={retry}
-      accent={accent}
-      emptyLabel={emptyLabel}
-      closedLabel={closedLabel}
-    />
+    <div data-testid="exchanges-discussion">
+      {canContribute ? (
+        <ExchangesContributionPanel
+          slug={slug}
+          context={context}
+          articleId={articleId}
+          photoId={photoId}
+          accent={accent}
+          enabled
+          mode="compose"
+          returnPath={returnPath}
+          onPublished={(comment) => {
+            if (comment && String(comment.status) === "PUBLISHED") {
+              upsertRootComment(comment);
+            } else {
+              // PENDING : confirmation UI seulement ; liste publique inchangée.
+            }
+          }}
+        />
+      ) : null}
+
+      <ExchangesCommentList
+        slug={slug}
+        context={context}
+        articleId={articleId}
+        photoId={photoId}
+        returnPath={returnPath}
+        items={items}
+        loading={loading}
+        loadingMore={loadingMore}
+        error={error}
+        closed={closed}
+        targetClosed={targetClosed}
+        unavailable={unavailable}
+        hasMore={hasMore}
+        canReply={canContribute}
+        onLoadMore={loadMore}
+        onRetry={retry}
+        onCommentChanged={(comment, action) => {
+          if (action === "reply") {
+            // Actualise le fil racine pour maj replyCount.
+            refresh();
+            return;
+          }
+          if (action === "delete" || action === "edit") {
+            if (comment) replaceComment(String(comment.id), comment);
+            else refresh();
+          }
+        }}
+        accent={accent}
+        emptyLabel={emptyLabel}
+        closedLabel={closedLabel}
+      />
+    </div>
   );
 }

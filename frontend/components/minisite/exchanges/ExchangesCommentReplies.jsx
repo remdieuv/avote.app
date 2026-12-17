@@ -9,17 +9,29 @@ import { ExchangesCommentItem } from "@/components/minisite/exchanges/ExchangesC
  * @param {{
  *   slug: string;
  *   parentId: string;
+ *   context?: 'EVENT' | 'ARTICLE' | 'PHOTO';
+ *   articleId?: string | null;
+ *   photoId?: string | null;
+ *   returnPath?: string | null;
  *   initialReplyCount?: number;
  *   accent?: string;
  *   enabled?: boolean;
+ *   canReply?: boolean;
+ *   onChanged?: (comment: any | null, action: 'edit' | 'delete' | 'reply') => void;
  * }} props
  */
 export function ExchangesCommentReplies({
   slug,
   parentId,
+  context = "EVENT",
+  articleId = null,
+  photoId = null,
+  returnPath = null,
   initialReplyCount = 0,
   accent = "#0f766e",
   enabled = true,
+  canReply = false,
+  onChanged,
 }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState(/** @type {any[]} */ ([]));
@@ -150,8 +162,20 @@ export function ExchangesCommentReplies({
                 <ExchangesCommentItem
                   comment={item}
                   slug={slug}
+                  context={context}
+                  articleId={articleId}
+                  photoId={photoId}
+                  returnPath={returnPath}
                   accent={accent}
                   isReply
+                  canReply={false}
+                  onChanged={(c, action) => {
+                    if (action === "edit" || action === "delete") {
+                      setLoaded(false);
+                      void loadPage(null, { append: false });
+                    }
+                    onChanged?.(c, action);
+                  }}
                 />
               </li>
             ))}

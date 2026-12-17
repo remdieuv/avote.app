@@ -1,6 +1,7 @@
 "use client";
 
 import { ExchangesCommentAuthor } from "@/components/minisite/exchanges/ExchangesCommentAuthor";
+import { ExchangesCommentActions } from "@/components/minisite/exchanges/ExchangesCommentActions";
 import { ExchangesCommentReplies } from "@/components/minisite/exchanges/ExchangesCommentReplies";
 import { ExchangesPlainBody } from "@/components/minisite/exchanges/ExchangesPlainBody";
 
@@ -9,15 +10,27 @@ import { ExchangesPlainBody } from "@/components/minisite/exchanges/ExchangesPla
  * @param {{
  *   comment: Record<string, unknown>;
  *   slug: string;
+ *   context?: 'EVENT' | 'ARTICLE' | 'PHOTO';
+ *   articleId?: string | null;
+ *   photoId?: string | null;
+ *   returnPath?: string | null;
  *   accent?: string;
  *   isReply?: boolean;
+ *   canReply?: boolean;
+ *   onChanged?: (comment: any | null, action: 'edit' | 'delete' | 'reply') => void;
  * }} props
  */
 export function ExchangesCommentItem({
   comment,
   slug,
+  context = "EVENT",
+  articleId = null,
+  photoId = null,
+  returnPath = null,
   accent = "#0f766e",
   isReply = false,
+  canReply = false,
+  onChanged,
 }) {
   const deleted = String(comment?.status || "") === "DELETED";
   const placeholder =
@@ -127,21 +140,46 @@ export function ExchangesCommentItem({
         muted={deleted}
       />
 
+      <ExchangesCommentActions
+        comment={comment}
+        slug={slug}
+        context={context}
+        articleId={articleId}
+        photoId={photoId}
+        returnPath={returnPath}
+        accent={accent}
+        canReply={canReply && !deleted}
+        isReply={isReply}
+        onChanged={onChanged}
+      />
+
       {!isReply && !deleted ? (
         <ExchangesCommentReplies
           slug={slug}
           parentId={String(comment?.id || "")}
+          context={context}
+          articleId={articleId}
+          photoId={photoId}
+          returnPath={returnPath}
           initialReplyCount={replyCount}
           accent={accent}
+          canReply={canReply}
           enabled={Boolean(comment?.id) && replyCount > 0}
+          onChanged={onChanged}
         />
       ) : !isReply && deleted && replyCount > 0 ? (
         <ExchangesCommentReplies
           slug={slug}
           parentId={String(comment?.id || "")}
+          context={context}
+          articleId={articleId}
+          photoId={photoId}
+          returnPath={returnPath}
           initialReplyCount={replyCount}
           accent={accent}
+          canReply={false}
           enabled={Boolean(comment?.id)}
+          onChanged={onChanged}
         />
       ) : null}
     </article>

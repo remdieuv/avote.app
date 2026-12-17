@@ -139,7 +139,7 @@ const newsDetail = read("components/minisite/MiniSiteNewsDetail.jsx");
 const homePage = read("app/e/[slug]/EventLandingPageClient.jsx");
 const capsLib = read("lib/exchangesCapabilities.js");
 
-test("onglet : intro + fallback URL + pas de Publier", () => {
+test("onglet : intro + fallback URL + discussion EVENT", () => {
   assert.match(
     tabComp,
     /Partagez vos idées, posez vos questions et échangez autour de cet[\s\S]*événement/,
@@ -147,8 +147,7 @@ test("onglet : intro + fallback URL + pas de Publier", () => {
   assert.match(tabComp, /context=["']EVENT["']/);
   assert.match(tabPage, /isExchangesTabVisible/);
   assert.match(tabPage, /router\.replace/);
-  assert.doesNotMatch(tabComp, />\s*Publier\s*</);
-  assert.doesNotMatch(list, />\s*Publier\s*</);
+  // Contribution EE.3 via ExchangesDiscussion (pas de submit direct dans l’onglet).
   assert.doesNotMatch(tabComp, /type=["']submit["']/);
 });
 
@@ -204,13 +203,11 @@ test("pas de env frontend AVOTE_EE1 ; pas likes↔comments", () => {
   assert.doesNotMatch(journal, /likeCount.*comment|comment.*likeCount/i);
 });
 
-test("EE.3 exclu : pas de formulaires write dans composants exchanges", () => {
-  const files = [tabComp, list, item, discussion, latest, api];
-  for (const src of files) {
-    assert.doesNotMatch(src, /POST.*\/comments|method:\s*["']POST["']/i);
-    assert.doesNotMatch(src, /honeypot|contribution-rules\/accept/i);
-    assert.doesNotMatch(src, /canEdit|canDelete|Signaler/);
-  }
+test("teaser Accueil reste lecture seule (pas de write EE.3)", () => {
+  assert.doesNotMatch(latest, /method:\s*["']POST["']/i);
+  assert.doesNotMatch(latest, /honeypot|contribution-rules\/accept/i);
+  assert.doesNotMatch(latest, /canEdit|canDelete|Signaler|Publier/);
+  assert.doesNotMatch(latest, /ExchangesContributionPanel|ExchangesComposeForm/);
 });
 
 test("non-régression : soft-refresh landing inchangé (30s, pas commentaires)", () => {

@@ -169,6 +169,54 @@ export function useExchangesComments({
     void loadPage(null, { append: false });
   }, [loadPage]);
 
+  /** Actualisation ciblée de la discussion (après publish / edit). */
+  const refresh = useCallback(() => {
+    void loadPage(null, { append: false });
+  }, [loadPage]);
+
+  /**
+   * Insère ou remplace un commentaire racine publié.
+   * Ignore PENDING (non public).
+   * @param {any} comment
+   */
+  const upsertRootComment = useCallback((comment) => {
+    if (!comment || typeof comment !== "object") return;
+    const status = String(comment.status || "");
+    if (status === "PENDING") return;
+    if (status !== "PUBLISHED" && status !== "DELETED") return;
+    const id = String(comment.id || "");
+    if (!id) return;
+    setItems((prev) => {
+      const idx = prev.findIndex((c) => String(c?.id) === id);
+      if (idx >= 0) {
+        const next = prev.slice();
+        next[idx] = { ...prev[idx], ...comment };
+        return next;
+      }
+      // Racines : plus récents en tête (hors épinglés — le serveur trie au refresh).
+      return [comment, ...prev];
+    });
+  }, []);
+
+  /**
+   * @param {string} commentId
+   * @param {any | null} comment
+   */
+  const replaceComment = useCallback((commentId, comment) => {
+    const id = String(commentId || "");
+    if (!id) return;
+    setItems((prev) => {
+      if (comment == null) {
+        return prev.filter((c) => String(c?.id) !== id);
+      }
+      const status = String(comment.status || "");
+      if (status === "PENDING") {
+        return prev.filter((c) => String(c?.id) !== id);
+      }
+      return prev.map((c) => (String(c?.id) === id ? { ...c, ...comment } : c));
+    });
+  }, []);
+
   return {
     items,
     nextCursor,
@@ -180,6 +228,9 @@ export function useExchangesComments({
     unavailable,
     loadMore,
     retry,
+    refresh,
+    upsertRootComment,
+    replaceComment,
     hasMore: Boolean(nextCursor),
   };
 }

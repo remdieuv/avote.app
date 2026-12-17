@@ -698,7 +698,9 @@ function mapOfficialOrganizerPublicJson(profile) {
 const EMAIL_VERIFY_OBSERVED = Object.freeze({
   tokenTtlMs: 24 * 60 * 60 * 1000,
   resendCooldownMs: 60 * 1000,
-  /** express-rate-limit IP : 20 / 15 min — pas un plafond 5/h dédié. */
+  /** EE.3 : plafond 5 demandes / heure / compte (complète EE.0.5). */
+  maxPerHourPerAccount: 5,
+  /** express-rate-limit IP : 20 / 15 min (conservé). */
   ipRateLimitWindowMs: 15 * 60 * 1000,
   ipRateLimitMax: 20,
   briefExpectations: {
@@ -706,14 +708,7 @@ const EMAIL_VERIFY_OBSERVED = Object.freeze({
     resendCooldown: "60s",
     hourlyCap: "5/h",
   },
-  gapsVsBrief: [
-    {
-      expectation: "5 envois / heure",
-      observed:
-        "Cooldown 60 s + rate-limit IP 20 / 15 min (pas de plafond 5/h par compte).",
-      severity: "écart documenté — hors modification EE.0.5",
-    },
-  ],
+  gapsVsBrief: [],
 });
 
 module.exports = {

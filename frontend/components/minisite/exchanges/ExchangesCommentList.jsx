@@ -4,9 +4,12 @@ import { ExchangesCommentItem } from "@/components/minisite/exchanges/ExchangesC
 
 /**
  * Liste paginée + états loading / empty / error / closed / unavailable.
- * Pas de bouton Publier (EE.3).
  * @param {{
  *   slug: string;
+ *   context?: 'EVENT' | 'ARTICLE' | 'PHOTO';
+ *   articleId?: string | null;
+ *   photoId?: string | null;
+ *   returnPath?: string | null;
  *   items: any[];
  *   loading?: boolean;
  *   loadingMore?: boolean;
@@ -15,8 +18,10 @@ import { ExchangesCommentItem } from "@/components/minisite/exchanges/ExchangesC
  *   targetClosed?: boolean;
  *   unavailable?: boolean;
  *   hasMore?: boolean;
+ *   canReply?: boolean;
  *   onLoadMore?: () => void;
  *   onRetry?: () => void;
+ *   onCommentChanged?: (comment: any | null, action: 'edit' | 'delete' | 'reply') => void;
  *   accent?: string;
  *   emptyLabel?: string;
  *   closedLabel?: string;
@@ -25,6 +30,10 @@ import { ExchangesCommentItem } from "@/components/minisite/exchanges/ExchangesC
  */
 export function ExchangesCommentList({
   slug,
+  context = "EVENT",
+  articleId = null,
+  photoId = null,
+  returnPath = null,
   items,
   loading = false,
   loadingMore = false,
@@ -33,8 +42,10 @@ export function ExchangesCommentList({
   targetClosed = false,
   unavailable = false,
   hasMore = false,
+  canReply = false,
   onLoadMore,
   onRetry,
+  onCommentChanged,
   accent = "#0f766e",
   emptyLabel = "Aucun échange pour le moment.",
   closedLabel = "Les échanges sont fermés. Vous pouvez encore consulter les messages publiés.",
@@ -141,7 +152,13 @@ export function ExchangesCommentList({
               <ExchangesCommentItem
                 comment={item}
                 slug={slug}
+                context={context}
+                articleId={articleId}
+                photoId={photoId}
+                returnPath={returnPath}
                 accent={accent}
+                canReply={canReply}
+                onChanged={onCommentChanged}
               />
             </li>
           ))}
