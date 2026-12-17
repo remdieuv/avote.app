@@ -21,6 +21,7 @@ import {
 import { formatAutoRevealCountdownLabel } from "@/lib/participantLiveFlow";
 import { RehearsalSupportBadge } from "@/components/RehearsalSupportBadge";
 import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import { useEventMode } from "@/lib/useEventMode";
 
 /**
@@ -315,6 +316,15 @@ export function ScreenQuestion({
         >
           {questionAffichee}
         </h1>
+        <PollQuestionDescription
+          description={poll?.description}
+          variant="screen"
+          style={
+            compactQuestionText
+              ? { fontSize: "clamp(0.85rem, 2vw, 1.15rem)", maxWidth: "36ch" }
+              : undefined
+          }
+        />
       </header>
 
       {voteOuvert && chronometreApi ? (

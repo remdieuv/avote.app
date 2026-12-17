@@ -9,6 +9,12 @@ import { validateQuestionFormBuilder } from "./forms/formBuilder.js";
 import { regieFormPollKind } from "./forms/formUsage.js";
 import { getRegiePollEditGuardState } from "./regiePollEditGuards.js";
 import {
+  DESCRIPTION_OPEN_VOTE_ERROR,
+  isPollDescriptionUnchangedClient,
+  isPollOpenForVotesClient,
+  validatePollDescriptionClient,
+} from "./pollDescription.js";
+import {
   pollTypeAllowsOptionEdit,
   validatePollOptionLabels,
 } from "./pollOptionsForm.js";
@@ -26,6 +32,7 @@ import {
  *   isLocked?: unknown;
  *   isLiveConsumed?: unknown;
  *   question?: unknown;
+ *   description?: unknown;
  *   draftType?: unknown;
  *   optionLabels?: unknown;
  *   quizCorrectOrder?: unknown;
@@ -34,6 +41,10 @@ import {
  *   contestWinnerCount?: unknown;
  *   formDefinition?: unknown;
  *   formTemplateKey?: unknown;
+ *   consultationMode?: unknown;
+ *   voteState?: unknown;
+ *   activePollId?: unknown;
+ *   selfServiceOpen?: unknown;
  *   normalizeContestWinnerCount?: (v: unknown) => number;
  * }} input
  * @returns {{
@@ -41,6 +52,8 @@ import {
  *   error: string | null;
  *   payload: Record<string, unknown> | null;
  *   guard: ReturnType<typeof getRegiePollEditGuardState>;
+ *   descriptionChanging?: boolean;
+ *   requiresDescriptionVotesConfirm?: boolean;
  * }}
  */
 export function buildRegiePollEditPayload(input = {}) {
@@ -70,6 +83,17 @@ export function buildRegiePollEditPayload(input = {}) {
   const allowsOptionEdit = pollTypeAllowsOptionEdit(draftType, {
     leadEnabled: effectivePoll.leadEnabled,
   });
+  const pollOpenForVotes = isPollOpenForVotesClient({
+    isLocked: input.isLocked,
+    consultationMode:
+      input.consultationMode ?? poll.consultationMode ?? poll.eventConsultationMode,
+    voteState: input.voteState ?? poll.eventVoteState ?? poll.voteState,
+    activePollId: input.activePollId ?? poll.eventActivePollId,
+    pollId: poll.id,
+    pollStatus: poll.status,
+    selfServiceOpen: input.selfServiceOpen ?? poll.selfServiceOpen,
+    selfServiceVotable: poll.selfServiceVotable,
+  });
   const guard = getRegiePollEditGuardState({
     isLocked: input.isLocked,
     isLiveConsumed: input.isLiveConsumed,
@@ -77,6 +101,7 @@ export function buildRegiePollEditPayload(input = {}) {
     quizRevealed: poll.quizRevealed,
     isQuiz,
     allowsOptionEdit,
+    pollOpenForVotes,
   });
 
   if (!guard.canEditSoftFields) {
@@ -85,6 +110,8 @@ export function buildRegiePollEditPayload(input = {}) {
       error: guard.lockedReason || "Modification impossible pour cet événement.",
       payload: null,
       guard,
+      descriptionChanging: false,
+      requiresDescriptionVotesConfirm: false,
     };
   }
 
@@ -97,6 +124,8 @@ export function buildRegiePollEditPayload(input = {}) {
           : "Le type de question n’est pas modifiable.",
       payload: null,
       guard,
+      descriptionChanging: false,
+      requiresDescriptionVotesConfirm: false,
     };
   }
 
@@ -107,11 +136,42 @@ export function buildRegiePollEditPayload(input = {}) {
       error: "Texte de question requis.",
       payload: null,
       guard,
+      descriptionChanging: false,
+      requiresDescriptionVotesConfirm: false,
+    };
+  }
+
+  const descCheck = validatePollDescriptionClient(input.description);
+  if (!descCheck.ok) {
+    return {
+      ok: false,
+      error: descCheck.error || "Description invalide.",
+      payload: null,
+      guard,
+      descriptionChanging: false,
+      requiresDescriptionVotesConfirm: false,
+    };
+  }
+  const descriptionChanging = !isPollDescriptionUnchangedClient(
+    poll.description,
+    input.description,
+  );
+  if (descriptionChanging && !guard.canEditDescription) {
+    return {
+      ok: false,
+      error: guard.descriptionBlockedReason || DESCRIPTION_OPEN_VOTE_ERROR,
+      payload: null,
+      guard,
+      descriptionChanging: true,
+      requiresDescriptionVotesConfirm: false,
     };
   }
 
   /** @type {Record<string, unknown>} */
   const payload = { question };
+  if (descriptionChanging) {
+    payload.description = descCheck.value;
+  }
   if (typeChanged) {
     payload.type = draftType;
   }
@@ -234,7 +294,15 @@ export function buildRegiePollEditPayload(input = {}) {
     payload.quizCorrectOrder = idx;
   }
 
-  return { ok: true, error: null, payload, guard };
+  return {
+    ok: true,
+    error: null,
+    payload,
+    guard,
+    descriptionChanging,
+    requiresDescriptionVotesConfirm:
+      descriptionChanging && guard.voteCount > 0,
+  };
 }
 
 /**

@@ -25,6 +25,7 @@ import {
 import { isLeadCrmPoll } from "@/lib/leadContestLiveFlow";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 import { API_URL } from "@/lib/config";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 
 const RESULTATS_TOP_N = 8;
 
@@ -313,6 +314,16 @@ function ScreenResultsNotation({
         >
           {questionAffichee}
         </p>
+        <PollQuestionDescription
+          description={poll?.description}
+          variant="screen"
+          style={{
+            marginTop: "0.25rem",
+            fontSize: "clamp(0.82rem, 1.8vw, 1rem)",
+            color: "rgba(148, 163, 184, 0.95)",
+            maxWidth: "40ch",
+          }}
+        />
 
         {voteOuvertResultats ? (
           <p

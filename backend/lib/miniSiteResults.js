@@ -128,6 +128,7 @@ async function loadMinisiteResultPolls(db, event) {
       id: true,
       title: true,
       question: true,
+      description: true,
       type: true,
       status: true,
       order: true,
@@ -188,10 +189,15 @@ function buildPublicResultPayload(poll, agg, meta = {}) {
     (typeof poll.question === "string" && poll.question.trim()) ||
     (typeof poll.title === "string" && poll.title.trim()) ||
     "Question";
+  const description =
+    typeof poll.description === "string" && poll.description.trim()
+      ? poll.description
+      : null;
 
   return {
     pollId: String(poll.id),
     question,
+    description,
     type,
     status: String(poll.status || "").toUpperCase(),
     order: typeof poll.order === "number" ? poll.order : 0,
@@ -424,6 +430,7 @@ async function buildMinisiteResultDetail(db, event, pollId, ctx) {
       eventId: true,
       title: true,
       question: true,
+      description: true,
       type: true,
       status: true,
       order: true,

@@ -792,6 +792,8 @@ model Poll {
   eventId   String
   title     String
   question  String
+  /** GQ.1 — précisions facultatives (texte simple, max 1000 côté API). */
+  description String?
   contestPrize String?
   contestWinnerCount Int @default(1)
   type      PollType

@@ -9,7 +9,9 @@ import { EventLivePreview } from "@/components/admin/EventLivePreview";
 import { EventOrganizerTemplateFields } from "@/components/admin/EventOrganizerTemplateFields";
 import { EventStructuredInfoFields } from "@/components/admin/EventStructuredInfoFields";
 import { FormBuilderPanel } from "@/components/admin/FormBuilderPanel";
+import { PollDescriptionField } from "@/components/admin/PollDescriptionField";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import { normalizePollDescriptionClient } from "@/lib/pollDescription";
 import {
   ADMIN_CONTENT_PADDING,
   adminContentMaxWidth,
@@ -655,6 +657,7 @@ export default function AdminPage() {
         : null,
       polls: questions.map((x, order) => ({
         question: x.question.trim(),
+        description: normalizePollDescriptionClient(x.description),
         type: x.type,
         contestPrize: isContestEntryQuestion(x.type)
           ? x.contestPrize.trim() || null
@@ -1534,7 +1537,7 @@ export default function AdminPage() {
                           ) : (
                             <p
                               style={{
-                                margin: "0 0 0.95rem",
+                                margin: "0 0 0.35rem",
                                 fontSize: "0.78rem",
                                 color: "#64748b",
                                 fontWeight: 500,
@@ -1544,6 +1547,20 @@ export default function AdminPage() {
                               Écrivez une vraie question pour vos participants — évitez les textes de démo du type « Placeholder ».
                             </p>
                           )}
+
+                          <PollDescriptionField
+                            id={`q-desc-${item.id}`}
+                            value={
+                              typeof item.description === "string"
+                                ? item.description
+                                : ""
+                            }
+                            onChange={(next) =>
+                              majQuestion(item.id, { description: next })
+                            }
+                            disabled={creating}
+                            error={qErr.description || null}
+                          />
 
                           <div className="admin-question-separator" />
 

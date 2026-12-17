@@ -1140,6 +1140,24 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
                     (typeof poll?.title === "string" && poll.title) ||
                     "Collecte"}
                 </p>
+                {typeof poll?.description === "string" &&
+                poll.description.trim() ? (
+                  <p
+                    data-testid="poll-question-description"
+                    style={{
+                      margin: "0.35rem 0 0 0",
+                      fontSize: `calc(${v.rowRem} * 0.82)`,
+                      color: th.textMuted,
+                      fontWeight: 500,
+                      whiteSpace: "pre-wrap",
+                      overflowWrap: "anywhere",
+                      wordBreak: "break-word",
+                      maxWidth: "42ch",
+                    }}
+                  >
+                    {poll.description.replace(/^\s+/, "").replace(/\s+$/, "")}
+                  </p>
+                ) : null}
                 <p
                   style={{
                     margin: "0.45rem 0 0 0",

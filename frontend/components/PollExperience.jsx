@@ -97,6 +97,7 @@ import {
   validateFormAnswers,
 } from "@/lib/forms";
 import { FormRenderer } from "@/components/forms/FormRenderer";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import {
   clearParticipantRepetitionMarkers,
   shouldClearParticipantMarkersOnStartReal,
@@ -2885,6 +2886,11 @@ export function PollExperience({
                   {poll.question}
                 </p>
               ) : null}
+              <PollQuestionDescription
+                description={poll.description}
+                variant="compact"
+                style={{ color: palette.fg2, marginTop: "0.35rem" }}
+              />
             </div>
           ) : (
             <section
@@ -2962,7 +2968,7 @@ export function PollExperience({
               {poll.question && poll.question !== poll.title ? (
                 <p
                   style={{
-                    margin: isArticleVariant ? "0 0 0.35rem 0" : "0 0 0.65rem 0",
+                    margin: isArticleVariant ? "0 0 0.35rem 0" : "0 0 0.35rem 0",
                     color: palette.fg2,
                     fontSize: isArticleVariant ? "0.875rem" : "1.02rem",
                     lineHeight: 1.45,
@@ -2971,6 +2977,14 @@ export function PollExperience({
                   {poll.question}
                 </p>
               ) : null}
+              <PollQuestionDescription
+                description={poll.description}
+                variant={isArticleVariant ? "compact" : "participant"}
+                style={{
+                  color: palette.fg2,
+                  marginBottom: isArticleVariant ? "0.35rem" : "0.65rem",
+                }}
+              />
             </section>
           )}
 
