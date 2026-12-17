@@ -5,7 +5,9 @@
 
 const {
   CURRENT_CONTRIBUTION_RULES_VERSION,
+  CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
   acceptContributionRules,
+  assertExchangesRuntimeEnabled,
   mapExchangesSettingsPublic,
   resolveCommentTarget,
   listRootComments,
@@ -145,6 +147,11 @@ function registerEventCommentRoutes(app, deps) {
           CURRENT_CONTRIBUTION_RULES_VERSION,
         /** Pas de texte juridique définitif dans EE.1. */
         legalText: null,
+        legallyEffective: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+        provisional: !CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+        note: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE
+          ? null
+          : "Version provisoire sans texte juridique validé — acceptation non juridiquement effective. Une version définitive ultérieure exigera une nouvelle acceptation explicite.",
       });
     } catch (e) {
       console.error("GET /me/contribution-rules", e);
@@ -178,6 +185,13 @@ function registerEventCommentRoutes(app, deps) {
     optionalAuth,
     async (req, res) => {
       try {
+        const runtime = assertExchangesRuntimeEnabled();
+        if (!runtime.ok) {
+          return res.status(runtime.status).json({
+            error: runtime.error,
+            code: runtime.code,
+          });
+        }
         const slug =
           typeof req.params.slug === "string" ? req.params.slug.trim() : "";
         const loaded = await loadSlugEventAccess(req, slug);
@@ -232,6 +246,13 @@ function registerEventCommentRoutes(app, deps) {
     optionalAuth,
     async (req, res) => {
       try {
+        const runtime = assertExchangesRuntimeEnabled();
+        if (!runtime.ok) {
+          return res.status(runtime.status).json({
+            error: runtime.error,
+            code: runtime.code,
+          });
+        }
         const slug =
           typeof req.params.slug === "string" ? req.params.slug.trim() : "";
         const commentId =

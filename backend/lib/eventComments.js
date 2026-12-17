@@ -31,9 +31,28 @@ const EDIT_MIN_INTERVAL_MS = 5 * 1000;
 
 /**
  * Version courante des règles de contribution (mécanisme serveur).
- * Texte juridique définitif hors EE.1 — parcours UI EE.3.
+ * `ee1-v1-draft` = provisoire : PAS une acceptation juridiquement effective
+ * (pas de texte juridique validé). Une future version définitive devra porter
+ * un nouvel identifiant → nouvelle acceptation explicite obligatoire.
+ * Parcours UI / textes → EE.3.
  */
 const CURRENT_CONTRIBUTION_RULES_VERSION = "ee1-v1-draft";
+/** false tant que le texte juridique n’est pas validé (EE.3+). */
+const CONTRIBUTION_RULES_LEGALLY_EFFECTIVE = false;
+
+/**
+ * Verrou global anti-activation / exploitation publique prématurée.
+ * Défaut OFF (env absent ou autre que true/1/yes).
+ * Tests isolés : AVOTE_EE1_EXCHANGES_ENABLED=true
+ * Absence d’UI ≠ protection : sans ce flag, OPEN en base reste inexploitable
+ * publiquement et l’API orga ne peut pas activer OPEN/CLOSED.
+ */
+function isExchangesRuntimeEnabled(env = process.env) {
+  const v = String(env.AVOTE_EE1_EXCHANGES_ENABLED || "")
+    .trim()
+    .toLowerCase();
+  return v === "1" || v === "true" || v === "yes";
+}
 
 const EXCHANGES_MODES = Object.freeze(["OFF", "OPEN", "CLOSED"]);
 const COMMENT_CONTEXTS = Object.freeze(["EVENT", "ARTICLE", "PHOTO"]);
@@ -211,7 +230,9 @@ function canTransitionStatus(from, to) {
 }
 
 /**
- * Acceptation versionnée des règles de contribution.
+ * Acceptation versionnée des règles de contribution (gate technique).
+ * Même si la version provisoire est acceptée, ce n’est PAS une acceptation
+ * juridiquement effective tant que CONTRIBUTION_RULES_LEGALLY_EFFECTIVE=false.
  * @param {{ contributionRulesAcceptedVersion?: string | null }} user
  * @param {{ requiredVersion?: string }} [opts]
  */
@@ -228,9 +249,15 @@ function assertContributionRulesAccepted(user, opts = {}) {
       code: "CONTRIBUTION_RULES_REQUIRED",
       error: "Acceptez les règles de contribution pour publier.",
       requiredVersion: required,
+      legallyEffective: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
     };
   }
-  return { ok: true, version: accepted };
+  return {
+    ok: true,
+    version: accepted,
+    legallyEffective: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+    provisional: !CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+  };
 }
 
 /**
@@ -276,6 +303,11 @@ async function acceptContributionRules(prisma, opts) {
       updated.contributionRulesAcceptedAt instanceof Date
         ? updated.contributionRulesAcceptedAt.toISOString()
         : updated.contributionRulesAcceptedAt,
+    legallyEffective: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+    provisional: !CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+    note: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE
+      ? null
+      : "Acceptation technique d’une version provisoire sans texte juridique validé — non juridiquement effective. Une version définitive ultérieure exigera une nouvelle acceptation explicite.",
   };
 }
 
@@ -537,7 +569,9 @@ async function resolveCommentTarget(prisma, opts) {
 
 /**
  * Anti-abus création (15 s / 20/h) — basé userId, pas IP seule.
- * @param {import("@prisma/client").PrismaClient} prisma
+ * Doit être appelé sous verrou ligne User (FOR UPDATE) pour résister
+ * aux requêtes concurrentes / multi-instances (pas de compteur mémoire process).
+ * @param {import("@prisma/client").PrismaClient | import("@prisma/client").Prisma.TransactionClient} prisma
  * @param {{ userId: string; now?: Date }} opts
  */
 async function assertCommentAbuseLimits(prisma, opts) {
@@ -582,6 +616,15 @@ async function assertCommentAbuseLimits(prisma, opts) {
   }
 
   return { ok: true, last };
+}
+
+/**
+ * Verrouille la ligne User pour sérialiser créations concurrentes (anti-abus).
+ * @param {import("@prisma/client").Prisma.TransactionClient} tx
+ * @param {string} userId
+ */
+async function lockUserRowForCommentAbuse(tx, userId) {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
 }
 
 /**
@@ -797,6 +840,8 @@ function rootThreadWhere(target) {
  * }} opts
  */
 async function listRootComments(prisma, opts) {
+  const runtime = assertExchangesRuntimeEnabled();
+  if (!runtime.ok) return runtime;
   const limit = parsePageLimit(opts.limit, COMMENT_PAGE_DEFAULT, COMMENT_PAGE_MAX);
   const whereBase = {
     ...rootThreadWhere(opts),
@@ -905,6 +950,8 @@ function commentPublicInclude() {
  * }} opts
  */
 async function listReplies(prisma, opts) {
+  const runtime = assertExchangesRuntimeEnabled();
+  if (!runtime.ok) return runtime;
   const limit = parsePageLimit(opts.limit, REPLY_PAGE_DEFAULT, REPLY_PAGE_MAX);
   const cursor = decodeCommentCursor(opts.cursor);
   /** @type {any} */
@@ -968,6 +1015,9 @@ async function createComment(prisma, opts) {
       error: "Requête invalide.",
     };
   }
+
+  const runtime = assertExchangesRuntimeEnabled();
+  if (!runtime.ok) return runtime;
 
   const now = opts.now instanceof Date ? opts.now : new Date();
   const parentId = opts.parentId ? String(opts.parentId).trim() : null;
@@ -1081,47 +1131,79 @@ async function createComment(prisma, opts) {
     }
   }
 
-  const abuse = await assertCommentAbuseLimits(prisma, {
-    userId: authorUserId,
-    now,
-  });
-  if (!abuse.ok) return abuse;
-  const dup = assertNotDuplicateBurst({
-    last: abuse.last,
-    body: bodyNorm.value,
-    parentId,
-    eventId: opts.event.id,
-    now,
-  });
-  if (!dup.ok) return dup;
-
   const initialStatus =
     target.requirePremoderation && !asOfficial ? "PENDING" : "PUBLISHED";
 
-  const created = await prisma.eventComment.create({
-    data: {
-      eventId: opts.event.id,
-      context: target.context,
-      articleId: target.articleId,
-      photoId: target.photoId,
-      authorUserId,
-      authorKind,
-      organizerProfileId,
-      parentId,
-      body: bodyNorm.value,
-      status: initialStatus,
-      createdAt: now,
-      updatedAt: now,
-    },
-    include: commentPublicInclude(),
-  });
+  // Sérialisation multi-instances : FOR UPDATE User → re-check anti-abus → insert.
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      await lockUserRowForCommentAbuse(tx, authorUserId);
+      const abuse = await assertCommentAbuseLimits(tx, {
+        userId: authorUserId,
+        now,
+      });
+      if (!abuse.ok) {
+        const err = new Error(abuse.code || "ABUSE");
+        /** @type {any} */ (err).abuse = abuse;
+        throw err;
+      }
+      const dup = assertNotDuplicateBurst({
+        last: abuse.last,
+        body: bodyNorm.value,
+        parentId,
+        eventId: opts.event.id,
+        now,
+      });
+      if (!dup.ok) {
+        const err = new Error(dup.code || "DUP");
+        /** @type {any} */ (err).abuse = dup;
+        throw err;
+      }
+      return tx.eventComment.create({
+        data: {
+          eventId: opts.event.id,
+          context: target.context,
+          articleId: target.articleId,
+          photoId: target.photoId,
+          authorUserId,
+          authorKind,
+          organizerProfileId,
+          parentId,
+          body: bodyNorm.value,
+          status: initialStatus,
+          createdAt: now,
+          updatedAt: now,
+        },
+        include: commentPublicInclude(),
+      });
+    });
 
+    return {
+      ok: true,
+      comment: mapCommentPublicJson(created, {
+        viewerUserId: authorUserId,
+        includeModeration: true,
+      }),
+    };
+  } catch (e) {
+    const abuse = /** @type {any} */ (e)?.abuse;
+    if (abuse && abuse.ok === false) return abuse;
+    throw e;
+  }
+}
+
+/**
+ * Verrou runtime : sans AVOTE_EE1_EXCHANGES_ENABLED, pas d’exploitation publique
+ * ni d’activation OPEN/CLOSED (défaut sûr avant EE.2/EE.3/EE.4).
+ */
+function assertExchangesRuntimeEnabled() {
+  if (isExchangesRuntimeEnabled()) return { ok: true };
   return {
-    ok: true,
-    comment: mapCommentPublicJson(created, {
-      viewerUserId: authorUserId,
-      includeModeration: true,
-    }),
+    ok: false,
+    status: 403,
+    code: "EXCHANGES_RUNTIME_DISABLED",
+    error:
+      "Les échanges événementiels ne sont pas encore activables publiquement.",
   };
 }
 
@@ -1137,6 +1219,9 @@ async function createComment(prisma, opts) {
  * }} opts
  */
 async function editComment(prisma, opts) {
+  const runtime = assertExchangesRuntimeEnabled();
+  if (!runtime.ok) return runtime;
+
   const now = opts.now instanceof Date ? opts.now : new Date();
   const commentId = String(opts.commentId || "").trim();
   const userId = String(opts.user?.id || "").trim();
@@ -1501,6 +1586,8 @@ async function setCommentPinned(prisma, opts) {
   const now = opts.now instanceof Date ? opts.now : new Date();
   try {
     const result = await prisma.$transaction(async (tx) => {
+      // Verrou ligne pour sérialiser pins concurrents (complète l’index unique partiel).
+      await tx.$queryRaw`SELECT id FROM "EventComment" WHERE id = ${opts.commentId} FOR UPDATE`;
       const row = await tx.eventComment.findUnique({
         where: { id: opts.commentId },
         select: {
@@ -1842,6 +1929,23 @@ async function updateExchangesSettings(prisma, opts) {
       error: "Aucun paramètre à mettre à jour.",
     };
   }
+  // Anti-activation prématurée : sans runtime flag, seul le maintien/retour OFF
+  // (et prémod=false) est autorisé — l’API orga ne contourne pas le verrou.
+  if (!isExchangesRuntimeEnabled()) {
+    const activating =
+      (data.exchangesGeneralMode && data.exchangesGeneralMode !== "OFF") ||
+      (data.exchangesJournalMode && data.exchangesJournalMode !== "OFF") ||
+      data.exchangesRequirePremoderation === true;
+    if (activating) {
+      return {
+        ok: false,
+        status: 403,
+        code: "EXCHANGES_RUNTIME_DISABLED",
+        error:
+          "Activation des échanges bloquée tant que AVOTE_EE1_EXCHANGES_ENABLED n’est pas activé (verrou anti-activation prématurée).",
+      };
+    }
+  }
   const updated = await prisma.event.update({
     where: { id: opts.eventId },
     data,
@@ -1942,6 +2046,7 @@ module.exports = {
   ABUSE_MAX_PER_HOUR,
   EDIT_MIN_INTERVAL_MS,
   CURRENT_CONTRIBUTION_RULES_VERSION,
+  CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
   EXCHANGES_MODES,
   COMMENT_CONTEXTS,
   COMMENT_STATUSES,
@@ -1951,6 +2056,9 @@ module.exports = {
   STATUS_TRANSITIONS,
   MODERATION_ACTIONS,
   EE1_ISOLATION,
+  isExchangesRuntimeEnabled,
+  assertExchangesRuntimeEnabled,
+  lockUserRowForCommentAbuse,
   unicodeLength,
   normalizeCommentBody,
   escapePlainText,

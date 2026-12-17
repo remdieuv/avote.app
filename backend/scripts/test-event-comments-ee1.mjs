@@ -406,6 +406,7 @@ function createMemoryPrisma(seed = {}) {
         return row;
       },
     },
+    $queryRaw: async () => [{ id: "locked" }],
     $transaction: async (fn) => fn(api),
   };
 
@@ -513,6 +514,9 @@ function seedBase() {
 }
 
 async function run() {
+  // Runtime exchanges activé pour les tests unitaires isolés (verrou prod par défaut).
+  process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
+
   // ——— Architecture et migrations ———
   await test("schéma Prisma : enums + modèles EventComment*", () => {
     assert.match(schema, /enum EventExchangesMode/);
@@ -607,6 +611,20 @@ async function run() {
         comments.CURRENT_CONTRIBUTION_RULES_VERSION,
     });
     assert.equal(ok.ok, true);
+    assert.equal(ok.legallyEffective, false);
+    assert.equal(ok.provisional, true);
+    assert.equal(comments.CURRENT_CONTRIBUTION_RULES_VERSION, "ee1-v1-draft");
+    assert.equal(comments.CONTRIBUTION_RULES_LEGALLY_EFFECTIVE, false);
+  });
+
+  await test("verrou runtime anti-activation prématurée", () => {
+    const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
+    delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
+    assert.equal(comments.isExchangesRuntimeEnabled(), false);
+    assert.equal(comments.assertExchangesRuntimeEnabled().code, "EXCHANGES_RUNTIME_DISABLED");
+    process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
+    assert.equal(comments.isExchangesRuntimeEnabled(), true);
+    process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev || "true";
   });
 
   // ——— Publication et identité ———
