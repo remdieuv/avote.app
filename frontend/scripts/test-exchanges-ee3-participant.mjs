@@ -171,10 +171,11 @@ test("pas de second système auth / ParticipantAccount / asOfficial true", () =>
   assert.doesNotMatch(discussion + item + actions, /voterSessionId/);
 });
 
-test("verrou : capacities toujours côté payload (pas d’env FE)", () => {
+test("EE.6 — capacities côté payload (pas d’env FE / pas de verrou)", () => {
   assert.doesNotMatch(discussion, /AVOTE_EE1_EXCHANGES_ENABLED/);
   assert.doesNotMatch(panel, /AVOTE_EE1_EXCHANGES_ENABLED/);
   assert.doesNotMatch(api, /process\.env/);
+  assert.doesNotMatch(discussion, /EXCHANGES_RUNTIME_DISABLED/);
 });
 
 if (failed > 0) {

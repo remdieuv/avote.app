@@ -7,7 +7,7 @@ import { submitIllicitContentReport } from "@/lib/internalModerationApi";
 
 /**
  * EE.5 — signalement de contenu potentiellement illicite (sans compte obligatoire).
- * Visible uniquement lorsque les échanges sont exploitables ; l’API refuse si verrou OFF.
+ * EE.6 — plus de verrou global ; l’API applique les contrôles métier existants.
  */
 function IllicitReportForm() {
   const search = useSearchParams();

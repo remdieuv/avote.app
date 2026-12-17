@@ -64,15 +64,15 @@ test("règles contribution restent provisoires (pas legallyEffective)", () => {
   assert.match(routesSrc, /provisional:\s*!CONTRIBUTION_RULES_LEGALLY_EFFECTIVE/);
 });
 
-test("verrou runtime OFF par défaut", () => {
-  const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  assert.equal(comments.isExchangesRuntimeEnabled(), false);
-  const locked = comments.assertExchangesRuntimeEnabled();
-  assert.equal(locked.ok, false);
-  assert.equal(locked.code, "EXCHANGES_RUNTIME_DISABLED");
-  if (prev === undefined) delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-  else process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev;
+test("EE.6 — plus de verrou global ; modes OFF par défaut", () => {
+  assert.equal(typeof comments.isExchangesRuntimeEnabled, "undefined");
+  assert.doesNotMatch(commentsSrc, /AVOTE_EE1_EXCHANGES_ENABLED/);
+  assert.doesNotMatch(routesSrc, /AVOTE_EE1_EXCHANGES_ENABLED/);
+  const schema = fs.readFileSync(
+    path.join(root, "prisma/schema.prisma"),
+    "utf8",
+  );
+  assert.match(schema, /exchangesGeneralMode\s+EventExchangesMode\s+@default\(OFF\)/);
 });
 
 test("routes participant write présentes", () => {

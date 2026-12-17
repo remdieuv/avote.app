@@ -1,10 +1,8 @@
 /**
  * EE.1 — validation PostgreSQL réelle (DB isolée locale uniquement).
  * Exige DATABASE_URL pointant vers une base de test (jamais prod).
- * AVOTE_EE1_EXCHANGES_ENABLED=true pour autoriser activation/écriture.
  *
  * Exécution typique :
- *   AVOTE_EE1_EXCHANGES_ENABLED=true \
  *   DATABASE_URL=postgresql://avote_ee1:avote_ee1@127.0.0.1:5432/avote_ee1_test \
  *   DIRECT_URL=$DATABASE_URL \
  *   node scripts/test-event-comments-ee1-pg.mjs
@@ -14,8 +12,6 @@ import { createRequire } from "node:module";
 import { createHash, randomBytes } from "node:crypto";
 
 const require = createRequire(import.meta.url);
-
-process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
 
 const dbUrl = process.env.DATABASE_URL || "";
 if (!dbUrl || /prod|railway|supabase\.co|amazonaws/i.test(dbUrl)) {
@@ -377,24 +373,22 @@ async function run() {
     await cleanup({ eventId: s.event.id, userIds: [s.org.id, s.part.id, s.other.id] });
   });
 
-  await test("verrou activation : OPEN refusé sans env ; autorisé avec env", async () => {
+  await test("EE.6 — activation OPEN/CLOSED sans verrou global", async () => {
     const s = await seed();
-    const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-    delete process.env.AVOTE_EE1_EXCHANGES_ENABLED;
-    const blocked = await comments.updateExchangesSettings(prisma, {
-      eventId: s.event.id,
-      actorUserId: s.org.id,
-      exchangesGeneralMode: "OPEN",
-    });
-    assert.equal(blocked.code, "EXCHANGES_RUNTIME_DISABLED");
-    process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";
     const ok = await comments.updateExchangesSettings(prisma, {
       eventId: s.event.id,
       actorUserId: s.org.id,
       exchangesGeneralMode: "CLOSED",
     });
     assert.equal(ok.ok, true);
-    process.env.AVOTE_EE1_EXCHANGES_ENABLED = prev || "true";
+    assert.equal(ok.settings.exchangesGeneralMode, "CLOSED");
+    const open = await comments.updateExchangesSettings(prisma, {
+      eventId: s.event.id,
+      actorUserId: s.org.id,
+      exchangesGeneralMode: "OPEN",
+    });
+    assert.equal(open.ok, true);
+    assert.equal(open.settings.exchangesGeneralMode, "OPEN");
     await cleanup({ eventId: s.event.id, userIds: [s.org.id, s.part.id, s.other.id] });
   });
 

@@ -7,8 +7,6 @@ const {
   CURRENT_CONTRIBUTION_RULES_VERSION,
   CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
   acceptContributionRules,
-  assertExchangesRuntimeEnabled,
-  isExchangesRuntimeEnabled,
   mapExchangesSettingsPublic,
   mapExchangesOrgaSettingsResponse,
   resolveCommentTarget,
@@ -198,13 +196,6 @@ function registerEventCommentRoutes(app, deps) {
     optionalAuth,
     async (req, res) => {
       try {
-        const runtime = assertExchangesRuntimeEnabled();
-        if (!runtime.ok) {
-          return res.status(runtime.status).json({
-            error: runtime.error,
-            code: runtime.code,
-          });
-        }
         const slug =
           typeof req.params.slug === "string" ? req.params.slug.trim() : "";
         const loaded = await loadSlugEventAccess(req, slug);
@@ -280,13 +271,6 @@ function registerEventCommentRoutes(app, deps) {
     optionalAuth,
     async (req, res) => {
       try {
-        const runtime = assertExchangesRuntimeEnabled();
-        if (!runtime.ok) {
-          return res.status(runtime.status).json({
-            error: runtime.error,
-            code: runtime.code,
-          });
-        }
         const slug =
           typeof req.params.slug === "string" ? req.params.slug.trim() : "";
         const commentId =
@@ -623,7 +607,7 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        // Verrou OFF → available:false (zéro UI orga ; pas de settings).
+        // EE.6 — settings toujours disponibles (config même si modes OFF).
         return res.json(mapExchangesOrgaSettingsResponse(loaded.event));
       } catch (e) {
         console.error("GET exchanges-settings", e);
@@ -640,14 +624,6 @@ function registerEventCommentRoutes(app, deps) {
         const loaded = await loadOwnedEvent(req, req.params.eventId);
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
-        }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error:
-              "Configuration des échanges indisponible tant que le verrou runtime est OFF.",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
         }
         const body = req.body ?? {};
         const result = await updateExchangesSettings(prisma, {
@@ -681,13 +657,6 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Fermeture des commentaires indisponible (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
-        }
         const result = await setTargetCommentsClosed(prisma, {
           eventId: loaded.event.id,
           actorUserId: req.userId,
@@ -718,13 +687,6 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Fermeture des commentaires indisponible (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
-        }
         const result = await setTargetCommentsClosed(prisma, {
           eventId: loaded.event.id,
           actorUserId: req.userId,
@@ -754,13 +716,6 @@ function registerEventCommentRoutes(app, deps) {
         const loaded = await loadOwnedEvent(req, req.params.eventId);
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
-        }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Modération des échanges indisponible (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
         }
         const reported =
           String(req.query.reported || "").toLowerCase() === "1" ||
@@ -801,13 +756,6 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Compteurs échanges indisponibles (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
-        }
         const counters = await getModerationCounters(prisma, {
           eventId: loaded.event.id,
         });
@@ -825,13 +773,6 @@ function registerEventCommentRoutes(app, deps) {
         const loaded = await loadOwnedEvent(req, req.params.eventId);
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
-        }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Modération indisponible (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
         }
         const actor = await prisma.user.findUnique({
           where: { id: req.userId },
@@ -938,13 +879,6 @@ function registerEventCommentRoutes(app, deps) {
           }
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Épinglage indisponible (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
-        }
         const result = await setCommentPinned(prisma, {
           commentId: String(req.params.commentId || ""),
           eventId: loaded.event.id,
@@ -993,13 +927,6 @@ function registerEventCommentRoutes(app, deps) {
           }
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Épinglage indisponible (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
-        }
         const result = await setCommentPinned(prisma, {
           commentId: String(req.params.commentId || ""),
           eventId: loaded.event.id,
@@ -1031,13 +958,6 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Blocages indisponibles (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
-        }
         const listed = await listEventCommentBlocks(prisma, {
           eventId: loaded.event.id,
         });
@@ -1065,13 +985,6 @@ function registerEventCommentRoutes(app, deps) {
         });
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
-        }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Blocage indisponible (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
         }
         const blockedUserId = String(req.body?.userId || "");
         const result = await blockUserOnEvent(prisma, {
@@ -1130,13 +1043,6 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Déblocage indisponible (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
-        }
         const result = await unblockUserOnEvent(prisma, {
           eventId: loaded.event.id,
           userId: String(req.params.userId || ""),
@@ -1158,13 +1064,6 @@ function registerEventCommentRoutes(app, deps) {
         const loaded = await loadOwnedEvent(req, req.params.eventId);
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
-        }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Signalements indisponibles (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
         }
         const listed = await listCommentReportsForOrga(prisma, {
           eventId: loaded.event.id,
@@ -1193,13 +1092,6 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        if (!isExchangesRuntimeEnabled()) {
-          return res.status(403).json({
-            error: "Traitement signalement indisponible (verrou runtime OFF).",
-            code: "EXCHANGES_RUNTIME_DISABLED",
-            available: false,
-          });
-        }
         const result = await reviewCommentReport(prisma, {
           eventId: loaded.event.id,
           reportId: String(req.params.reportId || ""),
@@ -1227,13 +1119,6 @@ function registerEventCommentRoutes(app, deps) {
     });
     if (!loaded.ok) {
       return res.status(loaded.status).json({ error: loaded.error });
-    }
-    if (!isExchangesRuntimeEnabled()) {
-      return res.status(403).json({
-        error: "Publication officielle indisponible (verrou runtime OFF).",
-        code: "EXCHANGES_RUNTIME_DISABLED",
-        available: false,
-      });
     }
     const user = await prisma.user.findUnique({
       where: { id: req.userId },
@@ -1387,7 +1272,7 @@ function registerEventCommentRoutes(app, deps) {
 
   // ——— EE.5 — Modération plateforme (rubrique admin-internal) ———
   // Continuité dossiers/RGPD : routes admin ci-dessous restent accessibles
-  // même si AVOTE_EE1_EXCHANGES_ENABLED est OFF (requireAdmin seul).
+  // EE.6 — requireAdmin seul (pas de verrou global).
 
   app.get(
     "/internal/moderation/availability",
@@ -1687,7 +1572,7 @@ function registerEventCommentRoutes(app, deps) {
     },
   );
 
-  // Simulation conservation — accessible admin même si verrou OFF (obligation RGPD).
+  // Simulation conservation — accessible admin (obligation RGPD).
   app.get(
     "/internal/moderation/retention-simulation",
     requireAuth,
@@ -1756,7 +1641,7 @@ function registerEventCommentRoutes(app, deps) {
     },
   );
 
-  // Signalement illicite public (sans compte) — verrou runtime requis.
+  // Signalement illicite public (sans compte).
   app.post("/public/illicit-content-reports", async (req, res) => {
     try {
       const body = req.body ?? {};

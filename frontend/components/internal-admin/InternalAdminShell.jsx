@@ -21,7 +21,7 @@ export function InternalAdminShell({ children }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState(null);
-  /** EE.5 — nav Modération : continuité dossiers même si verrou OFF. */
+  /** EE.5 / EE.6 — nav Modération (toujours selon droits admin). */
   const [showModerationNav, setShowModerationNav] = useState(false);
 
   useEffect(() => {
@@ -54,7 +54,7 @@ export function InternalAdminShell({ children }) {
         try {
           const avail = await fetchModerationAvailability();
           if (!cancelled) {
-            // Continuité dossiers/RGPD : showModerationNav reste true même si available=false.
+            // EE.6 — nav Modération selon payload admin (available / continuity).
             setShowModerationNav(
               avail.res.ok &&
                 (avail.body?.showModerationNav === true ||

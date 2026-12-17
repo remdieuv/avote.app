@@ -71,19 +71,6 @@ export function useExchangesComments({
         }
 
         if (
-          res.status === 403 &&
-          body?.code === "EXCHANGES_RUNTIME_DISABLED"
-        ) {
-          setUnavailable(true);
-          setItems([]);
-          setNextCursor(null);
-          setClosed(false);
-          setTargetClosed(false);
-          setError(null);
-          return;
-        }
-
-        if (
           res.status === 404 &&
           (body?.code === "EXCHANGES_OFF" ||
             body?.code === "ARTICLE_NOT_PUBLIC" ||

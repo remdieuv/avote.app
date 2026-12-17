@@ -1,5 +1,5 @@
 /**
- * EE.4 — structure FE config/modération orga + verrou UI.
+ * EE.4 — structure FE config/modération orga (EE.6 : plus de verrou global).
  * Exécution : node frontend/scripts/test-exchanges-ee4-orga.mjs
  */
 import assert from "node:assert/strict";
@@ -50,7 +50,7 @@ await test("fichiers EE.4 présents", () => {
   }
 });
 
-await test("section Échanges dans landingAdminSections + filtre verrou", async () => {
+await test("section Échanges dans landingAdminSections + filtre available", async () => {
   const mod = await import(
     pathToFileURL(join(root, "lib/landingAdminSections.js")).href
   );
@@ -76,7 +76,7 @@ await test("API orga sans lecture env FE", () => {
   assert.match(api, /comments-closed/);
 });
 
-await test("config + workspace branchés verrou", () => {
+await test("config + workspace branchés available API", () => {
   const config = read("components/admin/exchanges/ExchangesConfigSection.jsx");
   const workspace = read(
     "components/admin/exchanges/EventCommentsWorkspace.jsx",
