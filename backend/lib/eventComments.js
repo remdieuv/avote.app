@@ -710,7 +710,7 @@ function mapCommentPublicJson(row, opts = {}) {
     status === "DELETED" && String(row.deletedBy || "") === "AUTHOR";
 
   /** Placeholder public si suppression auteur avec réponses conservées. */
-  if (deletedByAuthor) {
+  if (deletedByAuthor && !opts.includeModeration) {
     return {
       id: row.id,
       context: row.context,
@@ -752,7 +752,7 @@ function mapCommentPublicJson(row, opts = {}) {
     if (row.organizerProfile) {
       author = mapOfficialOrganizerPublicJson(row.organizerProfile);
     } else {
-      // Profil orga supprimé : pas de fausse attribution (EE.4 tranchera l’UX).
+      // Profil orga indisponible / supprimé : pas de fausse attribution.
       author = {
         kind: "ORGANIZER_OFFICIAL",
         displayName: null,
@@ -766,15 +766,32 @@ function mapCommentPublicJson(row, opts = {}) {
     author = mapPublicIdentityPublicJson(row.author || {});
   }
 
-  return {
+  const deletedBy = row.deletedBy ? String(row.deletedBy) : null;
+  const orgDeleted =
+    status === "DELETED" && deletedBy && deletedBy !== "AUTHOR";
+  const bodyVisible =
+    status === "DELETED" && !opts.includeModeration
+      ? ""
+      : typeof row.body === "string"
+        ? row.body
+        : "";
+  const placeholder =
+    deletedByAuthor
+      ? AUTHOR_DELETED_PLACEHOLDER
+      : orgDeleted
+        ? "Commentaire supprimé par la modération"
+        : null;
+
+  /** @type {Record<string, unknown>} */
+  const mapped = {
     id: row.id,
     context: row.context,
     articleId: row.articleId ?? null,
     photoId: row.photoId ?? null,
     parentId: row.parentId ?? null,
     status: opts.includeModeration || isOwn ? status : "PUBLISHED",
-    body: typeof row.body === "string" ? row.body : "",
-    placeholder: null,
+    body: deletedByAuthor || orgDeleted ? (opts.includeModeration ? bodyVisible : null) : bodyVisible,
+    placeholder,
     author,
     authorKind: isOfficial ? "ORGANIZER" : "PARTICIPANT",
     isOfficial,
@@ -804,6 +821,23 @@ function mapCommentPublicJson(row, opts = {}) {
           ? row.replyCount
           : undefined,
   };
+
+  if (opts.includeModeration) {
+    mapped.deletedBy = deletedBy;
+    mapped.authorUserId = row.authorUserId || null;
+    mapped.openReportsCount =
+      typeof row.openReportsCount === "number"
+        ? row.openReportsCount
+        : typeof row._count?.reports === "number"
+          ? row._count.reports
+          : 0;
+    mapped.articleTitle =
+      typeof row.article?.title === "string" ? row.article.title : null;
+    mapped.photoCaption =
+      typeof row.photo?.caption === "string" ? row.photo.caption : null;
+  }
+
+  return mapped;
 }
 
 /**
@@ -953,6 +987,37 @@ function commentPublicInclude() {
         replies: {
           where: { status: "PUBLISHED" },
         },
+      },
+    },
+  };
+}
+
+/** Include Prisma pour la file de modération orga (EE.4). */
+function commentModerationInclude() {
+  return {
+    author: {
+      select: {
+        publicDisplayName: true,
+      },
+    },
+    organizerProfile: {
+      select: {
+        displayName: true,
+        slug: true,
+        type: true,
+        imageUrl: true,
+      },
+    },
+    article: {
+      select: { id: true, title: true, commentsClosed: true },
+    },
+    photo: {
+      select: { id: true, caption: true, commentsClosed: true },
+    },
+    _count: {
+      select: {
+        replies: true,
+        reports: { where: { status: "OPEN" } },
       },
     },
   };
@@ -1908,6 +1973,7 @@ async function setPlatformContributionsSuspended(prisma, opts) {
  *   exchangesGeneralMode?: unknown;
  *   exchangesJournalMode?: unknown;
  *   exchangesRequirePremoderation?: unknown;
+ *   miniSiteShowLatestExchanges?: unknown;
  * }} opts
  */
 async function updateExchangesSettings(prisma, opts) {
@@ -1940,6 +2006,9 @@ async function updateExchangesSettings(prisma, opts) {
   if (opts.exchangesRequirePremoderation !== undefined) {
     data.exchangesRequirePremoderation = Boolean(opts.exchangesRequirePremoderation);
   }
+  if (opts.miniSiteShowLatestExchanges !== undefined) {
+    data.miniSiteShowLatestExchanges = Boolean(opts.miniSiteShowLatestExchanges);
+  }
   if (!Object.keys(data).length) {
     return {
       ok: false,
@@ -1949,12 +2018,13 @@ async function updateExchangesSettings(prisma, opts) {
     };
   }
   // Anti-activation prématurée : sans runtime flag, seul le maintien/retour OFF
-  // (et prémod=false) est autorisé — l’API orga ne contourne pas le verrou.
+  // (et prémod=false, teaser=false) est autorisé — l’API orga ne contourne pas le verrou.
   if (!isExchangesRuntimeEnabled()) {
     const activating =
       (data.exchangesGeneralMode && data.exchangesGeneralMode !== "OFF") ||
       (data.exchangesJournalMode && data.exchangesJournalMode !== "OFF") ||
-      data.exchangesRequirePremoderation === true;
+      data.exchangesRequirePremoderation === true ||
+      data.miniSiteShowLatestExchanges === true;
     if (activating) {
       return {
         ok: false,
@@ -1973,6 +2043,7 @@ async function updateExchangesSettings(prisma, opts) {
       exchangesGeneralMode: true,
       exchangesJournalMode: true,
       exchangesRequirePremoderation: true,
+      miniSiteShowLatestExchanges: true,
     },
   });
   await writeModerationLog(prisma, {
@@ -1981,7 +2052,7 @@ async function updateExchangesSettings(prisma, opts) {
     action: MODERATION_ACTIONS.SETTINGS,
     meta: data,
   });
-  return { ok: true, settings: updated };
+  return { ok: true, settings: mapExchangesSettingsPublic(updated) };
 }
 
 /**
@@ -2038,6 +2109,23 @@ function mapExchangesSettingsPublic(event) {
     exchangesGeneralMode: String(event?.exchangesGeneralMode || "OFF"),
     exchangesJournalMode: String(event?.exchangesJournalMode || "OFF"),
     exchangesRequirePremoderation: Boolean(event?.exchangesRequirePremoderation),
+    miniSiteShowLatestExchanges: Boolean(event?.miniSiteShowLatestExchanges),
+  };
+}
+
+/**
+ * Payload orga settings + disponibilité runtime (sans nommer la variable d’env).
+ * Verrou OFF → available:false, pas de settings (zéro UI orga).
+ * @param {any} event
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+function mapExchangesOrgaSettingsResponse(event, env = process.env) {
+  if (!isExchangesRuntimeEnabled(env)) {
+    return { available: false };
+  }
+  return {
+    available: true,
+    settings: mapExchangesSettingsPublic(event),
   };
 }
 
@@ -2104,6 +2192,342 @@ function withExchangesMiniSiteTab(tabs, exchanges) {
   }
   list.push(tab);
   return list;
+}
+
+/**
+ * Compteurs modération orga — signalés = commentaires distincts avec ≥1 OPEN.
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{ eventId: string }} opts
+ */
+async function getModerationCounters(prisma, opts) {
+  const eventId = String(opts.eventId || "");
+  const [total, grouped, reportedRows] = await Promise.all([
+    prisma.eventComment.count({ where: { eventId } }),
+    prisma.eventComment.groupBy({
+      by: ["status"],
+      where: { eventId },
+      _count: { _all: true },
+    }),
+    prisma.eventCommentReport.findMany({
+      where: {
+        status: "OPEN",
+        comment: { eventId },
+      },
+      select: { commentId: true },
+      distinct: ["commentId"],
+    }),
+  ]);
+  /** @type {Record<string, number>} */
+  const byStatus = {
+    PENDING: 0,
+    PUBLISHED: 0,
+    REJECTED: 0,
+    HIDDEN: 0,
+    DELETED: 0,
+  };
+  for (const row of grouped) {
+    const key = String(row.status || "");
+    if (Object.prototype.hasOwnProperty.call(byStatus, key)) {
+      byStatus[key] = Number(row._count?._all || 0);
+    }
+  }
+  return {
+    total,
+    published: byStatus.PUBLISHED,
+    pending: byStatus.PENDING,
+    rejected: byStatus.REJECTED,
+    hidden: byStatus.HIDDEN,
+    deleted: byStatus.DELETED,
+    /** Commentaires concernés (dédupliqués), pas le nombre de signalements. */
+    reported: reportedRows.length,
+  };
+}
+
+/**
+ * File modération orga : recherche, filtres, pagination serveur.
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{
+ *   eventId: string;
+ *   viewerUserId?: string | null;
+ *   status?: string | null;
+ *   context?: string | null;
+ *   reported?: boolean;
+ *   q?: string | null;
+ *   cursor?: string | null;
+ *   limit?: number;
+ * }} opts
+ */
+async function listModerationComments(prisma, opts) {
+  const runtime = assertExchangesRuntimeEnabled();
+  if (!runtime.ok) return runtime;
+
+  const eventId = String(opts.eventId || "");
+  const limit = parsePageLimit(opts.limit, COMMENT_PAGE_DEFAULT, COMMENT_PAGE_MAX);
+  const cursor = decodeCommentCursor(opts.cursor);
+  const statusRaw = opts.status ? String(opts.status).toUpperCase() : "ALL";
+  const contextRaw = opts.context ? String(opts.context).toUpperCase() : "ALL";
+  const q = typeof opts.q === "string" ? opts.q.trim() : "";
+  const reportedOnly = Boolean(opts.reported);
+
+  /** @type {any} */
+  const where = { eventId };
+
+  if (statusRaw && statusRaw !== "ALL") {
+    if (!COMMENT_STATUSES.includes(statusRaw)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_STATUS",
+        error: "Statut de filtre invalide.",
+      };
+    }
+    where.status = statusRaw;
+  }
+
+  if (contextRaw && contextRaw !== "ALL") {
+    if (!COMMENT_CONTEXTS.includes(contextRaw)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_CONTEXT",
+        error: "Contexte de filtre invalide.",
+      };
+    }
+    where.context = contextRaw;
+  }
+
+  if (reportedOnly) {
+    where.reports = { some: { status: "OPEN" } };
+  }
+
+  if (q) {
+    where.OR = [
+      { body: { contains: q, mode: "insensitive" } },
+      { author: { publicDisplayName: { contains: q, mode: "insensitive" } } },
+      { article: { title: { contains: q, mode: "insensitive" } } },
+      { photo: { caption: { contains: q, mode: "insensitive" } } },
+      {
+        organizerProfile: {
+          displayName: { contains: q, mode: "insensitive" },
+        },
+      },
+    ];
+  }
+
+  if (cursor) {
+    where.AND = [
+      ...(Array.isArray(where.AND) ? where.AND : []),
+      {
+        OR: [
+          { createdAt: { lt: cursor.createdAt } },
+          { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+        ],
+      },
+    ];
+  }
+
+  const [rows, counters] = await Promise.all([
+    prisma.eventComment.findMany({
+      where,
+      take: limit + 1,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      include: commentModerationInclude(),
+    }),
+    getModerationCounters(prisma, { eventId }),
+  ]);
+
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const items = page.map((r) => {
+    const mapped = mapCommentPublicJson(r, {
+      viewerUserId: opts.viewerUserId,
+      includeModeration: true,
+    });
+    if (mapped && typeof r._count?.reports === "number") {
+      mapped.openReportsCount = r._count.reports;
+    }
+    return mapped;
+  });
+
+  const last = page[page.length - 1];
+  return {
+    ok: true,
+    items,
+    nextCursor: hasMore && last ? encodeCommentCursor(last) : null,
+    limit,
+    counters,
+  };
+}
+
+/**
+ * Liste des blocages actifs d’un événement (pseudo public uniquement).
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{ eventId: string }} opts
+ */
+async function listEventCommentBlocks(prisma, opts) {
+  const runtime = assertExchangesRuntimeEnabled();
+  if (!runtime.ok) return runtime;
+  const rows = await prisma.eventCommentBlock.findMany({
+    where: { eventId: opts.eventId, liftedAt: null },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      userId: true,
+      reason: true,
+      createdAt: true,
+      user: { select: { publicDisplayName: true } },
+    },
+  });
+  return {
+    ok: true,
+    items: rows.map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      displayName:
+        typeof r.user?.publicDisplayName === "string" &&
+        r.user.publicDisplayName.trim()
+          ? r.user.publicDisplayName.trim()
+          : null,
+      reason: r.reason || null,
+      createdAt:
+        r.createdAt instanceof Date
+          ? r.createdAt.toISOString()
+          : String(r.createdAt || ""),
+    })),
+  };
+}
+
+/**
+ * Signalements d’un commentaire (sans identité du déclarant).
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{ eventId: string; commentId: string }} opts
+ */
+async function listCommentReportsForOrga(prisma, opts) {
+  const runtime = assertExchangesRuntimeEnabled();
+  if (!runtime.ok) return runtime;
+  const comment = await prisma.eventComment.findUnique({
+    where: { id: opts.commentId },
+    select: { id: true, eventId: true },
+  });
+  if (!comment || comment.eventId !== opts.eventId) {
+    return {
+      ok: false,
+      status: 404,
+      code: "NOT_FOUND",
+      error: "Commentaire introuvable.",
+    };
+  }
+  const rows = await prisma.eventCommentReport.findMany({
+    where: { commentId: comment.id },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      reason: true,
+      status: true,
+      createdAt: true,
+      reviewedAt: true,
+    },
+  });
+  return {
+    ok: true,
+    items: rows.map((r) => ({
+      id: r.id,
+      reason: r.reason,
+      status: r.status,
+      createdAt:
+        r.createdAt instanceof Date
+          ? r.createdAt.toISOString()
+          : String(r.createdAt || ""),
+      reviewedAt:
+        r.reviewedAt instanceof Date
+          ? r.reviewedAt.toISOString()
+          : r.reviewedAt
+            ? String(r.reviewedAt)
+            : null,
+    })),
+  };
+}
+
+/**
+ * Traite un signalement (REVIEWED | DISMISSED) — pas de masquage auto.
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{
+ *   eventId: string;
+ *   reportId: string;
+ *   actorUserId: string;
+ *   status: 'REVIEWED' | 'DISMISSED';
+ * }} opts
+ */
+async function reviewCommentReport(prisma, opts) {
+  const runtime = assertExchangesRuntimeEnabled();
+  if (!runtime.ok) return runtime;
+  const next = String(opts.status || "").toUpperCase();
+  if (next !== "REVIEWED" && next !== "DISMISSED") {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_STATUS",
+      error: "Statut de signalement invalide.",
+    };
+  }
+  const report = await prisma.eventCommentReport.findUnique({
+    where: { id: opts.reportId },
+    select: {
+      id: true,
+      status: true,
+      commentId: true,
+      comment: { select: { eventId: true } },
+    },
+  });
+  if (!report || report.comment?.eventId !== opts.eventId) {
+    return {
+      ok: false,
+      status: 404,
+      code: "NOT_FOUND",
+      error: "Signalement introuvable.",
+    };
+  }
+  const updated = await prisma.eventCommentReport.update({
+    where: { id: report.id },
+    data: {
+      status: next,
+      reviewedAt: new Date(),
+    },
+    select: {
+      id: true,
+      status: true,
+      reason: true,
+      createdAt: true,
+      reviewedAt: true,
+      commentId: true,
+    },
+  });
+  await writeModerationLog(prisma, {
+    eventId: opts.eventId,
+    commentId: report.commentId,
+    actorUserId: opts.actorUserId,
+    action: "REPORT_" + next,
+    meta: { reportId: report.id, fromStatus: report.status, toStatus: next },
+  });
+  return {
+    ok: true,
+    report: {
+      id: updated.id,
+      commentId: updated.commentId,
+      reason: updated.reason,
+      status: updated.status,
+      createdAt:
+        updated.createdAt instanceof Date
+          ? updated.createdAt.toISOString()
+          : String(updated.createdAt || ""),
+      reviewedAt:
+        updated.reviewedAt instanceof Date
+          ? updated.reviewedAt.toISOString()
+          : updated.reviewedAt
+            ? String(updated.reviewedAt)
+            : null,
+    },
+  };
 }
 
 /**
@@ -2178,7 +2602,14 @@ module.exports = {
   updateExchangesSettings,
   setTargetCommentsClosed,
   mapExchangesSettingsPublic,
+  mapExchangesOrgaSettingsResponse,
   mapMiniSiteExchangesPublic,
   withExchangesMiniSiteTab,
   commentPublicInclude,
+  commentModerationInclude,
+  getModerationCounters,
+  listModerationComments,
+  listEventCommentBlocks,
+  listCommentReportsForOrga,
+  reviewCommentReport,
 };

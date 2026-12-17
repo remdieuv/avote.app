@@ -50,6 +50,7 @@ import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
  *   onDelete?: (eventId: string) => void;
  *   onRename?: (eventId: string, title: string) => Promise<void>;
  *   organizerProfiles?: Array<{ id?: string; isPublic?: boolean } | null> | null;
+ *   exchangesAdminAvailable?: boolean;
  * }} props
  */
 const EVENT_TITLE_MAX_LEN = 200;
@@ -65,6 +66,7 @@ export function EventDashboardCard({
   onDelete,
   onRename,
   organizerProfiles = null,
+  exchangesAdminAvailable = false,
 }) {
   const ev = event;
   const ux = getEventUxState(ev);
@@ -997,6 +999,29 @@ export function EventDashboardCard({
               >
                 Statistiques
               </Link>
+              {exchangesAdminAvailable ? (
+                <Link
+                  href={`/admin/event/${ev.id}/comments`}
+                  data-testid="event-card-comments-link"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: "0.55rem 0.95rem",
+                    fontSize: "0.84rem",
+                    fontWeight: 700,
+                    borderRadius: "10px",
+                    textDecoration: "none",
+                    border: "1px solid #fde68a",
+                    background: "#fffbeb",
+                    color: "#92400e",
+                    textAlign: "center",
+                    gridColumn: "1 / -1",
+                  }}
+                >
+                  Commentaires
+                </Link>
+              ) : null}
             </div>
             <div
               style={{

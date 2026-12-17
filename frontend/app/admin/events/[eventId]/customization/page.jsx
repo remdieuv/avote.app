@@ -17,12 +17,15 @@ import { LandingParticiperPanel } from "@/components/admin/LandingParticiperPane
 import { LandingProgramAdminPanel } from "@/components/admin/LandingProgramAdminPanel";
 import { LandingShareQrPanel } from "@/components/admin/LandingShareQrPanel";
 import { EventStructuredInfoPanel } from "@/components/admin/EventStructuredInfoPanel";
+import { ExchangesConfigSection } from "@/components/admin/exchanges/ExchangesConfigSection";
 import {
   LANDING_ADMIN_DEFAULT_SECTION,
   landingAdminHref,
+  landingAdminSectionsForOrga,
   normalizeLandingAdminHash,
   parseLandingAdminSection,
 } from "@/lib/landingAdminSections";
+import { fetchExchangesOrgaSettings } from "@/lib/exchangesOrgaApi";
 import {
   LIVE_ADMIN_DEFAULT_SECTION,
   liveAdminPreviewDefault,
@@ -260,10 +263,21 @@ export function EventCustomizationEditor({ mode = "live" }) {
   const [livePreviewOpen, setLivePreviewOpen] = useState(
     () => liveAdminPreviewDefault(LIVE_ADMIN_DEFAULT_SECTION),
   );
+  /** EE.4 — verrou runtime : section Échanges masquée si false. */
+  const [exchangesAdminAvailable, setExchangesAdminAvailable] = useState(false);
+  const [exchangesSettings, setExchangesSettings] = useState(
+    /** @type {Record<string, unknown> | null} */ (null),
+  );
+  const landingAdminSections = useMemo(
+    () => landingAdminSectionsForOrga(exchangesAdminAvailable),
+    [exchangesAdminAvailable],
+  );
 
   const setLandingSection = useCallback(
     (nextId) => {
-      const id = parseLandingAdminSection(nextId);
+      const id = parseLandingAdminSection(nextId, {
+        sections: landingAdminSections,
+      });
       setLandingSectionState(id);
       if (!isLandingPage) return;
       const params = new URLSearchParams(
@@ -281,8 +295,32 @@ export function EventCustomizationEditor({ mode = "live" }) {
         scroll: false,
       });
     },
-    [isLandingPage, pathname, router, searchParams],
+    [isLandingPage, pathname, router, searchParams, landingAdminSections],
   );
+
+  useEffect(() => {
+    if (!eventId || !isLandingPage) return;
+    let cancelled = false;
+    (async () => {
+      const { res, body } = await fetchExchangesOrgaSettings(eventId);
+      if (cancelled) return;
+      const ok = res.ok && body?.available === true;
+      setExchangesAdminAvailable(ok);
+      setExchangesSettings(
+        ok && body?.settings && typeof body.settings === "object"
+          ? body.settings
+          : null,
+      );
+      if (!ok) {
+        setLandingSectionState((cur) =>
+          cur === "echanges" ? LANDING_ADMIN_DEFAULT_SECTION : cur,
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, isLandingPage]);
 
   const setLiveSection = useCallback(
     (nextId) => {
@@ -2113,6 +2151,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
             onSectionChange={setLandingSection}
             publicPath={landingPath}
             hideSectionIntro={landingSection === "journal"}
+            sections={landingAdminSections}
             headerSwitch={
               <EditorModeSwitch eventId={eventId} current="landing" />
             }
@@ -3641,6 +3680,15 @@ export function EventCustomizationEditor({ mode = "live" }) {
                         btnPrimaryStyle={landingBtnPrimary}
                         btnSecondaryStyle={btnSecondary}
                         hintStyle={fieldHintStyle}
+                      />
+                    ) : null
+                  ) : null}
+
+                  {landingSection === "echanges" && exchangesAdminAvailable ? (
+                    eventId ? (
+                      <ExchangesConfigSection
+                        eventId={eventId}
+                        initialSettings={exchangesSettings}
                       />
                     ) : null
                   ) : null}

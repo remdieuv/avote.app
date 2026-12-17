@@ -167,7 +167,8 @@
     "test:event-templates-lot3": "node scripts/test-event-templates-lot3.mjs",
     "test:event-templates-lot3-bis": "node scripts/test-event-templates-lot3-bis.mjs",
     "test:exchanges-ee2-minisite": "node scripts/test-exchanges-ee2-minisite.mjs",
-    "test:exchanges-ee3-participant": "node scripts/test-exchanges-ee3-participant.mjs"
+    "test:exchanges-ee3-participant": "node scripts/test-exchanges-ee3-participant.mjs",
+    "test:exchanges-ee4-orga": "node scripts/test-exchanges-ee4-orga.mjs"
   },
   "dependencies": {
     "@tiptap/extension-link": "^2.27.3",

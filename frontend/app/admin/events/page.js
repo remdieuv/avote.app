@@ -25,6 +25,7 @@ import {
   mesEventsHrefFromParams,
   parseMesEventsSearchParams,
 } from "@/lib/mesEventsUrlState";
+import { fetchExchangesOrgaSettings } from "@/lib/exchangesOrgaApi";
 
 const LEADS_LAST_SEEN_LS_PREFIX = "avote_leads_seen_at_";
 
@@ -165,6 +166,8 @@ function AdminEventsPageInner() {
   const [saveTemplateModal, setSaveTemplateModal] = useState(null);
   const [saveTemplateBusy, setSaveTemplateBusy] = useState(false);
   const [saveTemplateError, setSaveTemplateError] = useState("");
+  /** EE.4 — un seul check verrou pour toute la liste (zéro UI si OFF). */
+  const [exchangesAdminAvailable, setExchangesAdminAvailable] = useState(false);
   const skipUrlWriteRef = useRef(true);
   const lastWrittenHrefRef = useRef(
     mesEventsHrefFromParams(
@@ -193,10 +196,22 @@ function AdminEventsPageInner() {
       }
       const data = await res.json();
       const list = Array.isArray(data) ? data : [];
-      setRows(list.map(normalizeEventRow));
+      const normalized = list.map(normalizeEventRow);
+      setRows(normalized);
+      const probeId = normalized.find((e) => e?.id)?.id;
+      if (probeId) {
+        const { res: exRes, body: exBody } =
+          await fetchExchangesOrgaSettings(probeId);
+        setExchangesAdminAvailable(
+          exRes.ok && exBody?.available === true,
+        );
+      } else {
+        setExchangesAdminAvailable(false);
+      }
     } catch (e) {
       setFetchError(e.message || "Impossible de charger les événements.");
       setRows([]);
+      setExchangesAdminAvailable(false);
     } finally {
       setLoading(false);
     }
@@ -994,6 +1009,7 @@ function AdminEventsPageInner() {
                   onDelete={deleteEvent}
                   onRename={renameEvent}
                   organizerProfiles={organizerProfiles}
+                  exchangesAdminAvailable={exchangesAdminAvailable}
                 />
               </div>
             ))}
