@@ -159,20 +159,27 @@ test("plain body : pas HTML / dangerouslySetInnerHTML / auto-liens", () => {
   assert.match(body, /\{content\}/);
 });
 
-test("hook : race guard + pas de polling", () => {
+test("hook : race guard + pas de polling + retry + targetClosed", () => {
   assert.match(hook, /AbortController|reqId/);
+  assert.match(hook, /targetCommentsClosed|targetClosed/);
+  assert.match(hook, /retry/);
   assert.doesNotMatch(hook, /setInterval|socket|Socket/);
   assert.doesNotMatch(api, /setInterval|socket\.io/i);
   assert.doesNotMatch(discussion, /setInterval/);
+  assert.match(list, /exchanges-retry|onRetry/);
+  assert.match(list, /exchanges-target-closed-banner/);
 });
 
-test("Accueil : bloc Derniers échanges conditionnel max 3", () => {
+test("Accueil : bloc Derniers échanges conditionnel max 3 sans pin", () => {
   assert.match(homePage, /MiniSiteLatestExchanges/);
   assert.match(latest, /Derniers échanges/);
   assert.match(latest, /limit:\s*3/);
+  assert.match(latest, /variant:\s*["']latest["']/);
+  assert.match(latest, /=== ["']PUBLISHED["']/);
   assert.match(latest, /isHomeLatestExchangesVisible/);
   assert.match(latest, /Voir tous les échanges/);
   assert.doesNotMatch(latest, /setInterval/);
+  assert.match(api, /variant.*latest|variant === ["']latest["']/);
 });
 
 test("Journal : commentaires articles ; Moments ouverture explicite ; pas actualités", () => {

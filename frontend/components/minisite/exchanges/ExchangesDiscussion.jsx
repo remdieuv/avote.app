@@ -34,9 +34,11 @@ export function ExchangesDiscussion({
     loadingMore,
     error,
     closed,
+    targetClosed,
     unavailable,
     hasMore,
     loadMore,
+    retry,
   } = useExchangesComments({
     slug,
     context,
@@ -56,9 +58,11 @@ export function ExchangesDiscussion({
       loadingMore={loadingMore}
       error={error}
       closed={closed}
+      targetClosed={targetClosed}
       unavailable={unavailable}
       hasMore={hasMore}
       onLoadMore={loadMore}
+      onRetry={retry}
       accent={accent}
       emptyLabel={emptyLabel}
       closedLabel={closedLabel}

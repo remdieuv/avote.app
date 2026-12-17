@@ -30,6 +30,7 @@ export function useExchangesComments({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [closed, setClosed] = useState(false);
+  const [targetClosed, setTargetClosed] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const reqIdRef = useRef(0);
   const abortRef = useRef(/** @type {AbortController | null} */ (null));
@@ -77,6 +78,7 @@ export function useExchangesComments({
           setItems([]);
           setNextCursor(null);
           setClosed(false);
+          setTargetClosed(false);
           setError(null);
           return;
         }
@@ -92,6 +94,7 @@ export function useExchangesComments({
           setItems([]);
           setNextCursor(null);
           setClosed(false);
+          setTargetClosed(false);
           setError(null);
           return;
         }
@@ -122,6 +125,7 @@ export function useExchangesComments({
               ? String(body.settings.exchangesJournalMode || "")
               : "";
         setClosed(mode.toUpperCase() === "CLOSED");
+        setTargetClosed(body?.targetCommentsClosed === true);
         setError(null);
         setUnavailable(false);
       } catch (e) {
@@ -145,6 +149,7 @@ export function useExchangesComments({
       setError(null);
       setLoading(false);
       setClosed(false);
+      setTargetClosed(false);
       setUnavailable(false);
       return undefined;
     }
@@ -160,6 +165,10 @@ export function useExchangesComments({
     void loadPage(nextCursor, { append: true });
   }, [nextCursor, loadingMore, loading, loadPage]);
 
+  const retry = useCallback(() => {
+    void loadPage(null, { append: false });
+  }, [loadPage]);
+
   return {
     items,
     nextCursor,
@@ -167,8 +176,10 @@ export function useExchangesComments({
     loadingMore,
     error,
     closed,
+    targetClosed,
     unavailable,
     loadMore,
+    retry,
     hasMore: Boolean(nextCursor),
   };
 }

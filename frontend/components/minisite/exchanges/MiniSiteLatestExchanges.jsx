@@ -45,6 +45,7 @@ export function MiniSiteLatestExchanges({
         const { res, body } = await fetchExchangesComments(slug, {
           context: "EVENT",
           limit: 3,
+          variant: "latest",
           signal: ac.signal,
         });
         if (cancelled) return;
@@ -54,7 +55,12 @@ export function MiniSiteLatestExchanges({
           fetchedForSlug.current = slug;
           return;
         }
-        const pageItems = Array.isArray(body.items) ? body.items.slice(0, 3) : [];
+        // Serveur borne déjà à 3 PUBLISHED récents (sans pin) ; filet FE.
+        const pageItems = Array.isArray(body.items)
+          ? body.items
+              .filter((it) => it && String(it.status || "") === "PUBLISHED")
+              .slice(0, 3)
+          : [];
         setItems(pageItems);
         fetchedForSlug.current = slug;
       } catch {

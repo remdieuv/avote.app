@@ -12,12 +12,15 @@ import { ExchangesCommentItem } from "@/components/minisite/exchanges/ExchangesC
  *   loadingMore?: boolean;
  *   error?: string | null;
  *   closed?: boolean;
+ *   targetClosed?: boolean;
  *   unavailable?: boolean;
  *   hasMore?: boolean;
  *   onLoadMore?: () => void;
+ *   onRetry?: () => void;
  *   accent?: string;
  *   emptyLabel?: string;
  *   closedLabel?: string;
+ *   targetClosedLabel?: string;
  * }} props
  */
 export function ExchangesCommentList({
@@ -27,12 +30,15 @@ export function ExchangesCommentList({
   loadingMore = false,
   error = null,
   closed = false,
+  targetClosed = false,
   unavailable = false,
   hasMore = false,
   onLoadMore,
+  onRetry,
   accent = "#0f766e",
   emptyLabel = "Aucun échange pour le moment.",
   closedLabel = "Les échanges sont fermés. Vous pouvez encore consulter les messages publiés.",
+  targetClosedLabel = "La discussion est fermée sur cette publication. Vous pouvez encore consulter les messages publiés.",
 }) {
   if (unavailable) return null;
 
@@ -49,38 +55,63 @@ export function ExchangesCommentList({
 
   if (error) {
     return (
-      <p
-        role="alert"
-        data-testid="exchanges-error"
-        style={{
-          margin: "1rem 0 0",
-          color: "#b91c1c",
-          fontWeight: 650,
-          fontSize: "0.95rem",
-        }}
-      >
-        {error}
-      </p>
+      <div data-testid="exchanges-error" style={{ margin: "1rem 0 0" }}>
+        <p
+          role="alert"
+          style={{
+            margin: 0,
+            color: "#b91c1c",
+            fontWeight: 650,
+            fontSize: "0.95rem",
+          }}
+        >
+          {error}
+        </p>
+        {typeof onRetry === "function" ? (
+          <button
+            type="button"
+            data-testid="exchanges-retry"
+            onClick={() => onRetry()}
+            style={{
+              marginTop: "0.65rem",
+              border: "1px solid rgba(15,23,42,0.12)",
+              background: "#fff",
+              borderRadius: 999,
+              padding: "0.45rem 0.9rem",
+              fontSize: "0.84rem",
+              fontWeight: 720,
+              color: accent,
+              cursor: "pointer",
+            }}
+          >
+            Réessayer
+          </button>
+        ) : null}
+      </div>
     );
   }
+
+  const bannerStyle = {
+    margin: "0.85rem 0 0",
+    padding: "0.75rem 0.9rem",
+    borderRadius: 12,
+    background: "#f8fafc",
+    border: "1px solid rgba(15,23,42,0.06)",
+    color: "#475569",
+    fontSize: "0.9rem",
+    lineHeight: 1.45,
+  };
 
   return (
     <div data-testid="exchanges-comment-list">
       {closed ? (
-        <p
-          data-testid="exchanges-closed-banner"
-          style={{
-            margin: "0.85rem 0 0",
-            padding: "0.75rem 0.9rem",
-            borderRadius: 12,
-            background: "#f8fafc",
-            border: "1px solid rgba(15,23,42,0.06)",
-            color: "#475569",
-            fontSize: "0.9rem",
-            lineHeight: 1.45,
-          }}
-        >
+        <p data-testid="exchanges-closed-banner" style={bannerStyle}>
           {closedLabel}
+        </p>
+      ) : null}
+      {targetClosed ? (
+        <p data-testid="exchanges-target-closed-banner" style={bannerStyle}>
+          {targetClosedLabel}
         </p>
       ) : null}
 

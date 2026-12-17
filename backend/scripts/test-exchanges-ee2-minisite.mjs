@@ -146,6 +146,21 @@ await test("landing branche mapMiniSiteExchangesPublic + withExchangesMiniSiteTa
   );
 });
 
+await test("listRootComments expose variant latest (sans pin)", () => {
+  const lib = readFileSync(
+    join(root, "lib/eventComments.js"),
+    "utf8",
+  );
+  assert.match(lib, /variant === "latest"/);
+  assert.match(lib, /limitCap = variant === "latest" \? 3/);
+  const routes = readFileSync(
+    join(root, "lib/eventCommentsRoutes.js"),
+    "utf8",
+  );
+  assert.match(routes, /targetCommentsClosed/);
+  assert.match(routes, /variant === "latest"/);
+});
+
 await test("capacités : pas de nom de variable d’env dans le JSON public", () => {
   const prev = process.env.AVOTE_EE1_EXCHANGES_ENABLED;
   process.env.AVOTE_EE1_EXCHANGES_ENABLED = "true";

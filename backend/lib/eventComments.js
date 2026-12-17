@@ -827,7 +827,10 @@ function rootThreadWhere(target) {
 }
 
 /**
- * Liste publique paginée (pin en tête, puis récents → anciens).
+ * Liste publique paginée.
+ * - Défaut (onglet / fil) : pin en tête, puis récents → anciens ; placeholders auteur conservés.
+ * - `variant: "latest"` (teaser Accueil) : uniquement PUBLISHED, récents → anciens, **sans** priorité pin,
+ *   pas de placeholders / deleted / réponses.
  * @param {import("@prisma/client").PrismaClient} prisma
  * @param {{
  *   eventId: string;
@@ -837,31 +840,46 @@ function rootThreadWhere(target) {
  *   cursor?: string | null;
  *   limit?: number;
  *   viewerUserId?: string | null;
+ *   variant?: 'default' | 'latest';
  * }} opts
  */
 async function listRootComments(prisma, opts) {
   const runtime = assertExchangesRuntimeEnabled();
   if (!runtime.ok) return runtime;
-  const limit = parsePageLimit(opts.limit, COMMENT_PAGE_DEFAULT, COMMENT_PAGE_MAX);
-  const whereBase = {
-    ...rootThreadWhere(opts),
-    OR: [
-      { status: "PUBLISHED" },
-      // Placeholder auteur si au moins une réponse PUBLISHED (filtre post-query simplifié : status DELETED + deletedBy AUTHOR)
-      {
-        status: "DELETED",
-        deletedBy: "AUTHOR",
-        replies: { some: { status: "PUBLISHED", parentId: { not: null } } },
-      },
-    ],
-  };
+  const variant = String(opts.variant || "default").toLowerCase() === "latest"
+    ? "latest"
+    : "default";
+  const limitCap = variant === "latest" ? 3 : COMMENT_PAGE_MAX;
+  const limitDefault = variant === "latest" ? 3 : COMMENT_PAGE_DEFAULT;
+  const limit = parsePageLimit(opts.limit, limitDefault, limitCap);
+
+  const whereBase =
+    variant === "latest"
+      ? {
+          ...rootThreadWhere(opts),
+          status: "PUBLISHED",
+        }
+      : {
+          ...rootThreadWhere(opts),
+          OR: [
+            { status: "PUBLISHED" },
+            // Placeholder auteur si au moins une réponse PUBLISHED
+            {
+              status: "DELETED",
+              deletedBy: "AUTHOR",
+              replies: {
+                some: { status: "PUBLISHED", parentId: { not: null } },
+              },
+            },
+          ],
+        };
 
   const cursor = decodeCommentCursor(opts.cursor);
 
-  // Page 1 : pin (s’il est publié) + page récents hors pin pour éviter doublon.
+  // Page 1 (mode défaut uniquement) : pin publié + page récents hors pin.
   /** @type {any[]} */
   let pinned = [];
-  if (!cursor) {
+  if (variant === "default" && !cursor) {
     pinned = await prisma.eventComment.findMany({
       where: {
         ...rootThreadWhere(opts),
@@ -911,6 +929,7 @@ async function listRootComments(prisma, opts) {
     items,
     nextCursor: hasMore && last ? encodeCommentCursor(last) : null,
     limit,
+    variant,
   };
 }
 

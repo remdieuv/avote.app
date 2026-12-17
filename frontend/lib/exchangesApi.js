@@ -13,6 +13,7 @@ import { adminFetch, apiBaseBrowser } from "@/lib/config";
  *   photoId?: string | null;
  *   cursor?: string | null;
  *   limit?: number;
+ *   variant?: 'default' | 'latest';
  *   signal?: AbortSignal;
  * }} opts
  */
@@ -23,6 +24,7 @@ export async function fetchExchangesComments(slug, opts) {
   if (opts.photoId) params.set("photoId", opts.photoId);
   if (opts.cursor) params.set("cursor", opts.cursor);
   if (opts.limit != null) params.set("limit", String(opts.limit));
+  if (opts.variant === "latest") params.set("variant", "latest");
 
   const res = await adminFetch(
     `${apiBaseBrowser()}/events/slug/${encodeURIComponent(slug)}/comments?${params.toString()}`,
