@@ -71,6 +71,7 @@ async function createAccountDeletionRequest(prisma, opts) {
           events: true,
           organizerProfiles: true,
           eventActivations: true,
+          eventComments: true,
         },
       },
     },
@@ -134,6 +135,8 @@ async function createAccountDeletionRequest(prisma, opts) {
       : null,
     eventsCount: user._count.events,
     organizerProfilesCount: user._count.organizerProfiles,
+    /** EE.5 — contributions échanges à traiter manuellement (placeholders, pas de purge auto). */
+    eventCommentsCount: user._count.eventComments,
     unusedActivations,
     note,
     createdAt: request.createdAt.toISOString(),

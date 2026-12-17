@@ -5,10 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ADMIN_CONTENT_MAX_WORKSPACE } from "@/lib/adminLayout";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import { fetchModerationAvailability } from "@/lib/internalModerationApi";
 
 const INTERNAL_SHELL_MAX = `${ADMIN_CONTENT_MAX_WORKSPACE}px`;
 
-const NAV = [
+const BASE_NAV = [
   { href: "/admin-internal", label: "Dashboard" },
   { href: "/admin-internal/users", label: "Utilisateurs" },
   { href: "/admin-internal/events", label: "Événements" },
@@ -20,6 +21,8 @@ export function InternalAdminShell({ children }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState(null);
+  /** EE.5 — menu Modération uniquement si verrou échanges ON (pas d’appel UI inutile si OFF). */
+  const [moderationAvailable, setModerationAvailable] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,6 +51,14 @@ export function InternalAdminShell({ children }) {
         }
         setUser(u);
         setReady(true);
+        try {
+          const avail = await fetchModerationAvailability();
+          if (!cancelled) {
+            setModerationAvailable(avail.res.ok && avail.body?.available === true);
+          }
+        } catch {
+          if (!cancelled) setModerationAvailable(false);
+        }
       } catch {
         if (!cancelled) router.replace(`/login?next=${encodeURIComponent(path)}`);
       }
@@ -58,12 +69,20 @@ export function InternalAdminShell({ children }) {
     };
   }, [router]);
 
+  const nav = useMemo(() => {
+    if (!moderationAvailable) return BASE_NAV;
+    return [
+      ...BASE_NAV,
+      { href: "/admin-internal/moderation", label: "Modération" },
+    ];
+  }, [moderationAvailable]);
+
   const activeHref = useMemo(() => {
-    const exact = NAV.find((x) => x.href === pathname);
+    const exact = nav.find((x) => x.href === pathname);
     if (exact) return exact.href;
-    const pref = NAV.find((x) => pathname?.startsWith(`${x.href}/`));
+    const pref = nav.find((x) => pathname?.startsWith(`${x.href}/`));
     return pref?.href || "/admin-internal";
-  }, [pathname]);
+  }, [pathname, nav]);
 
   async function logout() {
     try {
@@ -147,7 +166,7 @@ export function InternalAdminShell({ children }) {
           </div>
         </div>
         <nav style={{ maxWidth: INTERNAL_SHELL_MAX, margin: "0 auto", padding: "0 clamp(16px, 3vw, 24px) 0.7rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          {NAV.map((item) => {
+          {nav.map((item) => {
             const active = item.href === activeHref;
             return (
               <Link

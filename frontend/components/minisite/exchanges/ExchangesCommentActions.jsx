@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { ExchangesComposeForm } from "@/components/minisite/exchanges/ExchangesComposeForm";
 import { ExchangesContributionPanel } from "@/components/minisite/exchanges/ExchangesContributionPanel";
@@ -195,6 +196,18 @@ export function ExchangesCommentActions({
             Signaler
           </button>
         ) : null}
+        <Link
+          href={`/signaler-contenu-illicite?commentId=${encodeURIComponent(commentId)}`}
+          data-testid="exchanges-illicit-report-link"
+          style={{
+            ...linkBtn("#64748b"),
+            textDecoration: "none",
+            display: "inline-flex",
+            alignItems: "center",
+          }}
+        >
+          Signaler un contenu potentiellement illicite
+        </Link>
       </div>
 
       {mode === "reply" ? (

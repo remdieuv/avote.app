@@ -25,6 +25,7 @@ export default function robots() {
           "/screen/",
           "/overlay/",
           "/report/",
+          "/signaler-contenu-illicite",
         ],
       },
     ],
