@@ -456,6 +456,12 @@ model Event {
   miniSiteTabGallery Boolean @default(false)
   miniSiteTabAbout   Boolean @default(false)
   /**
+   * EE.2 — Accueil : bloc facultatif « Derniers échanges » (max 3).
+   * Défaut OFF. Pas d’UI config orga dans EE.2 (EE.4).
+   * Visible uniquement si le verrou runtime + échanges généraux OPEN|CLOSED.
+   */
+  miniSiteShowLatestExchanges Boolean @default(false)
+  /**
    * Capacité Galerie mini-site (EventLandingShowcasePhoto showInGallery=true).
    * Défaut 10 ; augmentable sans nouvelle architecture (packs futurs).
    */

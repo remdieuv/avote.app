@@ -210,6 +210,10 @@ const {
   pickLatestPublicNews,
 } = require("./lib/miniSite");
 const {
+  mapMiniSiteExchangesPublic,
+  withExchangesMiniSiteTab,
+} = require("./lib/eventComments");
+const {
   buildMinisiteResultsList,
   buildMinisiteResultDetail,
 } = require("./lib/miniSiteResults");
@@ -7343,7 +7347,15 @@ app.get("/events/slug/:slug/landing", optionalAuth, async (req, res) => {
       participantsLimit: Number(event.participantsLimit || 0),
       participantsUsed: Number(event.participantsUsed || 0),
       ...consultationModeApiFields(event),
-      ...miniSiteApiFields(event, { allowOptionalTabs: false }),
+      ...(() => {
+        const ms = miniSiteApiFields(event, { allowOptionalTabs: false });
+        const exchanges = mapMiniSiteExchangesPublic(event);
+        return {
+          ...ms,
+          tabs: withExchangesMiniSiteTab(ms.tabs, exchanges),
+          ...(exchanges ? { exchanges } : {}),
+        };
+      })(),
       publicStatus: resolveMiniSitePublicStatus(event),
       publicStats: await fetchMiniSitePublicStats(prisma, event),
       latestNews: pickLatestPublicNews(event.landingMessages || []),

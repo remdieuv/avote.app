@@ -2023,6 +2023,71 @@ function mapExchangesSettingsPublic(event) {
 }
 
 /**
+ * Capacités publiques effectives pour le mini-site (EE.2).
+ * Ne révèle jamais le nom de variable d’environnement ni un message technique
+ * de verrou. Si runtime OFF → null (le landing omet le champ `exchanges`).
+ *
+ * @param {any} event
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {null | {
+ *   available: true;
+ *   general: null | { status: 'open' | 'closed' };
+ *   journal: null | { status: 'open' | 'closed' };
+ *   homeLatest: boolean;
+ * }}
+ */
+function mapMiniSiteExchangesPublic(event, env = process.env) {
+  if (!isExchangesRuntimeEnabled(env)) return null;
+
+  const generalMode = String(event?.exchangesGeneralMode || "OFF").toUpperCase();
+  const journalMode = String(event?.exchangesJournalMode || "OFF").toUpperCase();
+  const generalVisible = generalMode === "OPEN" || generalMode === "CLOSED";
+  const journalVisible = journalMode === "OPEN" || journalMode === "CLOSED";
+  const homeFlag = event?.miniSiteShowLatestExchanges === true;
+
+  return {
+    available: true,
+    general: generalVisible
+      ? { status: generalMode === "CLOSED" ? "closed" : "open" }
+      : null,
+    journal: journalVisible
+      ? { status: journalMode === "CLOSED" ? "closed" : "open" }
+      : null,
+    homeLatest: Boolean(homeFlag && generalVisible),
+  };
+}
+
+/**
+ * Insère l’onglet Échanges après Journal (sinon avant À propos / en fin).
+ * @param {Array<{ id?: string; path?: string; enabled?: boolean; required?: boolean; available?: boolean }>} tabs
+ * @param {ReturnType<typeof mapMiniSiteExchangesPublic>} exchanges
+ */
+function withExchangesMiniSiteTab(tabs, exchanges) {
+  const list = Array.isArray(tabs) ? tabs.slice() : [];
+  if (!exchanges || !exchanges.general) return list;
+  if (list.some((t) => t && t.id === "echanges")) return list;
+  const tab = {
+    id: "echanges",
+    path: "echanges",
+    enabled: true,
+    required: false,
+    available: true,
+  };
+  const journalIdx = list.findIndex((t) => t && t.id === "journal");
+  if (journalIdx >= 0) {
+    list.splice(journalIdx + 1, 0, tab);
+    return list;
+  }
+  const aboutIdx = list.findIndex((t) => t && t.id === "a-propos");
+  if (aboutIdx >= 0) {
+    list.splice(aboutIdx, 0, tab);
+    return list;
+  }
+  list.push(tab);
+  return list;
+}
+
+/**
  * Garde-fou isolation : le module ne doit jamais importer claimParticipantSlot.
  * Utilisé par les tests statiques.
  */
@@ -2094,5 +2159,7 @@ module.exports = {
   updateExchangesSettings,
   setTargetCommentsClosed,
   mapExchangesSettingsPublic,
+  mapMiniSiteExchangesPublic,
+  withExchangesMiniSiteTab,
   commentPublicInclude,
 };

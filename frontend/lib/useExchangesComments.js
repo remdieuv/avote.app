@@ -1,0 +1,174 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchExchangesComments } from "@/lib/exchangesApi";
+
+/**
+ * Charge une discussion paginée avec garde anti-race (contexte / cible).
+ * Pas de polling / soft-refresh.
+ *
+ * @param {{
+ *   slug: string;
+ *   context: 'EVENT' | 'ARTICLE' | 'PHOTO';
+ *   articleId?: string | null;
+ *   photoId?: string | null;
+ *   enabled?: boolean;
+ *   limit?: number;
+ * }} opts
+ */
+export function useExchangesComments({
+  slug,
+  context,
+  articleId = null,
+  photoId = null,
+  enabled = true,
+  limit = 20,
+}) {
+  const [items, setItems] = useState(/** @type {any[]} */ ([]));
+  const [nextCursor, setNextCursor] = useState(/** @type {string | null} */ (null));
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState(/** @type {string | null} */ (null));
+  const [closed, setClosed] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const reqIdRef = useRef(0);
+  const abortRef = useRef(/** @type {AbortController | null} */ (null));
+
+  const targetKey = `${slug}|${context}|${articleId || ""}|${photoId || ""}`;
+
+  const loadPage = useCallback(
+    async (cursor, { append } = { append: false }) => {
+      if (!enabled || !slug) return;
+      const reqId = ++reqIdRef.current;
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+
+      if (append) setLoadingMore(true);
+      else {
+        setLoading(true);
+        setError(null);
+        setUnavailable(false);
+      }
+
+      try {
+        const { res, body } = await fetchExchangesComments(slug, {
+          context,
+          articleId,
+          photoId,
+          cursor,
+          limit,
+          signal: ac.signal,
+        });
+        if (reqId !== reqIdRef.current) return;
+
+        if (res.status === 401 && body?.code === "INVITE_REQUIRED") {
+          window.location.replace(
+            body.invitePath || `/invite/${encodeURIComponent(slug)}`,
+          );
+          return;
+        }
+
+        if (
+          res.status === 403 &&
+          body?.code === "EXCHANGES_RUNTIME_DISABLED"
+        ) {
+          setUnavailable(true);
+          setItems([]);
+          setNextCursor(null);
+          setClosed(false);
+          setError(null);
+          return;
+        }
+
+        if (
+          res.status === 404 &&
+          (body?.code === "EXCHANGES_OFF" ||
+            body?.code === "ARTICLE_NOT_PUBLIC" ||
+            body?.code === "ARTICLE_NOT_FOUND" ||
+            body?.code === "PHOTO_NOT_FOUND")
+        ) {
+          setUnavailable(true);
+          setItems([]);
+          setNextCursor(null);
+          setClosed(false);
+          setError(null);
+          return;
+        }
+
+        if (!res.ok || body?.ok === false) {
+          setError(
+            typeof body?.error === "string"
+              ? body.error
+              : "Impossible de charger les échanges.",
+          );
+          if (!append) setItems([]);
+          return;
+        }
+
+        const pageItems = Array.isArray(body.items) ? body.items : [];
+        setItems((prev) => (append ? [...prev, ...pageItems] : pageItems));
+        setNextCursor(
+          typeof body.nextCursor === "string" && body.nextCursor
+            ? body.nextCursor
+            : null,
+        );
+        const mode =
+          body?.settings &&
+          typeof body.settings === "object" &&
+          context === "EVENT"
+            ? String(body.settings.exchangesGeneralMode || "")
+            : body?.settings && typeof body.settings === "object"
+              ? String(body.settings.exchangesJournalMode || "")
+              : "";
+        setClosed(mode.toUpperCase() === "CLOSED");
+        setError(null);
+        setUnavailable(false);
+      } catch (e) {
+        if (ac.signal.aborted || reqId !== reqIdRef.current) return;
+        setError("Impossible de charger les échanges.");
+        if (!append) setItems([]);
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [enabled, slug, context, articleId, photoId, limit],
+  );
+
+  useEffect(() => {
+    if (!enabled) {
+      setItems([]);
+      setNextCursor(null);
+      setError(null);
+      setLoading(false);
+      setClosed(false);
+      setUnavailable(false);
+      return undefined;
+    }
+    void loadPage(null, { append: false });
+    return () => {
+      reqIdRef.current += 1;
+      abortRef.current?.abort();
+    };
+  }, [enabled, targetKey, loadPage]);
+
+  const loadMore = useCallback(() => {
+    if (!nextCursor || loadingMore || loading) return;
+    void loadPage(nextCursor, { append: true });
+  }, [nextCursor, loadingMore, loading, loadPage]);
+
+  return {
+    items,
+    nextCursor,
+    loading,
+    loadingMore,
+    error,
+    closed,
+    unavailable,
+    loadMore,
+    hasMore: Boolean(nextCursor),
+  };
+}

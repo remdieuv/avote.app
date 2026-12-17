@@ -98,6 +98,7 @@
     "test:personal-data-lot62": "node scripts/test-personal-data-lot62.mjs",
     "test:event-comments-ee1": "node scripts/test-event-comments-ee1.mjs",
     "test:event-comments-ee1-pg": "node scripts/test-event-comments-ee1-pg.mjs",
+    "test:exchanges-ee2-minisite": "node scripts/test-exchanges-ee2-minisite.mjs",
     "postinstall": "prisma generate"
   },
   "keywords": [],

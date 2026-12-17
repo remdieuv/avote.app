@@ -165,7 +165,8 @@
     "test:organizer-profiles-lot2": "node scripts/test-organizer-profiles-lot2.mjs",
     "test:organizer-profiles-lot2-bis": "node scripts/test-organizer-profiles-lot2-bis.mjs",
     "test:event-templates-lot3": "node scripts/test-event-templates-lot3.mjs",
-    "test:event-templates-lot3-bis": "node scripts/test-event-templates-lot3-bis.mjs"
+    "test:event-templates-lot3-bis": "node scripts/test-event-templates-lot3-bis.mjs",
+    "test:exchanges-ee2-minisite": "node scripts/test-exchanges-ee2-minisite.mjs"
   },
   "dependencies": {
     "@tiptap/extension-link": "^2.27.3",

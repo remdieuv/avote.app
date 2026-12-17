@@ -7,6 +7,7 @@ export const MINI_SITE_TAB_LABELS = Object.freeze({
   participer: "Participer",
   resultats: "Résultats",
   journal: "Journal",
+  echanges: "Échanges",
   galerie: "Galerie",
   "a-propos": "À propos",
 });
@@ -17,10 +18,14 @@ export const MINI_SITE_REQUIRED_TAB_IDS = Object.freeze([
   "participer",
 ]);
 
-/** Onglets facultatifs déjà développés (activables via API). */
+/**
+ * Onglets facultatifs déjà développés (activables via API).
+ * EE.2 : `echanges` après Journal / avant Galerie — capacité serveur, pas flag orga.
+ */
 export const MINI_SITE_AVAILABLE_OPTIONAL_TAB_IDS = Object.freeze([
   "resultats",
   "journal",
+  "echanges",
   "galerie",
   "a-propos",
 ]);
@@ -33,13 +38,14 @@ const TAB_PATHS = Object.freeze({
   participer: "participer",
   resultats: "resultats",
   journal: "journal",
+  echanges: "echanges",
   galerie: "galerie",
   "a-propos": "a-propos",
 });
 
 /**
  * Onglets visibles : Accueil + Participer + facultatifs disponibles et enabled.
- * Ordre : Accueil / Participer / Résultats / Journal / Galerie / À propos.
+ * Ordre : Accueil / Participer / Résultats / Journal / Échanges / Galerie / À propos.
  * @param {Array<{ id?: string; path?: string; enabled?: boolean; required?: boolean; available?: boolean }> | null | undefined} apiTabs
  */
 export function resolveVisibleMiniSiteTabs(apiTabs) {
