@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FormRenderer } from "@/components/forms/FormRenderer";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import {
   emptyAnswersForDefinition,
   resolvePreviewFormDefinition,
 } from "@/lib/forms";
+import { mapQuestionsForLivePreview } from "@/lib/eventLivePreview";
 
 /**
  * @param {{
@@ -13,6 +15,7 @@ import {
  *  questions: Array<{
  *    id?: string;
  *    question?: string;
+ *    description?: string;
  *    type?: string;
  *    options?: string[];
  *    leadTriggerOrder?: number;
@@ -29,23 +32,7 @@ export function EventLivePreview({
   activeQuestionIndex = 0,
 }) {
   const safeQuestions = useMemo(
-    () =>
-      Array.isArray(questions)
-        ? questions.map((q, idx) => ({
-            id: q?.id || `q-${idx}`,
-            question:
-              typeof q?.question === "string" ? q.question.trim() : "",
-            type: String(q?.type || "SINGLE_CHOICE").toUpperCase(),
-            options: Array.isArray(q?.options)
-              ? q.options.map((x) => String(x ?? ""))
-              : [],
-            leadTriggerOrder: Number(q?.leadTriggerOrder ?? 0) || 0,
-            quizCorrectOrder: Number(q?.quizCorrectOrder ?? 0) || 0,
-            formDefinition: q?.formDefinition ?? null,
-            formTemplateKey:
-              typeof q?.formTemplateKey === "string" ? q.formTemplateKey : "",
-          }))
-        : [],
+    () => mapQuestionsForLivePreview(questions),
     [questions],
   );
 
@@ -125,6 +112,14 @@ export function EventLivePreview({
               ? question.question
               : "Votre question apparaîtra ici"}
           </p>
+
+          {/* GQ.1.2 — sous la question, avant réponses / formulaire (aucun nœud si vide). */}
+          <PollQuestionDescription
+            description={question?.description}
+            variant="compact"
+            className="event-preview-description"
+            style={{ margin: "0 0 0.55rem 0" }}
+          />
 
           {options.length === 0 ? (
             <p className="event-preview-empty">
