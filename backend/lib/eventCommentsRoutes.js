@@ -1,0 +1,999 @@
+/**
+ * EE.1 — enregistrement des routes HTTP commentaires.
+ * Isolé de server.js pour limiter la surface ; permissions serveur à chaque R/W.
+ */
+
+const {
+  CURRENT_CONTRIBUTION_RULES_VERSION,
+  CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+  acceptContributionRules,
+  assertExchangesRuntimeEnabled,
+  mapExchangesSettingsPublic,
+  resolveCommentTarget,
+  listRootComments,
+  listReplies,
+  createComment,
+  editComment,
+  deleteOwnComment,
+  moderateCommentStatus,
+  setCommentPinned,
+  reportComment,
+  blockUserOnEvent,
+  unblockUserOnEvent,
+  setPlatformContributionsSuspended,
+  updateExchangesSettings,
+  setTargetCommentsClosed,
+  mapCommentPublicJson,
+  commentPublicInclude,
+} = require("./eventComments");
+const {
+  assertEventOwnedBy,
+  assertEventOwnedByOrPlatformAdmin,
+} = require("./eventAccess");
+
+const EVENT_COMMENT_SELECT = Object.freeze({
+  id: true,
+  slug: true,
+  userId: true,
+  landingEnabled: true,
+  inviteEnabled: true,
+  inviteCodeHash: true,
+  visibility: true,
+  exchangesGeneralMode: true,
+  exchangesJournalMode: true,
+  exchangesRequirePremoderation: true,
+});
+
+/**
+ * @param {import("express").Express} app
+ * @param {{
+ *   prisma: import("@prisma/client").PrismaClient;
+ *   requireAuth: Function;
+ *   optionalAuth: Function;
+ *   requireAdmin: Function;
+ *   resolveLandingSouvenirAccess: Function;
+ * }} deps
+ */
+function registerEventCommentRoutes(app, deps) {
+  const {
+    prisma,
+    requireAuth,
+    optionalAuth,
+    requireAdmin,
+    resolveLandingSouvenirAccess,
+  } = deps;
+
+  /**
+   * Charge l’événement + soft-gate souvenirs.
+   * @param {import("express").Request} req
+   * @param {string} slug
+   */
+  async function loadSlugEventAccess(req, slug) {
+    const event = await prisma.event.findUnique({
+      where: { slug },
+      select: EVENT_COMMENT_SELECT,
+    });
+    if (!event) {
+      return { ok: false, status: 404, error: "Événement introuvable.", code: "NOT_FOUND" };
+    }
+    if (!event.landingEnabled) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Mini-site indisponible.",
+        code: "LANDING_DISABLED",
+      };
+    }
+    const access = await resolveLandingSouvenirAccess(event, req);
+    if (!access.allowed) {
+      return {
+        ok: false,
+        status: 401,
+        error: "Souvenirs protégés — connexion et invitation requises.",
+        code: "INVITE_REQUIRED",
+        invitePath: `/invite/${event.slug}`,
+      };
+    }
+    return { ok: true, event, access };
+  }
+
+  async function loadOwnedEvent(req, eventId, { allowPlatformAdmin = true } = {}) {
+    const id = String(eventId || "").trim();
+    if (!id) {
+      return { ok: false, status: 400, error: "Événement invalide." };
+    }
+    const owned = allowPlatformAdmin
+      ? await assertEventOwnedByOrPlatformAdmin(id, req.userId)
+      : await assertEventOwnedBy(id, req.userId);
+    if (!owned.ok) {
+      return {
+        ok: false,
+        status: owned.status,
+        error: owned.status === 404 ? "Événement introuvable." : "Accès refusé.",
+      };
+    }
+    const event = await prisma.event.findUnique({
+      where: { id },
+      select: EVENT_COMMENT_SELECT,
+    });
+    if (!event) {
+      return { ok: false, status: 404, error: "Événement introuvable." };
+    }
+    return { ok: true, event };
+  }
+
+  // ——— Acceptation règles de contribution (mécanisme serveur ; UI EE.3) ———
+  app.get("/me/contribution-rules", requireAuth, async (req, res) => {
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: req.userId },
+        select: {
+          contributionRulesAcceptedVersion: true,
+          contributionRulesAcceptedAt: true,
+        },
+      });
+      if (!user) {
+        return res.status(401).json({ error: "Compte introuvable." });
+      }
+      return res.json({
+        currentVersion: CURRENT_CONTRIBUTION_RULES_VERSION,
+        acceptedVersion: user.contributionRulesAcceptedVersion || null,
+        acceptedAt:
+          user.contributionRulesAcceptedAt instanceof Date
+            ? user.contributionRulesAcceptedAt.toISOString()
+            : user.contributionRulesAcceptedAt || null,
+        accepted:
+          user.contributionRulesAcceptedVersion ===
+          CURRENT_CONTRIBUTION_RULES_VERSION,
+        /** Pas de texte juridique définitif dans EE.1. */
+        legalText: null,
+        legallyEffective: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+        provisional: !CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+        note: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE
+          ? null
+          : "Version provisoire sans texte juridique validé — acceptation non juridiquement effective. Une version définitive ultérieure exigera une nouvelle acceptation explicite.",
+      });
+    } catch (e) {
+      console.error("GET /me/contribution-rules", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/me/contribution-rules/accept", requireAuth, async (req, res) => {
+    try {
+      const result = await acceptContributionRules(prisma, {
+        userId: req.userId,
+        version: req.body?.version,
+      });
+      if (!result.ok) {
+        return res.status(result.status || 400).json({
+          error: result.error,
+          code: result.code,
+          currentVersion: result.currentVersion,
+        });
+      }
+      return res.json(result);
+    } catch (e) {
+      console.error("POST /me/contribution-rules/accept", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  // ——— Lecture publique paginée ———
+  app.get(
+    "/events/slug/:slug/comments",
+    optionalAuth,
+    async (req, res) => {
+      try {
+        const runtime = assertExchangesRuntimeEnabled();
+        if (!runtime.ok) {
+          return res.status(runtime.status).json({
+            error: runtime.error,
+            code: runtime.code,
+          });
+        }
+        const slug =
+          typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+        const loaded = await loadSlugEventAccess(req, slug);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({
+            error: loaded.error,
+            code: loaded.code,
+            invitePath: loaded.invitePath,
+          });
+        }
+        const context = String(req.query.context || "EVENT").toUpperCase();
+        const target = await resolveCommentTarget(prisma, {
+          event: loaded.event,
+          context,
+          articleId:
+            typeof req.query.articleId === "string" ? req.query.articleId : null,
+          photoId:
+            typeof req.query.photoId === "string" ? req.query.photoId : null,
+          forPublicRead: true,
+        });
+        if (!target.ok) {
+          return res.status(target.status).json({
+            error: target.error,
+            code: target.code,
+          });
+        }
+        const listed = await listRootComments(prisma, {
+          eventId: loaded.event.id,
+          context: target.context,
+          articleId: target.articleId,
+          photoId: target.photoId,
+          cursor: typeof req.query.cursor === "string" ? req.query.cursor : null,
+          limit: req.query.limit,
+          viewerUserId: loaded.access.userId || null,
+        });
+        return res.json({
+          ...listed,
+          settings: mapExchangesSettingsPublic(loaded.event),
+          context: target.context,
+          articleId: target.articleId,
+          photoId: target.photoId,
+        });
+      } catch (e) {
+        console.error("GET /events/slug/:slug/comments", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/events/slug/:slug/comments/:commentId/replies",
+    optionalAuth,
+    async (req, res) => {
+      try {
+        const runtime = assertExchangesRuntimeEnabled();
+        if (!runtime.ok) {
+          return res.status(runtime.status).json({
+            error: runtime.error,
+            code: runtime.code,
+          });
+        }
+        const slug =
+          typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+        const commentId =
+          typeof req.params.commentId === "string"
+            ? req.params.commentId.trim()
+            : "";
+        const loaded = await loadSlugEventAccess(req, slug);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({
+            error: loaded.error,
+            code: loaded.code,
+            invitePath: loaded.invitePath,
+          });
+        }
+        const parent = await prisma.eventComment.findUnique({
+          where: { id: commentId },
+          select: {
+            id: true,
+            eventId: true,
+            context: true,
+            articleId: true,
+            photoId: true,
+            parentId: true,
+            status: true,
+            deletedBy: true,
+          },
+        });
+        if (!parent || parent.eventId !== loaded.event.id || parent.parentId) {
+          return res.status(404).json({ error: "Commentaire introuvable." });
+        }
+        const target = await resolveCommentTarget(prisma, {
+          event: loaded.event,
+          context: parent.context,
+          articleId: parent.articleId,
+          photoId: parent.photoId,
+          forPublicRead: true,
+        });
+        if (!target.ok) {
+          return res.status(target.status).json({
+            error: target.error,
+            code: target.code,
+          });
+        }
+        // Parent accessible : PUBLISHED ou placeholder auteur
+        const parentOk =
+          parent.status === "PUBLISHED" ||
+          (parent.status === "DELETED" && parent.deletedBy === "AUTHOR");
+        if (!parentOk) {
+          return res.status(404).json({ error: "Commentaire introuvable." });
+        }
+        const listed = await listReplies(prisma, {
+          parentId: parent.id,
+          cursor: typeof req.query.cursor === "string" ? req.query.cursor : null,
+          limit: req.query.limit,
+          viewerUserId: loaded.access.userId || null,
+        });
+        return res.json(listed);
+      } catch (e) {
+        console.error("GET .../comments/:commentId/replies", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  // ——— Écriture auth ———
+  app.post(
+    "/events/slug/:slug/comments",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const slug =
+          typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+        const loaded = await loadSlugEventAccess(req, slug);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({
+            error: loaded.error,
+            code: loaded.code,
+            invitePath: loaded.invitePath,
+          });
+        }
+        const user = await prisma.user.findUnique({
+          where: { id: req.userId },
+          select: {
+            id: true,
+            emailVerifiedAt: true,
+            publicDisplayName: true,
+            contributionRulesAcceptedVersion: true,
+            contributionsSuspendedAt: true,
+            role: true,
+          },
+        });
+        if (!user) {
+          return res.status(401).json({ error: "Compte introuvable." });
+        }
+        const body = req.body ?? {};
+        const result = await createComment(prisma, {
+          event: loaded.event,
+          user,
+          context: body.context || "EVENT",
+          articleId: body.articleId,
+          photoId: body.photoId,
+          parentId: null,
+          body: body.body,
+          asOfficial: Boolean(body.asOfficial),
+          honeypot: body.website || body.honeypot,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+            requiredVersion: result.requiredVersion,
+            retryAfterSec: result.retryAfterSec,
+          });
+        }
+        return res.status(201).json(result);
+      } catch (e) {
+        console.error("POST /events/slug/:slug/comments", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/slug/:slug/comments/:commentId/replies",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const slug =
+          typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+        const commentId =
+          typeof req.params.commentId === "string"
+            ? req.params.commentId.trim()
+            : "";
+        const loaded = await loadSlugEventAccess(req, slug);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({
+            error: loaded.error,
+            code: loaded.code,
+            invitePath: loaded.invitePath,
+          });
+        }
+        const parent = await prisma.eventComment.findUnique({
+          where: { id: commentId },
+          select: {
+            id: true,
+            eventId: true,
+            context: true,
+            articleId: true,
+            photoId: true,
+          },
+        });
+        if (!parent || parent.eventId !== loaded.event.id) {
+          return res.status(404).json({ error: "Commentaire introuvable." });
+        }
+        const user = await prisma.user.findUnique({
+          where: { id: req.userId },
+          select: {
+            id: true,
+            emailVerifiedAt: true,
+            publicDisplayName: true,
+            contributionRulesAcceptedVersion: true,
+            contributionsSuspendedAt: true,
+            role: true,
+          },
+        });
+        if (!user) {
+          return res.status(401).json({ error: "Compte introuvable." });
+        }
+        const body = req.body ?? {};
+        const result = await createComment(prisma, {
+          event: loaded.event,
+          user,
+          context: parent.context,
+          articleId: parent.articleId,
+          photoId: parent.photoId,
+          parentId: parent.id,
+          body: body.body,
+          asOfficial: Boolean(body.asOfficial),
+          honeypot: body.website || body.honeypot,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+            requiredVersion: result.requiredVersion,
+            retryAfterSec: result.retryAfterSec,
+          });
+        }
+        return res.status(201).json(result);
+      } catch (e) {
+        console.error("POST .../replies", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.patch(
+    "/events/slug/:slug/comments/:commentId",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const slug =
+          typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+        const commentId =
+          typeof req.params.commentId === "string"
+            ? req.params.commentId.trim()
+            : "";
+        const loaded = await loadSlugEventAccess(req, slug);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({
+            error: loaded.error,
+            code: loaded.code,
+            invitePath: loaded.invitePath,
+          });
+        }
+        const user = await prisma.user.findUnique({
+          where: { id: req.userId },
+          select: {
+            id: true,
+            emailVerifiedAt: true,
+            publicDisplayName: true,
+            contributionRulesAcceptedVersion: true,
+            contributionsSuspendedAt: true,
+          },
+        });
+        if (!user) {
+          return res.status(401).json({ error: "Compte introuvable." });
+        }
+        const result = await editComment(prisma, {
+          commentId,
+          user,
+          event: loaded.event,
+          body: req.body?.body,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+            requiredVersion: result.requiredVersion,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("PATCH .../comments/:commentId", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.delete(
+    "/events/slug/:slug/comments/:commentId",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const slug =
+          typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+        const commentId =
+          typeof req.params.commentId === "string"
+            ? req.params.commentId.trim()
+            : "";
+        const loaded = await loadSlugEventAccess(req, slug);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({
+            error: loaded.error,
+            code: loaded.code,
+            invitePath: loaded.invitePath,
+          });
+        }
+        const result = await deleteOwnComment(prisma, {
+          commentId,
+          userId: req.userId,
+          eventId: loaded.event.id,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("DELETE .../comments/:commentId", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/slug/:slug/comments/:commentId/report",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const slug =
+          typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+        const commentId =
+          typeof req.params.commentId === "string"
+            ? req.params.commentId.trim()
+            : "";
+        const loaded = await loadSlugEventAccess(req, slug);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({
+            error: loaded.error,
+            code: loaded.code,
+            invitePath: loaded.invitePath,
+          });
+        }
+        const result = await reportComment(prisma, {
+          commentId,
+          eventId: loaded.event.id,
+          reporterUserId: req.userId,
+          reason: req.body?.reason,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.status(201).json({ ok: true });
+      } catch (e) {
+        console.error("POST .../report", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  // ——— Orga : settings + modération (backend only, pas d’UI EE.4) ———
+  app.get(
+    "/events/:eventId/exchanges-settings",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        return res.json({ settings: mapExchangesSettingsPublic(loaded.event) });
+      } catch (e) {
+        console.error("GET exchanges-settings", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.patch(
+    "/events/:eventId/exchanges-settings",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        const body = req.body ?? {};
+        const result = await updateExchangesSettings(prisma, {
+          eventId: loaded.event.id,
+          actorUserId: req.userId,
+          exchangesGeneralMode: body.exchangesGeneralMode,
+          exchangesJournalMode: body.exchangesJournalMode,
+          exchangesRequirePremoderation: body.exchangesRequirePremoderation,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("PATCH exchanges-settings", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.patch(
+    "/events/:eventId/articles/:articleId/comments-closed",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        const result = await setTargetCommentsClosed(prisma, {
+          eventId: loaded.event.id,
+          actorUserId: req.userId,
+          target: "ARTICLE",
+          targetId: String(req.params.articleId || ""),
+          commentsClosed: Boolean(req.body?.commentsClosed),
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("PATCH article comments-closed", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.patch(
+    "/events/:eventId/landing/photos/:photoId/comments-closed",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        const result = await setTargetCommentsClosed(prisma, {
+          eventId: loaded.event.id,
+          actorUserId: req.userId,
+          target: "PHOTO",
+          targetId: String(req.params.photoId || ""),
+          commentsClosed: Boolean(req.body?.commentsClosed),
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("PATCH photo comments-closed", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/events/:eventId/comments/moderation",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        const status =
+          typeof req.query.status === "string"
+            ? req.query.status.toUpperCase()
+            : "PENDING";
+        const rows = await prisma.eventComment.findMany({
+          where: {
+            eventId: loaded.event.id,
+            status: status === "ALL" ? undefined : status,
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 50,
+          include: commentPublicInclude(),
+        });
+        return res.json({
+          items: rows.map((r) =>
+            mapCommentPublicJson(r, {
+              viewerUserId: req.userId,
+              includeModeration: true,
+            }),
+          ),
+        });
+      } catch (e) {
+        console.error("GET comments/moderation", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  function moderationActionHandler(action) {
+    return async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        const actor = await prisma.user.findUnique({
+          where: { id: req.userId },
+          select: { role: true },
+        });
+        const result = await moderateCommentStatus(prisma, {
+          commentId: String(req.params.commentId || ""),
+          eventId: loaded.event.id,
+          actorUserId: req.userId,
+          action,
+          reason: req.body?.reason,
+          isPlatformAdmin:
+            String(actor?.role || "").toUpperCase() === "ADMIN",
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error(`moderation ${action}`, e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    };
+  }
+
+  app.post(
+    "/events/:eventId/comments/:commentId/approve",
+    requireAuth,
+    moderationActionHandler("APPROVE"),
+  );
+  app.post(
+    "/events/:eventId/comments/:commentId/reject",
+    requireAuth,
+    moderationActionHandler("REJECT"),
+  );
+  app.post(
+    "/events/:eventId/comments/:commentId/hide",
+    requireAuth,
+    moderationActionHandler("HIDE"),
+  );
+  app.post(
+    "/events/:eventId/comments/:commentId/restore",
+    requireAuth,
+    moderationActionHandler("RESTORE"),
+  );
+  app.post(
+    "/events/:eventId/comments/:commentId/moderate-delete",
+    requireAuth,
+    moderationActionHandler("DELETE"),
+  );
+
+  app.post(
+    "/events/:eventId/comments/:commentId/pin",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId, {
+          allowPlatformAdmin: false,
+        });
+        if (!loaded.ok) {
+          // Admin plateforme : pas de pin auto (brief §18)
+          const asAdmin = await assertEventOwnedByOrPlatformAdmin(
+            String(req.params.eventId || ""),
+            req.userId,
+          );
+          if (asAdmin.ok) {
+            const ownedOnly = await assertEventOwnedBy(
+              String(req.params.eventId || ""),
+              req.userId,
+            );
+            if (!ownedOnly.ok) {
+              return res.status(403).json({
+                error:
+                  "L’épinglage est réservé à l’organisateur de l’événement.",
+                code: "PIN_ORG_ONLY",
+              });
+            }
+          }
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        const result = await setCommentPinned(prisma, {
+          commentId: String(req.params.commentId || ""),
+          eventId: loaded.event.id,
+          actorUserId: req.userId,
+          pin: true,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST pin", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/comments/:commentId/unpin",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId, {
+          allowPlatformAdmin: false,
+        });
+        if (!loaded.ok) {
+          const asAdmin = await assertEventOwnedByOrPlatformAdmin(
+            String(req.params.eventId || ""),
+            req.userId,
+          );
+          if (asAdmin.ok) {
+            const ownedOnly = await assertEventOwnedBy(
+              String(req.params.eventId || ""),
+              req.userId,
+            );
+            if (!ownedOnly.ok) {
+              return res.status(403).json({
+                error:
+                  "L’épinglage est réservé à l’organisateur de l’événement.",
+                code: "PIN_ORG_ONLY",
+              });
+            }
+          }
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        const result = await setCommentPinned(prisma, {
+          commentId: String(req.params.commentId || ""),
+          eventId: loaded.event.id,
+          actorUserId: req.userId,
+          pin: false,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST unpin", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/comment-blocks",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId, {
+          allowPlatformAdmin: false,
+        });
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        const result = await blockUserOnEvent(prisma, {
+          eventId: loaded.event.id,
+          userId: String(req.body?.userId || ""),
+          actorUserId: req.userId,
+          reason: req.body?.reason,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.status(201).json({
+          ok: true,
+          blockId: result.block?.id,
+          alreadyBlocked: Boolean(result.alreadyBlocked),
+        });
+      } catch (e) {
+        console.error("POST comment-blocks", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.delete(
+    "/events/:eventId/comment-blocks/:userId",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId, {
+          allowPlatformAdmin: false,
+        });
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        const result = await unblockUserOnEvent(prisma, {
+          eventId: loaded.event.id,
+          userId: String(req.params.userId || ""),
+          actorUserId: req.userId,
+        });
+        return res.json(result);
+      } catch (e) {
+        console.error("DELETE comment-blocks", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  // ——— Admin plateforme : suspension contributions ———
+  app.post(
+    "/internal/users/:userId/contributions-suspend",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const result = await setPlatformContributionsSuspended(prisma, {
+          userId: String(req.params.userId || ""),
+          actorUserId: req.userId,
+          suspend: true,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("contributions-suspend", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/users/:userId/contributions-unsuspend",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const result = await setPlatformContributionsSuspended(prisma, {
+          userId: String(req.params.userId || ""),
+          actorUserId: req.userId,
+          suspend: false,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("contributions-unsuspend", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+}
+
+module.exports = {
+  registerEventCommentRoutes,
+  EVENT_COMMENT_SELECT,
+};

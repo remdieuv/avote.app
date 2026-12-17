@@ -65,6 +65,17 @@ function buildPersonalDataPayload(data) {
       publicDisplayNameUpdatedAt: iso(
         /** @type {any} */ (u.publicDisplayNameUpdatedAt),
       ),
+      /** EE.1 — acceptation versionnée des règles de contribution. */
+      contributionRulesAcceptedVersion:
+        typeof u.contributionRulesAcceptedVersion === "string"
+          ? u.contributionRulesAcceptedVersion
+          : null,
+      contributionRulesAcceptedAt: iso(
+        /** @type {any} */ (u.contributionRulesAcceptedAt),
+      ),
+      contributionsSuspendedAt: iso(
+        /** @type {any} */ (u.contributionsSuspendedAt),
+      ),
       lastLoginAt: iso(/** @type {any} */ (u.lastLoginAt)),
       createdAt: iso(/** @type {any} */ (u.createdAt)),
       updatedAt: iso(/** @type {any} */ (u.updatedAt)),
@@ -188,6 +199,24 @@ function buildPersonalDataPayload(data) {
           }
         : null,
     })),
+    /**
+     * EE.1 — contributions personnelles (préparation RGPD ; purge définitive EE.5).
+     * Jamais de voterSessionId / e-mails tiers / signalements d’autrui.
+     */
+    commentaires: (data.comments || []).map((c) => ({
+      id: c.id,
+      eventId: c.eventId,
+      context: c.context,
+      articleId: c.articleId ?? null,
+      photoId: c.photoId ?? null,
+      parentId: c.parentId ?? null,
+      body: typeof c.body === "string" ? c.body : "",
+      status: c.status,
+      authorKind: c.authorKind,
+      createdAt: iso(/** @type {any} */ (c.createdAt)),
+      editedAt: iso(/** @type {any} */ (c.editedAt)),
+      deletedAt: iso(/** @type {any} */ (c.deletedAt)),
+    })),
     consentements: Array.isArray(data.consents) ? data.consents : [],
   };
 }
@@ -212,6 +241,7 @@ async function buildPersonalDataZipBuffer(payload) {
     "- historique-activations.json",
     "- favoris.json",
     "- organisateurs-suivis.json",
+    "- commentaires.json (EE.1 — vos contributions)",
     "- consentements.json",
     "- export-complet.json (même contenu regroupé)",
     "",
@@ -247,6 +277,10 @@ async function buildPersonalDataZipBuffer(payload) {
     "organisateurs-suivis.json",
     JSON.stringify(payload.organisateursSuivis, null, 2),
   );
+  zip.file(
+    "commentaires.json",
+    JSON.stringify(payload.commentaires || [], null, 2),
+  );
   zip.file("consentements.json", JSON.stringify(payload.consentements, null, 2));
   zip.file("export-complet.json", JSON.stringify(payload, null, 2));
 
@@ -273,6 +307,7 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
     activations,
     favorites,
     following,
+    comments,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -289,6 +324,9 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
         emailVerifiedAt: true,
         publicDisplayName: true,
         publicDisplayNameUpdatedAt: true,
+        contributionRulesAcceptedVersion: true,
+        contributionRulesAcceptedAt: true,
+        contributionsSuspendedAt: true,
         lastLoginAt: true,
         createdAt: true,
         updatedAt: true,
@@ -391,6 +429,24 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
         },
       },
     }),
+    prisma.eventComment.findMany({
+      where: { authorUserId: userId },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        eventId: true,
+        context: true,
+        articleId: true,
+        photoId: true,
+        parentId: true,
+        body: true,
+        status: true,
+        authorKind: true,
+        createdAt: true,
+        editedAt: true,
+        deletedAt: true,
+      },
+    }),
   ]);
 
   if (!user) {
@@ -408,6 +464,7 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
     activations,
     favorites,
     following,
+    comments,
     consents: listAccountConsents(),
   });
 
