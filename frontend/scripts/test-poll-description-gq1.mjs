@@ -189,6 +189,18 @@ test("trois éditeurs exposent PollDescriptionField", () => {
   assert.ok(regie.includes("POLL_DESCRIPTION_VOTES_CONFIRM"));
 });
 
+test("GQ.1.1 — régie merge description seule + init depuis poll.description", () => {
+  const regie = readFileSync(
+    join(here, "../app/admin/event/[eventId]/page.jsx"),
+    "utf8",
+  );
+  assert.match(regie, /descriptionInBody/);
+  assert.match(
+    regie,
+    /setEditDescriptionText\(\s*typeof src\?\.description === "string" \? src\.description : ""/,
+  );
+});
+
 test("surfaces d’affichage : PollQuestionDescription", () => {
   const pe = readFileSync(join(here, "../components/PollExperience.jsx"), "utf8");
   const sq = readFileSync(join(here, "../components/ScreenQuestion.jsx"), "utf8");

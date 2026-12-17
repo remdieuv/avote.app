@@ -355,6 +355,10 @@ const {
   evaluatePollDescriptionChangeGuards,
 } = require("./lib/pollDescription");
 const {
+  pollDescriptionForApi,
+  mapRegieEventPollJson,
+} = require("./lib/regieEventPollJson");
+const {
   resolvePatchOptionsRequest,
   applyPollOptionsPatch,
 } = require("./lib/applyPollOptionsPatch");
@@ -1290,10 +1294,7 @@ function pollToJson(poll) {
     id: poll.id,
     title: poll.title,
     question: poll.question,
-    description:
-      typeof poll.description === "string" && poll.description.length > 0
-        ? poll.description
-        : null,
+    description: pollDescriptionForApi(poll.description),
     contestPrize: poll.contestPrize ?? null,
     contestWinnerCount: Number(poll.contestWinnerCount || 1),
     quizRevealed: Boolean(poll.quizRevealed),
@@ -8185,38 +8186,10 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       autoRevealShowResultsAt:
         event.autoRevealShowResultsAt?.toISOString() ?? null,
       questionTimer: questionTimerSnapshot(event),
-      polls: event.polls.map((p) => ({
-        id: p.id,
-        title: p.title,
-        question: p.question,
-        contestPrize: p.contestPrize ?? null,
-        contestWinnerCount: Number(p.contestWinnerCount || 1),
-        contestWinnersCount: Number(p._count?.contestWinners || 0),
-        quizRevealed: Boolean(p.quizRevealed),
-        order: p.order,
-        status: p.status,
-        type: p.type,
-        leadEnabled: Boolean(p.leadEnabled),
-        leadTriggerOptionId: p.leadTriggerOptionId ?? null,
-        landingResultHidden: Boolean(p.landingResultHidden),
-        voteCount: p._count.votes,
-        options: (p.options || []).map((option) => {
-          const n = optionVoteCounts[option.id] || 0;
-          /** Régie (auth propriétaire) : isCorrect pour Modifier / badge après révélation.
-           *  Public `/p` et sockets restent gated par quizRevealed dans pollToJson. */
-          const base = {
-            id: option.id,
-            label: option.label,
-            order: option.order,
-            votes: n,
-            voteCount: n,
-          };
-          if (String(p.type || "").toUpperCase() === "QUIZ") {
-            return { ...base, isCorrect: Boolean(option.isCorrect) };
-          }
-          return base;
-        }),
-      })),
+      // GQ.1.1 — mapRegieEventPollJson inclut description (sinon formulaire régie vide).
+      polls: event.polls.map((p) =>
+        mapRegieEventPollJson(p, optionVoteCounts),
+      ),
       landingPhotos: scopeLive
         ? []
         : (event.landingPhotos || []).map((ph) => ({

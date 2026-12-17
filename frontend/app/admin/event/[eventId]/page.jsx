@@ -6069,7 +6069,18 @@ export default function RegieEventPage() {
         typeof body?.type === "string" && body.type
           ? String(body.type)
           : null;
-      if (nextOptions || body?.formDefinition || nextType) {
+      // GQ.1.1 — fusionner aussi un PATCH description seule (sinon état local / refetch incomplets).
+      const descriptionInBody = Object.prototype.hasOwnProperty.call(
+        body || {},
+        "description",
+      );
+      if (
+        nextOptions ||
+        body?.formDefinition ||
+        nextType ||
+        descriptionInBody ||
+        typeof body?.question === "string"
+      ) {
         setEventData((prev) => {
           if (!prev?.polls) return prev;
           return {
@@ -6082,10 +6093,9 @@ export default function RegieEventPage() {
                       typeof body.question === "string"
                         ? body.question
                         : p.question,
-                    description:
-                      body.description !== undefined
-                        ? body.description
-                        : p.description,
+                    description: descriptionInBody
+                      ? body.description
+                      : p.description,
                     title:
                       typeof body.title === "string" ? body.title : p.title,
                     ...(nextType ? { type: nextType } : null),
