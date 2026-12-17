@@ -22,7 +22,6 @@ const {
   reportComment,
   blockUserOnEvent,
   unblockUserOnEvent,
-  setPlatformContributionsSuspended,
   updateExchangesSettings,
   setTargetCommentsClosed,
   mapCommentPublicJson,
@@ -33,6 +32,7 @@ const {
   listCommentReportsForOrga,
   reviewCommentReport,
 } = require("./eventComments");
+const adminMod = require("./eventCommentsAdmin");
 const {
   assertEventOwnedBy,
   assertEventOwnedByOrPlatformAdmin,
@@ -50,6 +50,11 @@ const EVENT_COMMENT_SELECT = Object.freeze({
   exchangesJournalMode: true,
   exchangesRequirePremoderation: true,
   miniSiteShowLatestExchanges: true,
+  exchangesAdminRestrictedAt: true,
+  exchangesAdminRestrictionScope: true,
+  exchangesAdminRestrictionMode: true,
+  exchangesAdminRestrictionReason: true,
+  exchangesAdminRestrictionLiftedAt: true,
 });
 
 /**
@@ -847,6 +852,29 @@ function registerEventCommentRoutes(app, deps) {
             code: result.code,
           });
         }
+        // EE.5 — actions restrictives orga → ModerationDecision réelle.
+        let organizerDecision = null;
+        if (["REJECT", "HIDE", "DELETE"].includes(action)) {
+          const commentRow = await prisma.eventComment.findUnique({
+            where: { id: String(req.params.commentId || "") },
+            select: { id: true, authorUserId: true },
+          });
+          const recorded = await adminMod.recordOrganizerRestrictiveDecision(
+            prisma,
+            {
+              actorUserId: req.userId,
+              eventId: loaded.event.id,
+              commentId: commentRow?.id || null,
+              subjectUserId: commentRow?.authorUserId || null,
+              nature: action,
+              reason: req.body?.reason,
+              notify: req.body?.notify !== false,
+            },
+          );
+          organizerDecision = recorded.decision;
+          result.organizerDecision = organizerDecision;
+          result.communication = recorded.communication;
+        }
         return res.json(result);
       } catch (e) {
         console.error(`moderation ${action}`, e);
@@ -1045,9 +1073,10 @@ function registerEventCommentRoutes(app, deps) {
             available: false,
           });
         }
+        const blockedUserId = String(req.body?.userId || "");
         const result = await blockUserOnEvent(prisma, {
           eventId: loaded.event.id,
-          userId: String(req.body?.userId || ""),
+          userId: blockedUserId,
           actorUserId: req.userId,
           reason: req.body?.reason,
         });
@@ -1057,10 +1086,31 @@ function registerEventCommentRoutes(app, deps) {
             code: result.code,
           });
         }
+        let organizerDecision = null;
+        let communication = null;
+        if (!result.alreadyBlocked) {
+          const recorded = await adminMod.recordOrganizerRestrictiveDecision(
+            prisma,
+            {
+              actorUserId: req.userId,
+              eventId: loaded.event.id,
+              subjectUserId: blockedUserId,
+              nature: "EVENT_COMMENT_BLOCK",
+              reason: req.body?.reason,
+              targetType: "USER_EVENT_BLOCK",
+              targetId: blockedUserId,
+              notify: req.body?.notify !== false,
+            },
+          );
+          organizerDecision = recorded.decision;
+          communication = recorded.communication;
+        }
         return res.status(201).json({
           ok: true,
           blockId: result.block?.id,
           alreadyBlocked: Boolean(result.alreadyBlocked),
+          organizerDecision,
+          communication,
         });
       } catch (e) {
         console.error("POST comment-blocks", e);
@@ -1278,17 +1328,20 @@ function registerEventCommentRoutes(app, deps) {
     },
   );
 
-  // ——— Admin plateforme : suspension contributions ———
+  // ——— Admin plateforme : suspension contributions (EE.1 + EE.5 motif/décision) ———
   app.post(
     "/internal/users/:userId/contributions-suspend",
     requireAuth,
     requireAdmin,
     async (req, res) => {
       try {
-        const result = await setPlatformContributionsSuspended(prisma, {
+        const body = req.body ?? {};
+        const result = await adminMod.platformSetContributionsSuspended(prisma, {
           userId: String(req.params.userId || ""),
           actorUserId: req.userId,
           suspend: true,
+          reason: body.reason,
+          notify: body.notify !== false,
         });
         if (!result.ok) {
           return res.status(result.status || 400).json({
@@ -1310,10 +1363,13 @@ function registerEventCommentRoutes(app, deps) {
     requireAdmin,
     async (req, res) => {
       try {
-        const result = await setPlatformContributionsSuspended(prisma, {
+        const body = req.body ?? {};
+        const result = await adminMod.platformSetContributionsSuspended(prisma, {
           userId: String(req.params.userId || ""),
           actorUserId: req.userId,
           suspend: false,
+          reason: body.reason || "Rétablissement des droits de contribution",
+          notify: body.notify !== false,
         });
         if (!result.ok) {
           return res.status(result.status || 400).json({
@@ -1328,6 +1384,469 @@ function registerEventCommentRoutes(app, deps) {
       }
     },
   );
+
+  // ——— EE.5 — Modération plateforme (rubrique admin-internal) ———
+  // Continuité dossiers/RGPD : routes admin ci-dessous restent accessibles
+  // même si AVOTE_EE1_EXCHANGES_ENABLED est OFF (requireAdmin seul).
+
+  app.get(
+    "/internal/moderation/availability",
+    requireAuth,
+    requireAdmin,
+    (_req, res) => {
+      return res.json(adminMod.mapModerationAdminAvailability());
+    },
+  );
+
+  app.get(
+    "/internal/moderation/counters",
+    requireAuth,
+    requireAdmin,
+    async (_req, res) => {
+      try {
+        const counters = await adminMod.getPlatformModerationCounters(prisma);
+        const availability = adminMod.mapModerationAdminAvailability();
+        return res.json({
+          ok: true,
+          ...availability,
+          counters,
+        });
+      } catch (e) {
+        console.error("GET internal/moderation/counters", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/internal/moderation/comments",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const result = await adminMod.listPlatformComments(prisma, {
+          eventId: req.query.eventId,
+          organizerUserId: req.query.organizerUserId,
+          context: req.query.context,
+          status: req.query.status,
+          publicDisplayName: req.query.publicDisplayName,
+          reportedOnly:
+            String(req.query.reported || "").toLowerCase() === "1" ||
+            String(req.query.reported || "").toLowerCase() === "true",
+          createdFrom: req.query.createdFrom,
+          createdTo: req.query.createdTo,
+          page: req.query.page,
+          limit: req.query.limit,
+        });
+        return res.json(result);
+      } catch (e) {
+        console.error("GET internal/moderation/comments", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/comments/:commentId/:action",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const action = String(req.params.action || "").toUpperCase();
+        const body = req.body ?? {};
+        const result = await adminMod.platformModerateComment(prisma, {
+          commentId: String(req.params.commentId || ""),
+          actorUserId: req.userId,
+          action,
+          reason: body.reason,
+          notify: body.notify !== false,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST internal/moderation/comments action", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/internal/moderation/reports",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const result = await adminMod.listPlatformOrdinaryReports(prisma, {
+          status: req.query.status,
+          page: req.query.page,
+          limit: req.query.limit,
+        });
+        return res.json(result);
+      } catch (e) {
+        console.error("GET internal/moderation/reports", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/internal/moderation/suspended-users",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const result = await adminMod.listSuspendedContributionUsers(prisma, {
+          page: req.query.page,
+          limit: req.query.limit,
+        });
+        return res.json(result);
+      } catch (e) {
+        console.error("GET internal/moderation/suspended-users", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/events/:eventId/restrict-exchanges",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await adminMod.setEventExchangesAdminRestriction(prisma, {
+          eventId: String(req.params.eventId || ""),
+          actorUserId: req.userId,
+          scope: body.scope,
+          mode: body.mode,
+          reason: body.reason,
+          notifyOrganizer: body.notify !== false,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST restrict-exchanges", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/events/:eventId/lift-exchanges-restriction",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await adminMod.liftEventExchangesAdminRestriction(prisma, {
+          eventId: String(req.params.eventId || ""),
+          actorUserId: req.userId,
+          reason: body.reason,
+          notifyOrganizer: body.notify !== false,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST lift-exchanges-restriction", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/internal/moderation/illicit-reports",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const result = await adminMod.listIllicitContentReports(prisma, {
+          status: req.query.status,
+          page: req.query.page,
+          limit: req.query.limit,
+        });
+        return res.json(result);
+      } catch (e) {
+        console.error("GET illicit-reports", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/internal/moderation/illicit-reports/:reportId",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const result = await adminMod.getIllicitContentReport(prisma, {
+          reportId: String(req.params.reportId || ""),
+          actorUserId: req.userId,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("GET illicit-report", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/illicit-reports/:reportId",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await adminMod.updateIllicitContentReport(prisma, {
+          reportId: String(req.params.reportId || ""),
+          actorUserId: req.userId,
+          status: body.status,
+          decisionNotes: body.decisionNotes,
+          notifyReporter: body.notify !== false,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST illicit-report", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/internal/moderation/appeals",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const result = await adminMod.listModerationAppeals(prisma, {
+          status: req.query.status,
+          page: req.query.page,
+          limit: req.query.limit,
+        });
+        return res.json(result);
+      } catch (e) {
+        console.error("GET appeals", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/appeals/:appealId/review",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await adminMod.reviewModerationAppeal(prisma, {
+          appealId: String(req.params.appealId || ""),
+          actorUserId: req.userId,
+          status: body.status,
+          finalDecisionNote: body.finalDecisionNote,
+          notify: body.notify !== false,
+          applyRemediation: body.applyRemediation === true,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST appeal review", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  // Simulation conservation — accessible admin même si verrou OFF (obligation RGPD).
+  app.get(
+    "/internal/moderation/retention-simulation",
+    requireAuth,
+    requireAdmin,
+    async (_req, res) => {
+      try {
+        const result = await adminMod.simulateRetentionPurge(prisma);
+        return res.json(result);
+      } catch (e) {
+        console.error("GET retention-simulation", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/users/:userId/exchanges-deletion-preview",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const result = await adminMod.prepareAccountExchangesDeletion(prisma, {
+          userId: String(req.params.userId || ""),
+          dryRun: true,
+          actorUserId: req.userId,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST exchanges-deletion-preview", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  // Exécution destructive protégée (confirmPhrase + requireAdmin) — jamais auto.
+  app.post(
+    "/internal/moderation/users/:userId/exchanges-deletion-execute",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await adminMod.prepareAccountExchangesDeletion(prisma, {
+          userId: String(req.params.userId || ""),
+          dryRun: false,
+          actorUserId: req.userId,
+          confirmPhrase: body.confirmPhrase,
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST exchanges-deletion-execute", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  // Signalement illicite public (sans compte) — verrou runtime requis.
+  app.post("/public/illicit-content-reports", async (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const result = await adminMod.submitIllicitContentReport(prisma, {
+        commentId: body.commentId,
+        eventId: body.eventId,
+        contentContext: body.contentContext,
+        contentLocator: body.contentLocator,
+        explanation: body.explanation,
+        additionalInfo: body.additionalInfo,
+        contactEmail: body.contactEmail,
+        contactName: body.contactName,
+        declareGoodFaith: body.declareGoodFaith,
+        honeypot: body.website || body.honeypot || body.company_url,
+        ip: req.ip || req.headers["x-forwarded-for"] || null,
+        userAgent: req.headers["user-agent"] || null,
+      });
+      if (!result.ok) {
+        return res.status(result.status || 400).json({
+          error: result.error,
+          code: result.code,
+        });
+      }
+      return res.status(201).json({
+        ok: true,
+        reference: result.reference,
+        message: result.message,
+        duplicate: Boolean(result.duplicate),
+        acknowledgement: result.acknowledgement || null,
+      });
+    } catch (e) {
+      console.error("POST public/illicit-content-reports", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  // Recours — utilisateur authentifié concerné uniquement.
+  app.post("/me/moderation-appeals", requireAuth, async (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const result = await adminMod.fileModerationAppeal(prisma, {
+        decisionId: String(body.decisionId || ""),
+        appellantUserId: req.userId,
+        motive: body.motive,
+      });
+      if (!result.ok) {
+        return res.status(result.status || 400).json({
+          error: result.error,
+          code: result.code,
+        });
+      }
+      return res.status(result.alreadyOpen ? 200 : 201).json(result);
+    } catch (e) {
+      console.error("POST me/moderation-appeals", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/me/moderation-appeals", requireAuth, async (req, res) => {
+    try {
+      const rows = await prisma.moderationAppeal.findMany({
+        where: { appellantUserId: req.userId },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        include: { decision: true },
+      });
+      return res.json({
+        ok: true,
+        appeals: rows.map((a) => ({
+          ...adminMod.mapAppealJson(a),
+          decision: adminMod.mapDecisionJson(a.decision),
+        })),
+      });
+    } catch (e) {
+      console.error("GET me/moderation-appeals", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/me/moderation-decisions", requireAuth, async (req, res) => {
+    try {
+      const result = await adminMod.listMyModerationDecisions(prisma, {
+        userId: req.userId,
+      });
+      return res.json(result);
+    } catch (e) {
+      console.error("GET me/moderation-decisions", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
 }
 
 module.exports = {

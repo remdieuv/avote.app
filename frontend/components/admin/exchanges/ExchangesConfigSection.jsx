@@ -77,6 +77,11 @@ export function ExchangesConfigSection({ eventId, initialSettings = null }) {
   const [message, setMessage] = useState(/** @type {string | null} */ (null));
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [loaded, setLoaded] = useState(Boolean(initialSettings));
+  const [adminRestriction, setAdminRestriction] = useState(
+    /** @type {{ active?: boolean; scope?: string | null; reason?: string | null } | null} */ (
+      initialSettings?.adminRestriction || null
+    ),
+  );
 
   const applySettings = useCallback((settings) => {
     if (!settings || typeof settings !== "object") return;
@@ -84,6 +89,7 @@ export function ExchangesConfigSection({ eventId, initialSettings = null }) {
     setJournalMode(String(settings.exchangesJournalMode || "OFF"));
     setPremod(Boolean(settings.exchangesRequirePremoderation));
     setHomeLatest(Boolean(settings.miniSiteShowLatestExchanges));
+    setAdminRestriction(settings.adminRestriction || null);
   }, []);
 
   useEffect(() => {
@@ -144,6 +150,27 @@ export function ExchangesConfigSection({ eventId, initialSettings = null }) {
 
   return (
     <div data-testid="exchanges-config-section">
+      {adminRestriction?.active ? (
+        <section
+          data-testid="exchanges-admin-restriction-banner"
+          style={{
+            ...card,
+            borderColor: "#fecaca",
+            background: "#fef2f2",
+          }}
+        >
+          <p style={{ margin: 0, fontSize: "0.88rem", color: "#7f1d1d", fontWeight: 700 }}>
+            Restriction administrative AVOTE active
+            {adminRestriction.scope ? ` (${adminRestriction.scope})` : ""}
+          </p>
+          <p style={{ ...hintStyle, margin: "0.35rem 0 0", color: "#991b1b" }}>
+            Vos préférences ci-dessous sont conservées, mais une surcharge plateforme
+            empêche de rouvrir les échanges concernés. Seule l’administration AVOTE peut
+            lever cette restriction.
+            {adminRestriction.reason ? ` Motif : ${adminRestriction.reason}` : ""}
+          </p>
+        </section>
+      ) : null}
       <section style={card}>
         <h2
           style={{

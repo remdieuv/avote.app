@@ -93,6 +93,8 @@ const MODERATION_ACTIONS = Object.freeze({
   SETTINGS: "SETTINGS",
   PLATFORM_SUSPEND: "PLATFORM_SUSPEND",
   PLATFORM_UNSUSPEND: "PLATFORM_UNSUSPEND",
+  ADMIN_RESTRICT: "ADMIN_RESTRICT_EXCHANGES",
+  ADMIN_LIFT_RESTRICT: "ADMIN_LIFT_EXCHANGES_RESTRICTION",
 });
 
 /**
@@ -208,16 +210,70 @@ function isCommentContext(ctx) {
   return COMMENT_CONTEXTS.includes(String(ctx || ""));
 }
 
+/** Rang de restrictivité : OFF > CLOSED > OPEN. */
+const EXCHANGES_MODE_RANK = Object.freeze({ OFF: 0, CLOSED: 1, OPEN: 2 });
+
+/**
+ * Condition la plus restrictive entre deux modes.
+ * @param {string} a
+ * @param {string} b
+ * @returns {'OFF'|'CLOSED'|'OPEN'}
+ */
+function mostRestrictiveExchangesMode(a, b) {
+  const ma = String(a || "OFF").toUpperCase();
+  const mb = String(b || "OFF").toUpperCase();
+  const ra = EXCHANGES_MODE_RANK[ma] ?? 0;
+  const rb = EXCHANGES_MODE_RANK[mb] ?? 0;
+  return ra <= rb ? /** @type {'OFF'|'CLOSED'|'OPEN'} */ (ma) : /** @type {'OFF'|'CLOSED'|'OPEN'} */ (mb);
+}
+
+/**
+ * EE.5 — restriction administrative prioritaire active pour un contexte.
+ * Distincte de la préférence orga (exchanges*Mode) qui est conservée.
+ * @param {{
+ *   exchangesAdminRestrictedAt?: Date | string | null;
+ *   exchangesAdminRestrictionLiftedAt?: Date | string | null;
+ *   exchangesAdminRestrictionScope?: string | null;
+ * }} event
+ * @param {'EVENT'|'ARTICLE'|'PHOTO'|string} context
+ */
+function isAdminExchangesRestrictionActive(event, context) {
+  if (!event?.exchangesAdminRestrictedAt) return false;
+  if (event.exchangesAdminRestrictionLiftedAt) return false;
+  const scope = String(event.exchangesAdminRestrictionScope || "ALL").toUpperCase();
+  if (scope === "ALL") return true;
+  const ctx = String(context || "").toUpperCase();
+  if (scope === "GENERAL") return ctx === "EVENT";
+  if (scope === "JOURNAL") return ctx === "ARTICLE" || ctx === "PHOTO";
+  return false;
+}
+
 /**
  * Mode d’échanges applicable au contexte.
- * @param {{ exchangesGeneralMode?: string; exchangesJournalMode?: string }} event
+ * EE.5 : restriction admin NONE (absente) | CLOSED | OFF.
+ * Applique systématiquement le max restrictif entre config orga et restriction AVOTE.
+ * L’orga ne peut pas annuler cette surcharge via exchanges*Mode.
+ * @param {{
+ *   exchangesGeneralMode?: string;
+ *   exchangesJournalMode?: string;
+ *   exchangesAdminRestrictedAt?: Date | string | null;
+ *   exchangesAdminRestrictionLiftedAt?: Date | string | null;
+ *   exchangesAdminRestrictionScope?: string | null;
+ *   exchangesAdminRestrictionMode?: string | null;
+ * }} event
  * @param {'EVENT'|'ARTICLE'|'PHOTO'} context
  */
 function resolveExchangesModeForContext(event, context) {
-  if (context === "EVENT") {
-    return String(event?.exchangesGeneralMode || "OFF");
+  const base =
+    context === "EVENT"
+      ? String(event?.exchangesGeneralMode || "OFF")
+      : String(event?.exchangesJournalMode || "OFF");
+  if (!isAdminExchangesRestrictionActive(event, context)) {
+    return base;
   }
-  return String(event?.exchangesJournalMode || "OFF");
+  const adminModeRaw = String(event?.exchangesAdminRestrictionMode || "CLOSED").toUpperCase();
+  const adminMode = adminModeRaw === "OFF" ? "OFF" : "CLOSED";
+  return mostRestrictiveExchangesMode(base, adminMode);
 }
 
 /**
@@ -1936,7 +1992,13 @@ async function unblockUserOnEvent(prisma, opts) {
 /**
  * Suspension plateforme des contributions.
  * @param {import("@prisma/client").PrismaClient} prisma
- * @param {{ userId: string; actorUserId: string; suspend: boolean; now?: Date }} opts
+ * @param {{
+ *   userId: string;
+ *   actorUserId: string;
+ *   suspend: boolean;
+ *   reason?: string | null;
+ *   now?: Date;
+ * }} opts
  */
 async function setPlatformContributionsSuspended(prisma, opts) {
   const userId = String(opts.userId || "").trim();
@@ -1955,6 +2017,8 @@ async function setPlatformContributionsSuspended(prisma, opts) {
     },
     select: { id: true, contributionsSuspendedAt: true },
   });
+  // Traçabilité plateforme : ModerationDecision (EE.5) — pas de log EventComment
+  // avec eventId factice (FK Event).
   return {
     ok: true,
     userId: updated.id,
@@ -2044,6 +2108,11 @@ async function updateExchangesSettings(prisma, opts) {
       exchangesJournalMode: true,
       exchangesRequirePremoderation: true,
       miniSiteShowLatestExchanges: true,
+      exchangesAdminRestrictedAt: true,
+      exchangesAdminRestrictionScope: true,
+      exchangesAdminRestrictionMode: true,
+      exchangesAdminRestrictionReason: true,
+      exchangesAdminRestrictionLiftedAt: true,
     },
   });
   await writeModerationLog(prisma, {
@@ -2105,11 +2174,30 @@ async function setTargetCommentsClosed(prisma, opts) {
  * @param {any} event
  */
 function mapExchangesSettingsPublic(event) {
+  const adminRestrictionActive =
+    Boolean(event?.exchangesAdminRestrictedAt) &&
+    !event?.exchangesAdminRestrictionLiftedAt;
   return {
     exchangesGeneralMode: String(event?.exchangesGeneralMode || "OFF"),
     exchangesJournalMode: String(event?.exchangesJournalMode || "OFF"),
     exchangesRequirePremoderation: Boolean(event?.exchangesRequirePremoderation),
     miniSiteShowLatestExchanges: Boolean(event?.miniSiteShowLatestExchanges),
+    /** EE.5 — préférence orga inchangée ; surcharge admin distincte. */
+    adminRestriction: adminRestrictionActive
+      ? {
+          active: true,
+          scope: event?.exchangesAdminRestrictionScope || null,
+          mode:
+            String(event?.exchangesAdminRestrictionMode || "CLOSED").toUpperCase() ===
+            "OFF"
+              ? "OFF"
+              : "CLOSED",
+          reason: event?.exchangesAdminRestrictionReason || null,
+          restrictedAt: event?.exchangesAdminRestrictedAt
+            ? new Date(event.exchangesAdminRestrictedAt).toISOString()
+            : null,
+        }
+      : { active: false, mode: null },
   };
 }
 
@@ -2146,8 +2234,9 @@ function mapExchangesOrgaSettingsResponse(event, env = process.env) {
 function mapMiniSiteExchangesPublic(event, env = process.env) {
   if (!isExchangesRuntimeEnabled(env)) return null;
 
-  const generalMode = String(event?.exchangesGeneralMode || "OFF").toUpperCase();
-  const journalMode = String(event?.exchangesJournalMode || "OFF").toUpperCase();
+  // Modes effectifs (restriction admin → CLOSED si base ≠ OFF).
+  const generalMode = resolveExchangesModeForContext(event, "EVENT");
+  const journalMode = resolveExchangesModeForContext(event, "ARTICLE");
   const generalVisible = generalMode === "OPEN" || generalMode === "CLOSED";
   const journalVisible = journalMode === "OPEN" || journalMode === "CLOSED";
   const homeFlag = event?.miniSiteShowLatestExchanges === true;
@@ -2572,6 +2661,9 @@ module.exports = {
   escapePlainText,
   isExchangesMode,
   isCommentContext,
+  EXCHANGES_MODE_RANK,
+  mostRestrictiveExchangesMode,
+  isAdminExchangesRestrictionActive,
   resolveExchangesModeForContext,
   canTransitionStatus,
   assertContributionRulesAccepted,

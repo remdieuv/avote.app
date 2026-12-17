@@ -217,6 +217,13 @@ function buildPersonalDataPayload(data) {
       editedAt: iso(/** @type {any} */ (c.editedAt)),
       deletedAt: iso(/** @type {any} */ (c.deletedAt)),
     })),
+    /** EE.5 — signalements / décisions / recours / blocages concernant la personne. */
+    echangesModeration: data.exchangesModeration || {
+      signalementsEffectues: [],
+      decisionsMeConcernant: [],
+      recours: [],
+      blocagesEvenement: [],
+    },
     consentements: Array.isArray(data.consents) ? data.consents : [],
   };
 }
@@ -242,6 +249,7 @@ async function buildPersonalDataZipBuffer(payload) {
     "- favoris.json",
     "- organisateurs-suivis.json",
     "- commentaires.json (EE.1 — vos contributions)",
+    "- echanges-moderation.json (EE.5 — signalements, décisions, recours, blocages vous concernant)",
     "- consentements.json",
     "- export-complet.json (même contenu regroupé)",
     "",
@@ -280,6 +288,10 @@ async function buildPersonalDataZipBuffer(payload) {
   zip.file(
     "commentaires.json",
     JSON.stringify(payload.commentaires || [], null, 2),
+  );
+  zip.file(
+    "echanges-moderation.json",
+    JSON.stringify(payload.echangesModeration || {}, null, 2),
   );
   zip.file("consentements.json", JSON.stringify(payload.consentements, null, 2));
   zip.file("export-complet.json", JSON.stringify(payload, null, 2));
@@ -453,6 +465,21 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
     return { ok: false, status: 404, error: "Utilisateur introuvable." };
   }
 
+  let exchangesModeration = {
+    signalementsEffectues: [],
+    decisionsMeConcernant: [],
+    recours: [],
+    blocagesEvenement: [],
+  };
+  try {
+    const {
+      collectExchangesPersonalData,
+    } = require("./eventCommentsAdmin");
+    exchangesModeration = await collectExchangesPersonalData(prisma, userId);
+  } catch {
+    // Tables EE.5 absentes tant que migration non appliquée — export reste valide.
+  }
+
   const { billingProfile, ...userRest } = user;
   const payload = buildPersonalDataPayload({
     user: userRest,
@@ -465,6 +492,7 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
     favorites,
     following,
     comments,
+    exchangesModeration,
     consents: listAccountConsents(),
   });
 

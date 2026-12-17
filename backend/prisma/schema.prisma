@@ -162,6 +162,46 @@ enum EventCommentReportStatus {
   DISMISSED
 }
 
+/** EE.5 — périmètre d’une restriction administrative des échanges. */
+enum EventExchangesAdminRestrictionScope {
+  GENERAL
+  JOURNAL
+  ALL
+}
+
+/**
+ * EE.5 — intensité d’une restriction administrative active.
+ * CLOSED = lecture seule ; OFF = invisible / inaccessible publiquement.
+ * Absence de restriction = champs null (équivalent NONE).
+ */
+enum EventExchangesAdminRestrictionMode {
+  CLOSED
+  OFF
+}
+
+/** EE.5 — cycle de traitement d’un signalement de contenu potentiellement illicite. */
+enum IllicitContentReportStatus {
+  RECEIVED
+  UNDER_REVIEW
+  DECIDED
+  CLOSED
+}
+
+/** EE.5 — autorité ayant pris une décision motivée. */
+enum ModerationDecisionAuthority {
+  ORGANIZER
+  PLATFORM
+}
+
+/** EE.5 — statut d’un recours contre une décision. */
+enum ModerationAppealStatus {
+  OPEN
+  UNDER_REVIEW
+  UPHELD
+  OVERTURNED
+  CLOSED
+}
+
 model User {
   id           String       @id @default(cuid())
   email        String       @unique
@@ -243,6 +283,14 @@ model User {
   eventCommentBlocks      EventCommentBlock[]        @relation("EventCommentBlockedUser")
   eventCommentBlocksCreated EventCommentBlock[]      @relation("EventCommentBlockActor")
   eventCommentModerationLogs EventCommentModerationLog[] @relation("EventCommentModerationActor")
+  /** EE.5 — décisions / recours / signalements illicites / restrictions. */
+  moderationDecisionsAsActor   ModerationDecision[] @relation("ModerationDecisionActor")
+  moderationDecisionsAsSubject ModerationDecision[] @relation("ModerationDecisionSubject")
+  moderationAppeals            ModerationAppeal[]   @relation("ModerationAppealAppellant")
+  moderationAppealsReviewed    ModerationAppeal[]   @relation("ModerationAppealReviewer")
+  illicitReportsDecided        EventIllicitContentReport[] @relation("IllicitReportDecider")
+  exchangesAdminRestrictions   Event[]              @relation("EventExchangesAdminRestrictor")
+  moderationCommunications     ModerationCommunicationLog[] @relation("ModerationCommRecipient")
 }
 
 /**
@@ -527,6 +575,19 @@ model Event {
   exchangesJournalMode EventExchangesMode @default(OFF)
   /** EE.1 — prémodération facultative (défaut = publication immédiate). */
   exchangesRequirePremoderation Boolean @default(false)
+  /**
+   * EE.5 — restriction administrative prioritaire des échanges.
+   * Distincte de exchangesGeneralMode / exchangesJournalMode (préférence orga conservée).
+   * Null / levée = pas de surcharge admin.
+   */
+  exchangesAdminRestrictedAt          DateTime?
+  exchangesAdminRestrictionScope      EventExchangesAdminRestrictionScope?
+  /** CLOSED | OFF lorsque restriction active ; null si aucune restriction. */
+  exchangesAdminRestrictionMode       EventExchangesAdminRestrictionMode?
+  exchangesAdminRestrictionReason     String?
+  exchangesAdminRestrictedByUserId    String?
+  exchangesAdminRestrictedBy          User?     @relation("EventExchangesAdminRestrictor", fields: [exchangesAdminRestrictedByUserId], references: [id], onDelete: SetNull)
+  exchangesAdminRestrictionLiftedAt   DateTime?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -546,6 +607,8 @@ model Event {
   eventComments         EventComment[]
   eventCommentBlocks    EventCommentBlock[]
   eventCommentModerationLogs EventCommentModerationLog[]
+  illicitContentReports EventIllicitContentReport[]
+  moderationDecisions   ModerationDecision[]
 
   @@index([userId])
   @@index([visibility])
@@ -557,6 +620,7 @@ model Event {
   @@index([inviteEnabled])
   @@index([exchangesGeneralMode])
   @@index([exchangesJournalMode])
+  @@index([exchangesAdminRestrictedAt])
 
   favorites EventFavorite[]
 }
@@ -1251,6 +1315,8 @@ model EventComment {
 
   reports        EventCommentReport[]
   moderationLogs EventCommentModerationLog[]
+  illicitReports EventIllicitContentReport[]
+  moderationDecisions ModerationDecision[]
 
   @@index([eventId, context, status, createdAt])
   @@index([eventId, context, articleId, status, createdAt])
@@ -1320,4 +1386,170 @@ model EventCommentModerationLog {
   @@index([commentId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([action, createdAt])
+}
+
+/**
+ * EE.5 — signalement de contenu potentiellement illicite (sans compte obligatoire).
+ * Distinct de EventCommentReport (signalement ordinaire authentifié).
+ * Ne qualifie pas juridiquement le contenu.
+ */
+model EventIllicitContentReport {
+  id        String @id @default(cuid())
+  /** Référence dossier exposable au déclarant (ex. ILL-…). */
+  reference String @unique
+
+  commentId String?
+  comment   EventComment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  eventId   String?
+  event     Event?        @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  /** EVENT | ARTICLE | PHOTO — copie de contexte pour retrouver le contenu. */
+  contentContext  String?
+  /** Localisation / URL / identifiants non secrets permettant de retrouver le contenu. */
+  contentLocator  String?
+  explanation     String
+  additionalInfo  String?
+  contactEmail    String?
+  contactName     String?
+  declareGoodFaith Boolean @default(false)
+
+  status          IllicitContentReportStatus @default(RECEIVED)
+  decisionNotes   String?
+  decidedAt       DateTime?
+  decidedByUserId String?
+  decidedBy       User?     @relation("IllicitReportDecider", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+  closedAt        DateTime?
+
+  /** Hash one-way IP (anti-abus) — jamais d’IP en clair. */
+  submitterIpHash     String?
+  submitterUserAgent  String? @db.VarChar(512)
+  /** Fingerprint soumission (doublons manifestes) — pas de données personnelles. */
+  submitFingerprint   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  communications ModerationCommunicationLog[]
+  decisions      ModerationDecision[]
+
+  @@index([status, createdAt])
+  @@index([commentId, createdAt])
+  @@index([eventId, createdAt])
+  @@index([submitFingerprint, createdAt])
+  @@index([contactEmail, createdAt])
+}
+
+/**
+ * EE.5 — décision motivée de modération (orga ou plateforme).
+ * Ne constitue pas un fondement juridique validé.
+ */
+model ModerationDecision {
+  id        String @id @default(cuid())
+  reference String @unique
+
+  authority   ModerationDecisionAuthority
+  actorUserId String?
+  actor       User?   @relation("ModerationDecisionActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  /** COMMENT | USER_CONTRIBUTIONS | EVENT_EXCHANGES | ILLICIT_REPORT | APPEAL | REPORT */
+  targetType String
+  targetId   String
+
+  eventId   String?
+  event     Event?        @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  commentId String?
+  comment   EventComment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
+
+  subjectUserId String?
+  subject       User?   @relation("ModerationDecisionSubject", fields: [subjectUserId], references: [id], onDelete: SetNull)
+
+  illicitReportId String?
+  illicitReport   EventIllicitContentReport? @relation(fields: [illicitReportId], references: [id], onDelete: SetNull)
+
+  /** Nature technique de la restriction (HIDE, DELETE, SUSPEND, …). */
+  nature           String
+  reason           String
+  /** Note de fondement — provisoire ; validation juridique hors EE.5. */
+  foundationNote   String?
+  scope            String?
+  durationNote     String?
+  contestationNote String?
+
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  communications ModerationCommunicationLog[]
+  appeals        ModerationAppeal[]
+
+  @@index([targetType, targetId, createdAt])
+  @@index([subjectUserId, createdAt])
+  @@index([eventId, createdAt])
+  @@index([authority, createdAt])
+  @@index([illicitReportId])
+}
+
+/**
+ * EE.5 — recours contre une décision identifiable.
+ * N’entraîne aucune restauration / levée automatique.
+ */
+model ModerationAppeal {
+  id        String @id @default(cuid())
+  reference String @unique
+
+  decisionId String
+  decision   ModerationDecision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  appellantUserId String
+  appellant       User   @relation("ModerationAppealAppellant", fields: [appellantUserId], references: [id], onDelete: Cascade)
+
+  motive String
+  status ModerationAppealStatus @default(OPEN)
+
+  finalDecisionNote String?
+  reviewedByUserId  String?
+  reviewedBy        User?   @relation("ModerationAppealReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  reviewedAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  communications ModerationCommunicationLog[]
+
+  @@index([status, createdAt])
+  @@index([appellantUserId, createdAt])
+  @@index([decisionId, createdAt])
+}
+
+/**
+ * EE.5 — traçabilité des communications de modération.
+ * Une défaillance d’envoi ne remet pas en cause la décision.
+ */
+model ModerationCommunicationLog {
+  id String @id @default(cuid())
+
+  decisionId String?
+  decision   ModerationDecision? @relation(fields: [decisionId], references: [id], onDelete: SetNull)
+
+  illicitReportId String?
+  illicitReport   EventIllicitContentReport? @relation(fields: [illicitReportId], references: [id], onDelete: SetNull)
+
+  appealId String?
+  appeal   ModerationAppeal? @relation(fields: [appealId], references: [id], onDelete: SetNull)
+
+  channel     String @default("EMAIL")
+  templateKey String
+  /** Destinataire compte (préféré) — e-mail lu à l’envoi, pas stocké en clair ici. */
+  recipientUserId String?
+  recipientUser   User?   @relation("ModerationCommRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
+  /** Domaine / masque e-mail pour audit sans exposer l’adresse complète en logs app. */
+  recipientHint   String?
+  status          String
+  errorMessage    String?
+
+  createdAt DateTime @default(now())
+
+  @@index([decisionId, createdAt])
+  @@index([illicitReportId, createdAt])
+  @@index([appealId, createdAt])
+  @@index([status, createdAt])
 }
