@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import { optionVoteCount } from "@/lib/normalizeLivePayload";
 import {
   formatRegieOptionStatMeta,
@@ -130,6 +131,11 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
             >
               {question}
             </h2>
+            <PollQuestionDescription
+              description={poll?.description}
+              variant="compact"
+              style={{ marginTop: "0.3rem" }}
+            />
             <p
               style={{
                 margin: "0.4rem 0 0",

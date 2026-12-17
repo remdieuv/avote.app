@@ -190,6 +190,7 @@ export function createBlankQuestion(id) {
   return {
     id,
     question: "",
+    description: "",
     type: "SINGLE_CHOICE",
     options: ["", ""],
     leadTriggerOrder: 0,
@@ -362,6 +363,7 @@ export function duplicateQuestion(item, newId) {
   return {
     ...item,
     id: newId,
+    description: typeof item.description === "string" ? item.description : "",
     options: Array.isArray(item.options) ? [...item.options] : ["", ""],
     contestPrize: item.contestPrize ?? "",
     contestWinnerCount: normalizeContestWinnerCount(item.contestWinnerCount),
@@ -454,6 +456,13 @@ export function validateCreateEventForm(input) {
       formError =
         formError ||
         `Question ${i + 1} : remplace le texte de démonstration par une vraie question.`;
+    }
+    const descRaw = typeof x?.description === "string" ? x.description : "";
+    if (descRaw.length > 1000) {
+      qErr.description = "Maximum 1000 caractères.";
+      formError =
+        formError ||
+        `Question ${i + 1} : la description ne peut pas dépasser 1000 caractères.`;
     }
     if (isContestEntryQuestion(x?.type) && !(x?.contestPrize || "").trim()) {
       qErr.contestPrize =
@@ -569,6 +578,7 @@ export function parseCreateEventDraft(raw) {
     const base = {
       id,
       question: typeof q.question === "string" ? q.question : "",
+      description: typeof q.description === "string" ? q.description : "",
       type,
       options: options.length >= 2 ? options : ["", ""],
       leadTriggerOrder: Number(q.leadTriggerOrder ?? 0) || 0,

@@ -11,6 +11,7 @@ import {
 } from "@/lib/miniSiteUi";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
 import { ResultBarsChart } from "@/components/minisite/MiniSiteResultsCharts";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import { PUBLIC_TEST_PARTICIPATION_LOCKED_CODE } from "@/lib/publicTestParticipation";
 
 /**
@@ -155,6 +156,10 @@ export function MiniSiteResultsList({ slug, landingPayload }) {
                 <div>
                   <p className="ms-r-type">{minisiteResultTypeLabel(r.type)}</p>
                   <h2>{formatFrenchDisplayText(r.question)}</h2>
+                  <PollQuestionDescription
+                    description={r.description}
+                    variant="minisite"
+                  />
                 </div>
                 <Link
                   href={`/e/${encodeURIComponent(slug)}/resultats/${encodeURIComponent(r.pollId)}`}

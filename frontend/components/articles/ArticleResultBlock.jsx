@@ -1,6 +1,7 @@
 "use client";
 
 import { ResultBarsChart } from "@/components/minisite/MiniSiteResultsCharts";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import {
   formatFrenchDisplayText,
   minisiteResultTypeLabel,
@@ -161,6 +162,11 @@ export function ArticleResultBlock({
       >
         {formatFrenchDisplayText(question)}
       </h3>
+      <PollQuestionDescription
+        description={result.description}
+        variant="compact"
+        style={{ marginTop: "0.3rem", color: "#64748b" }}
+      />
       {result.isTestMode ? (
         <p
           role="status"

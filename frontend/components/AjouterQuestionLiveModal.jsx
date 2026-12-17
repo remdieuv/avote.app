@@ -2,11 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FormBuilderPanel } from "@/components/admin/FormBuilderPanel";
+import { PollDescriptionField } from "@/components/admin/PollDescriptionField";
 import { adminFetch } from "@/lib/config";
 import {
   defaultFormStateForPollKind,
   validateQuestionFormBuilder,
 } from "@/lib/forms/formBuilder";
+import {
+  normalizePollDescriptionClient,
+  validatePollDescriptionClient,
+} from "@/lib/pollDescription";
 import { validatePollOptionLabels } from "@/lib/pollOptionsForm";
 
 const CONTEST_DEFAULT_QUESTION = "Souhaitez-vous participer au tirage au sort ?";
@@ -48,6 +53,7 @@ export function AjouterQuestionLiveModal({
   onSuccess,
 }) {
   const [question, setQuestion] = useState("");
+  const [description, setDescription] = useState("");
   const [pollType, setPollType] = useState(
     /** @type {"SINGLE_CHOICE"|"MULTIPLE_CHOICE"|"LEAD"|"CONTEST_ENTRY"|"QUIZ"} */ ("SINGLE_CHOICE"),
   );
@@ -69,6 +75,7 @@ export function AjouterQuestionLiveModal({
   useEffect(() => {
     if (!open) return;
     setQuestion("");
+    setDescription("");
     setPollType("SINGLE_CHOICE");
     setReponses(["", ""]);
     setLeadTriggerOrder(0);
@@ -152,6 +159,11 @@ export function AjouterQuestionLiveModal({
         setErreur("Saisissez le texte de la question.");
         return;
       }
+      const descCheck = validatePollDescriptionClient(description);
+      if (!descCheck.ok) {
+        setErreur(descCheck.error || "Description invalide.");
+        return;
+      }
       if (!validated.ok) {
         setErreur(validated.error || "Réponses invalides.");
         return;
@@ -192,6 +204,7 @@ export function AjouterQuestionLiveModal({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               question: q,
+              description: normalizePollDescriptionClient(description),
               type: pollType,
               contestPrize:
                 pollType === "CONTEST_ENTRY" ? contestPrize.trim() || null : null,
@@ -325,13 +338,20 @@ export function AjouterQuestionLiveModal({
             resize: "vertical",
             minHeight: "4rem",
             fontFamily: "inherit",
-            marginBottom: "0.85rem",
+            marginBottom: "0.35rem",
           }}
+        />
+
+        <PollDescriptionField
+          id="live-add-poll-description"
+          value={description}
+          onChange={setDescription}
+          disabled={submitting}
         />
 
         <p
           style={{
-            margin: "0 0 0.35rem 0",
+            margin: "0.85rem 0 0.35rem 0",
             fontSize: "0.72rem",
             fontWeight: 700,
             color: "#64748b",

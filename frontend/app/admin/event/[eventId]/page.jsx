@@ -19,6 +19,7 @@ import {
 } from "@/lib/chronoFormat";
 import { AjouterQuestionLiveModal } from "@/components/AjouterQuestionLiveModal";
 import { FormBuilderPanel } from "@/components/admin/FormBuilderPanel";
+import { PollDescriptionField } from "@/components/admin/PollDescriptionField";
 import { LiveMicroLabel } from "@/components/admin/LiveMicroIcon";
 import { RegieFinishEventModal } from "@/components/admin/RegieFinishEventModal";
 import {
@@ -175,6 +176,10 @@ import {
   getRegieOptionStatBarStyles,
 } from "@/lib/regieOptionStats";
 import { pollTypeAllowsOptionEdit } from "@/lib/pollOptionsForm";
+import {
+  isPollOpenForVotesClient,
+  POLL_DESCRIPTION_VOTES_CONFIRM,
+} from "@/lib/pollDescription";
 import {
   assertPollEditOptionsPersisted,
   buildRegiePollEditPayload,
@@ -4807,6 +4812,7 @@ export default function RegieEventPage() {
   const [editingPoll, setEditingPoll] = useState(/** @type {any | null} */ (null));
   const [editDraftType, setEditDraftType] = useState("");
   const [editQuestionText, setEditQuestionText] = useState("");
+  const [editDescriptionText, setEditDescriptionText] = useState("");
   const [editContestPrize, setEditContestPrize] = useState("");
   const [editContestWinnerCount, setEditContestWinnerCount] = useState(1);
   const [editQuizCorrectOrder, setEditQuizCorrectOrder] = useState(0);
@@ -5727,6 +5733,9 @@ export default function RegieEventPage() {
       setEditingPoll(src);
       setEditModalError(null);
       setEditQuestionText(String(src?.question || src?.title || ""));
+      setEditDescriptionText(
+        typeof src?.description === "string" ? src.description : "",
+      );
       setEditContestPrize(String(src?.contestPrize || ""));
       setEditContestWinnerCount(
         normalizeContestWinnerCount(src?.contestWinnerCount),
@@ -6002,6 +6011,7 @@ export default function RegieEventPage() {
       isLocked: eventData?.isLocked,
       isLiveConsumed: eventData?.isLiveConsumed,
       question: editQuestionText,
+      description: editDescriptionText,
       draftType: editDraftType,
       optionLabels: editOptionLabels,
       quizCorrectOrder: editQuizCorrectOrder,
@@ -6010,6 +6020,10 @@ export default function RegieEventPage() {
       contestWinnerCount: editContestWinnerCount,
       formDefinition: editFormDefinition,
       formTemplateKey: editFormTemplateKey,
+      consultationMode: eventData?.consultationMode,
+      voteState: eventData?.voteState,
+      activePollId: eventData?.activePollId,
+      selfServiceOpen: eventData?.selfServiceOpen,
       normalizeContestWinnerCount,
     });
     if (!built.ok || !built.payload) {
@@ -6017,6 +6031,10 @@ export default function RegieEventPage() {
       setEditModalError(msg);
       setActionError(msg);
       return;
+    }
+    if (built.requiresDescriptionVotesConfirm) {
+      const okConfirm = window.confirm(POLL_DESCRIPTION_VOTES_CONFIRM);
+      if (!okConfirm) return;
     }
     const payload = built.payload;
     setBusy(true);
@@ -6064,6 +6082,10 @@ export default function RegieEventPage() {
                       typeof body.question === "string"
                         ? body.question
                         : p.question,
+                    description:
+                      body.description !== undefined
+                        ? body.description
+                        : p.description,
                     title:
                       typeof body.title === "string" ? body.title : p.title,
                     ...(nextType ? { type: nextType } : null),
@@ -7930,12 +7952,29 @@ export default function RegieEventPage() {
         allowsOptionEdit: pollTypeAllowsOptionEdit(editDraftType, {
           leadEnabled: String(editDraftType || "").toUpperCase() === "LEAD",
         }),
+        pollOpenForVotes: isPollOpenForVotesClient({
+          isLocked: eventData?.isLocked,
+          consultationMode: eventData?.consultationMode,
+          voteState: eventData?.voteState,
+          activePollId: eventData?.activePollId,
+          pollId: editingPoll?.id,
+          pollStatus: editingPoll?.status,
+          selfServiceOpen: eventData?.selfServiceOpen,
+          selfServiceVotable: editingPoll?.selfServiceVotable,
+        }),
       }),
     [
       eventData?.isLocked,
       eventData?.isLiveConsumed,
+      eventData?.consultationMode,
+      eventData?.voteState,
+      eventData?.activePollId,
+      eventData?.selfServiceOpen,
       editingPoll?.voteCount,
       editingPoll?.quizRevealed,
+      editingPoll?.id,
+      editingPoll?.status,
+      editingPoll?.selfServiceVotable,
       editDraftType,
     ],
   );
@@ -8435,6 +8474,13 @@ export default function RegieEventPage() {
                 fontFamily: "inherit",
                 resize: "vertical",
               }}
+            />
+            <PollDescriptionField
+              id="regie-edit-poll-description"
+              value={editDescriptionText}
+              onChange={setEditDescriptionText}
+              disabled={busy || !pollEditGuard.canEditDescription}
+              blockedReason={pollEditGuard.descriptionBlockedReason}
             />
             {String(editDraftType || "").toUpperCase() === "CONTEST_ENTRY" ? (
               <>

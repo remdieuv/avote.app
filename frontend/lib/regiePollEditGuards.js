@@ -45,12 +45,20 @@ export function getRegiePollEditGuardState(input = {}) {
   const quizRevealed = Boolean(input.quizRevealed);
   const isQuiz = Boolean(input.isQuiz);
   const allowsOptionEdit = input.allowsOptionEdit !== false;
+  const pollOpenForVotes = Boolean(input.pollOpenForVotes);
 
   const lockedReason = eventLocked
     ? "Événement verrouillé : aucune modification n’est possible."
     : null;
 
   const canEditSoftFields = !eventLocked;
+  /** Description : soft field, mais bloquée si vote ouvert (GQ.1). */
+  const canEditDescription = !eventLocked && !pollOpenForVotes;
+  const descriptionBlockedReason = eventLocked
+    ? lockedReason
+    : pollOpenForVotes
+      ? "La description ne peut pas être modifiée tant que cette question est ouverte aux votes."
+      : null;
   /** Type modifiable uniquement avant le 1er vote (jamais en clôture). */
   const canChangeType = !eventLocked && voteCount === 0;
 
@@ -104,6 +112,8 @@ export function getRegiePollEditGuardState(input = {}) {
     inRealMode,
     voteCount,
     canEditSoftFields,
+    canEditDescription,
+    descriptionBlockedReason,
     canEditOptions,
     canChangeType,
     canEditQuizCorrect,
@@ -112,6 +122,7 @@ export function getRegiePollEditGuardState(input = {}) {
     quizHint,
     quizBlockedReason,
     lockedReason,
+    pollOpenForVotes,
     editActionLabel: eventLocked ? "Consulter" : "Modifier",
   };
 }

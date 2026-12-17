@@ -344,6 +344,13 @@ const {
   normalizeRegieChangeablePollType,
 } = require("./lib/pollPatchGuards");
 const {
+  normalizePollDescription,
+  resolvePollDescriptionPatch,
+  isPollDescriptionUnchanged,
+  isPollOpenForVotes,
+  evaluatePollDescriptionChangeGuards,
+} = require("./lib/pollDescription");
+const {
   resolvePatchOptionsRequest,
   applyPollOptionsPatch,
 } = require("./lib/applyPollOptionsPatch");
@@ -1279,6 +1286,10 @@ function pollToJson(poll) {
     id: poll.id,
     title: poll.title,
     question: poll.question,
+    description:
+      typeof poll.description === "string" && poll.description.length > 0
+        ? poll.description
+        : null,
     contestPrize: poll.contestPrize ?? null,
     contestWinnerCount: Number(poll.contestWinnerCount || 1),
     quizRevealed: Boolean(poll.quizRevealed),
@@ -6250,6 +6261,10 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
             eventId: event.id,
             title: sp.title,
             question: sp.question,
+            description:
+              typeof sp.description === "string" && sp.description.length > 0
+                ? sp.description
+                : null,
             contestPrize: sp.contestPrize ?? null,
             contestWinnerCount: normalizeContestWinnerCount(sp.contestWinnerCount),
             type: sp.type,
@@ -11842,6 +11857,17 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
     typeof body.type === "string" ? body.type.trim().toUpperCase() : "";
   const launchNow = body.launchNow === true;
   const optionsBrutes = Array.isArray(body.options) ? body.options : [];
+  const descriptionNormLive = Object.prototype.hasOwnProperty.call(
+    body,
+    "description",
+  )
+    ? normalizePollDescription(body.description)
+    : { ok: true, value: null };
+  if (!descriptionNormLive.ok) {
+    return res
+      .status(descriptionNormLive.status || 400)
+      .json({ error: descriptionNormLive.error });
+  }
   const contestPrize = normalizeContestPrize(body.contestPrize);
   const contestWinnerCount = normalizeContestWinnerCount(body.contestWinnerCount);
 
@@ -11903,6 +11929,7 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
         eventId,
         title: titreCourt,
         question: questionBrute,
+        description: descriptionNormLive.value,
         contestPrize: pollTypeParsed === "CONTEST_ENTRY" ? contestPrize : null,
         contestWinnerCount:
           pollTypeParsed === "CONTEST_ENTRY" ? contestWinnerCount : 1,
@@ -13708,6 +13735,12 @@ app.post("/polls", requireAuth, async (req, res) => {
           p?.quizCorrectOrder,
           labels.length,
         );
+        const descNorm = Object.prototype.hasOwnProperty.call(
+          p || {},
+          "description",
+        )
+          ? normalizePollDescription(p.description)
+          : { ok: true, value: null };
         return {
           order: ordre,
           question: qBrut,
@@ -13717,6 +13750,7 @@ app.post("/polls", requireAuth, async (req, res) => {
           contestPrize,
           contestWinnerCount,
           quizCorrectOrder,
+          descriptionNorm: descNorm,
           formTemplateKey:
             typeof p?.formTemplateKey === "string" ? p.formTemplateKey : null,
           formDefinition:
@@ -13730,6 +13764,11 @@ app.post("/polls", requireAuth, async (req, res) => {
 
       for (let i = 0; i < saisis.length; i++) {
         const p = saisis[i];
+        if (!p.descriptionNorm?.ok) {
+          return res.status(p.descriptionNorm?.status || 400).json({
+            error: `Question n°${i + 1} : ${p.descriptionNorm?.error || "description invalide."}`,
+          });
+        }
         if (!p.question) {
           return res.status(400).json({
             error: `Question n°${i + 1} : le texte de la question est obligatoire.`,
@@ -13793,6 +13832,7 @@ app.post("/polls", requireAuth, async (req, res) => {
               eventId: event.id,
               title: e.question,
               question: e.question,
+              description: e.descriptionNorm?.value ?? null,
               contestPrize: e.type === "CONTEST_ENTRY" ? e.contestPrize : null,
               contestWinnerCount:
                 e.type === "CONTEST_ENTRY" ? e.contestWinnerCount : 1,
@@ -13935,6 +13975,18 @@ app.post("/polls", requireAuth, async (req, res) => {
       });
     }
 
+    const pollDescLegacy = Object.prototype.hasOwnProperty.call(
+      body,
+      "description",
+    )
+      ? normalizePollDescription(body.description)
+      : { ok: true, value: null };
+    if (!pollDescLegacy.ok) {
+      return res
+        .status(pollDescLegacy.status || 400)
+        .json({ error: pollDescLegacy.error });
+    }
+
     const pollId = await prisma.$transaction(async (tx) => {
       const event = await tx.event.create({
         data: {
@@ -13965,6 +14017,7 @@ app.post("/polls", requireAuth, async (req, res) => {
           eventId: event.id,
           title: questionTrim,
           question: questionTrim,
+          description: pollDescLegacy.value,
           contestPrize: pollTypeParsed === "CONTEST_ENTRY" ? contestPrize : null,
           contestWinnerCount:
             pollTypeParsed === "CONTEST_ENTRY" ? contestWinnerCount : 1,
@@ -14257,13 +14310,23 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
         id: true,
         type: true,
         eventId: true,
+        description: true,
+        status: true,
         leadEnabled: true,
         quizRevealed: true,
         formDefinition: true,
         formTemplateKey: true,
         options: { select: { id: true }, orderBy: { order: "asc" } },
         event: {
-          select: { isLocked: true, isLiveConsumed: true },
+          select: {
+            isLocked: true,
+            isLiveConsumed: true,
+            consultationMode: true,
+            voteState: true,
+            activePollId: true,
+            selfServiceOpen: true,
+            selfServiceSelectedPollIds: true,
+          },
         },
         _count: { select: { votes: true } },
       },
@@ -14302,6 +14365,85 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     const wantsFormDefinition =
       Object.prototype.hasOwnProperty.call(body, "formDefinition") ||
       Object.prototype.hasOwnProperty.call(body, "formTemplateKey");
+    const descPatch = resolvePollDescriptionPatch(body);
+    if (!descPatch.ok) {
+      return res.status(descPatch.status || 400).json({ error: descPatch.error });
+    }
+    const descriptionChanging =
+      descPatch.present &&
+      !isPollDescriptionUnchanged(poll.description, descPatch.value);
+    // État réel au moment de la requête (rechargé ci-dessous si changement).
+    let pollOpenForVotes = isPollOpenForVotes({
+      consultationMode: poll.event?.consultationMode,
+      voteState: poll.event?.voteState,
+      activePollId: poll.event?.activePollId,
+      pollId: poll.id,
+      pollStatus: poll.status,
+      pollType: poll.type,
+      selfServiceOpen: poll.event?.selfServiceOpen,
+      selectedPollIds: poll.event?.selfServiceSelectedPollIds,
+      isLocked: poll.event?.isLocked,
+      canAcceptSelfServiceVote,
+    });
+    let descGuard = evaluatePollDescriptionChangeGuards({
+      isLocked: poll.event?.isLocked,
+      descriptionChanging,
+      pollOpenForVotes,
+    });
+    if (!descGuard.ok) {
+      return res.status(descGuard.status).json({ error: descGuard.error });
+    }
+    /**
+     * GQ.1 — relecture juste avant écriture si la description change :
+     * couvre l’ouverture d’un vote entre ouverture du formulaire et enregistrement.
+     */
+    if (descriptionChanging) {
+      const fresh = await prisma.poll.findUnique({
+        where: { id: pollId },
+        select: {
+          id: true,
+          status: true,
+          type: true,
+          description: true,
+          event: {
+            select: {
+              isLocked: true,
+              consultationMode: true,
+              voteState: true,
+              activePollId: true,
+              selfServiceOpen: true,
+              selfServiceSelectedPollIds: true,
+            },
+          },
+        },
+      });
+      if (!fresh) {
+        return res.status(404).json({ error: "Sondage introuvable." });
+      }
+      pollOpenForVotes = isPollOpenForVotes({
+        consultationMode: fresh.event?.consultationMode,
+        voteState: fresh.event?.voteState,
+        activePollId: fresh.event?.activePollId,
+        pollId: fresh.id,
+        pollStatus: fresh.status,
+        pollType: fresh.type,
+        selfServiceOpen: fresh.event?.selfServiceOpen,
+        selectedPollIds: fresh.event?.selfServiceSelectedPollIds,
+        isLocked: fresh.event?.isLocked,
+        canAcceptSelfServiceVote,
+      });
+      descGuard = evaluatePollDescriptionChangeGuards({
+        isLocked: fresh.event?.isLocked,
+        descriptionChanging: !isPollDescriptionUnchanged(
+          fresh.description,
+          descPatch.value,
+        ),
+        pollOpenForVotes,
+      });
+      if (!descGuard.ok) {
+        return res.status(descGuard.status).json({ error: descGuard.error });
+      }
+    }
     const guard = evaluatePollPatchGuards({
       isLocked: poll.event?.isLocked,
       isLiveConsumed: poll.event?.isLiveConsumed,
@@ -14326,6 +14468,9 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       }
       data.question = q;
       data.title = q.length > 120 ? `${q.slice(0, 117)}…` : q;
+    }
+    if (descriptionChanging) {
+      data.description = descPatch.value;
     }
 
     if (wantsTypeChange) {

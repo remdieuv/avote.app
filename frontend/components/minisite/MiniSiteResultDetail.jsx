@@ -16,6 +16,7 @@ import {
   ResultBarsChart,
   VolumeHistoryChart,
 } from "@/components/minisite/MiniSiteResultsCharts";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 
 /**
  * Page de restitution détaillée d’une question (Lot 2).
@@ -142,6 +143,10 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
           <header className="ms-rd-card ms-rd-header">
             <p className="ms-r-type">{minisiteResultTypeLabel(result.type)}</p>
             <h1>{formatFrenchDisplayText(result.question)}</h1>
+            <PollQuestionDescription
+              description={result.description}
+              variant="minisite"
+            />
             {isTestMode ? (
               <p className="ms-r-test-badge" role="status">
                 Mode test — ces résultats ne sont pas définitifs

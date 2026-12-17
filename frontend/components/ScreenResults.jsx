@@ -25,6 +25,7 @@ import {
 import { isLeadCrmPoll } from "@/lib/leadContestLiveFlow";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 import { API_URL } from "@/lib/config";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 
 const RESULTATS_TOP_N = 8;
 
@@ -313,6 +314,16 @@ function ScreenResultsNotation({
         >
           {questionAffichee}
         </p>
+        <PollQuestionDescription
+          description={poll?.description}
+          variant="screen"
+          style={{
+            marginTop: "0.25rem",
+            fontSize: "clamp(0.82rem, 1.8vw, 1rem)",
+            color: "rgba(148, 163, 184, 0.95)",
+            maxWidth: "40ch",
+          }}
+        />
 
         {voteOuvertResultats ? (
           <p
@@ -739,6 +750,17 @@ function ScreenResultsChoixClassiques({
         >
           {questionAffichee}
         </h1>
+        <PollQuestionDescription
+          description={poll?.description}
+          variant="screen"
+          style={{
+            marginTop: "0.3rem",
+            fontSize: compact
+              ? "clamp(0.85rem, 2vw, 1.15rem)"
+              : "clamp(0.95rem, 2.3vw, 1.35rem)",
+            maxWidth: "40ch",
+          }}
+        />
         {voteOuvertResultats ? (
           <p
             style={{
@@ -1117,6 +1139,11 @@ function ScreenResultsLeadCrm({ shell, poll, questionProgress = null }) {
       >
         {questionAffichee}
       </h1>
+      <PollQuestionDescription
+        description={poll?.description}
+        variant="screen"
+        style={{ maxWidth: "28ch", marginTop: "0.35rem" }}
+      />
       <p
         style={{
           margin: 0,
@@ -1381,6 +1408,15 @@ export function ScreenResults(props) {
           >
             {questionAffichee}
           </h1>
+          <PollQuestionDescription
+            description={poll?.description}
+            variant="screen"
+            style={{
+              marginTop: "0.35rem",
+              maxWidth: "36ch",
+              color: "rgba(226, 232, 240, 0.9)",
+            }}
+          />
         </header>
         <section
           style={{
