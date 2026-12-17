@@ -22,6 +22,7 @@ const {
   computePublicDisplayNameChangeWindow,
   mapPublicIdentityOwnerJson,
   mapPublicIdentityPublicJson,
+  mapOfficialOrganizerPublicJson,
   assertCanPublishWithPublicIdentity,
   updatePublicDisplayName,
   adminRectifyPublicDisplayName,
@@ -216,7 +217,7 @@ async function run() {
     assert.equal(old.canChange, true);
   });
 
-  await test("mapPublicIdentity* whitelist — pas d’e-mail / privé", () => {
+  await test("mapPublicIdentity* whitelist — pas d’e-mail / privé / User.id", () => {
     const owner = mapPublicIdentityOwnerJson({
       publicDisplayName: "Ada L",
       publicDisplayNameUpdatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -234,12 +235,33 @@ async function run() {
       publicDisplayName: "Ada L",
       email: "secret@x.com",
     });
+    // EE.0.5.1 — UNIQUEMENT publicDisplayName + publicAvatarInitials
     assert.deepEqual(Object.keys(pub).sort(), [
       "publicAvatarInitials",
       "publicDisplayName",
-      "userId",
     ]);
+    assert.equal(Object.prototype.hasOwnProperty.call(pub, "userId"), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(pub, "id"), false);
     assert.equal(mapPublicIdentityPublicJson({ id: "u1", publicDisplayName: null }), null);
+
+    const orgaPub = mapOfficialOrganizerPublicJson({
+      displayName: "Mairie Demo",
+      slug: "mairie-demo",
+      type: "ORGANIZATION",
+      imageUrl: null,
+      ownerUserId: "SHOULD_NOT_APPEAR",
+      actorUserId: "SHOULD_NOT_APPEAR",
+    });
+    assert.deepEqual(Object.keys(orgaPub).sort(), [
+      "displayName",
+      "imageUrl",
+      "kind",
+      "slug",
+      "type",
+    ]);
+    const dumped = JSON.stringify(orgaPub);
+    assert.doesNotMatch(dumped, /SHOULD_NOT_APPEAR/);
+    assert.doesNotMatch(dumped, /userId|ownerUserId|actorUserId/);
   });
 
   await test("assertCanPublishWithPublicIdentity — gates", () => {
@@ -386,6 +408,12 @@ async function run() {
     });
     assert.equal(ok.ok, true);
     assert.equal(ok.organizerProfile.displayName, "Mairie Demo");
+    assert.ok(ok.public);
+    assert.equal(ok.public.displayName, "Mairie Demo");
+    assert.equal(Object.prototype.hasOwnProperty.call(ok.public, "actorUserId"), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(ok.public, "userId"), false);
+    // actorUserId reste interne uniquement
+    assert.equal(ok.actorUserId, "owner");
 
     const asAdmin = await resolveOfficialOrganizerIdentity(api, {
       eventId: "e1",
@@ -463,10 +491,15 @@ async function run() {
     assert.doesNotMatch(src, /authorDisplayNameSnapshot/);
   });
 
-  await test("emailActions invalide VERIFY au change e-mail", () => {
+  await test("emailActions invalide VERIFY + emailVerifiedAt au change e-mail", () => {
     const src = fs.readFileSync(path.join(root, "lib/emailActions.js"), "utf8");
     assert.match(src, /scope:\s*"VERIFY_EMAIL"/);
     assert.match(src, /invalide aussi les VERIFY_EMAIL/);
+    assert.match(src, /emailVerifiedAt:\s*null/);
+    assert.match(
+      src,
+      /target !== normalizeEmail\(user\.email\)/,
+    );
   });
 
   await test("écarts verify documentés (24h / 60s / 5/h)", () => {

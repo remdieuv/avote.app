@@ -54,8 +54,8 @@ const RESERVED_PUBLIC_DISPLAY_NAMES = Object.freeze([
 
 /**
  * Vue publique minimale (listes futures commentaires, etc.).
+ * EE.0.5.1 — pas de User.id / userId dans le JSON public.
  * @typedef {{
- *   userId: string;
  *   publicDisplayName: string;
  *   publicAvatarInitials: string;
  * }} PublicIdentityPublicView
@@ -286,7 +286,9 @@ function mapPublicIdentityOwnerJson(user, opts = {}) {
 
 /**
  * Whitelist publique stricte (futurs commentaires / listes).
- * @param {{ id: string; publicDisplayName?: string | null }} user
+ * EE.0.5.1 — expose UNIQUEMENT publicDisplayName + publicAvatarInitials.
+ * User.id reste interne (permissions, titulaire, futurs commentaires).
+ * @param {{ publicDisplayName?: string | null }} user
  * @returns {PublicIdentityPublicView | null}
  */
 function mapPublicIdentityPublicJson(user) {
@@ -294,11 +296,10 @@ function mapPublicIdentityPublicJson(user) {
     typeof user.publicDisplayName === "string" && user.publicDisplayName.trim()
       ? user.publicDisplayName.trim()
       : null;
-  if (!name || !user?.id) return null;
+  if (!name) return null;
   const initials = publicAvatarInitials(name);
   if (!initials) return null;
   return {
-    userId: String(user.id),
     publicDisplayName: name,
     publicAvatarInitials: initials,
   };
@@ -627,6 +628,7 @@ async function resolveOfficialOrganizerIdentity(prisma, opts) {
     };
   }
 
+  /** Résultat interne (permissions) — contient actorUserId. Ne pas sérialiser tel quel en public. */
   return {
     ok: true,
     kind: "ORGANIZER_OFFICIAL",
@@ -642,12 +644,50 @@ async function resolveOfficialOrganizerIdentity(prisma, opts) {
       imageUrl: profile.imageUrl ?? null,
       isPublic: Boolean(profile.isPublic),
     },
+    /** Vue publique dérivée — sans User.id. */
+    public: mapOfficialOrganizerPublicJson({
+      displayName: profile.displayName,
+      slug: profile.slug,
+      type: profile.type,
+      imageUrl: profile.imageUrl,
+    }),
     limits: {
       collaboratorsSupported: false,
       eventsWithoutProfile: false,
       note:
         "Signature officielle = OrganizerProfile.displayName de l’événement. Pas d’auto-déclaration via publicDisplayName participant.",
     },
+  };
+}
+
+/**
+ * Représentation publique de la signature orga officielle.
+ * Pas de User.id / ownerUserId / actorUserId.
+ * @param {{
+ *   displayName?: string | null;
+ *   slug?: string | null;
+ *   type?: string | null;
+ *   imageUrl?: string | null;
+ * }} profile
+ */
+function mapOfficialOrganizerPublicJson(profile) {
+  const displayName =
+    typeof profile?.displayName === "string" && profile.displayName.trim()
+      ? profile.displayName.trim()
+      : null;
+  if (!displayName) return null;
+  return {
+    kind: "ORGANIZER_OFFICIAL",
+    displayName,
+    slug:
+      typeof profile.slug === "string" && profile.slug.trim()
+        ? profile.slug.trim()
+        : null,
+    type: String(profile.type || "").toLowerCase() || null,
+    imageUrl:
+      typeof profile.imageUrl === "string" && profile.imageUrl.trim()
+        ? profile.imageUrl.trim()
+        : null,
   };
 }
 
@@ -689,6 +729,7 @@ module.exports = {
   computePublicDisplayNameChangeWindow,
   mapPublicIdentityOwnerJson,
   mapPublicIdentityPublicJson,
+  mapOfficialOrganizerPublicJson,
   assertCanPublishWithPublicIdentity,
   updatePublicDisplayName,
   adminRectifyPublicDisplayName,

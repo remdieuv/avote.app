@@ -335,9 +335,11 @@ async function issueEmailChangeConfirmation(userId, newEmail, opts) {
       }
 
       const now = new Date();
+      // EE.0.5.1 — invalide emailVerifiedAt dès la demande de changement d’adresse
+      // (réécrit à la confirmation du nouveau mail via CONFIRM_EMAIL_CHANGE).
       await tx.user.update({
         where: { id: userId },
-        data: { pendingEmail: newEmail },
+        data: { pendingEmail: newEmail, emailVerifiedAt: null },
       });
       // Invalide d’abord tout jeton ouvert (y compris concurrent sous verrou).
       await tx.emailActionToken.updateMany({
@@ -518,9 +520,11 @@ async function cancelEmailChange(userId) {
       }
       cancelled = normalizeEmail(user.pendingEmail);
       const now = new Date();
+      // EE.0.5.1 — annulation : adresse courante conservée ; rétablir la
+      // vérification (invalidée à la demande de changement).
       await tx.user.update({
         where: { id: userId },
-        data: { pendingEmail: null },
+        data: { pendingEmail: null, emailVerifiedAt: now },
       });
       await tx.emailActionToken.updateMany({
         where: { userId, scope: "CONFIRM_EMAIL_CHANGE", usedAt: null },
@@ -578,6 +582,23 @@ async function confirmEmailActionToken(rawToken, opts = {}) {
     typeof opts.keepSessionId === "string" ? opts.keepSessionId : null;
 
   if (row.scope === "VERIFY_EMAIL") {
+    const user = await prisma.user.findUnique({
+      where: { id: row.userId },
+      select: { id: true, email: true },
+    });
+    if (!user) {
+      return { ok: false, status: 400, error: "Lien invalide ou expiré." };
+    }
+    // EE.0.5.1 — un jeton émis pour une ancienne adresse ne peut pas
+    // « vérifier » la nouvelle (ni une autre) adresse courante.
+    const target = normalizeEmail(row.targetEmail);
+    if (!isValidEmail(target) || target !== normalizeEmail(user.email)) {
+      await prisma.emailActionToken.updateMany({
+        where: { id: row.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      return { ok: false, status: 400, error: "Lien invalide ou expiré." };
+    }
     await prisma.$transaction([
       prisma.user.update({
         where: { id: row.userId },
