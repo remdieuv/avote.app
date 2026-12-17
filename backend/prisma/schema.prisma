@@ -119,6 +119,49 @@ enum OrganizerOrganizationCategory {
   OTHER
 }
 
+/** EE.1 — activation des échanges (généraux / Journal). Défaut OFF. */
+enum EventExchangesMode {
+  OFF
+  OPEN
+  CLOSED
+}
+
+/** EE.1 — contexte cible d’un commentaire (moteur unique). */
+enum EventCommentContext {
+  EVENT
+  ARTICLE
+  PHOTO
+}
+
+/** EE.1 — statut de publication d’un commentaire. */
+enum EventCommentStatus {
+  PENDING
+  PUBLISHED
+  REJECTED
+  HIDDEN
+  DELETED
+}
+
+/** EE.1 — nature de l’identité à la publication. */
+enum EventCommentAuthorKind {
+  PARTICIPANT
+  ORGANIZER
+}
+
+/** EE.1 — qui a effectué la suppression. */
+enum EventCommentDeletedBy {
+  AUTHOR
+  ORG
+  ADMIN
+}
+
+/** EE.1 — traitement d’un signalement (indépendant du statut commentaire). */
+enum EventCommentReportStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+}
+
 model User {
   id           String       @id @default(cuid())
   email        String       @unique
@@ -159,6 +202,17 @@ model User {
   /** Horodatage de la dernière définition / modification du pseudo public. */
   publicDisplayNameUpdatedAt DateTime?
   /**
+   * EE.1 — version des règles de contribution acceptées (mécanisme serveur).
+   * Texte juridique définitif hors EE.1 ; parcours UI EE.3.
+   */
+  contributionRulesAcceptedVersion String?
+  contributionRulesAcceptedAt      DateTime?
+  /**
+   * EE.1 — suspension plateforme des contributions (commentaires uniquement).
+   * N’affecte pas votes / packs / RGPD / rename pseudo.
+   */
+  contributionsSuspendedAt DateTime?
+  /**
    * Version des JWT de compte. Incrémentée à révocation globale / change mdp / change e-mail.
    * Les JWT legacy sans `v` ne sont acceptés que si authTokenVersion === 0 (fenêtre bornée).
    */
@@ -184,6 +238,11 @@ model User {
   emailActionTokens   EmailActionToken[]
   securityActivities  SecurityActivity[]
   accountDeletionRequests AccountDeletionRequest[]
+  eventComments           EventComment[]             @relation("EventCommentAuthor")
+  eventCommentReports     EventCommentReport[]       @relation("EventCommentReporter")
+  eventCommentBlocks      EventCommentBlock[]        @relation("EventCommentBlockedUser")
+  eventCommentBlocksCreated EventCommentBlock[]      @relation("EventCommentBlockActor")
+  eventCommentModerationLogs EventCommentModerationLog[] @relation("EventCommentModerationActor")
 }
 
 /**
@@ -450,6 +509,18 @@ model Event {
    * Activé seulement après migration réussie des publicIds existants.
    */
   mediaProtectionEnabled Boolean @default(false)
+  /**
+   * EE.1 — échanges généraux (discussion événement). Défaut OFF ; jamais auto-activé.
+   * Indépendant de liveState / voteState / visibility.
+   */
+  exchangesGeneralMode EventExchangesMode @default(OFF)
+  /**
+   * EE.1 — commentaires Journal (articles + Moments). Défaut OFF.
+   * Prévaut toujours sur commentsClosed individuel article/Moment.
+   */
+  exchangesJournalMode EventExchangesMode @default(OFF)
+  /** EE.1 — prémodération facultative (défaut = publication immédiate). */
+  exchangesRequirePremoderation Boolean @default(false)
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -466,6 +537,9 @@ model Event {
   /** Lot 4.3 — paiements recharge / activations consommées liées. */
   payments              Payment[]
   eventActivations      EventActivation[]
+  eventComments         EventComment[]
+  eventCommentBlocks    EventCommentBlock[]
+  eventCommentModerationLogs EventCommentModerationLog[]
 
   @@index([userId])
   @@index([visibility])
@@ -475,6 +549,8 @@ model Event {
   @@index([secondaryThemeId])
   @@index([organizerProfileId])
   @@index([inviteEnabled])
+  @@index([exchangesGeneralMode])
+  @@index([exchangesJournalMode])
 
   favorites EventFavorite[]
 }
@@ -536,6 +612,8 @@ model OrganizerProfile {
   eventTemplates EventTemplate[]
   follows OrganizerFollow[]
   slugAliases OrganizerProfileSlugAlias[]
+  /** EE.1 — contributions officielles signées avec ce profil (SetNull si suppression). */
+  eventComments EventComment[]
 
   @@index([ownerUserId, type])
   @@index([isPublic, type])
@@ -700,10 +778,17 @@ model EventLandingPhoto {
   cloudinaryPublicId String?
   /** Légende facultative (orga, y compris après publication). */
   caption            String?
+  /**
+   * EE.1 — fermeture individuelle des commentaires sur ce Moment.
+   * Le réglage global exchangesJournalMode prévaut toujours.
+   * (Les Moments n’ont pas de soft-hide aujourd’hui : suppression = inaccessible.)
+   */
+  commentsClosed     Boolean  @default(false)
   createdAt          DateTime @default(now())
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   likes EventLandingPhotoLike[]
+  comments EventComment[]
 
   @@index([eventId, createdAt])
 }
@@ -762,12 +847,18 @@ model EventArticle {
    * après masquage / republication / édition.
    */
   publishedAt             DateTime?
+  /**
+   * EE.1 — fermeture individuelle des commentaires sur cet article.
+   * exchangesJournalMode (OFF/CLOSED) prévaut toujours.
+   */
+  commentsClosed          Boolean            @default(false)
   createdByUserId         String?
   createdAt               DateTime           @default(now())
   updatedAt               DateTime           @updatedAt
 
   event     Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   createdBy User? @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+  comments  EventComment[]
 
   @@index([eventId, createdAt])
   @@index([eventId, status, publishedAt])
@@ -1103,4 +1194,122 @@ model OfferPrice {
 
   @@index([offerId, publishedAt])
   @@index([offerId, validTo])
+}
+
+/**
+ * EE.1 — commentaire événementiel (moteur unique EVENT | ARTICLE | PHOTO).
+ * Pas de voterSessionId / authorDisplayNameSnapshot / lien Vote|LeadCapture|Stripe.
+ * Identité publique lue à chaud via authorUserId → User.publicDisplayName.
+ */
+model EventComment {
+  id     String @id @default(cuid())
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  context   EventCommentContext
+  /** Renseigné si context=ARTICLE ; doit appartenir au même eventId (garanti API). */
+  articleId String?
+  article   EventArticle? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  /** Renseigné si context=PHOTO ; doit appartenir au même eventId (garanti API). */
+  photoId   String?
+  photo     EventLandingPhoto? @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  authorUserId String
+  author       User   @relation("EventCommentAuthor", fields: [authorUserId], references: [id], onDelete: Cascade)
+  authorKind   EventCommentAuthorKind @default(PARTICIPANT)
+  /**
+   * Profil orga utilisé à la publication officielle (snapshot d’ID uniquement).
+   * SetNull si profil supprimé — évite fausse réattribution ; pas de copie du nom/logo.
+   */
+  organizerProfileId String?
+  organizerProfile   OrganizerProfile? @relation(fields: [organizerProfileId], references: [id], onDelete: SetNull)
+
+  /** Null = commentaire racine ; un seul niveau de réponses. */
+  parentId String?
+  parent   EventComment?  @relation("EventCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  EventComment[] @relation("EventCommentReplies")
+
+  /** Texte brut (≤ 500 graphemes Unicode côté API). Vide si placeholder suppression auteur. */
+  body   String             @default("")
+  status EventCommentStatus @default(PUBLISHED)
+
+  pinnedAt  DateTime?
+  editedAt  DateTime?
+  deletedAt DateTime?
+  deletedBy EventCommentDeletedBy?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reports        EventCommentReport[]
+  moderationLogs EventCommentModerationLog[]
+
+  @@index([eventId, context, status, createdAt])
+  @@index([eventId, context, articleId, status, createdAt])
+  @@index([eventId, context, photoId, status, createdAt])
+  @@index([eventId, parentId, createdAt])
+  @@index([parentId, createdAt])
+  @@index([authorUserId, createdAt])
+  @@index([eventId, pinnedAt])
+  @@index([organizerProfileId])
+  @@index([status, createdAt])
+}
+
+/** EE.1 — signalement ordinaire (auth). Illégal sans compte = EE.5. */
+model EventCommentReport {
+  id             String                   @id @default(cuid())
+  commentId      String
+  comment        EventComment             @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  reporterUserId String?
+  reporter       User?                    @relation("EventCommentReporter", fields: [reporterUserId], references: [id], onDelete: SetNull)
+  reason         String
+  status         EventCommentReportStatus @default(OPEN)
+  createdAt      DateTime                 @default(now())
+  reviewedAt     DateTime?
+
+  @@unique([commentId, reporterUserId])
+  @@index([commentId, createdAt])
+  @@index([reporterUserId, createdAt])
+  @@index([status, createdAt])
+}
+
+/** EE.1 — blocage droit de commenter sur un événement. */
+model EventCommentBlock {
+  id              String    @id @default(cuid())
+  eventId         String
+  event           Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User      @relation("EventCommentBlockedUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdByUserId String?
+  createdBy       User?     @relation("EventCommentBlockActor", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  reason          String?
+  createdAt       DateTime  @default(now())
+  liftedAt        DateTime?
+
+  @@unique([eventId, userId])
+  @@index([userId, createdAt])
+  @@index([eventId, liftedAt])
+}
+
+/** EE.1 — journal de modération (non public). */
+model EventCommentModerationLog {
+  id           String        @id @default(cuid())
+  eventId      String
+  event        Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  commentId    String?
+  comment      EventComment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  actorUserId  String?
+  actor        User?         @relation("EventCommentModerationActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  action       String
+  fromStatus   EventCommentStatus?
+  toStatus     EventCommentStatus?
+  reason       String?
+  /** Métadonnées non textuelles (ids, flags) — pas de corps commentaire. */
+  meta         Json?
+  createdAt    DateTime      @default(now())
+
+  @@index([eventId, createdAt])
+  @@index([commentId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
 }

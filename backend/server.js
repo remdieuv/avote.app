@@ -29,6 +29,7 @@ const {
   updatePublicDisplayName,
   adminRectifyPublicDisplayName,
 } = require("./lib/publicIdentity");
+const { registerEventCommentRoutes } = require("./lib/eventCommentsRoutes");
 const {
   generateInviteCode,
   hashInviteCode,
@@ -2573,6 +2574,16 @@ async function requireAdmin(req, res, next) {
     return res.status(500).json({ error: "Erreur serveur." });
   }
 }
+
+/** EE.1 — moteur commentaires (API uniquement ; pas d’UI). */
+registerEventCommentRoutes(app, {
+  prisma,
+  requireAuth,
+  optionalAuth,
+  requireAdmin,
+  resolveLandingSouvenirAccess,
+});
+
 app.use("/uploads", express.static(UPLOAD_ROOT));
 
 app.get("/", (_req, res) => {
