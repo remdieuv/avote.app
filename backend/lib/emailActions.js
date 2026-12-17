@@ -274,6 +274,74 @@ async function lockUserRowForEmailChange(tx, userId) {
 }
 
 /**
+ * EE.0.5.1 — snapshot à persister dans SecurityActivity lors du 1er passage
+ * en pending (pas sur renvoi : emailVerifiedAt est déjà null).
+ * @param {boolean} hadPending
+ * @param {Date | string | null | undefined} emailVerifiedAt
+ * @returns {{ priorEmailVerifiedAt: string | null } | Record<string, never>}
+ */
+function buildPriorEmailVerifiedAtMeta(hadPending, emailVerifiedAt) {
+  if (hadPending) return {};
+  if (emailVerifiedAt instanceof Date && !Number.isNaN(emailVerifiedAt.getTime())) {
+    return { priorEmailVerifiedAt: emailVerifiedAt.toISOString() };
+  }
+  if (typeof emailVerifiedAt === "string" && emailVerifiedAt.trim()) {
+    const d = new Date(emailVerifiedAt);
+    if (!Number.isNaN(d.getTime())) {
+      return { priorEmailVerifiedAt: d.toISOString() };
+    }
+  }
+  // Compte non vérifié avant la demande — restaurer null à l’annulation.
+  return { priorEmailVerifiedAt: null };
+}
+
+/**
+ * Lit le snapshot priorEmailVerifiedAt depuis metaJson d’activité.
+ * @param {string | null | undefined} metaJson
+ * @returns {{ found: boolean; value: Date | null }}
+ */
+function parsePriorEmailVerifiedAtFromMeta(metaJson) {
+  if (typeof metaJson !== "string" || !metaJson.trim()) {
+    return { found: false, value: null };
+  }
+  try {
+    const meta = JSON.parse(metaJson);
+    if (!meta || typeof meta !== "object") {
+      return { found: false, value: null };
+    }
+    if (!Object.prototype.hasOwnProperty.call(meta, "priorEmailVerifiedAt")) {
+      return { found: false, value: null };
+    }
+    const raw = /** @type {{ priorEmailVerifiedAt: unknown }} */ (meta)
+      .priorEmailVerifiedAt;
+    if (raw === null) return { found: true, value: null };
+    if (typeof raw === "string" && raw.trim()) {
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime())) return { found: true, value: d };
+    }
+    // Snapshot illisible → ne pas inventer une vérification.
+    return { found: true, value: null };
+  } catch {
+    return { found: false, value: null };
+  }
+}
+
+/**
+ * Choisit emailVerifiedAt à restaurer à l’annulation.
+ * Sans snapshot trouvé : laisse null (ne jamais accorder une vérif indue).
+ * @param {Array<{ metaJson?: string | null }>} activitiesNewestFirst
+ * @returns {Date | null}
+ */
+function resolveEmailVerifiedAtForCancel(activitiesNewestFirst) {
+  const list = Array.isArray(activitiesNewestFirst) ? activitiesNewestFirst : [];
+  for (const row of list) {
+    const parsed = parsePriorEmailVerifiedAtFromMeta(row?.metaJson);
+    if (parsed.found) return parsed.value;
+  }
+  return null;
+}
+
+/**
  * Crée un jeton CONFIRM_EMAIL_CHANGE sous verrou User : invalide tous les
  * jetons ouverts du scope puis n’en laisse qu’un seul actif (anti-concurrence).
  * @param {string} userId
@@ -297,13 +365,22 @@ async function issueEmailChangeConfirmation(userId, newEmail, opts) {
 
   /** @type {{ ok: false; status: number; error: string; code?: string } | null} */
   let gateError = null;
+  /** Snapshot priorEmailVerifiedAt à journaliser (1er passage en pending seulement). */
+  /** @type {{ priorEmailVerifiedAt: string | null } | Record<string, never>} */
+  let priorMeta = {};
 
   try {
     await prisma.$transaction(async (tx) => {
       await lockUserRowForEmailChange(tx, userId);
       const user = await tx.user.findUnique({
         where: { id: userId },
-        select: { id: true, email: true, pendingEmail: true, passwordHash: true },
+        select: {
+          id: true,
+          email: true,
+          pendingEmail: true,
+          passwordHash: true,
+          emailVerifiedAt: true,
+        },
       });
       if (!user || !user.passwordHash) {
         gateError = {
@@ -335,11 +412,20 @@ async function issueEmailChangeConfirmation(userId, newEmail, opts) {
       }
 
       const now = new Date();
-      // EE.0.5.1 — invalide emailVerifiedAt dès la demande de changement d’adresse
-      // (réécrit à la confirmation du nouveau mail via CONFIRM_EMAIL_CHANGE).
+      const hadPending = Boolean(
+        typeof user.pendingEmail === "string" && user.pendingEmail.trim(),
+      );
+      // EE.0.5.1 — invalide emailVerifiedAt au 1er passage en pending uniquement ;
+      // snapshot pour restauration fidèle à l’annulation (y compris null).
+      priorMeta = buildPriorEmailVerifiedAtMeta(hadPending, user.emailVerifiedAt);
+      /** @type {{ pendingEmail: string; emailVerifiedAt?: null }} */
+      const userData = { pendingEmail: newEmail };
+      if (!hadPending) {
+        userData.emailVerifiedAt = null;
+      }
       await tx.user.update({
         where: { id: userId },
-        data: { pendingEmail: newEmail, emailVerifiedAt: null },
+        data: userData,
       });
       // Invalide d’abord tout jeton ouvert (y compris concurrent sous verrou).
       await tx.emailActionToken.updateMany({
@@ -393,6 +479,7 @@ async function issueEmailChangeConfirmation(userId, newEmail, opts) {
   const sent = await sendMail(mailPayload);
   await recordSecurityActivity(userId, opts.activityType, {
     pendingEmail: newEmail,
+    ...priorMeta,
   });
 
   /** @type {Record<string, unknown>} */
@@ -520,11 +607,21 @@ async function cancelEmailChange(userId) {
       }
       cancelled = normalizeEmail(user.pendingEmail);
       const now = new Date();
-      // EE.0.5.1 — annulation : adresse courante conservée ; rétablir la
-      // vérification (invalidée à la demande de changement).
+      // EE.0.5.1 — restaurer l’état emailVerifiedAt antérieur (snapshot),
+      // jamais « now » (sinon compte non vérifié → indûment vérifié).
+      const priorActs = await tx.securityActivity.findMany({
+        where: { userId, type: ACTIVITY_TYPES.EMAIL_CHANGE_REQUESTED },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: { metaJson: true },
+      });
+      const restoredVerifiedAt = resolveEmailVerifiedAtForCancel(priorActs);
       await tx.user.update({
         where: { id: userId },
-        data: { pendingEmail: null, emailVerifiedAt: now },
+        data: {
+          pendingEmail: null,
+          emailVerifiedAt: restoredVerifiedAt,
+        },
       });
       await tx.emailActionToken.updateMany({
         where: { userId, scope: "CONFIRM_EMAIL_CHANGE", usedAt: null },
@@ -750,6 +847,9 @@ module.exports = {
   normalizeEmail,
   isValidEmail,
   invalidateOpenEmailTokens,
+  buildPriorEmailVerifiedAtMeta,
+  parsePriorEmailVerifiedAtFromMeta,
+  resolveEmailVerifiedAtForCancel,
   requestEmailVerification,
   requestEmailChange,
   resendEmailChange,

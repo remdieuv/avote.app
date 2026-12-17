@@ -495,11 +495,79 @@ async function run() {
     const src = fs.readFileSync(path.join(root, "lib/emailActions.js"), "utf8");
     assert.match(src, /scope:\s*"VERIFY_EMAIL"/);
     assert.match(src, /invalide aussi les VERIFY_EMAIL/);
-    assert.match(src, /emailVerifiedAt:\s*null/);
+    assert.match(src, /userData\.emailVerifiedAt\s*=\s*null/);
+    assert.match(src, /buildPriorEmailVerifiedAtMeta/);
     assert.match(
       src,
       /target !== normalizeEmail\(user\.email\)/,
     );
+    // EE.0.5.1 bis — ne jamais restaurer emailVerifiedAt: now à l’annulation
+    assert.match(src, /resolveEmailVerifiedAtForCancel/);
+    assert.doesNotMatch(src, /emailVerifiedAt:\s*now/);
+  });
+
+  await test("cancelEmailChange restaure l’état antérieur emailVerifiedAt (pas now)", () => {
+    const {
+      buildPriorEmailVerifiedAtMeta,
+      parsePriorEmailVerifiedAtFromMeta,
+      resolveEmailVerifiedAtForCancel,
+    } = require("../lib/emailActions.js");
+
+    // 1er passage : compte déjà vérifié → snapshot ISO
+    const verifiedAt = new Date("2026-01-15T10:00:00.000Z");
+    const metaVerified = buildPriorEmailVerifiedAtMeta(false, verifiedAt);
+    assert.equal(metaVerified.priorEmailVerifiedAt, verifiedAt.toISOString());
+
+    // 1er passage : compte non vérifié → snapshot null explicite
+    const metaUnverified = buildPriorEmailVerifiedAtMeta(false, null);
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(metaUnverified, "priorEmailVerifiedAt"),
+      true,
+    );
+    assert.equal(metaUnverified.priorEmailVerifiedAt, null);
+
+    // Renvoi (déjà pending) → pas de nouveau snapshot
+    assert.deepEqual(buildPriorEmailVerifiedAtMeta(true, null), {});
+
+    const parsedNull = parsePriorEmailVerifiedAtFromMeta(
+      JSON.stringify({ priorEmailVerifiedAt: null, pendingEmail: "x@y.z" }),
+    );
+    assert.equal(parsedNull.found, true);
+    assert.equal(parsedNull.value, null);
+
+    const parsedDate = parsePriorEmailVerifiedAtFromMeta(
+      JSON.stringify({
+        priorEmailVerifiedAt: "2026-01-15T10:00:00.000Z",
+      }),
+    );
+    assert.equal(parsedDate.found, true);
+    assert.equal(
+      parsedDate.value && parsedDate.value.toISOString(),
+      "2026-01-15T10:00:00.000Z",
+    );
+
+    // Annulation compte non vérifié → reste null (pas de now)
+    assert.equal(
+      resolveEmailVerifiedAtForCancel([
+        { metaJson: JSON.stringify({ priorEmailVerifiedAt: null }) },
+      ]),
+      null,
+    );
+
+    // Annulation compte vérifié → restaure la date exacte
+    const restored = resolveEmailVerifiedAtForCancel([
+      { metaJson: JSON.stringify({ pendingEmail: "a@b.c" }) }, // sans snapshot
+      {
+        metaJson: JSON.stringify({
+          priorEmailVerifiedAt: "2026-01-15T10:00:00.000Z",
+        }),
+      },
+    ]);
+    assert.ok(restored instanceof Date);
+    assert.equal(restored.toISOString(), "2026-01-15T10:00:00.000Z");
+
+    // Sans aucune activité → null (ne jamais inventer une vérif)
+    assert.equal(resolveEmailVerifiedAtForCancel([]), null);
   });
 
   await test("écarts verify documentés (24h / 60s / 5/h)", () => {
