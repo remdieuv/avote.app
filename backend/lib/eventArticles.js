@@ -506,6 +506,7 @@ async function resolvePublicArticleResults(db, event, bodyDoc) {
       id: true,
       title: true,
       question: true,
+      description: true,
       type: true,
       status: true,
       order: true,
