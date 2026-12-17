@@ -8,7 +8,9 @@ const {
   CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
   acceptContributionRules,
   assertExchangesRuntimeEnabled,
+  isExchangesRuntimeEnabled,
   mapExchangesSettingsPublic,
+  mapExchangesOrgaSettingsResponse,
   resolveCommentTarget,
   listRootComments,
   listReplies,
@@ -25,6 +27,11 @@ const {
   setTargetCommentsClosed,
   mapCommentPublicJson,
   commentPublicInclude,
+  listModerationComments,
+  getModerationCounters,
+  listEventCommentBlocks,
+  listCommentReportsForOrga,
+  reviewCommentReport,
 } = require("./eventComments");
 const {
   assertEventOwnedBy,
@@ -42,6 +49,7 @@ const EVENT_COMMENT_SELECT = Object.freeze({
   exchangesGeneralMode: true,
   exchangesJournalMode: true,
   exchangesRequirePremoderation: true,
+  miniSiteShowLatestExchanges: true,
 });
 
 /**
@@ -600,7 +608,7 @@ function registerEventCommentRoutes(app, deps) {
     },
   );
 
-  // ——— Orga : settings + modération (backend only, pas d’UI EE.4) ———
+  // ——— Orga : settings + modération (UI EE.4) ———
   app.get(
     "/events/:eventId/exchanges-settings",
     requireAuth,
@@ -610,7 +618,8 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        return res.json({ settings: mapExchangesSettingsPublic(loaded.event) });
+        // Verrou OFF → available:false (zéro UI orga ; pas de settings).
+        return res.json(mapExchangesOrgaSettingsResponse(loaded.event));
       } catch (e) {
         console.error("GET exchanges-settings", e);
         return res.status(500).json({ error: "Erreur serveur." });
@@ -627,6 +636,14 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error:
+              "Configuration des échanges indisponible tant que le verrou runtime est OFF.",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
+        }
         const body = req.body ?? {};
         const result = await updateExchangesSettings(prisma, {
           eventId: loaded.event.id,
@@ -634,6 +651,7 @@ function registerEventCommentRoutes(app, deps) {
           exchangesGeneralMode: body.exchangesGeneralMode,
           exchangesJournalMode: body.exchangesJournalMode,
           exchangesRequirePremoderation: body.exchangesRequirePremoderation,
+          miniSiteShowLatestExchanges: body.miniSiteShowLatestExchanges,
         });
         if (!result.ok) {
           return res.status(result.status || 400).json({
@@ -641,7 +659,7 @@ function registerEventCommentRoutes(app, deps) {
             code: result.code,
           });
         }
-        return res.json(result);
+        return res.json({ ok: true, available: true, settings: result.settings });
       } catch (e) {
         console.error("PATCH exchanges-settings", e);
         return res.status(500).json({ error: "Erreur serveur." });
@@ -657,6 +675,13 @@ function registerEventCommentRoutes(app, deps) {
         const loaded = await loadOwnedEvent(req, req.params.eventId);
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
+        }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Fermeture des commentaires indisponible (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
         }
         const result = await setTargetCommentsClosed(prisma, {
           eventId: loaded.event.id,
@@ -688,6 +713,13 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Fermeture des commentaires indisponible (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
+        }
         const result = await setTargetCommentsClosed(prisma, {
           eventId: loaded.event.id,
           actorUserId: req.userId,
@@ -718,29 +750,65 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
-        const status =
-          typeof req.query.status === "string"
-            ? req.query.status.toUpperCase()
-            : "PENDING";
-        const rows = await prisma.eventComment.findMany({
-          where: {
-            eventId: loaded.event.id,
-            status: status === "ALL" ? undefined : status,
-          },
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          take: 50,
-          include: commentPublicInclude(),
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Modération des échanges indisponible (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
+        }
+        const reported =
+          String(req.query.reported || "").toLowerCase() === "1" ||
+          String(req.query.reported || "").toLowerCase() === "true";
+        const listed = await listModerationComments(prisma, {
+          eventId: loaded.event.id,
+          viewerUserId: req.userId,
+          status:
+            typeof req.query.status === "string" ? req.query.status : "ALL",
+          context:
+            typeof req.query.context === "string" ? req.query.context : "ALL",
+          reported,
+          q: typeof req.query.q === "string" ? req.query.q : "",
+          cursor:
+            typeof req.query.cursor === "string" ? req.query.cursor : null,
+          limit: req.query.limit,
         });
-        return res.json({
-          items: rows.map((r) =>
-            mapCommentPublicJson(r, {
-              viewerUserId: req.userId,
-              includeModeration: true,
-            }),
-          ),
-        });
+        if (!listed.ok) {
+          return res.status(listed.status || 400).json({
+            error: listed.error,
+            code: listed.code,
+          });
+        }
+        return res.json(listed);
       } catch (e) {
         console.error("GET comments/moderation", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/events/:eventId/comments/moderation/counters",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Compteurs échanges indisponibles (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
+        }
+        const counters = await getModerationCounters(prisma, {
+          eventId: loaded.event.id,
+        });
+        return res.json({ ok: true, counters });
+      } catch (e) {
+        console.error("GET comments/moderation/counters", e);
         return res.status(500).json({ error: "Erreur serveur." });
       }
     },
@@ -752,6 +820,13 @@ function registerEventCommentRoutes(app, deps) {
         const loaded = await loadOwnedEvent(req, req.params.eventId);
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
+        }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Modération indisponible (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
         }
         const actor = await prisma.user.findUnique({
           where: { id: req.userId },
@@ -835,6 +910,13 @@ function registerEventCommentRoutes(app, deps) {
           }
           return res.status(loaded.status).json({ error: loaded.error });
         }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Épinglage indisponible (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
+        }
         const result = await setCommentPinned(prisma, {
           commentId: String(req.params.commentId || ""),
           eventId: loaded.event.id,
@@ -883,6 +965,13 @@ function registerEventCommentRoutes(app, deps) {
           }
           return res.status(loaded.status).json({ error: loaded.error });
         }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Épinglage indisponible (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
+        }
         const result = await setCommentPinned(prisma, {
           commentId: String(req.params.commentId || ""),
           eventId: loaded.event.id,
@@ -903,6 +992,41 @@ function registerEventCommentRoutes(app, deps) {
     },
   );
 
+  app.get(
+    "/events/:eventId/comment-blocks",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId, {
+          allowPlatformAdmin: false,
+        });
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Blocages indisponibles (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
+        }
+        const listed = await listEventCommentBlocks(prisma, {
+          eventId: loaded.event.id,
+        });
+        if (!listed.ok) {
+          return res.status(listed.status || 400).json({
+            error: listed.error,
+            code: listed.code,
+          });
+        }
+        return res.json(listed);
+      } catch (e) {
+        console.error("GET comment-blocks", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
   app.post(
     "/events/:eventId/comment-blocks",
     requireAuth,
@@ -913,6 +1037,13 @@ function registerEventCommentRoutes(app, deps) {
         });
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
+        }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Blocage indisponible (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
         }
         const result = await blockUserOnEvent(prisma, {
           eventId: loaded.event.id,
@@ -949,6 +1080,13 @@ function registerEventCommentRoutes(app, deps) {
         if (!loaded.ok) {
           return res.status(loaded.status).json({ error: loaded.error });
         }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Déblocage indisponible (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
+        }
         const result = await unblockUserOnEvent(prisma, {
           eventId: loaded.event.id,
           userId: String(req.params.userId || ""),
@@ -957,6 +1095,184 @@ function registerEventCommentRoutes(app, deps) {
         return res.json(result);
       } catch (e) {
         console.error("DELETE comment-blocks", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/events/:eventId/comments/:commentId/reports",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Signalements indisponibles (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
+        }
+        const listed = await listCommentReportsForOrga(prisma, {
+          eventId: loaded.event.id,
+          commentId: String(req.params.commentId || ""),
+        });
+        if (!listed.ok) {
+          return res.status(listed.status || 400).json({
+            error: listed.error,
+            code: listed.code,
+          });
+        }
+        return res.json(listed);
+      } catch (e) {
+        console.error("GET comment reports", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/comment-reports/:reportId/review",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const loaded = await loadOwnedEvent(req, req.params.eventId);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({ error: loaded.error });
+        }
+        if (!isExchangesRuntimeEnabled()) {
+          return res.status(403).json({
+            error: "Traitement signalement indisponible (verrou runtime OFF).",
+            code: "EXCHANGES_RUNTIME_DISABLED",
+            available: false,
+          });
+        }
+        const result = await reviewCommentReport(prisma, {
+          eventId: loaded.event.id,
+          reportId: String(req.params.reportId || ""),
+          actorUserId: req.userId,
+          status: String(req.body?.status || "").toUpperCase(),
+        });
+        if (!result.ok) {
+          return res.status(result.status || 400).json({
+            error: result.error,
+            code: result.code,
+          });
+        }
+        return res.json(result);
+      } catch (e) {
+        console.error("POST comment-reports review", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  /** Publication / réponse officielle depuis l’admin événement (ownership, pas soft-gate slug). */
+  async function orgaPublishHandler(req, res, { parentId }) {
+    const loaded = await loadOwnedEvent(req, req.params.eventId, {
+      allowPlatformAdmin: false,
+    });
+    if (!loaded.ok) {
+      return res.status(loaded.status).json({ error: loaded.error });
+    }
+    if (!isExchangesRuntimeEnabled()) {
+      return res.status(403).json({
+        error: "Publication officielle indisponible (verrou runtime OFF).",
+        code: "EXCHANGES_RUNTIME_DISABLED",
+        available: false,
+      });
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: {
+        id: true,
+        emailVerifiedAt: true,
+        publicDisplayName: true,
+        contributionRulesAcceptedVersion: true,
+        contributionsSuspendedAt: true,
+        role: true,
+      },
+    });
+    if (!user) {
+      return res.status(401).json({ error: "Compte introuvable." });
+    }
+    const body = req.body ?? {};
+    /** @type {any} */
+    let context = body.context || "EVENT";
+    /** @type {any} */
+    let articleId = body.articleId;
+    /** @type {any} */
+    let photoId = body.photoId;
+    let resolvedParentId = parentId;
+
+    if (parentId) {
+      const parent = await prisma.eventComment.findUnique({
+        where: { id: parentId },
+        select: {
+          id: true,
+          eventId: true,
+          context: true,
+          articleId: true,
+          photoId: true,
+        },
+      });
+      if (!parent || parent.eventId !== loaded.event.id) {
+        return res.status(404).json({ error: "Commentaire introuvable." });
+      }
+      context = parent.context;
+      articleId = parent.articleId;
+      photoId = parent.photoId;
+      resolvedParentId = parent.id;
+    }
+
+    const result = await createComment(prisma, {
+      event: loaded.event,
+      user,
+      context,
+      articleId,
+      photoId,
+      parentId: resolvedParentId,
+      body: body.body,
+      asOfficial: body.asOfficial !== false,
+      honeypot: body.website || body.honeypot,
+    });
+    if (!result.ok) {
+      return res.status(result.status || 400).json({
+        error: result.error,
+        code: result.code,
+        requiredVersion: result.requiredVersion,
+        retryAfterSec: result.retryAfterSec,
+      });
+    }
+    return res.status(201).json(result);
+  }
+
+  app.post(
+    "/events/:eventId/comments/official",
+    requireAuth,
+    async (req, res) => {
+      try {
+        return await orgaPublishHandler(req, res, { parentId: null });
+      } catch (e) {
+        console.error("POST comments/official", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/comments/:commentId/official-reply",
+    requireAuth,
+    async (req, res) => {
+      try {
+        return await orgaPublishHandler(req, res, {
+          parentId: String(req.params.commentId || ""),
+        });
+      } catch (e) {
+        console.error("POST comments/official-reply", e);
         return res.status(500).json({ error: "Erreur serveur." });
       }
     },

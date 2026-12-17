@@ -92,6 +92,7 @@ import {
   RegieQrParticipantPanel,
 } from "@/components/admin/RegiePartageAccesBlocks";
 import { adminFetch, apiBaseBrowser, SOCKET_URL as SOCKET } from "@/lib/config";
+import { fetchExchangesOrgaSettings } from "@/lib/exchangesOrgaApi";
 import {
   LANDING_PHOTO_TOO_HEAVY_MESSAGE,
   prepareLandingPhotoForUpload,
@@ -4077,6 +4078,7 @@ function RegieAutoRevealCard({
  *   onTogglePreviewJoin?: () => void;
  *   onOpenJoinPreviewMobile?: () => void;
  *   newLeadCount?: number;
+ *   exchangesAdminAvailable?: boolean;
  * }} props
  */
 function RegieSidebarInner({
@@ -4098,6 +4100,7 @@ function RegieSidebarInner({
   onTogglePreviewJoin,
   onOpenJoinPreviewMobile,
   newLeadCount: _newLeadCount = 0,
+  exchangesAdminAvailable = false,
 }) {
   return (
     <>
@@ -4184,7 +4187,7 @@ function RegieSidebarInner({
               gap: "0.35rem",
               boxSizing: "border-box",
               width: "100%",
-              marginBottom: "0.65rem",
+              marginBottom: "0.45rem",
               padding: "0.43rem 0.65rem",
               fontSize: "0.76rem",
               fontWeight: 700,
@@ -4224,6 +4227,35 @@ function RegieSidebarInner({
             </span>
             Contacts de l&apos;événement
           </Link>
+          {exchangesAdminAvailable ? (
+            <Link
+              href={`/admin/event/${encodeURIComponent(eventId)}/comments`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="regie-universe-tile regie-universe-tile--comments"
+              data-testid="regie-comments-link"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "0.35rem",
+                boxSizing: "border-box",
+                width: "100%",
+                marginBottom: "0.65rem",
+                padding: "0.43rem 0.65rem",
+                fontSize: "0.76rem",
+                fontWeight: 700,
+                borderRadius: "9px",
+                border: "1px solid rgba(180, 83, 9, 0.22)",
+                background: "rgba(251, 191, 36, 0.12)",
+                color: "#92400e",
+                textDecoration: "none",
+                lineHeight: 1.25,
+              }}
+            >
+              Commentaires de l&apos;événement
+            </Link>
+          ) : null}
         </>
       ) : null}
       {eventId ? (
@@ -4518,6 +4550,7 @@ function RegieSidebarDrawer({
   previewJoinOpen = false,
   onTogglePreviewJoin,
   onOpenJoinPreviewMobile,
+  exchangesAdminAvailable = false,
 }) {
   useEffect(() => {
     if (!open) return;
@@ -4602,6 +4635,7 @@ function RegieSidebarDrawer({
           previewJoinOpen={previewJoinOpen}
           onTogglePreviewJoin={onTogglePreviewJoin}
           onOpenJoinPreviewMobile={onOpenJoinPreviewMobile}
+          exchangesAdminAvailable={exchangesAdminAvailable}
         />
         {pollsBlock}
       </div>
@@ -4782,6 +4816,7 @@ export default function RegieEventPage() {
   const [selectedPollId, setSelectedPollId] = useState(/** @type {string | null} */ (null));
   const [toastNotif, setToastNotif] = useState(/** @type {string | null} */ (null));
   const [newLeadCount, setNewLeadCount] = useState(0);
+  const [exchangesAdminAvailable, setExchangesAdminAvailable] = useState(false);
   const [contestEligibleCount, setContestEligibleCount] = useState(0);
   const [contestEligibleLoading, setContestEligibleLoading] = useState(false);
   const [contestEligibleError, setContestEligibleError] = useState(
@@ -5089,6 +5124,22 @@ export default function RegieEventPage() {
       loadPollAbortRef.current?.abort();
     };
   }, [fetchEvent, fetchMeCredits]);
+
+  useEffect(() => {
+    if (!eventId) {
+      setExchangesAdminAvailable(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const { res, body } = await fetchExchangesOrgaSettings(eventId);
+      if (cancelled) return;
+      setExchangesAdminAvailable(res.ok && body?.available === true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !eventId) return;
@@ -9728,6 +9779,7 @@ export default function RegieEventPage() {
               previewJoinOpen={previewJoinOpen}
               onTogglePreviewJoin={togglePreviewJoin}
               newLeadCount={newLeadCount}
+              exchangesAdminAvailable={exchangesAdminAvailable}
               onRequestCollapse={collapseLeftSidebar}
             />
           ) : null}
@@ -9763,6 +9815,7 @@ export default function RegieEventPage() {
                     setMobileJoinPreviewOpen(true);
                   }}
                   newLeadCount={newLeadCount}
+                  exchangesAdminAvailable={exchangesAdminAvailable}
                 />
                 {mobileFullRegie && !isSelfServiceRegie ? (
                   <div

@@ -3,7 +3,7 @@
  * Navigation interne via ?section= — pas de routes indépendantes.
  */
 
-/** @typedef {"general"|"accueil"|"participer"|"resultats"|"journal"|"galerie"|"a-propos"|"confidentialite"|"partage"} LandingAdminSectionId */
+/** @typedef {"general"|"accueil"|"participer"|"resultats"|"journal"|"galerie"|"a-propos"|"confidentialite"|"partage"|"echanges"} LandingAdminSectionId */
 
 /** @typedef {"articles"|"actualites"|"moments"} LandingJournalTabId */
 
@@ -45,6 +45,13 @@ export const LANDING_ADMIN_SECTIONS = [
     icon: "☰",
   },
   {
+    id: "echanges",
+    label: "Échanges",
+    description:
+      "Modes de discussion, prémodération et teaser Accueil des commentaires.",
+    icon: "💬",
+  },
+  {
     id: "galerie",
     label: "Galerie",
     description: "Photos showcase de l’onglet Galerie (distinctes des Moments).",
@@ -84,13 +91,28 @@ export const LANDING_JOURNAL_DEFAULT_TAB = /** @type {LandingJournalTabId} */ (
   "articles"
 );
 
-/** @param {unknown} raw */
-export function parseLandingAdminSection(raw) {
+/**
+ * @param {unknown} raw
+ * @param {{ sections?: typeof LANDING_ADMIN_SECTIONS }} [opts]
+ */
+export function parseLandingAdminSection(raw, opts = {}) {
   const id = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  if (LANDING_ADMIN_SECTIONS.some((s) => s.id === id)) {
+  const catalog = Array.isArray(opts.sections)
+    ? opts.sections
+    : LANDING_ADMIN_SECTIONS;
+  if (catalog.some((s) => s.id === id)) {
     return /** @type {LandingAdminSectionId} */ (id);
   }
   return LANDING_ADMIN_DEFAULT_SECTION;
+}
+
+/**
+ * Sections visibles orga — masque « Échanges » si verrou runtime OFF.
+ * @param {boolean} exchangesAvailable
+ */
+export function landingAdminSectionsForOrga(exchangesAvailable) {
+  if (exchangesAvailable) return LANDING_ADMIN_SECTIONS;
+  return LANDING_ADMIN_SECTIONS.filter((s) => s.id !== "echanges");
 }
 
 /**

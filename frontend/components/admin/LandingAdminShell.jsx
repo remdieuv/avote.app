@@ -31,6 +31,7 @@ import {
  *   headerSwitch?: import("react").ReactNode;
  *   publicPath?: string | null;
  *   hideSectionIntro?: boolean;
+ *   sections?: typeof LANDING_ADMIN_SECTIONS;
  *   children: import("react").ReactNode;
  * }} props
  */
@@ -44,11 +45,16 @@ export function LandingAdminShell({
   headerSwitch,
   publicPath,
   hideSectionIntro = false,
+  sections = LANDING_ADMIN_SECTIONS,
   children,
 }) {
-  const active = parseLandingAdminSection(section);
+  const catalog = Array.isArray(sections) && sections.length
+    ? sections
+    : LANDING_ADMIN_SECTIONS;
+  const active = parseLandingAdminSection(section, { sections: catalog });
   const meta =
-    LANDING_ADMIN_SECTIONS.find((s) => s.id === active) ||
+    catalog.find((s) => s.id === active) ||
+    catalog[0] ||
     LANDING_ADMIN_SECTIONS[0];
   const title =
     typeof eventTitle === "string" && eventTitle.trim()
@@ -105,7 +111,7 @@ export function LandingAdminShell({
             value={active}
             onChange={(e) => onSectionChange(e.target.value)}
           >
-            {LANDING_ADMIN_SECTIONS.map((s) => (
+            {catalog.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.icon} {s.label}
               </option>
@@ -159,7 +165,7 @@ export function LandingAdminShell({
             </p>
             <nav>
               <ul className="landing-admin-nav-list">
-                {LANDING_ADMIN_SECTIONS.map((s) => {
+                {catalog.map((s) => {
                   const isActive = s.id === active;
                   return (
                     <li key={s.id}>
