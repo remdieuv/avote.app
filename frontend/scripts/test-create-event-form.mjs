@@ -402,6 +402,9 @@ test("EventLivePreview sync + fidélité Lead/Quiz", () => {
   assert.match(src, /activeQuestionIndex|selectedIdx/);
   assert.match(src, /quizCorrectOrder|leadTriggerOrder/);
   assert.match(src, /Bonne réponse|déclenche/i);
+  // GQ.1.2 — description dans l’aperçu
+  assert.match(src, /PollQuestionDescription/);
+  assert.match(src, /mapQuestionsForLivePreview/);
 });
 
 if (failed > 0) {
