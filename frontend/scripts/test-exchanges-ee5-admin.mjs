@@ -86,6 +86,15 @@ test("API client ne lit pas AVOTE_EE1_EXCHANGES_ENABLED", () => {
   assert.match(src, /\/internal\/moderation\/availability/);
 });
 
+test("EE.6.2 — statuts de modération en français", () => {
+  const comments = read("app/admin-internal/moderation/comments/page.jsx");
+  const reports = read("app/admin-internal/moderation/reports/page.jsx");
+  assert.match(comments, /commentStatusLabel/);
+  assert.match(comments, /moderationAuthorLabel/);
+  assert.match(reports, /reportStatusLabel/);
+  assert.doesNotMatch(comments, />\{c\.status\}</);
+});
+
 test("dashboard distingue compteurs", () => {
   const src = read("app/admin-internal/moderation/page.jsx");
   assert.match(src, /reportedCommentsNeedingReview/);

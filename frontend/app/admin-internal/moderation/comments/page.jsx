@@ -8,6 +8,11 @@ import {
   fetchModerationComments,
   moderatePlatformComment,
 } from "@/lib/internalModerationApi";
+import {
+  commentContextLabel,
+  commentStatusLabel,
+  moderationAuthorLabel,
+} from "@/lib/exchangesStatus";
 
 export default function AdminModerationCommentsPage() {
   const [available, setAvailable] = useState(/** @type {boolean | null} */ (null));
@@ -116,7 +121,7 @@ export default function AdminModerationCommentsPage() {
         >
           <option value="">Statut</option>
           {["PENDING", "PUBLISHED", "REJECTED", "HIDDEN", "DELETED"].map((s) => (
-            <option key={s} value={s}>{s}</option>
+            <option key={s} value={s}>{commentStatusLabel(s)}</option>
           ))}
         </select>
         <input
@@ -166,18 +171,24 @@ export default function AdminModerationCommentsPage() {
               {rows.map((c) => (
                 <tr key={c.id}>
                   <td style={tdStyle}>{fmt(c.createdAt)}</td>
-                  <td style={tdStyle}>{c.context}</td>
-                  <td style={tdStyle}>{c.status}</td>
-                  <td style={tdStyle}>{c.author?.displayName || "—"}</td>
+                  <td style={tdStyle}>{commentContextLabel(c.context)}</td>
+                  <td style={tdStyle}>{commentStatusLabel(c.status)}</td>
+                  <td style={tdStyle}>{moderationAuthorLabel(c)}</td>
                   <td style={{ ...tdStyle, maxWidth: "220px" }}>
                     {c.status === "DELETED" ? (c.placeholder || "—") : String(c.body || "").slice(0, 120)}
                   </td>
                   <td style={tdStyle}>{c.openReportsCount ?? 0}</td>
                   <td style={tdStyle}>
                     <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }}>
-                      <button type="button" disabled={busyId === c.id} onClick={() => void act(c.id, "HIDE")} style={btnStyle}>Masquer</button>
-                      <button type="button" disabled={busyId === c.id} onClick={() => void act(c.id, "RESTORE")} style={btnStyle}>Restaurer</button>
-                      <button type="button" disabled={busyId === c.id} onClick={() => void act(c.id, "DELETE")} style={{ ...btnStyle, color: "#b91c1c" }}>Supprimer</button>
+                      {c.status === "PUBLISHED" ? (
+                        <button type="button" disabled={busyId === c.id} onClick={() => void act(c.id, "HIDE")} style={btnStyle}>Masquer</button>
+                      ) : null}
+                      {c.status === "HIDDEN" || c.status === "REJECTED" || (c.status === "DELETED" && c.deletedBy && c.deletedBy !== "AUTHOR") ? (
+                        <button type="button" disabled={busyId === c.id} onClick={() => void act(c.id, "RESTORE")} style={btnStyle}>Restaurer</button>
+                      ) : null}
+                      {c.status !== "DELETED" ? (
+                        <button type="button" disabled={busyId === c.id} onClick={() => void act(c.id, "DELETE")} style={{ ...btnStyle, color: "#b91c1c" }}>Supprimer</button>
+                      ) : null}
                     </div>
                   </td>
                 </tr>

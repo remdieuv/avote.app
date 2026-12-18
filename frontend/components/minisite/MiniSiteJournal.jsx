@@ -21,6 +21,7 @@ import { ResultBarsChart } from "@/components/minisite/MiniSiteResultsCharts";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import { ExchangesDiscussion } from "@/components/minisite/exchanges/ExchangesDiscussion";
+import { ExchangesDiscussionIcon } from "@/components/minisite/exchanges/ExchangesDiscussionIcon";
 import { isJournalCommentsVisible } from "@/lib/exchangesCapabilities";
 
 /**
@@ -983,11 +984,17 @@ function JournalMomentCard({
                     <h3
                       style={{
                         margin: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.35rem",
                         fontSize: "0.95rem",
                         fontWeight: 740,
                         color: "#0f172a",
                       }}
                     >
+                      <span style={{ color: accent, display: "inline-flex" }}>
+                        <ExchangesDiscussionIcon size={16} />
+                      </span>
                       Discussion
                     </h3>
                     <button

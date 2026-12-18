@@ -7,6 +7,7 @@ import {
   fetchModerationAvailability,
   fetchOrdinaryReports,
 } from "@/lib/internalModerationApi";
+import { commentStatusLabel, reportStatusLabel } from "@/lib/exchangesStatus";
 
 export default function AdminModerationReportsPage() {
   const [available, setAvailable] = useState(/** @type {boolean | null} */ (null));
@@ -51,9 +52,9 @@ export default function AdminModerationReportsPage() {
       </p>
       {error ? <p style={{ margin: 0, color: "#b91c1c" }}>{error}</p> : null}
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: "200px", padding: "0.35rem", borderRadius: "7px", border: "1px solid #cbd5e1" }}>
-        <option value="OPEN">OPEN</option>
-        <option value="REVIEWED">REVIEWED</option>
-        <option value="DISMISSED">DISMISSED</option>
+        <option value="OPEN">Ouvert</option>
+        <option value="REVIEWED">Traité</option>
+        <option value="DISMISSED">Ignoré</option>
       </select>
       <TableWrap>
         {rows.length === 0 ? (
@@ -71,12 +72,12 @@ export default function AdminModerationReportsPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td style={td}>{fmt(r.createdAt)}</td>
-                  <td style={td}>{r.status}</td>
+                  <td style={td}>{reportStatusLabel(r.status)}</td>
                   <td style={td}>{r.reason}</td>
                   <td style={td}>
                     {r.comment ? (
                       <span>
-                        {r.comment.status} / {r.comment.context}
+                        {commentStatusLabel(r.comment.status)}
                         <br />
                         <span style={{ color: "#64748b" }}>{String(r.comment.body || "").slice(0, 100) || "—"}</span>
                         <br />

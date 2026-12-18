@@ -141,10 +141,10 @@ export function ExchangesCommentList({
         <ul
           style={{
             listStyle: "none",
-            margin: "1rem 0 0",
+            margin: "0.85rem 0 0",
             padding: 0,
             display: "grid",
-            gap: "0.75rem",
+            gap: "0.6rem",
           }}
         >
           {items.map((item) => (

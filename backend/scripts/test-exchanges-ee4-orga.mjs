@@ -173,6 +173,10 @@ function createMemoryPrisma(seed = {}) {
         if (!(new Date(row[k]).getTime() < new Date(v.lt).getTime())) return false;
         continue;
       }
+      if (v && typeof v === "object" && Array.isArray(v.in)) {
+        if (!v.in.includes(row[k])) return false;
+        continue;
+      }
       if (row[k] !== v) return false;
     }
     return true;
@@ -517,6 +521,25 @@ function seedBase() {
       createdAt: new Date("2026-03-01T12:00:00Z"),
       updatedAt: now,
     },
+    c_reply: {
+      id: "c_reply",
+      eventId,
+      context: "EVENT",
+      articleId: null,
+      photoId: null,
+      authorUserId: otherUserId,
+      authorKind: "PARTICIPANT",
+      organizerProfileId: null,
+      parentId: "c_pub",
+      body: "Réponse budget unique",
+      status: "PENDING",
+      pinnedAt: null,
+      editedAt: null,
+      deletedAt: null,
+      deletedBy: null,
+      createdAt: new Date("2026-03-01T10:30:00Z"),
+      updatedAt: now,
+    },
   };
   const reports = {
     r1: {
@@ -608,9 +631,9 @@ await test("compteurs dédupliqués signalés", async () => {
   const counters = await comments.getModerationCounters(s.api, {
     eventId: s.eventId,
   });
-  assert.equal(counters.total, 3);
+  assert.equal(counters.total, 4);
   assert.equal(counters.published, 2);
-  assert.equal(counters.pending, 1);
+  assert.equal(counters.pending, 2);
   // 2 reports sur le même commentaire → reported = 1
   assert.equal(counters.reported, 1);
 });
@@ -623,14 +646,15 @@ await test("listModerationComments filtres + recherche", async () => {
   });
   assert.equal(all.ok, true);
   assert.equal(all.items.length, 3);
+  assert.equal(all.items.some((i) => i.id === "c_reply"), false);
   assert.equal(all.counters.reported, 1);
 
   const pending = await comments.listModerationComments(s.api, {
     eventId: s.eventId,
     status: "PENDING",
   });
-  assert.equal(pending.items.length, 1);
-  assert.equal(pending.items[0].status, "PENDING");
+  assert.equal(pending.items.length, 2);
+  assert.ok(pending.items.some((i) => i.id === "c_pend" && i.status === "PENDING"));
 
   const articles = await comments.listModerationComments(s.api, {
     eventId: s.eventId,
@@ -651,6 +675,39 @@ await test("listModerationComments filtres + recherche", async () => {
     q: "budget",
   });
   assert.ok(search.items.some((i) => i.id === "c_pend"));
+  assert.equal(all.items[0].author.publicDisplayName, "Alice");
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(all.items[0].author, "email"),
+    false,
+  );
+});
+
+await test("EE.6.2 — fils : réponse groupée, filtre conserve le parent", async () => {
+  const s = seedBase();
+  const search = await comments.listModerationComments(s.api, {
+    eventId: s.eventId,
+    q: "Réponse budget unique",
+  });
+  assert.equal(search.ok, true);
+  const thread = search.items.find((i) => i.id === "c_pub");
+  assert.ok(thread);
+  assert.equal(thread.author.publicDisplayName, "Alice");
+  assert.equal(thread.author.publicAvatarInitials, "AL");
+  assert.ok(thread.replies.some((r) => r.id === "c_reply"));
+  assert.equal(thread.replies[0].author.publicDisplayName, "Bob");
+  assert.equal(
+    search.items.some((i) => i.parentId),
+    false,
+  );
+
+  const pending = await comments.listModerationComments(s.api, {
+    eventId: s.eventId,
+    status: "PENDING",
+  });
+  const parent = pending.items.find((i) => i.id === "c_pub");
+  assert.ok(parent);
+  assert.equal(parent.contextOnly, true);
+  assert.ok(parent.replies.some((r) => r.id === "c_reply" && r.status === "PENDING"));
 });
 
 await test("approve / reject / hide / restore transitions", async () => {

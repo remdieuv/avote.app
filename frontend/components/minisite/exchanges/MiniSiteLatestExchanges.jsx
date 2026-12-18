@@ -5,6 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { fetchExchangesComments } from "@/lib/exchangesApi";
 import { ExchangesPlainBody } from "@/components/minisite/exchanges/ExchangesPlainBody";
 import { ExchangesCommentAuthor } from "@/components/minisite/exchanges/ExchangesCommentAuthor";
+import {
+  ExchangesDiscussionIcon,
+  exchangesDiscussionFrameStyle,
+} from "@/components/minisite/exchanges/ExchangesDiscussionIcon";
 import { isHomeLatestExchangesVisible } from "@/lib/exchangesCapabilities";
 
 /**
@@ -86,7 +90,10 @@ export function MiniSiteLatestExchanges({
     <section
       aria-label="Derniers échanges"
       data-testid="minisite-latest-exchanges"
-      style={{ margin: "1.35rem 0 0.25rem" }}
+      style={{
+        ...exchangesDiscussionFrameStyle(accent),
+        margin: "1.35rem 0 0.25rem",
+      }}
     >
       <div
         style={{
@@ -101,12 +108,18 @@ export function MiniSiteLatestExchanges({
         <h2
           style={{
             margin: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: "0.4rem",
             fontSize: "1.15rem",
             fontWeight: 760,
             letterSpacing: "-0.02em",
             color: "#0f172a",
           }}
         >
+          <span style={{ color: accent, display: "inline-flex" }}>
+            <ExchangesDiscussionIcon size={18} />
+          </span>
           Derniers échanges
         </h2>
         <Link
@@ -146,11 +159,10 @@ export function MiniSiteLatestExchanges({
               <li
                 key={String(item.id)}
                 style={{
-                  padding: "0.85rem 0.95rem",
-                  borderRadius: 14,
+                  padding: "0.75rem 0.85rem",
+                  borderRadius: 12,
                   border: "1px solid rgba(15,23,42,0.06)",
                   background: "#fff",
-                  boxShadow: "0 6px 18px rgba(15,23,42,0.04)",
                 }}
               >
                 {deleted ? (

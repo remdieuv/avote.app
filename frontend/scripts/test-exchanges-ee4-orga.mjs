@@ -105,6 +105,28 @@ await test("config + workspace branchés available API", () => {
   assert.match(commentsPage, /EventCommentsWorkspace/);
 });
 
+await test("EE.6.2 — nom public, fils, statuts français, actions contextuelles", () => {
+  const workspace = read(
+    "components/admin/exchanges/EventCommentsWorkspace.jsx",
+  );
+  assert.match(workspace, /moderationAuthorLabel/);
+  assert.doesNotMatch(workspace, /Contributeur/);
+  assert.match(workspace, /event-comments-replies/);
+  assert.match(workspace, /event-comments-thread-toggle/);
+  assert.match(workspace, /canReplyToComment/);
+  assert.match(workspace, /canRestoreComment/);
+  assert.match(workspace, /commentsClosed/);
+  assert.match(workspace, /event-comments-reply-reports/);
+  assert.match(workspace, /reviewReport\(r\.id, "REVIEWED"\)/);
+  assert.match(workspace, /reviewReport\(r\.id, "DISMISSED"\)/);
+  assert.doesNotMatch(workspace, /Fermer discussion article[\s\S]{0,400}Rouvrir discussion article/);
+  const labels = read("lib/exchangesStatus.js");
+  assert.match(labels, /PUBLISHED: "Publié"/);
+  assert.match(labels, /PENDING: "En attente"/);
+  assert.match(labels, /publicDisplayName/);
+  assert.doesNotMatch(labels, /email|firstName|lastName/);
+});
+
 await test("pas de contournement env dans composants EE.4", () => {
   const config = read("components/admin/exchanges/ExchangesConfigSection.jsx");
   const workspace = read(

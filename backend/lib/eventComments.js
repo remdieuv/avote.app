@@ -877,6 +877,12 @@ function mapCommentPublicJson(row, opts = {}) {
       typeof row.article?.title === "string" ? row.article.title : null;
     mapped.photoCaption =
       typeof row.photo?.caption === "string" ? row.photo.caption : null;
+    mapped.commentsClosed =
+      row.context === "ARTICLE"
+        ? Boolean(row.article?.commentsClosed)
+        : row.context === "PHOTO"
+          ? Boolean(row.photo?.commentsClosed)
+          : false;
   }
 
   return mapped;
@@ -2334,9 +2340,36 @@ async function listModerationComments(prisma, opts) {
     ];
   }
 
+  const matched = await prisma.eventComment.findMany({
+    where,
+    select: { id: true, parentId: true },
+  });
+  const rootIds = [
+    ...new Set(
+      matched
+        .map((row) => (row.parentId ? String(row.parentId) : String(row.id)))
+        .filter(Boolean),
+    ),
+  ];
+  const counters = await getModerationCounters(prisma, { eventId });
+  if (rootIds.length === 0) {
+    return {
+      ok: true,
+      items: [],
+      nextCursor: null,
+      limit,
+      counters,
+    };
+  }
+
+  /** @type {any} */
+  const rootWhere = {
+    eventId,
+    parentId: null,
+    id: { in: rootIds },
+  };
   if (cursor) {
-    where.AND = [
-      ...(Array.isArray(where.AND) ? where.AND : []),
+    rootWhere.AND = [
       {
         OR: [
           { createdAt: { lt: cursor.createdAt } },
@@ -2346,18 +2379,43 @@ async function listModerationComments(prisma, opts) {
     ];
   }
 
-  const [rows, counters] = await Promise.all([
-    prisma.eventComment.findMany({
-      where,
-      take: limit + 1,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      include: commentModerationInclude(),
-    }),
-    getModerationCounters(prisma, { eventId }),
-  ]);
+  const rows = await prisma.eventComment.findMany({
+    where: rootWhere,
+    take: limit + 1,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    include: commentModerationInclude(),
+  });
 
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
+  const pageIds = page.map((r) => r.id);
+  const replyRows =
+    pageIds.length === 0
+      ? []
+      : await prisma.eventComment.findMany({
+          where: { eventId, parentId: { in: pageIds } },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          include: commentModerationInclude(),
+        });
+
+  /** @type {Record<string, any[]>} */
+  const repliesByParent = {};
+  for (const reply of replyRows) {
+    const parentId = String(reply.parentId || "");
+    if (!parentId) continue;
+    const mappedReply = mapCommentPublicJson(reply, {
+      viewerUserId: opts.viewerUserId,
+      includeModeration: true,
+    });
+    if (!mappedReply) continue;
+    if (typeof reply._count?.reports === "number") {
+      mappedReply.openReportsCount = reply._count.reports;
+    }
+    if (!repliesByParent[parentId]) repliesByParent[parentId] = [];
+    repliesByParent[parentId].push(mappedReply);
+  }
+
+  const matchedIds = new Set(matched.map((row) => String(row.id)));
   const items = page.map((r) => {
     const mapped = mapCommentPublicJson(r, {
       viewerUserId: opts.viewerUserId,
@@ -2365,6 +2423,12 @@ async function listModerationComments(prisma, opts) {
     });
     if (mapped && typeof r._count?.reports === "number") {
       mapped.openReportsCount = r._count.reports;
+    }
+    if (mapped) {
+      const replies = repliesByParent[String(r.id)] || [];
+      mapped.replies = replies;
+      mapped.replyCount = replies.length;
+      mapped.contextOnly = !matchedIds.has(String(r.id));
     }
     return mapped;
   });
