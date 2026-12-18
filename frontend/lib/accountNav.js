@@ -88,9 +88,8 @@ export const ACCOUNT_NAV_ITEMS = Object.freeze([
 ]);
 
 /**
- * Navigation interne espace participant — uniquement les rubriques déjà livrées.
- * Emplacements réservés (Lots 2 et 3) : participations, invitations, contributions.
- * Pas de liens inactifs.
+ * Navigation interne espace participant — rubriques livrées.
+ * Lot 3 : Mes contributions (pas de lien inactif).
  * @type {readonly AccountNavItem[]}
  */
 export const PARTICIPANT_NAV_ITEMS = Object.freeze([
@@ -107,6 +106,20 @@ export const PARTICIPANT_NAV_ITEMS = Object.freeze([
     label: "Mes favoris",
     match: "prefix",
     iconId: "favorites",
+  },
+  {
+    id: "participations",
+    href: "/participant/participations",
+    label: "Mes participations",
+    match: "prefix",
+    iconId: "participations",
+  },
+  {
+    id: "invitations",
+    href: "/participant/invitations",
+    label: "Mes invitations",
+    match: "prefix",
+    iconId: "invitations",
   },
   {
     id: "following",
@@ -208,6 +221,16 @@ export const PARTICIPANT_HEADER_MENU_ITEMS = Object.freeze([
     href: "/participant/favorites",
     label: "Mes favoris",
     iconId: "favorites",
+  },
+  {
+    href: "/participant/participations",
+    label: "Mes participations",
+    iconId: "participations",
+  },
+  {
+    href: "/participant/invitations",
+    label: "Mes invitations",
+    iconId: "invitations",
   },
   {
     href: "/admin/following",

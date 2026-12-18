@@ -27,13 +27,22 @@ export const PERSONAL_NAV_ITEMS = Object.freeze([
 ]);
 
 /**
- * Navigation principale espace participant — rubriques Lot 1 uniquement.
- * Mes participations / Mes invitations : Lot 2 (pas de lien inactif).
+ * Navigation principale espace participant.
  * @type {readonly SiteNavItem[]}
  */
 export const PARTICIPANT_MAIN_NAV_ITEMS = Object.freeze([
   { href: "/discover", label: "Les événements", match: "prefix" },
   { href: "/participant/favorites", label: "Mes favoris", match: "prefix" },
+  {
+    href: "/participant/participations",
+    label: "Mes participations",
+    match: "prefix",
+  },
+  {
+    href: "/participant/invitations",
+    label: "Mes invitations",
+    match: "prefix",
+  },
 ]);
 
 /**
@@ -44,9 +53,12 @@ export const PARTICIPANT_MAIN_NAV_ITEMS = Object.freeze([
 export function siteNavItems(isAuthed, space) {
   if (!isAuthed) return [...PUBLIC_NAV_ITEMS];
   if (String(space || "").toUpperCase() === "PARTICIPANT") {
+    const [first, ...rest] = PARTICIPANT_MAIN_NAV_ITEMS;
     return [
-      { ...PARTICIPANT_MAIN_NAV_ITEMS[0] },
-      { ...PARTICIPANT_MAIN_NAV_ITEMS[1], separatorBefore: true },
+      { ...first },
+      ...rest.map((item, index) =>
+        index === 0 ? { ...item, separatorBefore: true } : { ...item },
+      ),
     ];
   }
   const [firstPersonal, ...restPersonal] = PERSONAL_NAV_ITEMS;

@@ -86,6 +86,24 @@ export function IconAccountFavorites({ size = 18 }) {
   );
 }
 
+export function IconAccountParticipations({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <rect x="4" y="5" width="16" height="14" rx="2" {...stroke} />
+      <path d="M8 10.2h8M8 13.8h5.5" {...stroke} />
+    </Svg>
+  );
+}
+
+export function IconAccountInvitations({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <rect x="3.5" y="6" width="17" height="12" rx="2" {...stroke} />
+      <path d="M4.2 7.2 12 12.4 19.8 7.2" {...stroke} />
+    </Svg>
+  );
+}
+
 export function IconAccountFollowing({ size = 18 }) {
   return (
     <Svg size={size}>
@@ -137,6 +155,8 @@ export const ACCOUNT_NAV_ICON_MAP = Object.freeze({
   purchases: IconAccountPurchases,
   security: IconAccountSecurity,
   favorites: IconAccountFavorites,
+  participations: IconAccountParticipations,
+  invitations: IconAccountInvitations,
   following: IconAccountFollowing,
   personalData: IconAccountPersonalData,
   help: IconAccountHelp,

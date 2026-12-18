@@ -10,12 +10,12 @@ import {
 } from "@/components/account/AccountShell";
 import { DiscoverEventCard } from "@/components/discover/DiscoverEventCard";
 import { accountUserDisplayName } from "@/lib/accountNav";
-import { upcomingAccessibleFavorites } from "@/lib/participantFavorites";
+import { upcomingParticipantEvents } from "@/lib/participantOverview";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 
 /**
  * Vue d’ensemble participant — compteurs et listes réels uniquement.
- * Emplacements Lots 2 et 3 (participations, invitations, contributions) non affichés.
+ * Lot 3 : contributions non affichées.
  */
 export default function ParticipantOverviewPage() {
   const [user, setUser] = useState(/** @type {Record<string, any> | null} */ (null));
@@ -24,6 +24,12 @@ export default function ParticipantOverviewPage() {
   );
   const [followingCount, setFollowingCount] = useState(
     /** @type {number | null} */ (null),
+  );
+  const [participationsCount, setParticipationsCount] = useState(
+    /** @type {number | null} */ (null),
+  );
+  const [invitations, setInvitations] = useState(
+    /** @type {Array<Record<string, any>> | null} */ (null),
   );
 
   useEffect(() => {
@@ -96,12 +102,69 @@ export default function ParticipantOverviewPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await adminFetch(`${apiBaseBrowser()}/me/participations`, {
+          cache: "no-store",
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || cancelled) {
+          if (!cancelled) setParticipationsCount(null);
+          return;
+        }
+        const list = Array.isArray(body.participations)
+          ? body.participations
+          : null;
+        if (!cancelled) {
+          setParticipationsCount(list == null ? null : list.length);
+        }
+      } catch {
+        if (!cancelled) setParticipationsCount(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await adminFetch(`${apiBaseBrowser()}/me/invitations`, {
+          cache: "no-store",
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || cancelled) {
+          if (!cancelled) setInvitations(null);
+          return;
+        }
+        if (!cancelled) {
+          setInvitations(
+            Array.isArray(body.invitations) ? body.invitations : [],
+          );
+        }
+      } catch {
+        if (!cancelled) setInvitations(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const firstName = String(user?.firstName || "").trim();
   const greeting = firstName
     ? `Bonjour ${firstName}`
     : `Bonjour ${accountUserDisplayName(user)}`;
   const favoritesCount = favorites == null ? null : favorites.length;
-  const upcoming = favorites == null ? [] : upcomingAccessibleFavorites(favorites);
+  const invitationsCount = invitations == null ? null : invitations.length;
+  const upcoming =
+    favorites == null && invitations == null
+      ? []
+      : upcomingParticipantEvents(favorites || [], invitations || []);
 
   return (
     <AccountShell>
@@ -159,16 +222,28 @@ export default function ParticipantOverviewPage() {
           value={followingCount == null ? "—" : String(followingCount)}
           href="/admin/following"
         />
+        <StatCard
+          label="Participations"
+          labelMobile="Particip."
+          value={participationsCount == null ? "—" : String(participationsCount)}
+          href="/participant/participations"
+        />
+        <StatCard
+          label="Invitations"
+          labelMobile="Invit."
+          value={invitationsCount == null ? "—" : String(invitationsCount)}
+          href="/participant/invitations"
+        />
       </section>
       <style>{overviewStatsCss}</style>
 
       <section style={{ ...ACCOUNT_CARD, marginTop: "0.85rem" }}>
         <h2 style={ACCOUNT_CARD_TITLE}>Mes prochains événements</h2>
-        {favorites == null ? (
+        {favorites == null && invitations == null ? (
           <p style={muted}>Aperçu indisponible pour le moment.</p>
         ) : upcoming.length === 0 ? (
           <p style={muted}>
-            Aucun événement favori à venir.{" "}
+            Aucun prochain événement pour le moment.{" "}
             <Link href="/discover" style={inlineLink}>
               Découvrir les événements
             </Link>
@@ -196,6 +271,8 @@ export default function ParticipantOverviewPage() {
         <h2 style={ACCOUNT_CARD_TITLE}>Raccourcis</h2>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
           <Shortcut href="/participant/favorites" label="Mes favoris" />
+          <Shortcut href="/participant/participations" label="Mes participations" />
+          <Shortcut href="/participant/invitations" label="Mes invitations" />
           <Shortcut href="/admin/following" label="Organisateurs suivis" />
           <Shortcut href="/admin/account/info" label="Mes informations" />
           <Shortcut href="/admin" label="Créer un événement" />
@@ -273,7 +350,7 @@ const overviewStatsCss = `
   .account-overview-stats {
     margin-top: 0.85rem;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.55rem;
     min-width: 0;
     max-width: 100%;
@@ -298,6 +375,11 @@ const overviewStatsCss = `
     color: #64748b;
   }
   .account-overview-stat-label-mobile { display: none; }
+  @media (max-width: 700px) {
+    .account-overview-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   @media (max-width: 430px) {
     .account-overview-stat-label-desktop { display: none; }
     .account-overview-stat-label-mobile { display: block; }
