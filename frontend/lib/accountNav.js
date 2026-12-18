@@ -1,5 +1,6 @@
 /**
  * V1A Lot 1 / 1 bis — navigation espace personnel (/admin/account).
+ * V1B Lot 1 — navigation espace participant, sans rubriques Lots 2 et 3.
  * Sections opérationnelles de l’espace personnel (V1A).
  */
 
@@ -87,6 +88,64 @@ export const ACCOUNT_NAV_ITEMS = Object.freeze([
 ]);
 
 /**
+ * Navigation interne espace participant — uniquement les rubriques déjà livrées.
+ * Emplacements réservés (Lots 2 et 3) : participations, invitations, contributions.
+ * Pas de liens inactifs.
+ * @type {readonly AccountNavItem[]}
+ */
+export const PARTICIPANT_NAV_ITEMS = Object.freeze([
+  {
+    id: "overview",
+    href: "/participant",
+    label: "Vue d’ensemble",
+    match: "exact",
+    iconId: "overview",
+  },
+  {
+    id: "favorites",
+    href: "/participant/favorites",
+    label: "Mes favoris",
+    match: "prefix",
+    iconId: "favorites",
+  },
+  {
+    id: "following",
+    href: "/admin/following",
+    label: "Organisateurs suivis",
+    match: "prefix",
+    iconId: "following",
+  },
+  {
+    id: "info",
+    href: "/admin/account/info",
+    label: "Mes informations",
+    match: "prefix",
+    iconId: "info",
+  },
+  {
+    id: "security",
+    href: "/admin/account/security",
+    label: "Connexion et sécurité",
+    match: "prefix",
+    iconId: "security",
+  },
+  {
+    id: "personal-data",
+    href: "/admin/account/donnees",
+    label: "Mes données personnelles",
+    match: "prefix",
+    iconId: "personalData",
+  },
+  {
+    id: "help",
+    href: "/aide",
+    label: "Aide et assistance",
+    match: "exact",
+    iconId: "help",
+  },
+]);
+
+/**
  * Entrées menu header « Mon compte » (libellés produit exacts).
  * @type {readonly { href: string; label: string; iconId: string }[]}
  */
@@ -139,8 +198,65 @@ export const ACCOUNT_HEADER_MENU_ITEMS = Object.freeze([
   },
 ]);
 
+/**
+ * Menu Mon compte — espace participant (rubriques livrées uniquement).
+ * @type {readonly { href: string; label: string; iconId: string }[]}
+ */
+export const PARTICIPANT_HEADER_MENU_ITEMS = Object.freeze([
+  { href: "/participant", label: "Mon espace participant", iconId: "overview" },
+  {
+    href: "/participant/favorites",
+    label: "Mes favoris",
+    iconId: "favorites",
+  },
+  {
+    href: "/admin/following",
+    label: "Organisateurs suivis",
+    iconId: "following",
+  },
+  {
+    href: "/admin/account/info",
+    label: "Mes informations",
+    iconId: "info",
+  },
+  {
+    href: "/admin/account/security",
+    label: "Connexion et sécurité",
+    iconId: "security",
+  },
+  {
+    href: "/admin/account/donnees",
+    label: "Mes données personnelles",
+    iconId: "personalData",
+  },
+  {
+    href: "/aide",
+    label: "Aide et assistance",
+    iconId: "help",
+  },
+]);
+
 /** CTA achat depuis le menu (section activations opérationnelle). */
 export const ACCOUNT_PURCHASE_HREF = "/admin/account/activations";
+
+/**
+ * @param {unknown} space
+ * @returns {readonly AccountNavItem[]}
+ */
+export function accountNavItemsForSpace(space) {
+  return String(space || "").toUpperCase() === "PARTICIPANT"
+    ? PARTICIPANT_NAV_ITEMS
+    : ACCOUNT_NAV_ITEMS;
+}
+
+/**
+ * @param {unknown} space
+ */
+export function accountHeaderMenuItemsForSpace(space) {
+  return String(space || "").toUpperCase() === "PARTICIPANT"
+    ? PARTICIPANT_HEADER_MENU_ITEMS
+    : ACCOUNT_HEADER_MENU_ITEMS;
+}
 
 /**
  * @param {string} pathname

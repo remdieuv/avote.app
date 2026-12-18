@@ -77,7 +77,7 @@ test("séparateur avant Mes événements (connecté seulement)", () => {
 
 test("SiteHeader : nav dynamique + pas de mobileQuick", () => {
   const src = read("components/navigation/SiteHeader.jsx");
-  assert.match(src, /siteNavItems\(ready && isAuthed\)/);
+  assert.match(src, /siteNavItems\(ready && isAuthed, user\?\.preferredSpace\)/);
   assert.match(src, /mobileQuickItem=\{null\}/);
   assert.match(src, /mobileMoreItems=\{navItems\}/);
   assert.match(src, /HeaderAuthCta/);
@@ -98,7 +98,7 @@ test("HeaderAuthCta : Se connecter / Mon compte infos+logout, pas d’icône pro
   assert.match(src, /Se connecter/);
   assert.match(src, /Mon compte/);
   assert.match(src, /Se déconnecter/);
-  assert.match(src, /ACCOUNT_HEADER_MENU_ITEMS/);
+  assert.match(src, /accountHeaderMenuItemsForSpace/);
   assert.match(src, /\/login\?next=/);
   assert.doesNotMatch(src, /UserIcon|admin-account-trigger/);
   assert.match(read("lib/accountNav.js"), /href:\s*"\/admin\/account"/);

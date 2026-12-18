@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { invalidateAuthSession } from "@/components/navigation/useAuthMe";
+import { resolvePostAuthPath } from "@/lib/accountSpace";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 
 const field = {
@@ -19,10 +20,6 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextRaw = searchParams.get("next");
-  const nextPath =
-    nextRaw && nextRaw.startsWith("/") && !nextRaw.startsWith("//")
-      ? nextRaw
-      : "/admin/events";
 
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
@@ -47,6 +44,10 @@ function LoginForm() {
       }
       // Évite de réutiliser un cache « guest » pré-login → flash « Se connecter ».
       invalidateAuthSession();
+      const nextPath = resolvePostAuthPath(
+        nextRaw,
+        body?.user?.preferredSpace,
+      );
       router.replace(nextPath);
       router.refresh();
     } catch (err) {

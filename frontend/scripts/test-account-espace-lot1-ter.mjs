@@ -141,10 +141,10 @@ test("Following : URL + API + header shell défaut + titre panneau", () => {
   assert.match(following, /\/me\/following/);
   assert.match(following, /Ne plus suivre/);
   const shell = read("components/account/AccountShell.jsx");
-  assert.match(shell, /title = "Mon espace personnel"/);
+  assert.match(shell, /Mon espace personnel/);
   assert.match(
     shell,
-    /subtitle = "Gérez votre compte et votre expérience AVOTE\."/,
+    /Gérez votre compte et votre expérience AVOTE\./,
   );
   assert.equal(
     ACCOUNT_NAV_ITEMS.find((i) => i.id === "following")?.href,
@@ -163,7 +163,7 @@ test("Rail mobile conservé ; Discover non modifié", () => {
 
 test("Header / nav : icônes + anti-doublon e-mail", () => {
   const header = read("components/navigation/HeaderAuthCta.jsx");
-  assert.match(header, /ACCOUNT_HEADER_MENU_ITEMS/);
+  assert.match(header, /accountHeaderMenuItemsForSpace/);
   assert.match(header, /accountUserHasPersonName/);
   const overview = read("app/admin/account/page.jsx");
   assert.match(overview, /showEmailBesideName/);

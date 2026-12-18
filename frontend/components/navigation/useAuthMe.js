@@ -18,6 +18,7 @@ import { AdminUserContext } from "@/components/admin/AdminUserContext";
  *   lastLoginAt?: string | null;
  *   eventCredits?: number | null;
  *   activationsAvailable?: Record<string, number> | null;
+ *   preferredSpace?: "PARTICIPANT" | "ORGANIZER" | string | null;
  * }} AuthUser
  */
 
@@ -94,6 +95,10 @@ function parseAuthUser(data) {
         : Math.max(0, Number(creditsRaw)),
     activationsAvailable:
       availRaw && typeof availRaw === "object" ? availRaw : null,
+    preferredSpace:
+      String(u.preferredSpace || "").toUpperCase() === "PARTICIPANT"
+        ? "PARTICIPANT"
+        : "ORGANIZER",
   };
 }
 

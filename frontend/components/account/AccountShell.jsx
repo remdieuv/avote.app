@@ -5,10 +5,15 @@ import { usePathname } from "next/navigation";
 import { AdminContentShell } from "@/components/admin/AdminContentShell";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { ACCOUNT_NAV_ICON_MAP } from "@/components/account/AccountNavIcons";
+import { useAuthMe } from "@/components/navigation/useAuthMe";
 import {
-  ACCOUNT_NAV_ITEMS,
+  accountNavItemsForSpace,
   isAccountNavActive,
 } from "@/lib/accountNav";
+import {
+  isParticipantSpace,
+  normalizePreferredSpace,
+} from "@/lib/accountSpace";
 import { useHorizontalScrollRail } from "@/lib/useHorizontalScrollRail";
 
 /**
@@ -21,12 +26,28 @@ import { useHorizontalScrollRail } from "@/lib/useHorizontalScrollRail";
  */
 export function AccountShell({
   children,
-  title = "Mon espace personnel",
-  subtitle = "Gérez votre compte et votre expérience AVOTE.",
+  title,
+  subtitle,
 }) {
   const pathname = usePathname() || "/admin/account";
+  const { user } = useAuthMe();
+  const onParticipantRoute =
+    pathname === "/participant" || pathname.startsWith("/participant/");
+  const space = onParticipantRoute
+    ? "PARTICIPANT"
+    : normalizePreferredSpace(user?.preferredSpace);
+  const participant = isParticipantSpace(space);
+  const navItems = accountNavItemsForSpace(space);
+  const resolvedTitle =
+    title ||
+    (participant ? "Mon espace participant" : "Mon espace personnel");
+  const resolvedSubtitle =
+    subtitle ||
+    (participant
+      ? "Retrouvez vos favoris, les organisateurs suivis et votre compte."
+      : "Gérez votre compte et votre expérience AVOTE.");
   const activeItem =
-    ACCOUNT_NAV_ITEMS.find((item) => isAccountNavActive(pathname, item)) ||
+    navItems.find((item) => isAccountNavActive(pathname, item)) ||
     null;
   const {
     scrollRef,
@@ -37,7 +58,7 @@ export function AccountShell({
   } = useHorizontalScrollRail({
     desktopMq: "(min-width: 900px)",
     activeKey: activeItem?.id || pathname,
-    itemCount: ACCOUNT_NAV_ITEMS.length,
+    itemCount: navItems.length,
   });
 
   return (
@@ -46,11 +67,11 @@ export function AccountShell({
       style={{ fontFamily: 'system-ui, "Segoe UI", sans-serif' }}
     >
       <AdminPageHeader
-        title={title}
-        subtitle={subtitle}
+        title={resolvedTitle}
+        subtitle={resolvedSubtitle}
         breadcrumbs={
           <Link
-            href="/admin/events"
+            href={participant ? "/discover" : "/admin/events"}
             style={{
               color: "#64748b",
               fontWeight: 600,
@@ -58,7 +79,7 @@ export function AccountShell({
               fontSize: "0.88rem",
             }}
           >
-            ← Mes événements
+            {participant ? "← Les événements" : "← Mes événements"}
           </Link>
         }
       />
@@ -79,7 +100,7 @@ export function AccountShell({
           className="account-mobile-nav"
           aria-label="Sections du compte"
         >
-          {ACCOUNT_NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = isAccountNavActive(pathname, item);
             const Icon = ACCOUNT_NAV_ICON_MAP[item.iconId];
             return (
@@ -119,7 +140,7 @@ export function AccountShell({
       <div className="account-layout">
         <aside className="account-sidebar" aria-label="Navigation compte">
           <ul className="account-sidebar-list">
-            {ACCOUNT_NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const active = isAccountNavActive(pathname, item);
               const Icon = ACCOUNT_NAV_ICON_MAP[item.iconId];
               return (

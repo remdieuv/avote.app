@@ -1,17 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useContext, useEffect, useRef, useState } from "react";
 import { AccountAvatar } from "@/components/account/AccountAvatar";
 import { ACCOUNT_NAV_ICON_MAP } from "@/components/account/AccountNavIcons";
+import { AdminUserContext } from "@/components/admin/AdminUserContext";
+import { seedAuthSession } from "@/components/navigation/authSessionBridge";
 import {
-  ACCOUNT_HEADER_MENU_ITEMS,
   ACCOUNT_PURCHASE_HREF,
+  accountHeaderMenuItemsForSpace,
   accountUserDisplayName,
   accountUserHasPersonName,
 } from "@/lib/accountNav";
+import {
+  isParticipantSpace,
+  normalizePreferredSpace,
+  spaceSwitchHref,
+} from "@/lib/accountSpace";
 import { computeActivationBalance } from "@/lib/activationBalance";
+import { adminFetch, apiBaseBrowser } from "@/lib/config";
 
 /**
  * CTA droit unifié — état fourni par le parent (pas de /auth/me ici).
@@ -27,6 +35,7 @@ import { computeActivationBalance } from "@/lib/activationBalance";
  *    hasPhoto?: boolean;
  *    eventCredits?: number | null;
  *    activationsAvailable?: Record<string, number> | null;
+ *    preferredSpace?: string | null;
  *  } | null;
  *  logout?: () => Promise<void>;
  * }} props
@@ -39,7 +48,10 @@ export function HeaderAuthCta({
   logout,
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const adminCtx = useContext(AdminUserContext);
   const [open, setOpen] = useState(false);
+  const [spaceBusy, setSpaceBusy] = useState(false);
   const wrapRef = useRef(null);
 
   useEffect(() => {
@@ -99,6 +111,40 @@ export function HeaderAuthCta({
   const displayName = accountUserDisplayName(user);
   const showEmailBesideName =
     accountUserHasPersonName(user) && Boolean(user?.email);
+  const preferredSpace = normalizePreferredSpace(user?.preferredSpace);
+  const participant = isParticipantSpace(preferredSpace);
+  const menuItems = accountHeaderMenuItemsForSpace(preferredSpace);
+
+  async function switchSpace(nextSpace) {
+    const target = normalizePreferredSpace(nextSpace);
+    if (target === preferredSpace || spaceBusy) {
+      setOpen(false);
+      return;
+    }
+    setSpaceBusy(true);
+    try {
+      const res = await adminFetch(`${apiBaseBrowser()}/me/preferred-space`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferredSpace: target }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body?.error || `Erreur ${res.status}`);
+      }
+      const saved = normalizePreferredSpace(body?.preferredSpace || target);
+      const nextUser = user ? { ...user, preferredSpace: saved } : user;
+      if (nextUser) seedAuthSession(nextUser);
+      adminCtx?.replaceUser?.({ preferredSpace: saved });
+      setOpen(false);
+      router.push(spaceSwitchHref(saved));
+      router.refresh();
+    } catch {
+      /* préférence inchangée si l’enregistrement échoue */
+    } finally {
+      setSpaceBusy(false);
+    }
+  }
 
   return (
     <div ref={wrapRef} className={`${className}-wrap`} style={{ position: "relative" }}>
@@ -124,19 +170,55 @@ export function HeaderAuthCta({
               ) : null}
             </div>
           </div>
-          <div className={`${className}-menu-credits`}>
-            {`Activations ${totalAvailable === null ? "—" : totalAvailable}`}
-          </div>
-          <Link
-            role="menuitem"
-            href={ACCOUNT_PURCHASE_HREF}
-            className={`${className}-menu-buy`}
-            onClick={() => setOpen(false)}
+          <div
+            className={`${className}-menu-space`}
+            role="group"
+            aria-label="Choisir l’espace"
           >
-            Acheter des activations
-          </Link>
+            <button
+              type="button"
+              className={
+                participant
+                  ? `${className}-menu-space-btn ${className}-menu-space-btn-active`
+                  : `${className}-menu-space-btn`
+              }
+              aria-pressed={participant}
+              disabled={spaceBusy}
+              onClick={() => void switchSpace("PARTICIPANT")}
+            >
+              Participant
+            </button>
+            <button
+              type="button"
+              className={
+                !participant
+                  ? `${className}-menu-space-btn ${className}-menu-space-btn-active`
+                  : `${className}-menu-space-btn`
+              }
+              aria-pressed={!participant}
+              disabled={spaceBusy}
+              onClick={() => void switchSpace("ORGANIZER")}
+            >
+              Organisateur
+            </button>
+          </div>
+          {participant ? null : (
+            <>
+              <div className={`${className}-menu-credits`}>
+                {`Activations ${totalAvailable === null ? "—" : totalAvailable}`}
+              </div>
+              <Link
+                role="menuitem"
+                href={ACCOUNT_PURCHASE_HREF}
+                className={`${className}-menu-buy`}
+                onClick={() => setOpen(false)}
+              >
+                Acheter des activations
+              </Link>
+            </>
+          )}
           <div className={`${className}-menu-sep`} />
-          {ACCOUNT_HEADER_MENU_ITEMS.map((item) => {
+          {menuItems.map((item) => {
             const Icon = ACCOUNT_NAV_ICON_MAP[item.iconId];
             return (
               <Link
@@ -279,6 +361,32 @@ function AuthCtaStyles({ className }) {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      .${className}-menu-space {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.3rem;
+        margin: 0.35rem 0.65rem 0.4rem;
+      }
+      .${className}-menu-space-btn {
+        border: 1px solid #e2e8f0;
+        background: #fff;
+        color: #334155;
+        border-radius: 9px;
+        padding: 0.38rem 0.4rem;
+        font-size: 0.74rem;
+        font-weight: 800;
+        cursor: pointer;
+        font-family: inherit;
+      }
+      .${className}-menu-space-btn-active {
+        border-color: #c4b5fd;
+        background: #f5f3ff;
+        color: #5b21b6;
+      }
+      .${className}-menu-space-btn:disabled {
+        cursor: wait;
+        opacity: 0.7;
       }
       .${className}-menu-credits {
         margin: 0.25rem 0.85rem 0.35rem;

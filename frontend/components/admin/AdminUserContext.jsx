@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 
-/** @type {React.Context<{ user: { id: string; email: string; eventCredits?: number | null; activationsAvailable?: { FUN: number; EVENT: number } | null } | null; logout: () => Promise<void> } | null>} */
+/** @type {React.Context<{ user: { id: string; email: string; eventCredits?: number | null; activationsAvailable?: { FUN: number; EVENT: number } | null; preferredSpace?: string | null } | null; logout: () => Promise<void>; replaceUser?: (patch: Record<string, unknown>) => void } | null>} */
 const AdminUserContext = createContext(null);
 
 export function useAdminUser() {

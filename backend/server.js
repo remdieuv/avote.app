@@ -25,6 +25,11 @@ const {
   mapUserProfileJson,
 } = require("./lib/userProfile");
 const {
+  defaultPreferredSpaceForNewAccount,
+  parsePreferredSpacePatch,
+  resolvePreferredSpace,
+} = require("./lib/preferredSpace");
+const {
   mapPublicIdentityOwnerJson,
   updatePublicDisplayName,
   adminRectifyPublicDisplayName,
@@ -2657,8 +2662,14 @@ app.post("/auth/register", authAttemptLimiter, async (req, res) => {
         provider: "CREDENTIALS",
         lastLoginAt: now,
         authTokenVersion: 0,
+        preferredSpace: defaultPreferredSpaceForNewAccount(),
       },
-      select: { id: true, email: true, authTokenVersion: true },
+      select: {
+        id: true,
+        email: true,
+        authTokenVersion: true,
+        preferredSpace: true,
+      },
     });
     const session = await createAuthSession(user.id, req, user.authTokenVersion);
     const token = signToken(user.id, user.email, {
@@ -2670,7 +2681,12 @@ app.post("/auth/register", authAttemptLimiter, async (req, res) => {
       via: "register",
     });
     return res.status(201).json({
-      user: { id: user.id, email: user.email, emailVerified: false },
+      user: {
+        id: user.id,
+        email: user.email,
+        emailVerified: false,
+        preferredSpace: resolvePreferredSpace(user.preferredSpace),
+      },
       token,
     });
   } catch (e) {
@@ -2696,6 +2712,7 @@ app.post("/auth/login", authAttemptLimiter, async (req, res) => {
         passwordHash: true,
         authTokenVersion: true,
         emailVerifiedAt: true,
+        preferredSpace: true,
       },
     });
     if (!user || !(await verifyPassword(pass, user.passwordHash))) {
@@ -2723,6 +2740,7 @@ app.post("/auth/login", authAttemptLimiter, async (req, res) => {
         id: user.id,
         email: user.email,
         emailVerified: Boolean(user.emailVerifiedAt),
+        preferredSpace: resolvePreferredSpace(user.preferredSpace),
       },
       token,
     });
@@ -2774,6 +2792,7 @@ app.get("/auth/me", async (req, res) => {
         pendingEmail: true,
         publicDisplayName: true,
         publicDisplayNameUpdatedAt: true,
+        preferredSpace: true,
       },
     });
     if (!user) {
@@ -2809,6 +2828,32 @@ app.get("/auth/me", async (req, res) => {
   }
 });
 
+/**
+ * V1B Lot 1 — mémorise l’espace de navigation (Participant / Organisateur).
+ * Ne modifie ni le rôle, ni les droits de création / gestion d’événements.
+ */
+app.patch("/me/preferred-space", requireAuth, async (req, res) => {
+  try {
+    const parsed = parsePreferredSpacePatch(req.body ?? {});
+    if (!parsed.ok) {
+      return res.status(400).json({ error: parsed.error });
+    }
+    const updated = await prisma.user.update({
+      where: { id: req.userId },
+      data: { preferredSpace: parsed.preferredSpace },
+      select: { preferredSpace: true },
+    });
+    return res.json({
+      preferredSpace: resolvePreferredSpace(updated.preferredSpace),
+    });
+  } catch (e) {
+    console.error("PATCH /me/preferred-space", e);
+    return res
+      .status(500)
+      .json({ error: "Impossible d’enregistrer l’espace sélectionné." });
+  }
+});
+
 /** V1A Lot 1 — mise à jour infos personnelles (whitelist). */
 app.patch("/me/profile", requireAuth, async (req, res) => {
   try {
@@ -2836,6 +2881,7 @@ app.patch("/me/profile", requireAuth, async (req, res) => {
         pendingEmail: true,
         publicDisplayName: true,
         publicDisplayNameUpdatedAt: true,
+        preferredSpace: true,
       },
     });
     const photoDisplayUrl = resolveUserPhotoDisplayUrl(updated.photoUrl, updated.id);
@@ -3018,6 +3064,7 @@ app.post(
           pendingEmail: true,
           publicDisplayName: true,
           publicDisplayNameUpdatedAt: true,
+          preferredSpace: true,
         },
       });
       if (existing?.photoUrl && existing.photoUrl !== storedRef) {
@@ -3065,6 +3112,7 @@ app.delete("/me/profile/photo", requireAuth, async (req, res) => {
         pendingEmail: true,
         publicDisplayName: true,
         publicDisplayNameUpdatedAt: true,
+        preferredSpace: true,
       },
     });
     if (existing?.photoUrl) {
