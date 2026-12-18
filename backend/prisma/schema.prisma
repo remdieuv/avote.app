@@ -80,6 +80,12 @@ enum AuthProvider {
   GOOGLE
 }
 
+/** V1B Lot 1 — préférence de navigation (pas un rôle ni une permission). */
+enum PreferredSpace {
+  PARTICIPANT
+  ORGANIZER
+}
+
 /** Pack capacité acheté (activation initiale ou historique). */
 enum ActivationPlanType {
   P50
@@ -257,6 +263,12 @@ model User {
    * Les JWT legacy sans `v` ne sont acceptés que si authTokenVersion === 0 (fenêtre bornée).
    */
   authTokenVersion Int @default(0)
+  /**
+   * V1B Lot 1 — dernier espace de navigation sélectionné.
+   * Défaut ORGANIZER : les comptes existants conservent l’espace organisateur.
+   * Les nouveaux comptes sont créés avec PARTICIPANT (voir POST /auth/register).
+   */
+  preferredSpace PreferredSpace @default(ORGANIZER)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   events       Event[]

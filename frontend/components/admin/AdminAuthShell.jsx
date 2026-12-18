@@ -29,6 +29,7 @@ export function AdminAuthShell({ children }) {
      *   lastLoginAt?: string | null;
      *   eventCredits?: number | null;
      *   activationsAvailable?: Record<string, number> | { FUN: number; EVENT: number } | null;
+     *   preferredSpace?: string | null;
      * } | null} */ (null),
   );
 
@@ -84,6 +85,10 @@ export function AdminAuthShell({ children }) {
                 ? null
                 : Math.max(0, Number(creditsRaw)),
             activationsAvailable,
+            preferredSpace:
+              String(u.preferredSpace || "").toUpperCase() === "PARTICIPANT"
+                ? "PARTICIPANT"
+                : "ORGANIZER",
           };
           setUser(nextUser);
           seedAuthSession(nextUser);
@@ -115,7 +120,19 @@ export function AdminAuthShell({ children }) {
     router.replace("/login");
   }, [router]);
 
-  const ctx = useMemo(() => ({ user, logout }), [user, logout]);
+  const replaceUser = useCallback((patch) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      seedAuthSession(next);
+      return next;
+    });
+  }, []);
+
+  const ctx = useMemo(
+    () => ({ user, logout, replaceUser }),
+    [user, logout, replaceUser],
+  );
 
   if (!ready || !user) {
     return (

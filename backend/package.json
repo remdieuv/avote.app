@@ -104,6 +104,7 @@
     "test:exchanges-ee3-participant": "node scripts/test-exchanges-ee3-participant.mjs",
     "test:exchanges-ee4-orga": "node scripts/test-exchanges-ee4-orga.mjs",
     "test:exchanges-ee5-admin": "node scripts/test-exchanges-ee5-admin.mjs",
+    "test:v1b-lot1-preferred-space": "node scripts/test-v1b-lot1-preferred-space.mjs",
     "postinstall": "prisma generate"
   },
   "keywords": [],

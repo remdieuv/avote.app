@@ -80,6 +80,10 @@ function buildPersonalDataPayload(data) {
       createdAt: iso(/** @type {any} */ (u.createdAt)),
       updatedAt: iso(/** @type {any} */ (u.updatedAt)),
       eventCredits: Number(u.eventCredits) || 0,
+      preferredSpace:
+        String(u.preferredSpace || "").toUpperCase() === "PARTICIPANT"
+          ? "PARTICIPANT"
+          : "ORGANIZER",
       billingProfile: data.billingProfile
         ? {
             clientType: data.billingProfile.clientType ?? null,
@@ -343,6 +347,7 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
         createdAt: true,
         updatedAt: true,
         eventCredits: true,
+        preferredSpace: true,
         billingProfile: true,
       },
     }),

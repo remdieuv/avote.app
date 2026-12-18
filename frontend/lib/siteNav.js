@@ -27,11 +27,28 @@ export const PERSONAL_NAV_ITEMS = Object.freeze([
 ]);
 
 /**
+ * Navigation principale espace participant — rubriques Lot 1 uniquement.
+ * Mes participations / Mes invitations : Lot 2 (pas de lien inactif).
+ * @type {readonly SiteNavItem[]}
+ */
+export const PARTICIPANT_MAIN_NAV_ITEMS = Object.freeze([
+  { href: "/discover", label: "Les événements", match: "prefix" },
+  { href: "/participant/favorites", label: "Mes favoris", match: "prefix" },
+]);
+
+/**
  * @param {boolean} isAuthed
+ * @param {unknown} [space]
  * @returns {SiteNavItem[]}
  */
-export function siteNavItems(isAuthed) {
+export function siteNavItems(isAuthed, space) {
   if (!isAuthed) return [...PUBLIC_NAV_ITEMS];
+  if (String(space || "").toUpperCase() === "PARTICIPANT") {
+    return [
+      { ...PARTICIPANT_MAIN_NAV_ITEMS[0] },
+      { ...PARTICIPANT_MAIN_NAV_ITEMS[1], separatorBefore: true },
+    ];
+  }
   const [firstPersonal, ...restPersonal] = PERSONAL_NAV_ITEMS;
   return [
     ...PUBLIC_NAV_ITEMS,

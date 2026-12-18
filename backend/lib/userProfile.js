@@ -179,6 +179,7 @@ function encodePrivatePhotoRef(filename) {
  *   lastLoginAt?: Date | string | null;
  *   publicDisplayName?: string | null;
  *   publicDisplayNameUpdatedAt?: Date | string | null;
+ *   preferredSpace?: string | null;
  * }} user
  * @param {{ photoDisplayUrl?: string | null }} [opts]
  */
@@ -235,6 +236,11 @@ function mapUserProfileJson(user, opts = {}) {
     hasPublicIdentity: publicIdentity.hasPublicIdentity,
     canChangePublicDisplayName: publicIdentity.canChangePublicDisplayName,
     nextPublicDisplayNameChangeAt: publicIdentity.nextPublicDisplayNameChangeAt,
+    /** V1B Lot 1 — préférence de navigation, jamais une autorisation. */
+    preferredSpace:
+      String(user.preferredSpace || "").toUpperCase() === "PARTICIPANT"
+        ? "PARTICIPANT"
+        : "ORGANIZER",
   };
 }
 
