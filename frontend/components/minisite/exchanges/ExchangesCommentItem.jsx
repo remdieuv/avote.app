@@ -36,6 +36,9 @@ export function ExchangesCommentItem({
   const placeholder =
     typeof comment?.placeholder === "string" ? comment.placeholder : null;
   const pinned = Boolean(comment?.pinnedAt) && !isReply && !deleted;
+  const official =
+    !deleted &&
+    (comment?.isOfficial === true || comment?.authorKind === "ORGANIZER");
   const edited = Boolean(comment?.editedAt) && !deleted;
   const createdAt =
     typeof comment?.createdAt === "string" ? comment.createdAt : null;
@@ -48,15 +51,21 @@ export function ExchangesCommentItem({
       data-testid={isReply ? "exchanges-reply-item" : "exchanges-comment-item"}
       data-pinned={pinned ? "true" : "false"}
       style={{
-        padding: isReply ? "0.15rem 0" : "0.95rem 1.05rem",
-        borderRadius: isReply ? 0 : 14,
-        border: isReply ? "none" : "1px solid rgba(15,23,42,0.06)",
-        background: isReply
-          ? "transparent"
-          : pinned
-            ? `color-mix(in srgb, ${accent} 6%, #fff)`
-            : "#fff",
-        boxShadow: isReply ? "none" : "0 6px 18px rgba(15,23,42,0.04)",
+        padding: isReply ? "0.45rem 0.55rem" : "0.8rem 0.9rem",
+        borderRadius: isReply ? 10 : 12,
+        border: isReply
+          ? official
+            ? `1px solid color-mix(in srgb, ${accent} 28%, rgba(15,23,42,0.08))`
+            : "1px solid transparent"
+          : "1px solid rgba(15,23,42,0.06)",
+        background: official
+          ? `color-mix(in srgb, ${accent} 8%, #fff)`
+          : isReply
+            ? "transparent"
+            : pinned
+              ? `color-mix(in srgb, ${accent} 6%, #fff)`
+              : "#fff",
+        boxShadow: "none",
       }}
     >
       <div

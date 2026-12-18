@@ -8,6 +8,7 @@ import {
   fetchAppeals,
   reviewAppeal,
 } from "@/lib/internalModerationApi";
+import { appealStatusLabel } from "@/lib/exchangesStatus";
 
 export default function AdminAppealsPage() {
   const [available, setAvailable] = useState(/** @type {boolean | null} */ (null));
@@ -112,7 +113,7 @@ export default function AdminAppealsPage() {
               {rows.map((a) => (
                 <tr key={a.id}>
                   <td style={td}><code>{a.reference}</code></td>
-                  <td style={td}>{a.status}</td>
+                  <td style={td}>{appealStatusLabel(a.status)}</td>
                   <td style={td}>
                     {a.decision ? (
                       <span>

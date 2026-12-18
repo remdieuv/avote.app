@@ -17,6 +17,7 @@ import {
   useArticleParticipation,
 } from "@/components/articles/ArticleParticipationContext";
 import { ExchangesDiscussion } from "@/components/minisite/exchanges/ExchangesDiscussion";
+import { ExchangesDiscussionIcon } from "@/components/minisite/exchanges/ExchangesDiscussionIcon";
 import { isJournalCommentsVisible } from "@/lib/exchangesCapabilities";
 
 /**
@@ -488,12 +489,18 @@ function ArticleDetailView({
           <h2
             style={{
               margin: 0,
+              display: "flex",
+              alignItems: "center",
+              gap: "0.4rem",
               fontSize: "1.15rem",
               fontWeight: 760,
               letterSpacing: "-0.02em",
               color: "#0f172a",
             }}
           >
+            <span style={{ color: accent, display: "inline-flex" }}>
+              <ExchangesDiscussionIcon size={18} />
+            </span>
             Commentaires
           </h2>
           <ExchangesDiscussion

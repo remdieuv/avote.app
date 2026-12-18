@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AccountShell } from "@/components/account/AccountShell";
+import { appealStatusLabel } from "@/lib/exchangesStatus";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 
 /**
@@ -162,7 +163,7 @@ export default function AccountRecoursPage() {
             <ul style={{ margin: 0, paddingLeft: "1.1rem", display: "grid", gap: "0.45rem" }}>
               {appeals.map((a) => (
                 <li key={a.id} style={{ fontSize: "0.88rem" }}>
-                  <code>{a.reference}</code> — {a.status}
+                  <code>{a.reference}</code> — {appealStatusLabel(a.status)}
                   {a.finalDecisionNote ? (
                     <>
                       <br />

@@ -1,6 +1,7 @@
 "use client";
 
 import { ExchangesDiscussion } from "@/components/minisite/exchanges/ExchangesDiscussion";
+import { ExchangesDiscussionIcon } from "@/components/minisite/exchanges/ExchangesDiscussionIcon";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
 import { resolveMiniSiteAccent } from "@/lib/miniSiteUi";
 import { resolveExchangesCapabilities } from "@/lib/exchangesCapabilities";
@@ -38,6 +39,9 @@ export function MiniSiteExchangesTab({ slug, landingPayload }) {
         <h1
           style={{
             margin: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: "0.45rem",
             fontSize: "clamp(1.45rem, 3.5vw, 1.85rem)",
             fontWeight: 780,
             letterSpacing: "-0.03em",
@@ -45,6 +49,9 @@ export function MiniSiteExchangesTab({ slug, landingPayload }) {
             lineHeight: 1.2,
           }}
         >
+          <span style={{ color: accent, display: "inline-flex" }}>
+            <ExchangesDiscussionIcon size={22} />
+          </span>
           Échanges
         </h1>
         <p

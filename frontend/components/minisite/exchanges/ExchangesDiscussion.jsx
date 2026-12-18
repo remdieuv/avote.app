@@ -2,6 +2,7 @@
 
 import { ExchangesCommentList } from "@/components/minisite/exchanges/ExchangesCommentList";
 import { ExchangesContributionPanel } from "@/components/minisite/exchanges/ExchangesContributionPanel";
+import { exchangesDiscussionFrameStyle } from "@/components/minisite/exchanges/ExchangesDiscussionIcon";
 import { useExchangesComments } from "@/lib/useExchangesComments";
 
 /**
@@ -59,7 +60,10 @@ export function ExchangesDiscussion({
   const canContribute = !closed && !targetClosed;
 
   return (
-    <div data-testid="exchanges-discussion">
+    <div
+      data-testid="exchanges-discussion"
+      style={exchangesDiscussionFrameStyle(accent)}
+    >
       {canContribute ? (
         <ExchangesContributionPanel
           slug={slug}

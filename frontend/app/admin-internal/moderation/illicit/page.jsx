@@ -8,6 +8,7 @@ import {
   fetchIllicitReports,
   updateIllicitReport,
 } from "@/lib/internalModerationApi";
+import { illicitStatusLabel } from "@/lib/exchangesStatus";
 
 export default function AdminIllicitReportsPage() {
   const [available, setAvailable] = useState(/** @type {boolean | null} */ (null));
@@ -85,7 +86,7 @@ export default function AdminIllicitReportsPage() {
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: "220px", padding: "0.35rem", borderRadius: "7px", border: "1px solid #cbd5e1" }}>
         <option value="">Tous statuts</option>
         {["RECEIVED", "UNDER_REVIEW", "DECIDED", "CLOSED"].map((s) => (
-          <option key={s} value={s}>{s}</option>
+          <option key={s} value={s}>{illicitStatusLabel(s)}</option>
         ))}
       </select>
       <label style={{ fontSize: "0.82rem", color: "#475569" }}>
@@ -113,7 +114,7 @@ export default function AdminIllicitReportsPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td style={td}><code>{r.reference}</code></td>
-                  <td style={td}>{r.status}</td>
+                  <td style={td}>{illicitStatusLabel(r.status)}</td>
                   <td style={td}>{fmt(r.createdAt)}</td>
                   <td style={{ ...td, maxWidth: "280px" }}>{String(r.explanation || "").slice(0, 180)}</td>
                   <td style={td}>{r.contact?.hint || (r.contact?.hasContact ? "oui" : "—")}</td>

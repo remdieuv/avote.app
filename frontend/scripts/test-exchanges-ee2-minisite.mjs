@@ -105,6 +105,21 @@ test("capacités ON : general / journal / homeLatest", () => {
   assert.equal(isJournalCommentsVisible(noHome), false);
 });
 
+test("EE.6.2 — cadre et icône de discussion sur les surfaces", () => {
+  const discussion = read("components/minisite/exchanges/ExchangesDiscussion.jsx");
+  const latest = read("components/minisite/exchanges/MiniSiteLatestExchanges.jsx");
+  const tab = read("components/minisite/exchanges/MiniSiteExchangesTab.jsx");
+  const article = read("components/minisite/MiniSiteNewsDetail.jsx");
+  const journal = read("components/minisite/MiniSiteJournal.jsx");
+  const item = read("components/minisite/exchanges/ExchangesCommentItem.jsx");
+  assert.match(discussion, /exchangesDiscussionFrameStyle/);
+  assert.match(latest, /ExchangesDiscussionIcon/);
+  assert.match(tab, /ExchangesDiscussionIcon/);
+  assert.match(article, /ExchangesDiscussionIcon/);
+  assert.match(journal, /ExchangesDiscussionIcon/);
+  assert.match(item, /authorKind === "ORGANIZER"/);
+});
+
 test("fichiers EE.2 présents (composants mutualisés + page)", () => {
   const paths = [
     "lib/exchangesCapabilities.js",

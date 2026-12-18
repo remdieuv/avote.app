@@ -19,6 +19,12 @@ import {
 } from "@/lib/exchangesOrgaApi";
 import { landingAdminHref } from "@/lib/landingAdminSections";
 import { adminContentShellStyle } from "@/lib/adminLayout";
+import {
+  commentStatusLabel,
+  moderationAuthorInitials,
+  moderationAuthorLabel,
+  reportStatusLabel,
+} from "@/lib/exchangesStatus";
 
 const STATUS_FILTERS = [
   { value: "ALL", label: "Tous statuts" },
@@ -77,6 +83,10 @@ export function EventCommentsWorkspace({
   const [replyOfficial, setReplyOfficial] = useState(true);
   const [profileHint, setProfileHint] = useState(/** @type {string | null} */ (null));
   const [flash, setFlash] = useState(/** @type {string | null} */ (null));
+  const [settings, setSettings] = useState(/** @type {any} */ (null));
+  const [openThreads, setOpenThreads] = useState(
+    /** @type {Record<string, boolean>} */ ({}),
+  );
 
   const loadBlocks = useCallback(async () => {
     const { res, body } = await fetchOrgaCommentBlocks(eventId);
@@ -128,6 +138,7 @@ export function EventCommentsWorkspace({
         setLoading(false);
         return;
       }
+      setSettings(body.settings || null);
       setAvailable(true);
       await loadPage({ append: false });
       await loadBlocks();
@@ -303,6 +314,7 @@ export function EventCommentsWorkspace({
         return;
       }
       setFlash(closed ? "Discussion article fermée." : "Discussion article rouverte.");
+      await loadPage({ append: false });
       return;
     }
     if (comment.context === "PHOTO" && comment.photoId) {
@@ -316,6 +328,7 @@ export function EventCommentsWorkspace({
         return;
       }
       setFlash(closed ? "Discussion Moment fermée." : "Discussion Moment rouverte.");
+      await loadPage({ append: false });
     }
   }
 
@@ -636,7 +649,7 @@ export function EventCommentsWorkspace({
                   }}
                 >
                   <span>
-                    {b.displayName || "Contributeur"}{" "}
+                    {b.displayName || "Participant"}{" "}
                     <code style={{ fontSize: "0.72rem", color: "#94a3b8" }}>
                       {b.userId}
                     </code>
@@ -677,7 +690,15 @@ export function EventCommentsWorkspace({
         </p>
       ) : (
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          {items.map((c) => (
+          {items.map((c) => {
+            const replies = Array.isArray(c.replies) ? c.replies : [];
+            const replyCount =
+              typeof c.replyCount === "number" ? c.replyCount : replies.length;
+            const filterActive =
+              status !== "ALL" || Boolean(q) || reportedOnly || context !== "ALL";
+            const threadOpen =
+              openThreads[c.id] ?? (filterActive && replyCount > 0);
+            return (
             <li
               key={c.id}
               data-testid="event-comments-item"
@@ -698,12 +719,33 @@ export function EventCommentsWorkspace({
                   marginBottom: "0.35rem",
                 }}
               >
+                {moderationAuthorInitials(c) ? (
+                  <span
+                    aria-hidden
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: "50%",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      background: "#f1f5f9",
+                      color: "#334155",
+                      fontSize: "0.65rem",
+                      fontWeight: 800,
+                    }}
+                  >
+                    {moderationAuthorInitials(c)}
+                  </span>
+                ) : null}
                 <strong style={{ fontSize: "0.9rem", color: "#0f172a" }}>
-                  {c.author?.displayName ||
-                    (c.author?.profileUnavailable
-                      ? "Profil organisateur indisponible"
-                      : "Contributeur")}
+                  {moderationAuthorLabel(c)}
                 </strong>
+                {c.contextOnly ? (
+                  <span style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 700 }}>
+                    Contexte
+                  </span>
+                ) : null}
                 {c.isOfficial ? (
                   <span
                     style={{
@@ -793,7 +835,7 @@ export function EventCommentsWorkspace({
                     label="Masquer"
                   />
                 ) : null}
-                {c.status === "HIDDEN" || c.status === "REJECTED" ? (
+                {canRestoreComment(c) ? (
                   <ActionBtn
                     busy={busyId === c.id}
                     onClick={() => void runAction(c.id, "restore")}
@@ -824,15 +866,17 @@ export function EventCommentsWorkspace({
                     label={c.pinnedAt ? "Désépingler" : "Épingler"}
                   />
                 ) : null}
-                <ActionBtn
-                  busy={busyId === c.id}
-                  onClick={() => {
-                    setReplyFor(c.id);
-                    setReplyBody("");
-                    setReplyOfficial(true);
-                  }}
-                  label="Répondre"
-                />
+                {canReplyToComment(c, settings) ? (
+                  <ActionBtn
+                    busy={busyId === c.id}
+                    onClick={() => {
+                      setReplyFor(c.id);
+                      setReplyBody("");
+                      setReplyOfficial(true);
+                    }}
+                    label="Répondre"
+                  />
+                ) : null}
                 {c.authorUserId && !c.isOfficial ? (
                   <ActionBtn
                     busy={busyId === c.id}
@@ -848,33 +892,27 @@ export function EventCommentsWorkspace({
                     expandedReports[c.id] ? "Masquer signalements" : "Signalements"
                   }
                 />
-                {c.context === "ARTICLE" && c.articleId ? (
-                  <>
-                    <ActionBtn
-                      busy={false}
-                      onClick={() => void toggleTargetClosed(c, true)}
-                      label="Fermer discussion article"
-                    />
-                    <ActionBtn
-                      busy={false}
-                      onClick={() => void toggleTargetClosed(c, false)}
-                      label="Rouvrir discussion article"
-                    />
-                  </>
+                {c.context === "ARTICLE" && c.articleId && !c.parentId ? (
+                  <ActionBtn
+                    busy={false}
+                    onClick={() => void toggleTargetClosed(c, !c.commentsClosed)}
+                    label={
+                      c.commentsClosed
+                        ? "Rouvrir discussion article"
+                        : "Fermer discussion article"
+                    }
+                  />
                 ) : null}
-                {c.context === "PHOTO" && c.photoId ? (
-                  <>
-                    <ActionBtn
-                      busy={false}
-                      onClick={() => void toggleTargetClosed(c, true)}
-                      label="Fermer discussion Moment"
-                    />
-                    <ActionBtn
-                      busy={false}
-                      onClick={() => void toggleTargetClosed(c, false)}
-                      label="Rouvrir discussion Moment"
-                    />
-                  </>
+                {c.context === "PHOTO" && c.photoId && !c.parentId ? (
+                  <ActionBtn
+                    busy={false}
+                    onClick={() => void toggleTargetClosed(c, !c.commentsClosed)}
+                    label={
+                      c.commentsClosed
+                        ? "Rouvrir discussion Moment"
+                        : "Fermer discussion Moment"
+                    }
+                  />
                 ) : null}
                 {c.context === "ARTICLE" && c.articleId ? (
                   <Link
@@ -958,7 +996,7 @@ export function EventCommentsWorkspace({
                           color: "#334155",
                         }}
                       >
-                        <strong>{r.status}</strong> — {r.reason}
+                        <strong>{reportStatusLabel(r.status)}</strong> — {r.reason}
                         {r.createdAt
                           ? ` · ${new Date(r.createdAt).toLocaleString("fr-FR")}`
                           : ""}
@@ -985,8 +1023,223 @@ export function EventCommentsWorkspace({
                   )}
                 </div>
               ) : null}
+
+              {replyCount > 0 ? (
+                <div style={{ marginTop: "0.7rem" }}>
+                  <button
+                    type="button"
+                    data-testid="event-comments-thread-toggle"
+                    onClick={() =>
+                      setOpenThreads((prev) => ({
+                        ...prev,
+                        [c.id]: !threadOpen,
+                      }))
+                    }
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      color: "#4f46e5",
+                      fontWeight: 700,
+                      fontSize: "0.8rem",
+                      cursor: "pointer",
+                      padding: 0,
+                    }}
+                  >
+                    {threadOpen
+                      ? "Réduire le fil"
+                      : replyCount === 1
+                        ? "Voir 1 réponse"
+                        : `Voir ${replyCount} réponses`}
+                  </button>
+                  {threadOpen ? (
+                    <ul
+                      data-testid="event-comments-replies"
+                      style={{
+                        listStyle: "none",
+                        margin: "0.55rem 0 0",
+                        padding: "0 0 0 0.85rem",
+                        borderLeft: "2px solid #e8e4f2",
+                      }}
+                    >
+                      {replies.map((reply) => (
+                        <li
+                          key={reply.id}
+                          data-testid="event-comments-reply"
+                          style={{
+                            marginTop: "0.55rem",
+                            padding: "0.65rem 0.7rem",
+                            borderRadius: 10,
+                            background: reply.isOfficial ? "#f8f7ff" : "#f8fafc",
+                            border: reply.isOfficial
+                              ? "1px solid #ddd6fe"
+                              : "1px solid #f1f5f9",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: "0.4rem",
+                              alignItems: "center",
+                              marginBottom: "0.3rem",
+                            }}
+                          >
+                            {moderationAuthorInitials(reply) ? (
+                              <span
+                                aria-hidden
+                                style={{
+                                  width: 22,
+                                  height: 22,
+                                  borderRadius: "50%",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  background: "#e2e8f0",
+                                  color: "#334155",
+                                  fontSize: "0.62rem",
+                                  fontWeight: 800,
+                                }}
+                              >
+                                {moderationAuthorInitials(reply)}
+                              </span>
+                            ) : null}
+                            <strong style={{ fontSize: "0.86rem" }}>
+                              {moderationAuthorLabel(reply)}
+                            </strong>
+                            {reply.isOfficial ? (
+                              <span
+                                style={{
+                                  fontSize: "0.66rem",
+                                  fontWeight: 800,
+                                  color: "#5b21b6",
+                                }}
+                              >
+                                Organisateur
+                              </span>
+                            ) : null}
+                            <StatusBadge status={reply.status} />
+                          </div>
+                          <p
+                            style={{
+                              margin: "0 0 0.4rem",
+                              whiteSpace: "pre-wrap",
+                              fontSize: "0.86rem",
+                              color: reply.placeholder ? "#94a3b8" : "#1e293b",
+                            }}
+                          >
+                            {reply.placeholder || reply.body || "—"}
+                          </p>
+                          <div
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: "0.35rem",
+                            }}
+                          >
+                            {reply.status === "PENDING" ? (
+                              <>
+                                <ActionBtn
+                                  busy={busyId === reply.id}
+                                  onClick={() => void runAction(reply.id, "approve")}
+                                  label="Approuver"
+                                />
+                                <ActionBtn
+                                  busy={busyId === reply.id}
+                                  onClick={() => {
+                                    const reason =
+                                      window.prompt(
+                                        `Motif du refus (${REJECT_REASONS.join(" / ")})`,
+                                        REJECT_REASONS[0],
+                                      ) || "";
+                                    if (!reason.trim()) return;
+                                    void runAction(reply.id, "reject", {
+                                      reason: reason.trim(),
+                                    });
+                                  }}
+                                  label="Refuser"
+                                  danger
+                                />
+                              </>
+                            ) : null}
+                            {reply.status === "PUBLISHED" ? (
+                              <ActionBtn
+                                busy={busyId === reply.id}
+                                onClick={() => {
+                                  if (!window.confirm("Masquer ce commentaire ?")) return;
+                                  void runAction(reply.id, "hide");
+                                }}
+                                label="Masquer"
+                              />
+                            ) : null}
+                            {canRestoreComment(reply) ? (
+                              <ActionBtn
+                                busy={busyId === reply.id}
+                                onClick={() => void runAction(reply.id, "restore")}
+                                label="Restaurer"
+                              />
+                            ) : null}
+                            {reply.status !== "DELETED" ? (
+                              <ActionBtn
+                                busy={busyId === reply.id}
+                                onClick={() => {
+                                  if (
+                                    !window.confirm(
+                                      "Supprimer ce commentaire (modération) ? Le contenu sera effacé.",
+                                    )
+                                  ) {
+                                    return;
+                                  }
+                                  void runAction(reply.id, "moderate-delete");
+                                }}
+                                label="Supprimer"
+                                danger
+                              />
+                            ) : null}
+                            {reply.authorUserId && !reply.isOfficial ? (
+                              <ActionBtn
+                                busy={busyId === reply.id}
+                                onClick={() => void blockAuthor(reply)}
+                                label="Bloquer"
+                                danger
+                              />
+                            ) : null}
+                            <ActionBtn
+                              busy={false}
+                              onClick={() => void loadReports(reply.id)}
+                              label={
+                                expandedReports[reply.id]
+                                  ? "Masquer signalements"
+                                  : "Signalements"
+                              }
+                            />
+                          </div>
+                          {expandedReports[reply.id] ? (
+                            <div style={{ marginTop: "0.5rem" }}>
+                              {expandedReports[reply.id].length === 0 ? (
+                                <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b" }}>
+                                  Aucun signalement.
+                                </p>
+                              ) : (
+                                expandedReports[reply.id].map((r) => (
+                                  <p
+                                    key={r.id}
+                                    style={{ margin: "0 0 0.3rem", fontSize: "0.78rem" }}
+                                  >
+                                    {reportStatusLabel(r.status)} — {r.reason}
+                                  </p>
+                                ))
+                              )}
+                            </div>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
 
@@ -1024,13 +1277,48 @@ function StatusBadge({ status }) {
         border: `1px solid ${c.border}`,
         borderRadius: 999,
         padding: "0.1rem 0.45rem",
-        textTransform: "uppercase",
-        letterSpacing: "0.04em",
+        letterSpacing: "0.02em",
       }}
     >
-      {status}
+      {commentStatusLabel(status)}
     </span>
   );
+}
+
+/** @param {any} comment */
+function canRestoreComment(comment) {
+  if (comment?.status === "HIDDEN" || comment?.status === "REJECTED") return true;
+  return (
+    comment?.status === "DELETED" &&
+    comment?.deletedBy &&
+    comment.deletedBy !== "AUTHOR"
+  );
+}
+
+/**
+ * @param {any} comment
+ * @param {any} settings
+ */
+function canReplyToComment(comment, settings) {
+  if (!comment || comment.parentId) return false;
+  if (comment.status !== "PUBLISHED") return false;
+  if (comment.commentsClosed) return false;
+  const context = String(comment.context || "");
+  const base =
+    context === "EVENT"
+      ? String(settings?.exchangesGeneralMode || "OPEN")
+      : String(settings?.exchangesJournalMode || "OPEN");
+  let mode = base;
+  const restriction = settings?.adminRestriction;
+  if (restriction?.active) {
+    const scope = String(restriction.scope || "ALL").toUpperCase();
+    const applies =
+      scope === "ALL" ||
+      (scope === "GENERAL" && context === "EVENT") ||
+      (scope === "JOURNAL" && (context === "ARTICLE" || context === "PHOTO"));
+    if (applies) mode = String(restriction.mode || "CLOSED");
+  }
+  return mode === "OPEN";
 }
 
 function contextLabel(c) {
