@@ -19,6 +19,7 @@ import { ExchangesCommentItem } from "@/components/minisite/exchanges/ExchangesC
  *   unavailable?: boolean;
  *   hasMore?: boolean;
  *   canReply?: boolean;
+ *   showContext?: boolean;
  *   onLoadMore?: () => void;
  *   onRetry?: () => void;
  *   onCommentChanged?: (comment: any | null, action: 'edit' | 'delete' | 'reply') => void;
@@ -43,6 +44,7 @@ export function ExchangesCommentList({
   unavailable = false,
   hasMore = false,
   canReply = false,
+  showContext = false,
   onLoadMore,
   onRetry,
   onCommentChanged,
@@ -158,6 +160,7 @@ export function ExchangesCommentList({
                 returnPath={returnPath}
                 accent={accent}
                 canReply={canReply}
+                showContext={showContext}
                 onChanged={onCommentChanged}
               />
             </li>

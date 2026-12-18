@@ -742,6 +742,7 @@ function decodeCommentCursor(raw) {
  * @param {{
  *   viewerUserId?: string | null;
  *   includeModeration?: boolean;
+ *   slug?: string | null;
  * }} [opts]
  */
 function mapCommentPublicJson(row, opts = {}) {
@@ -780,6 +781,7 @@ function mapCommentPublicJson(row, opts = {}) {
           : typeof row.replyCount === "number"
             ? row.replyCount
             : undefined,
+      contextTarget: mapCommentContextTarget(row, opts.slug || ""),
     };
   }
 
@@ -862,6 +864,7 @@ function mapCommentPublicJson(row, opts = {}) {
         : typeof row.replyCount === "number"
           ? row.replyCount
           : undefined,
+    contextTarget: mapCommentContextTarget(row, opts.slug || ""),
   };
 
   if (opts.includeModeration) {
@@ -1000,7 +1003,12 @@ async function listRootComments(prisma, opts) {
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
   const items = [...pinned, ...page]
-    .map((r) => mapCommentPublicJson(r, { viewerUserId: opts.viewerUserId }))
+    .map((r) =>
+      mapCommentPublicJson(r, {
+        viewerUserId: opts.viewerUserId,
+        slug: opts.slug || null,
+      }),
+    )
     .filter(Boolean);
 
   const last = page[page.length - 1];
@@ -1010,6 +1018,219 @@ async function listRootComments(prisma, opts) {
     nextCursor: hasMore && last ? encodeCommentCursor(last) : null,
     limit,
     variant,
+  };
+}
+
+/**
+ * Fil public « Tous les échanges » : racines des contextes accessibles, récents d’abord.
+ * L’épinglage reste appliqué dans chaque contexte dédié, pas dans ce fil mixte.
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{
+ *   event: any;
+ *   cursor?: string | null;
+ *   limit?: number;
+ *   viewerUserId?: string | null;
+ *   slug?: string | null;
+ * }} opts
+ */
+async function listAllPublicRootComments(prisma, opts) {
+  const event = opts.event;
+  const generalMode = resolveExchangesModeForContext(event, "EVENT");
+  const journalMode = resolveExchangesModeForContext(event, "ARTICLE");
+  const generalVisible = generalMode === "OPEN" || generalMode === "CLOSED";
+  const journalVisible = journalMode === "OPEN" || journalMode === "CLOSED";
+  if (!generalVisible && !journalVisible) {
+    return {
+      ok: false,
+      status: 404,
+      code: "EXCHANGES_OFF",
+      error: "Commentaires indisponibles.",
+    };
+  }
+
+  const limit = parsePageLimit(opts.limit, COMMENT_PAGE_DEFAULT, COMMENT_PAGE_MAX);
+  /** @type {any[]} */
+  const contextOr = [];
+  if (generalVisible) {
+    contextOr.push({ context: "EVENT", articleId: null, photoId: null });
+  }
+  if (journalVisible) {
+    contextOr.push({
+      context: "ARTICLE",
+      article: { status: "PUBLISHED" },
+    });
+    contextOr.push({
+      context: "PHOTO",
+      photoId: { not: null },
+    });
+  }
+
+  /** @type {any} */
+  const where = {
+    eventId: event.id,
+    parentId: null,
+    OR: contextOr,
+    AND: [
+      {
+        OR: [
+          { status: "PUBLISHED" },
+          {
+            status: "DELETED",
+            deletedBy: "AUTHOR",
+            replies: { some: { status: "PUBLISHED" } },
+          },
+        ],
+      },
+    ],
+  };
+  const cursor = decodeCommentCursor(opts.cursor);
+  if (cursor) {
+    where.AND.push({
+      OR: [
+        { createdAt: { lt: cursor.createdAt } },
+        { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+      ],
+    });
+  }
+
+  const rows = await prisma.eventComment.findMany({
+    where,
+    take: limit + 1,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    include: commentPublicInclude(),
+  });
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const items = page
+    .map((r) =>
+      mapCommentPublicJson(r, {
+        viewerUserId: opts.viewerUserId,
+        slug: opts.slug || null,
+      }),
+    )
+    .filter(Boolean);
+  const last = page[page.length - 1];
+  return {
+    ok: true,
+    items,
+    nextCursor: hasMore && last ? encodeCommentCursor(last) : null,
+    limit,
+    variant: "all",
+  };
+}
+
+/**
+ * Compteurs publics groupés. Aucun compteur persistant.
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{ event: any }} opts
+ */
+async function getPublicCommentCounts(prisma, opts) {
+  const event = opts.event;
+  const generalMode = resolveExchangesModeForContext(event, "EVENT");
+  const journalMode = resolveExchangesModeForContext(event, "ARTICLE");
+  const generalVisible = generalMode === "OPEN" || generalMode === "CLOSED";
+  const journalVisible = journalMode === "OPEN" || journalMode === "CLOSED";
+
+  const empty = {
+    ok: true,
+    totalVisible: 0,
+    generalOpen: generalMode === "OPEN",
+    journalOpen: journalMode === "OPEN",
+    anyOpen: generalMode === "OPEN" || journalMode === "OPEN",
+    anyAccessible: generalVisible || journalVisible,
+    articles: {},
+    photos: {},
+  };
+  if (!generalVisible && !journalVisible) return empty;
+
+  const rows = await prisma.eventComment.findMany({
+    where: { eventId: event.id },
+    select: {
+      id: true,
+      context: true,
+      articleId: true,
+      photoId: true,
+      parentId: true,
+      status: true,
+      deletedBy: true,
+      article: { select: { status: true, commentsClosed: true } },
+      photo: { select: { id: true, commentsClosed: true } },
+    },
+  });
+
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const publishedRepliesByParent = new Map();
+  for (const row of rows) {
+    if (row.parentId && row.status === "PUBLISHED") {
+      publishedRepliesByParent.set(
+        row.parentId,
+        (publishedRepliesByParent.get(row.parentId) || 0) + 1,
+      );
+    }
+  }
+
+  function contextAccessible(row) {
+    if (row.context === "EVENT") return generalVisible;
+    if (!journalVisible) return false;
+    if (row.context === "ARTICLE") return row.article?.status === "PUBLISHED";
+    if (row.context === "PHOTO") return Boolean(row.photo?.id);
+    return false;
+  }
+
+  function rootVisible(row) {
+    if (!row || row.parentId) return false;
+    if (!contextAccessible(row)) return false;
+    if (row.status === "PUBLISHED") return true;
+    return (
+      row.status === "DELETED" &&
+      row.deletedBy === "AUTHOR" &&
+      (publishedRepliesByParent.get(row.id) || 0) > 0
+    );
+  }
+
+  let totalVisible = 0;
+  /** @type {Record<string, { count: number; commentsClosed: boolean }>} */
+  const articles = {};
+  /** @type {Record<string, { count: number; commentsClosed: boolean }>} */
+  const photos = {};
+
+  for (const row of rows) {
+    if (!contextAccessible(row)) continue;
+    let visible = false;
+    if (!row.parentId) visible = rootVisible(row);
+    else {
+      const parent = byId.get(row.parentId);
+      visible = row.status === "PUBLISHED" && rootVisible(parent);
+    }
+    if (!visible) continue;
+    totalVisible += 1;
+    if (row.context === "ARTICLE" && row.articleId) {
+      const key = String(row.articleId);
+      if (!articles[key]) {
+        articles[key] = {
+          count: 0,
+          commentsClosed: Boolean(row.article?.commentsClosed),
+        };
+      }
+      articles[key].count += 1;
+    }
+    if (row.context === "PHOTO" && row.photoId) {
+      const key = String(row.photoId);
+      if (!photos[key]) {
+        photos[key] = {
+          count: 0,
+          commentsClosed: Boolean(row.photo?.commentsClosed),
+        };
+      }
+      photos[key].count += 1;
+    }
+  }
+
+  return {
+    ...empty,
+    totalVisible,
+    articles,
+    photos,
   };
 }
 
@@ -1035,7 +1256,46 @@ function commentPublicInclude() {
         },
       },
     },
+    article: {
+      select: { id: true, title: true, coverUrl: true, status: true },
+    },
+    photo: {
+      select: { id: true, caption: true, url: true },
+    },
   };
+}
+
+/**
+ * Cible publique d’un commentaire, sans donnée privée.
+ * @param {any} row
+ * @param {string} slug
+ */
+function mapCommentContextTarget(row, slug) {
+  const context = String(row?.context || "");
+  if (context === "ARTICLE" && row.article && row.article.status === "PUBLISHED") {
+    const id = String(row.article.id || row.articleId || "");
+    return {
+      kind: "ARTICLE",
+      title: typeof row.article.title === "string" ? row.article.title : null,
+      imageUrl: typeof row.article.coverUrl === "string" ? row.article.coverUrl : null,
+      href: slug && id ? `/e/${encodeURIComponent(slug)}/journal/${encodeURIComponent(id)}#commentaires` : null,
+    };
+  }
+  if (context === "PHOTO" && row.photo) {
+    const id = String(row.photo.id || row.photoId || "");
+    return {
+      kind: "PHOTO",
+      caption: typeof row.photo.caption === "string" ? row.photo.caption : null,
+      imageUrl: typeof row.photo.url === "string" ? row.photo.url : null,
+      href: slug && id
+        ? `/e/${encodeURIComponent(slug)}/journal?moment=${encodeURIComponent(id)}`
+        : null,
+    };
+  }
+  if (context === "EVENT") {
+    return { kind: "EVENT", href: slug ? `/e/${encodeURIComponent(slug)}/echanges` : null };
+  }
+  return null;
 }
 
 /** Include Prisma pour la file de modération orga (EE.4). */
@@ -2200,7 +2460,7 @@ function mapMiniSiteExchangesPublic(event) {
  */
 function withExchangesMiniSiteTab(tabs, exchanges) {
   const list = Array.isArray(tabs) ? tabs.slice() : [];
-  if (!exchanges || !exchanges.general) return list;
+  if (!exchanges || (!exchanges.general && !exchanges.journal)) return list;
   if (list.some((t) => t && t.id === "echanges")) return list;
   const tab = {
     id: "echanges",
@@ -2667,6 +2927,8 @@ module.exports = {
   mapCommentPublicJson,
   rootThreadWhere,
   listRootComments,
+  listAllPublicRootComments,
+  getPublicCommentCounts,
   listReplies,
   createComment,
   editComment,

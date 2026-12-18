@@ -479,6 +479,7 @@ function ArticleDetailView({
       article.id.trim() ? (
         <section
           aria-label="Commentaires"
+          id="commentaires"
           data-testid="article-exchanges-section"
           style={{
             marginTop: "2rem",

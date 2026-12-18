@@ -9,7 +9,9 @@ import { useExchangesComments } from "@/lib/useExchangesComments";
  * Discussion mutualisée EVENT | ARTICLE | PHOTO (lecture EE.2 + contribution EE.3).
  * @param {{
  *   slug: string;
- *   context: 'EVENT' | 'ARTICLE' | 'PHOTO';
+ *   context: 'EVENT' | 'ARTICLE' | 'PHOTO' | 'ALL';
+ *   allowCompose?: boolean;
+ *   showContext?: boolean;
  *   articleId?: string | null;
  *   photoId?: string | null;
  *   enabled?: boolean;
@@ -25,6 +27,8 @@ export function ExchangesDiscussion({
   context,
   articleId = null,
   photoId = null,
+  allowCompose = true,
+  showContext = false,
   enabled = true,
   accent = "#0f766e",
   limit = 20,
@@ -57,7 +61,7 @@ export function ExchangesDiscussion({
 
   if (!enabled || unavailable) return null;
 
-  const canContribute = !closed && !targetClosed;
+  const canContribute = allowCompose && !closed && !targetClosed;
 
   return (
     <div
@@ -67,7 +71,7 @@ export function ExchangesDiscussion({
       {canContribute ? (
         <ExchangesContributionPanel
           slug={slug}
-          context={context}
+          context={context === "ALL" ? "EVENT" : context}
           articleId={articleId}
           photoId={photoId}
           accent={accent}
@@ -99,6 +103,7 @@ export function ExchangesDiscussion({
         unavailable={unavailable}
         hasMore={hasMore}
         canReply={canContribute}
+        showContext={showContext}
         onLoadMore={loadMore}
         onRetry={retry}
         onCommentChanged={(comment, action) => {

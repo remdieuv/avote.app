@@ -22,7 +22,9 @@ import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import { ExchangesDiscussion } from "@/components/minisite/exchanges/ExchangesDiscussion";
 import { ExchangesDiscussionIcon } from "@/components/minisite/exchanges/ExchangesDiscussionIcon";
-import { isJournalCommentsVisible } from "@/lib/exchangesCapabilities";
+import { isJournalCommentsVisible, resolveExchangesCapabilities } from "@/lib/exchangesCapabilities";
+import { fetchExchangesCommentCounts } from "@/lib/exchangesApi";
+import { exchangesCountLabel } from "@/lib/exchangesCountLabel";
 
 /**
  * Fil Journal public (Lot 3) — actualités manuelles + auto fiables.
@@ -38,6 +40,14 @@ export function MiniSiteJournal({ slug, landingPayload }) {
       : null,
   );
   const journalCommentsEnabled = isJournalCommentsVisible(landingPayload);
+  const journalCommentsOpen =
+    resolveExchangesCapabilities(landingPayload).journal?.status === "open";
+  const [focusMomentId, setFocusMomentId] = useState("");
+  const [commentCounts, setCommentCounts] = useState(
+    /** @type {{ articles?: Record<string, { count?: number; commentsClosed?: boolean }>; photos?: Record<string, { count?: number; commentsClosed?: boolean }> } | null} */ (
+      null
+    ),
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [data, setData] = useState(
@@ -90,6 +100,34 @@ export function MiniSiteJournal({ slug, landingPayload }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("moment") || "";
+    setFocusMomentId(id);
+  }, []);
+
+  useEffect(() => {
+    if (!journalCommentsEnabled || !slug) {
+      setCommentCounts(null);
+      return undefined;
+    }
+    let cancelled = false;
+    const ac = new AbortController();
+    (async () => {
+      try {
+        const { res, body } = await fetchExchangesCommentCounts(slug, {
+          signal: ac.signal,
+        });
+        if (!cancelled && res.ok) setCommentCounts(body);
+      } catch {
+        if (!cancelled) setCommentCounts(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      ac.abort();
+    };
+  }, [journalCommentsEnabled, slug]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -285,6 +323,9 @@ export function MiniSiteJournal({ slug, landingPayload }) {
                 accent={accent}
                 slug={slug}
                 journalCommentsEnabled={journalCommentsEnabled}
+                journalCommentsOpen={journalCommentsOpen}
+                commentCounts={commentCounts}
+                focusMomentId={focusMomentId}
               />
             </li>
           ))}
@@ -377,6 +418,9 @@ function JournalItemCard({
   slug,
   compact = false,
   journalCommentsEnabled = false,
+  journalCommentsOpen = false,
+  commentCounts = null,
+  focusMomentId = "",
 }) {
   const type = String(item?.type || "");
   const at =
@@ -542,6 +586,14 @@ function JournalItemCard({
         compact={compact}
         dateFallback={at}
         journalCommentsEnabled={journalCommentsEnabled}
+        journalCommentsOpen={journalCommentsOpen}
+        commentCount={
+          commentCounts?.photos?.[String(item.photo.id || "")] || null
+        }
+        initiallyOpen={
+          Boolean(focusMomentId) &&
+          String(item.photo.id || "") === String(focusMomentId)
+        }
       />
     );
   }
@@ -693,6 +745,21 @@ function JournalItemCard({
                   accent={accent}
                   size="compact"
                   label="Partager"
+                />
+              ) : null}
+              {journalCommentsEnabled && !compact && sharePath && commentCounts ? (
+                <JournalCommentButton
+                  href={`${sharePath}#commentaires`}
+                  accent={accent}
+                  count={
+                    commentCounts?.articles?.[String(item.article.id || "")]
+                      ?.count || 0
+                  }
+                  open={
+                    journalCommentsOpen &&
+                    commentCounts?.articles?.[String(item.article.id || "")]
+                      ?.commentsClosed !== true
+                  }
                 />
               ) : null}
             </div>
@@ -851,8 +918,14 @@ function JournalMomentCard({
   compact = false,
   dateFallback = "",
   journalCommentsEnabled = false,
+  journalCommentsOpen = false,
+  commentCount = null,
+  initiallyOpen = false,
 }) {
-  const [discussionOpen, setDiscussionOpen] = useState(false);
+  const [discussionOpen, setDiscussionOpen] = useState(initiallyOpen);
+  useEffect(() => {
+    if (initiallyOpen) setDiscussionOpen(true);
+  }, [initiallyOpen]);
   const image =
     typeof photo.url === "string"
       ? resolveApiAssetUrlNullable(photo.url.trim())
@@ -868,7 +941,14 @@ function JournalMomentCard({
       ? formatJournalDate(photo.createdAt)
       : dateFallback;
   const photoId = typeof photo.id === "string" ? photo.id.trim() : "";
-  const canDiscuss = journalCommentsEnabled && !compact && Boolean(photoId);
+  const momentCount = Number(commentCount?.count) || 0;
+  const momentOpen =
+    journalCommentsOpen && commentCount?.commentsClosed !== true;
+  const canDiscuss =
+    journalCommentsEnabled &&
+    !compact &&
+    Boolean(photoId) &&
+    (momentOpen || momentCount > 0);
 
   return (
     <article
@@ -967,7 +1047,14 @@ function JournalMomentCard({
                     cursor: "pointer",
                   }}
                 >
-                  Voir la discussion
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                    <ExchangesDiscussionIcon size={15} />
+                    {exchangesCountLabel(commentCount?.count || 0, {
+                      open:
+                        journalCommentsOpen && commentCount?.commentsClosed !== true,
+                      emptyLabel: "Commenter",
+                    }) || "Voir la discussion"}
+                  </span>
                 </button>
               ) : (
                 <div data-testid="journal-moment-discussion">
@@ -1029,6 +1116,32 @@ function JournalMomentCard({
         </div>
       </div>
     </article>
+  );
+}
+
+function JournalCommentButton({ href, accent, count, open }) {
+  const label = exchangesCountLabel(count, {
+    open,
+    emptyLabel: "Commenter",
+  });
+  if (!label) return null;
+  return (
+    <Link
+      href={href}
+      data-testid="journal-article-comments-link"
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "0.35rem",
+        fontSize: "0.86rem",
+        fontWeight: 700,
+        color: accent,
+        textDecoration: "none",
+      }}
+    >
+      <ExchangesDiscussionIcon size={15} />
+      {label}
+    </Link>
   );
 }
 

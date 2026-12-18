@@ -14,6 +14,7 @@ const require = createRequire(import.meta.url);
 const {
   mapMiniSiteExchangesPublic,
   withExchangesMiniSiteTab,
+  getPublicCommentCounts,
 } = require("../lib/eventComments.js");
 const { miniSiteApiFields } = require("../lib/miniSite.js");
 
@@ -114,7 +115,125 @@ await test("onglet Échanges après Journal / avant À propos", () => {
     journal: { status: "open" },
     homeLatest: false,
   });
-  assert.ok(!generalOff.some((t) => t.id === "echanges"));
+  assert.ok(generalOff.some((t) => t.id === "echanges"));
+});
+
+await test("EE.6.3 — fil ALL, compteurs publics et routes", () => {
+  const lib = readFileSync(join(root, "lib/eventComments.js"), "utf8");
+  const routes = readFileSync(join(root, "lib/eventCommentsRoutes.js"), "utf8");
+  assert.match(lib, /listAllPublicRootComments/);
+  assert.match(lib, /getPublicCommentCounts/);
+  assert.match(lib, /status: "PUBLISHED"/);
+  assert.match(routes, /comments\/counts/);
+  assert.match(routes, /context === "ALL"/);
+  assert.match(lib, /Pas de Socket\.IO/);
+});
+
+await test("EE.6.3 — compteurs publics excluent le non visible", async () => {
+  const prisma = {
+    eventComment: {
+      findMany: async () => [
+        {
+          id: "r1",
+          context: "EVENT",
+          articleId: null,
+          photoId: null,
+          parentId: null,
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: null,
+          photo: null,
+        },
+        {
+          id: "p1",
+          context: "EVENT",
+          articleId: null,
+          photoId: null,
+          parentId: null,
+          status: "PENDING",
+          deletedBy: null,
+          article: null,
+          photo: null,
+        },
+        {
+          id: "a1",
+          context: "ARTICLE",
+          articleId: "art-public",
+          photoId: null,
+          parentId: null,
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: { status: "PUBLISHED", commentsClosed: false },
+          photo: null,
+        },
+        {
+          id: "a2",
+          context: "ARTICLE",
+          articleId: "art-draft",
+          photoId: null,
+          parentId: null,
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: { status: "DRAFT", commentsClosed: false },
+          photo: null,
+        },
+        {
+          id: "rep-ok",
+          context: "ARTICLE",
+          articleId: "art-public",
+          photoId: null,
+          parentId: "a1",
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: { status: "PUBLISHED", commentsClosed: false },
+          photo: null,
+        },
+        {
+          id: "rep-hidden-parent",
+          context: "EVENT",
+          articleId: null,
+          photoId: null,
+          parentId: "hidden-root",
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: null,
+          photo: null,
+        },
+        {
+          id: "hidden-root",
+          context: "EVENT",
+          articleId: null,
+          photoId: null,
+          parentId: null,
+          status: "HIDDEN",
+          deletedBy: null,
+          article: null,
+          photo: null,
+        },
+      ],
+    },
+  };
+  const counts = await getPublicCommentCounts(prisma, {
+    event: {
+      id: "evt",
+      exchangesGeneralMode: "OPEN",
+      exchangesJournalMode: "OPEN",
+    },
+  });
+  assert.equal(counts.totalVisible, 3);
+  assert.equal(counts.articles["art-public"].count, 2);
+  assert.equal(counts.articles["art-draft"], undefined);
+
+  const journalOff = await getPublicCommentCounts(prisma, {
+    event: {
+      id: "evt",
+      exchangesGeneralMode: "CLOSED",
+      exchangesJournalMode: "OFF",
+    },
+  });
+  assert.equal(journalOff.totalVisible, 1);
+  assert.equal(journalOff.anyOpen, false);
+  assert.equal(journalOff.articles["art-public"], undefined);
 });
 
 await test("landing branche mapMiniSiteExchangesPublic + withExchangesMiniSiteTab", () => {
