@@ -6,6 +6,7 @@ import {
   fetchContributionRules,
   fetchPublicIdentity,
 } from "@/lib/exchangesApi";
+import { readOwnerPublicIdentity } from "@/lib/publicIdentity";
 
 /**
  * Prérequis contributeur (réévalués au besoin). Source de vérité : serveur.
@@ -58,23 +59,16 @@ export function useExchangesContributor({ enabled = true } = {}) {
       if (reqId !== reqIdRef.current) return;
 
       if (identityRes.res.ok) {
-        const idBody = identityRes.body || {};
-        setEmailVerified(Boolean(idBody.emailVerified));
-        setPublicDisplayName(
-          typeof idBody.publicDisplayName === "string" &&
-            idBody.publicDisplayName.trim()
-            ? idBody.publicDisplayName.trim()
-            : null,
-        );
-        setPublicAvatarInitials(
-          typeof idBody.publicAvatarInitials === "string"
-            ? idBody.publicAvatarInitials
-            : null,
-        );
+        const identity = readOwnerPublicIdentity(identityRes.body);
+        setEmailVerified(identity.emailVerified === true);
+        setPublicDisplayName(identity.publicDisplayName);
+        setPublicAvatarInitials(identity.publicAvatarInitials);
       } else if (identityRes.res.status === 401) {
         setEmailVerified(false);
         setPublicDisplayName(null);
         setPublicAvatarInitials(null);
+      } else {
+        setError("Impossible de charger votre nom public. Réessayez.");
       }
 
       if (rulesRes.res.ok) {

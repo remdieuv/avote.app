@@ -17,6 +17,7 @@ import {
   EXCHANGES_DRAFT_TTL_MS,
 } from "../lib/exchangesDraft.js";
 import { exchangesErrorMessage } from "../lib/exchangesErrors.js";
+import { readOwnerPublicIdentity } from "../lib/publicIdentity.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -112,6 +113,7 @@ const api = read("lib/exchangesApi.js");
 const compose = read("components/minisite/exchanges/ExchangesComposeForm.jsx");
 const gate = read("components/minisite/exchanges/ExchangesIdentityGate.jsx");
 const panel = read("components/minisite/exchanges/ExchangesContributionPanel.jsx");
+const contributor = read("lib/useExchangesContributor.js");
 const actions = read("components/minisite/exchanges/ExchangesCommentActions.jsx");
 const discussion = read("components/minisite/exchanges/ExchangesDiscussion.jsx");
 const item = read("components/minisite/exchanges/ExchangesCommentItem.jsx");
@@ -169,6 +171,57 @@ test("pas de second système auth / ParticipantAccount / asOfficial true", () =>
   assert.doesNotMatch(panel + gate + actions, /ParticipantAccount/);
   assert.doesNotMatch(api, /asOfficial:\s*true/);
   assert.doesNotMatch(discussion + item + actions, /voterSessionId/);
+});
+
+test("EE.6.1 — GET identité lit identity.publicDisplayName (réponse imbriquée)", () => {
+  const nested = {
+    identity: {
+      publicDisplayName: "Rémi",
+      publicAvatarInitials: "RÉ",
+      hasPublicIdentity: true,
+    },
+    emailVerified: true,
+  };
+  // Anomalie : lire la racine ignore le nom réellement enregistré.
+  assert.equal(nested.publicDisplayName, undefined);
+  const parsed = readOwnerPublicIdentity(nested);
+  assert.equal(parsed.publicDisplayName, "Rémi");
+  assert.equal(parsed.publicAvatarInitials, "RÉ");
+  assert.equal(parsed.hasPublicIdentity, true);
+  assert.equal(parsed.emailVerified, true);
+
+  const patch = {
+    ok: true,
+    unchanged: false,
+    identity: { publicDisplayName: "Rémi", publicAvatarInitials: "RÉ" },
+  };
+  assert.equal(readOwnerPublicIdentity(patch).publicDisplayName, "Rémi");
+
+  const empty = readOwnerPublicIdentity({
+    identity: { publicDisplayName: null, publicAvatarInitials: null },
+    emailVerified: true,
+  });
+  assert.equal(empty.publicDisplayName, null);
+  assert.equal(empty.emailVerified, true);
+});
+
+test("EE.6.1 — parcours nom public : hook, confirmation PATCH, gate non démonté", () => {
+  assert.match(contributor, /readOwnerPublicIdentity/);
+  assert.doesNotMatch(contributor, /idBody\.publicDisplayName/);
+  assert.match(gate, /readOwnerPublicIdentity/);
+  assert.match(gate, /votre saisie est conservée/);
+  assert.doesNotMatch(gate, /setPseudo\(\s*["']{2}\s*\)/);
+  assert.match(panel, /gateStep/);
+  assert.match(
+    panel,
+    /contributor\.missingStep === "loading" \? null : contributor\.missingStep/,
+  );
+  assert.doesNotMatch(
+    panel,
+    /showGate[\s\S]{0,180}missing !== "loading"/,
+  );
+  assert.match(discussion, /ExchangesContributionPanel/);
+  assert.match(discussion, /context/);
 });
 
 test("EE.6 — capacities côté payload (pas d’env FE / pas de verrou)", () => {

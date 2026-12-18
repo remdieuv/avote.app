@@ -75,6 +75,19 @@ test("EE.6 — plus de verrou global ; modes OFF par défaut", () => {
   assert.match(schema, /exchangesGeneralMode\s+EventExchangesMode\s+@default\(OFF\)/);
 });
 
+test("EE.6.1 — GET /me/public-identity imbrique identity", () => {
+  const serverSrc = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const start = serverSrc.indexOf('app.get("/me/public-identity"');
+  assert.ok(start > 0);
+  const chunk = serverSrc.slice(start, start + 900);
+  assert.match(chunk, /identity:\s*mapPublicIdentityOwnerJson\(user\)/);
+  assert.match(chunk, /emailVerified:\s*Boolean\(user\.emailVerifiedAt\)/);
+  const patchStart = serverSrc.indexOf('app.patch("/me/public-identity"');
+  assert.ok(patchStart > 0);
+  const patchChunk = serverSrc.slice(patchStart, patchStart + 900);
+  assert.match(patchChunk, /identity:\s*result\.identity/);
+});
+
 test("routes participant write présentes", () => {
   assert.match(routesSrc, /\/events\/slug\/:slug\/comments/);
   assert.match(routesSrc, /\/comments\/:commentId\/replies/);
