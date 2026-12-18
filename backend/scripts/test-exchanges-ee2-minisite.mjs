@@ -292,13 +292,13 @@ await test("EE.6.3 — compteurs publics excluent le non visible", async () => {
       },
     },
     eventArticle: {
-      findMany: async ({ where }) =>
-        (where.id?.in || []).includes("art-public")
-          ? [{ id: "art-public", commentsClosed: false }]
-          : [],
+      findMany: async () => [
+        { id: "art-public", commentsClosed: false },
+        { id: "art-closed-empty", commentsClosed: true },
+      ],
     },
     eventLandingPhoto: {
-      findMany: async () => [],
+      findMany: async () => [{ id: "moment-closed-empty", commentsClosed: true }],
     },
   };
   const counts = await getPublicCommentCounts(prisma, {
@@ -311,6 +311,10 @@ await test("EE.6.3 — compteurs publics excluent le non visible", async () => {
   assert.equal(counts.totalVisible, 4);
   assert.equal(counts.articles["art-public"].count, 2);
   assert.equal(counts.articles["art-draft"], undefined);
+  assert.equal(counts.articles["art-closed-empty"].count, 0);
+  assert.equal(counts.articles["art-closed-empty"].commentsClosed, true);
+  assert.equal(counts.photos["moment-closed-empty"].count, 0);
+  assert.equal(counts.photos["moment-closed-empty"].commentsClosed, true);
 
   const journalOff = await getPublicCommentCounts(prisma, {
     event: {

@@ -17,6 +17,7 @@ import {
   isJournalCommentsVisible,
   isHomeLatestExchangesVisible,
 } from "../lib/exchangesCapabilities.js";
+import { exchangesCountLabel } from "../lib/exchangesCountLabel.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -131,6 +132,10 @@ test("EE.6.3 — filtres, compteurs et navigation", () => {
   assert.match(article, /id="commentaires"/);
   assert.match(home, /MiniSiteExchangesBannerButton/);
   assert.doesNotMatch(journal, /setInterval\([^)]*comments\/counts/);
+  assert.equal(exchangesCountLabel(0, { open: true, emptyLabel: "Commenter" }), "Commenter");
+  assert.equal(exchangesCountLabel(1, { open: true, emptyLabel: "Commenter" }), "1 commentaire");
+  assert.equal(exchangesCountLabel(4, { open: false, emptyLabel: "Commenter" }), "4 commentaires");
+  assert.equal(exchangesCountLabel(0, { open: false, emptyLabel: "Commenter" }), null);
 });
 
 test("EE.6.2 — cadre et icône de discussion sur les surfaces", () => {

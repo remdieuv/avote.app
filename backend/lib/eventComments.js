@@ -1220,18 +1220,18 @@ async function getPublicCommentCounts(prisma, opts) {
     }
   }
 
-  const articleIds = Object.keys(articleCounts);
-  const photoIds = Object.keys(photoCounts);
+  // Les états individuels sont lus même sans commentaire visible,
+  // sinon une discussion fermée absente de l’agrégation paraîtrait ouverte.
   const [articleFlags, photoFlags] = await Promise.all([
-    articleIds.length
+    journalVisible
       ? prisma.eventArticle.findMany({
-          where: { eventId: event.id, id: { in: articleIds } },
+          where: { eventId: event.id, status: "PUBLISHED" },
           select: { id: true, commentsClosed: true },
         })
       : Promise.resolve([]),
-    photoIds.length
+    journalVisible
       ? prisma.eventLandingPhoto.findMany({
-          where: { eventId: event.id, id: { in: photoIds } },
+          where: { eventId: event.id },
           select: { id: true, commentsClosed: true },
         })
       : Promise.resolve([]),
@@ -1239,20 +1239,20 @@ async function getPublicCommentCounts(prisma, opts) {
 
   /** @type {Record<string, { count: number; commentsClosed: boolean }>} */
   const articles = {};
-  for (const id of articleIds) {
-    const flag = articleFlags.find((row) => row.id === id);
+  for (const row of articleFlags) {
+    const id = String(row.id);
     articles[id] = {
-      count: articleCounts[id],
-      commentsClosed: Boolean(flag?.commentsClosed),
+      count: articleCounts[id] || 0,
+      commentsClosed: Boolean(row.commentsClosed),
     };
   }
   /** @type {Record<string, { count: number; commentsClosed: boolean }>} */
   const photos = {};
-  for (const id of photoIds) {
-    const flag = photoFlags.find((row) => row.id === id);
+  for (const row of photoFlags) {
+    const id = String(row.id);
     photos[id] = {
-      count: photoCounts[id],
-      commentsClosed: Boolean(flag?.commentsClosed),
+      count: photoCounts[id] || 0,
+      commentsClosed: Boolean(row.commentsClosed),
     };
   }
 
