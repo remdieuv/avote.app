@@ -285,6 +285,7 @@ model User {
   eventFavorites    EventFavorite[]
   organizerFollows  OrganizerFollow[]
   eventGuestAccesses EventGuestAccess[]
+  eventParticipations EventParticipation[]
   passwordResetTokens PasswordResetToken[]
   authSessions        AuthSession[]
   emailActionTokens   EmailActionToken[]
@@ -634,6 +635,7 @@ model Event {
   @@index([exchangesAdminRestrictedAt])
 
   favorites EventFavorite[]
+  participations EventParticipation[]
 }
 
 /**
@@ -1052,6 +1054,23 @@ model PollOption {
 
   poll  Poll   @relation(fields: [pollId], references: [id], onDelete: Cascade)
   votes Vote[]
+}
+
+/**
+ * V1B Lot 2 — fait d’avoir participé (compte connecté → événement).
+ * Aucun voterSessionId, aucun choix de vote, aucun rattachement rétroactif.
+ */
+model EventParticipation {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId        String
+  event          Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participatedAt DateTime @default(now())
+
+  @@unique([userId, eventId])
+  @@index([userId, participatedAt])
+  @@index([eventId])
 }
 
 model Vote {

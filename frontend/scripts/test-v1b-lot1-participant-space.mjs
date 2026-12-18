@@ -62,23 +62,28 @@ test("nav organisateur inchangée", () => {
   assert.ok(ACCOUNT_HEADER_MENU_ITEMS.some((i) => i.label === "Mon espace personnel"));
 });
 
-test("nav participant Lot 1 sans liens Lots 2/3", () => {
+test("nav participant Lot 1 sans liens Lot 3", () => {
   assert.deepEqual(
     siteNavItems(true, "PARTICIPANT").map((i) => i.label),
-    ["Les événements", "Mes favoris"],
+    [
+      "Les événements",
+      "Mes favoris",
+      "Mes participations",
+      "Mes invitations",
+    ],
   );
   const labels = PARTICIPANT_NAV_ITEMS.map((i) => i.label);
   assert.deepEqual(labels, [
     "Vue d’ensemble",
     "Mes favoris",
+    "Mes participations",
+    "Mes invitations",
     "Organisateurs suivis",
     "Mes informations",
     "Connexion et sécurité",
     "Mes données personnelles",
     "Aide et assistance",
   ]);
-  assert.ok(!labels.includes("Mes participations"));
-  assert.ok(!labels.includes("Mes invitations"));
   assert.ok(!labels.includes("Mes contributions"));
   assert.ok(!labels.includes("Mes résultats"));
   const menu = PARTICIPANT_HEADER_MENU_ITEMS.map((i) => i.label);
@@ -126,7 +131,7 @@ test("pages et shell réutilisent les composants existants", () => {
   assert.match(overview, /\/me\/following/);
   assert.match(overview, /DiscoverEventCard/);
   assert.match(overview, /Créer un événement/);
-  assert.doesNotMatch(overview, /Mes participations|Mes invitations|Mes contributions/);
+  assert.doesNotMatch(overview, /Mes contributions/);
   assert.match(fav, /DiscoverEventCard/);
   assert.match(fav, /\/me\/favorites/);
   assert.match(fav, /method: "DELETE"/);

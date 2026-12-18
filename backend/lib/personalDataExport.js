@@ -28,6 +28,8 @@ function iso(d) {
  *   activations: Array<Record<string, unknown>>;
  *   favorites: Array<Record<string, unknown>>;
  *   following: Array<Record<string, unknown>>;
+ *   participations?: Array<Record<string, unknown>>;
+ *   invitations?: Array<Record<string, unknown>>;
  *   consents: Array<Record<string, unknown>>;
  *   exportedAt?: string;
  * }} data
@@ -190,6 +192,28 @@ function buildPersonalDataPayload(data) {
           }
         : null,
     })),
+    participations: (data.participations || []).map((p) => ({
+      eventId: p.eventId,
+      participatedAt: iso(/** @type {any} */ (p.participatedAt)),
+      event: p.event
+        ? {
+            id: p.event.id,
+            title: p.event.title,
+            slug: p.event.slug,
+          }
+        : null,
+    })),
+    invitations: (data.invitations || []).map((inv) => ({
+      eventId: inv.eventId,
+      grantedAt: iso(/** @type {any} */ (inv.grantedAt)),
+      event: inv.event
+        ? {
+            id: inv.event.id,
+            title: inv.event.title,
+            slug: inv.event.slug,
+          }
+        : null,
+    })),
     organisateursSuivis: (data.following || []).map((f) => ({
       organizerProfileId: f.organizerProfileId,
       createdAt: iso(/** @type {any} */ (f.createdAt)),
@@ -252,6 +276,8 @@ async function buildPersonalDataZipBuffer(payload) {
     "- historique-activations.json",
     "- favoris.json",
     "- organisateurs-suivis.json",
+    "- participations.json",
+    "- invitations.json",
     "- commentaires.json (EE.1 — vos contributions)",
     "- echanges-moderation.json (EE.5 — signalements, décisions, recours, blocages vous concernant)",
     "- consentements.json",
@@ -290,6 +316,14 @@ async function buildPersonalDataZipBuffer(payload) {
     JSON.stringify(payload.organisateursSuivis, null, 2),
   );
   zip.file(
+    "participations.json",
+    JSON.stringify(payload.participations || [], null, 2),
+  );
+  zip.file(
+    "invitations.json",
+    JSON.stringify(payload.invitations || [], null, 2),
+  );
+  zip.file(
     "commentaires.json",
     JSON.stringify(payload.commentaires || [], null, 2),
   );
@@ -324,6 +358,8 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
     favorites,
     following,
     comments,
+    participations,
+    invitations,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -464,6 +500,24 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
         deletedAt: true,
       },
     }),
+    prisma.eventParticipation
+      .findMany({
+        where: { userId },
+        orderBy: { participatedAt: "desc" },
+        include: {
+          event: { select: { id: true, title: true, slug: true } },
+        },
+      })
+      .catch(() => []),
+    prisma.eventGuestAccess
+      .findMany({
+        where: { userId },
+        orderBy: { grantedAt: "desc" },
+        include: {
+          event: { select: { id: true, title: true, slug: true } },
+        },
+      })
+      .catch(() => []),
   ]);
 
   if (!user) {
@@ -497,6 +551,8 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
     favorites,
     following,
     comments,
+    participations,
+    invitations,
     exchangesModeration,
     consents: listAccountConsents(),
   });

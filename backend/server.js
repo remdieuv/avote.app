@@ -198,6 +198,10 @@ const {
   mapFollowingOrganizerCard,
 } = require("./lib/favoritesFollows");
 const {
+  recordAccountEventParticipation,
+  mapParticipationEventCard,
+} = require("./lib/eventParticipations");
+const {
   mapSitemapEventEntries,
   sitemapEventsWhere,
 } = require("./lib/seoSitemap");
@@ -5800,6 +5804,65 @@ app.get("/me/following", requireAuth, async (req, res) => {
     return res.json({
       following,
       profileIds: following.map((f) => f.organizerProfileId),
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * V1B Lot 2 — participations du compte connecté.
+ * Aucun voterSessionId ni choix de vote n’est exposé.
+ */
+app.get("/me/participations", requireAuth, async (req, res) => {
+  try {
+    const rows = await prisma.eventParticipation.findMany({
+      where: { userId: req.userId },
+      orderBy: { participatedAt: "desc" },
+      take: 100,
+      include: {
+        event: {
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            startsAt: true,
+            liveState: true,
+            isLiveConsumed: true,
+            landingEnabled: true,
+            landingCoverUrl: true,
+            miniSiteTabResults: true,
+            organizerProfile: {
+              select: {
+                slug: true,
+                displayName: true,
+                isPublic: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    const participations = [];
+    for (const row of rows) {
+      const card = mapParticipationEventCard(
+        {
+          ...row.event,
+          landingCoverUrl: absolutizeStoredAssetUrl(row.event?.landingCoverUrl),
+        },
+        absolutizeStoredAssetUrl,
+      );
+      if (!card) continue;
+      participations.push({
+        eventId: row.eventId,
+        participatedAt: row.participatedAt.toISOString(),
+        event: card,
+      });
+    }
+    return res.json({
+      participations,
+      eventIds: participations.map((p) => p.eventId),
     });
   } catch (e) {
     console.error(e);
@@ -14802,6 +14865,17 @@ app.post(
     });
 
     if (result.ok) {
+      // Historique compte : fait de participation uniquement, après vote accepté.
+      // Ne pas écrire userId sur Vote ; un échec d’historique ne refuse pas le vote.
+      if (req.userId && pollEvt?.eventId) {
+        void recordAccountEventParticipation(
+          prisma,
+          req.userId,
+          pollEvt.eventId,
+        ).catch((err) => {
+          console.error("recordAccountEventParticipation", err);
+        });
+      }
       const poll = await loadPollFull(pollId);
       res.json(pollToJson(poll));
       // Fan-out room coalescé ; réponse HTTP déjà à jour pour le votant.
