@@ -18,6 +18,7 @@
     "test:poll-description-gq1": "node scripts/test-poll-description-gq1.mjs",
     "test:poll-description-gq1-http-sim": "node scripts/test-poll-description-gq1-http-sim.mjs",
     "test:poll-description-gq11": "node scripts/test-poll-description-gq11-persistence.mjs",
+    "test:gq201-forms-type-mapping": "node scripts/test-gq201-forms-type-mapping.mjs",
     "test:replace-poll-options": "node scripts/test-replace-poll-options.mjs",
     "test:patch-poll-options-http": "node scripts/test-patch-poll-options-http.mjs",
     "test:playlist-poll-guards": "node scripts/test-playlist-poll-guards.mjs",
