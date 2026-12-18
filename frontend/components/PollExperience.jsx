@@ -29,7 +29,7 @@ import {
   optionsNotationOrdonnees,
 } from "@/lib/notationPoll";
 import { resolveApiAssetUrlNullable } from "@/lib/assetUrl";
-import { API_URL, SOCKET_URL } from "@/lib/config";
+import { API_URL, SOCKET_URL, apiBaseBrowser } from "@/lib/config";
 import {
   LIVE_UX_BODY_POLL_NO_POLL_SLUG,
   LIVE_UX_BODY_POLL_WAITING,
@@ -1741,7 +1741,7 @@ export function PollExperience({
           ? resolveRehearsalTokenForSlug(rehSlug, window.location.search)
           : null;
       const res = await fetch(
-        `${API_POLLS}/${pollId}/vote`,
+        `${apiBaseBrowser()}/polls/${pollId}/vote`,
         participantFetchInit(reh, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
