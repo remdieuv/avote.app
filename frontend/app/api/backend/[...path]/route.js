@@ -16,6 +16,9 @@ export const BACKEND_PROXY_FORWARD_HEADERS = [
   "user-agent",
   // Jeton répétition PUBLIC+TEST (Join / mini-site via proxy same-origin).
   "x-avote-reh",
+  // Identification IP derrière le proxy (rate-limit vote / auth, trust proxy).
+  "x-forwarded-for",
+  "x-real-ip",
 ];
 
 function backendOrigin() {
