@@ -235,13 +235,26 @@ function registerEventCommentRoutes(app, deps) {
           });
         }
         const context = String(req.query.context || "EVENT").toUpperCase();
-        if (context === "ALL") {
+        const articleIdQuery =
+          typeof req.query.articleId === "string" ? req.query.articleId.trim() : "";
+        const photoIdQuery =
+          typeof req.query.photoId === "string" ? req.query.photoId.trim() : "";
+        const aggregatedCategory =
+          context === "ALL"
+            ? "ALL"
+            : context === "ARTICLE" && !articleIdQuery
+              ? "ARTICLE"
+              : context === "PHOTO" && !photoIdQuery
+                ? "PHOTO"
+                : null;
+        if (aggregatedCategory) {
           const listed = await listAllPublicRootComments(prisma, {
             event: loaded.event,
             cursor: typeof req.query.cursor === "string" ? req.query.cursor : null,
             limit: req.query.limit,
             viewerUserId: loaded.access.userId || null,
             slug,
+            category: aggregatedCategory,
           });
           if (!listed.ok) {
             return res.status(listed.status || 400).json({
@@ -252,7 +265,7 @@ function registerEventCommentRoutes(app, deps) {
           return res.json({
             ...listed,
             settings: mapExchangesSettingsPublic(loaded.event),
-            context: "ALL",
+            context: aggregatedCategory,
             articleId: null,
             photoId: null,
             targetCommentsClosed: false,
@@ -261,10 +274,8 @@ function registerEventCommentRoutes(app, deps) {
         const target = await resolveCommentTarget(prisma, {
           event: loaded.event,
           context,
-          articleId:
-            typeof req.query.articleId === "string" ? req.query.articleId : null,
-          photoId:
-            typeof req.query.photoId === "string" ? req.query.photoId : null,
+          articleId: articleIdQuery || null,
+          photoId: photoIdQuery || null,
           forPublicRead: true,
         });
         if (!target.ok) {

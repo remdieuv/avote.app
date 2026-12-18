@@ -103,16 +103,19 @@ export function useExchangesComments({
             ? body.nextCursor
             : null,
         );
-        const mode =
-          context === "ALL"
-            ? ""
-            : body?.settings &&
-                typeof body.settings === "object" &&
-                context === "EVENT"
-              ? String(body.settings.exchangesGeneralMode || "")
-              : body?.settings && typeof body.settings === "object"
-                ? String(body.settings.exchangesJournalMode || "")
-                : "";
+        const aggregated =
+          context === "ALL" ||
+          (context === "ARTICLE" && !articleId) ||
+          (context === "PHOTO" && !photoId);
+        const mode = aggregated
+          ? ""
+          : body?.settings &&
+              typeof body.settings === "object" &&
+              context === "EVENT"
+            ? String(body.settings.exchangesGeneralMode || "")
+            : body?.settings && typeof body.settings === "object"
+              ? String(body.settings.exchangesJournalMode || "")
+              : "";
         setClosed(mode.toUpperCase() === "CLOSED");
         setTargetClosed(body?.targetCommentsClosed === true);
         setError(null);

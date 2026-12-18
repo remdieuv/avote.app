@@ -15,6 +15,8 @@ const {
   mapMiniSiteExchangesPublic,
   withExchangesMiniSiteTab,
   getPublicCommentCounts,
+  listAllPublicRootComments,
+  resolveCommentTarget,
 } = require("../lib/eventComments.js");
 const { miniSiteApiFields } = require("../lib/miniSite.js");
 
@@ -126,6 +128,10 @@ await test("EE.6.3 — fil ALL, compteurs publics et routes", () => {
   assert.match(lib, /status: "PUBLISHED"/);
   assert.match(routes, /comments\/counts/);
   assert.match(routes, /context === "ALL"/);
+  assert.match(routes, /context === "ARTICLE" && !articleIdQuery/);
+  assert.match(routes, /context === "PHOTO" && !photoIdQuery/);
+  assert.match(routes, /forPublicRead: true/);
+  assert.match(routes, /ARTICLE_REQUIRED|resolveCommentTarget/);
   assert.match(lib, /Pas de Socket\.IO/);
   assert.match(lib, /eventComment\.groupBy/);
   assert.doesNotMatch(
@@ -326,6 +332,62 @@ await test("EE.6.3 — compteurs publics excluent le non visible", async () => {
   assert.equal(journalOff.totalVisible, 2);
   assert.equal(journalOff.anyOpen, false);
   assert.equal(journalOff.articles["art-public"], undefined);
+});
+
+await test("EE.6.3.1 — filtres agrégés sans identifiant, discussion individuelle inchangée", async () => {
+  /** @type {any[]} */
+  const seen = [];
+  const prisma = {
+    eventComment: {
+      findMany: async ({ where }) => {
+        seen.push(where);
+        return [];
+      },
+    },
+  };
+  const event = {
+    id: "evt",
+    exchangesGeneralMode: "OPEN",
+    exchangesJournalMode: "OPEN",
+  };
+  const articles = await listAllPublicRootComments(prisma, {
+    event,
+    category: "ARTICLE",
+    slug: "demo",
+  });
+  assert.equal(articles.ok, true);
+  assert.equal(seen[0].OR.length, 1);
+  assert.equal(seen[0].OR[0].context, "ARTICLE");
+  assert.equal(seen[0].OR[0].article.status, "PUBLISHED");
+
+  const moments = await listAllPublicRootComments(prisma, {
+    event,
+    category: "PHOTO",
+    slug: "demo",
+  });
+  assert.equal(moments.ok, true);
+  assert.equal(seen[1].OR.length, 1);
+  assert.equal(seen[1].OR[0].context, "PHOTO");
+
+  const missingArticle = await resolveCommentTarget(prisma, {
+    event,
+    context: "ARTICLE",
+    articleId: null,
+    forPublicRead: true,
+  });
+  assert.equal(missingArticle.ok, false);
+  assert.equal(missingArticle.code, "ARTICLE_REQUIRED");
+  assert.equal(missingArticle.error, "Article requis.");
+
+  const missingPhoto = await resolveCommentTarget(prisma, {
+    event,
+    context: "PHOTO",
+    photoId: null,
+    forPublicRead: true,
+  });
+  assert.equal(missingPhoto.ok, false);
+  assert.equal(missingPhoto.code, "PHOTO_REQUIRED");
+  assert.equal(missingPhoto.error, "Moment requis.");
 });
 
 await test("landing branche mapMiniSiteExchangesPublic + withExchangesMiniSiteTab", () => {

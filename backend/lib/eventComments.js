@@ -1031,15 +1031,21 @@ async function listRootComments(prisma, opts) {
  *   limit?: number;
  *   viewerUserId?: string | null;
  *   slug?: string | null;
+ *   category?: 'ALL' | 'ARTICLE' | 'PHOTO';
  * }} opts
  */
 async function listAllPublicRootComments(prisma, opts) {
   const event = opts.event;
+  const category = String(opts.category || "ALL").toUpperCase();
   const generalMode = resolveExchangesModeForContext(event, "EVENT");
   const journalMode = resolveExchangesModeForContext(event, "ARTICLE");
   const generalVisible = generalMode === "OPEN" || generalMode === "CLOSED";
   const journalVisible = journalMode === "OPEN" || journalMode === "CLOSED";
-  if (!generalVisible && !journalVisible) {
+  const categoryOff =
+    category === "ARTICLE" || category === "PHOTO"
+      ? !journalVisible
+      : !generalVisible && !journalVisible;
+  if (categoryOff) {
     return {
       ok: false,
       status: 404,
@@ -1051,18 +1057,28 @@ async function listAllPublicRootComments(prisma, opts) {
   const limit = parsePageLimit(opts.limit, COMMENT_PAGE_DEFAULT, COMMENT_PAGE_MAX);
   /** @type {any[]} */
   const contextOr = [];
-  if (generalVisible) {
+  if (category === "ALL" && generalVisible) {
     contextOr.push({ context: "EVENT", articleId: null, photoId: null });
   }
-  if (journalVisible) {
+  if (journalVisible && (category === "ALL" || category === "ARTICLE")) {
     contextOr.push({
       context: "ARTICLE",
       article: { status: "PUBLISHED" },
     });
+  }
+  if (journalVisible && (category === "ALL" || category === "PHOTO")) {
     contextOr.push({
       context: "PHOTO",
       photoId: { not: null },
     });
+  }
+  if (contextOr.length === 0) {
+    return {
+      ok: false,
+      status: 404,
+      code: "EXCHANGES_OFF",
+      error: "Commentaires indisponibles.",
+    };
   }
 
   /** @type {any} */
