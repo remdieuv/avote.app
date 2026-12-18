@@ -92,6 +92,11 @@ export function ExchangesContributionPanel({
       ? "loading"
       : contributor.missingStep;
 
+  // Un rafraîchissement ne doit pas démonter le formulaire : sinon la saisie
+  // du nom public est perdue et l’étape reste affichée.
+  const gateStep =
+    contributor.missingStep === "loading" ? null : contributor.missingStep;
+
   async function handleSubmit({ body, honeypot }) {
     setError(null);
     setStatusMessage(null);
@@ -165,12 +170,11 @@ export function ExchangesContributionPanel({
 
   const showGate =
     gateOpen &&
-    missing &&
-    missing !== "loading" &&
-    (missing === "auth" ||
-      missing === "email" ||
-      missing === "pseudonym" ||
-      missing === "rules");
+    gateStep &&
+    (gateStep === "auth" ||
+      gateStep === "email" ||
+      gateStep === "pseudonym" ||
+      gateStep === "rules");
 
   return (
     <div data-testid="exchanges-contribution-panel" data-mode={mode}>
@@ -192,9 +196,22 @@ export function ExchangesContributionPanel({
         statusMessage={statusMessage}
         submitLabel={mode === "reply" ? "Répondre" : "Publier"}
       />
+      {contributor.error ? (
+        <p
+          role="alert"
+          style={{
+            margin: "0.55rem 0 0",
+            fontSize: "0.86rem",
+            color: "#b91c1c",
+            fontWeight: 650,
+          }}
+        >
+          {contributor.error}
+        </p>
+      ) : null}
       {showGate ? (
         <ExchangesIdentityGate
-          step={/** @type {'auth'|'email'|'pseudonym'|'rules'} */ (missing)}
+          step={/** @type {'auth'|'email'|'pseudonym'|'rules'} */ (gateStep)}
           accent={accent}
           loginHref={loginHref}
           rulesVersion={contributor.rulesVersion}

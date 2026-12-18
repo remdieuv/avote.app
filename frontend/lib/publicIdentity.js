@@ -48,6 +48,43 @@ export function resolvePublicAvatarInitials(identity) {
 }
 
 /**
+ * Lit l’identité propriétaire depuis GET ou PATCH `/me/public-identity`.
+ * Le serveur place le nom dans `identity` ; `emailVerified` reste à la racine du GET.
+ * Une réponse aplatie (champs à la racine) reste acceptée.
+ *
+ * @param {unknown} body
+ * @returns {{
+ *   publicDisplayName: string | null;
+ *   publicAvatarInitials: string | null;
+ *   hasPublicIdentity: boolean;
+ *   emailVerified: boolean | null;
+ * }}
+ */
+export function readOwnerPublicIdentity(body) {
+  const root = body && typeof body === "object" ? body : {};
+  const nested =
+    root.identity && typeof root.identity === "object" ? root.identity : null;
+  const src = nested || root;
+  const publicDisplayName =
+    typeof src.publicDisplayName === "string" && src.publicDisplayName.trim()
+      ? src.publicDisplayName.trim()
+      : null;
+  const publicAvatarInitials =
+    typeof src.publicAvatarInitials === "string" &&
+    src.publicAvatarInitials.trim()
+      ? src.publicAvatarInitials.trim()
+      : null;
+  const emailVerified =
+    typeof root.emailVerified === "boolean" ? root.emailVerified : null;
+  return {
+    publicDisplayName,
+    publicAvatarInitials,
+    hasPublicIdentity: Boolean(publicDisplayName),
+    emailVerified,
+  };
+}
+
+/**
  * Validation UX locale (non autoritative).
  * @param {unknown} raw
  * @returns {{ ok: true; value: string } | { ok: false; error: string }}

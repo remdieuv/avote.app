@@ -9,7 +9,10 @@ import {
   updatePublicIdentity,
 } from "@/lib/exchangesApi";
 import { exchangesErrorMessage } from "@/lib/exchangesErrors";
-import { validatePublicDisplayNameClient } from "@/lib/publicIdentity";
+import {
+  readOwnerPublicIdentity,
+  validatePublicDisplayNameClient,
+} from "@/lib/publicIdentity";
 
 /**
  * Étapes d’identification progressives (auth → e-mail → pseudo → règles).
@@ -82,6 +85,13 @@ export function ExchangesIdentityGate({
       });
       if (!res.ok) {
         setError(exchangesErrorMessage(body, "Enregistrement impossible."));
+        return;
+      }
+      const saved = readOwnerPublicIdentity(body);
+      if (!saved.publicDisplayName) {
+        setError(
+          "Le nom public n’a pas pu être confirmé. Réessayez, votre saisie est conservée.",
+        );
         return;
       }
       await onCompleted();
