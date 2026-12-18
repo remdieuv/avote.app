@@ -350,8 +350,12 @@ const {
 const {
   evaluatePollPatchGuards,
   pollPatchRequestsQuizCorrectChange,
-  normalizeRegieChangeablePollType,
 } = require("./lib/pollPatchGuards");
+const {
+  PRISMA_POLL_TYPES,
+  resolvePatchPollTypeChange,
+  typeChangePersistencePatch,
+} = require("./lib/pollTypeMapping");
 const {
   normalizePollDescription,
   resolvePollDescriptionPatch,
@@ -8145,7 +8149,7 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
         orderBy: { order: "asc" },
         include: {
           options: { orderBy: { order: "asc" } },
-          _count: { select: { votes: true, contestWinners: true } },
+          _count: { select: { votes: true, contestWinners: true, leads: true } },
         },
       },
       ...(scopeLive
@@ -14361,28 +14365,25 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
             selfServiceSelectedPollIds: true,
           },
         },
-        _count: { select: { votes: true } },
+        _count: { select: { votes: true, leads: true } },
       },
     });
     if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable." });
     }
 
-    const currentType = String(poll.type || "").toUpperCase();
-    let nextType = currentType;
-    let wantsTypeChange = false;
-    if (Object.prototype.hasOwnProperty.call(body, "type")) {
-      const normalizedType = normalizeRegieChangeablePollType(body.type);
-      if (!normalizedType) {
-        return res.status(400).json({
-          error: "Type de question non supporté.",
-        });
-      }
-      if (normalizedType !== currentType) {
-        wantsTypeChange = true;
-        nextType = normalizedType;
-      }
+    const typeResolution = resolvePatchPollTypeChange({
+      poll,
+      bodyHasType: Object.prototype.hasOwnProperty.call(body, "type"),
+      bodyType: body.type,
+    });
+    if (!typeResolution.ok) {
+      return res.status(typeResolution.status).json({
+        error: typeResolution.error || "Type de question non supporté.",
+      });
     }
+    const nextType = typeResolution.nextLogicalType;
+    const wantsTypeChange = typeResolution.wantsTypeChange;
 
     const wantsQuizCorrectChange = pollPatchRequestsQuizCorrectChange(
       body,
@@ -14481,6 +14482,7 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       isLocked: poll.event?.isLocked,
       isLiveConsumed: poll.event?.isLiveConsumed,
       voteCount: poll._count?.votes ?? 0,
+      leadsCount: poll._count?.leads ?? 0,
       quizRevealed: poll.quizRevealed,
       wantsQuizCorrectChange,
       wantsOptionsChange,
@@ -14507,34 +14509,40 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     }
 
     if (wantsTypeChange) {
-      // Défense : ne jamais changer de type s’il existe déjà des votes.
-      if ((poll._count?.votes ?? 0) > 0) {
-        return res.status(409).json({
-          error:
-            "Le type de question ne peut plus être modifié après le premier vote.",
+      // Relecture juste avant écriture : votes et contacts réels, pas le compteur client.
+      const freshTypeState = await prisma.poll.findUnique({
+        where: { id: pollId },
+        select: {
+          _count: { select: { votes: true, leads: true } },
+          event: { select: { isLocked: true, isLiveConsumed: true } },
+        },
+      });
+      if (!freshTypeState) {
+        return res.status(404).json({ error: "Sondage introuvable." });
+      }
+      const freshTypeGuard = evaluatePollPatchGuards({
+        isLocked: freshTypeState.event?.isLocked,
+        isLiveConsumed: freshTypeState.event?.isLiveConsumed,
+        voteCount: freshTypeState._count?.votes ?? 0,
+        leadsCount: freshTypeState._count?.leads ?? 0,
+        wantsTypeChange: true,
+      });
+      if (!freshTypeGuard.ok) {
+        return res.status(freshTypeGuard.status).json({
+          error: freshTypeGuard.error,
         });
       }
-      data.type = nextType;
-      data.leadEnabled = nextType === "LEAD";
-      if (nextType !== "CONTEST_ENTRY") {
-        data.contestPrize = null;
-        data.contestWinnerCount = 1;
+      const typePatch = typeChangePersistencePatch(nextType);
+      if (!typePatch || !PRISMA_POLL_TYPES.includes(String(typePatch.type))) {
+        return res.status(400).json({
+          error: "Type de question non supporté.",
+        });
       }
-      if (nextType !== "QUIZ") {
-        data.quizRevealed = false;
-      }
-      if (nextType !== "LEAD" && nextType !== "CONTEST_ENTRY") {
-        data.formDefinition = null;
-        data.formTemplateKey = null;
-      }
+      Object.assign(data, typePatch);
     }
 
     const isContestEntry = nextType === "CONTEST_ENTRY";
-    const isLeadLike =
-      isContestEntry ||
-      nextType === "LEAD" ||
-      Boolean(poll.leadEnabled) ||
-      (wantsTypeChange && nextType === "LEAD");
+    const isLeadLike = isContestEntry || nextType === "LEAD";
     const isQuiz = nextType === "QUIZ";
     if (isContestEntry) {
       if (Object.prototype.hasOwnProperty.call(body, "contestPrize")) {
@@ -14642,10 +14650,7 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
         labelsRaw: labelsForPatch,
         isQuiz,
         quizCorrectOrder,
-        leadEnabled:
-          nextType === "LEAD" ||
-          isContestEntry ||
-          Boolean(poll.leadEnabled),
+        leadEnabled: nextType === "LEAD" || isContestEntry,
         leadTriggerOrder,
       });
       if (!applied.ok) {

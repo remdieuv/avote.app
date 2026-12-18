@@ -31,13 +31,14 @@ function pollDescriptionForApi(description) {
  *   landingResultHidden?: boolean | null;
  *   formDefinition?: unknown;
  *   formTemplateKey?: string | null;
+ *   formSchemaVersion?: number | null;
  *   options?: Array<{
  *     id: string;
  *     label?: string | null;
  *     order?: number | null;
  *     isCorrect?: boolean | null;
  *   }>;
- *   _count?: { votes?: number; contestWinners?: number };
+ *   _count?: { votes?: number; contestWinners?: number; leads?: number };
  * }} p
  * @param {Record<string, number>} [optionVoteCounts]
  */
@@ -60,7 +61,20 @@ function mapRegieEventPollJson(p, optionVoteCounts = {}) {
     leadEnabled: Boolean(p.leadEnabled),
     leadTriggerOptionId: p.leadTriggerOptionId ?? null,
     landingResultHidden: Boolean(p.landingResultHidden),
+    /** GQ.2.0.1 — définition réellement enregistrée (jamais un template par défaut). */
+    formDefinition:
+      p.formDefinition && typeof p.formDefinition === "object"
+        ? p.formDefinition
+        : null,
+    formTemplateKey:
+      typeof p.formTemplateKey === "string" && p.formTemplateKey.trim()
+        ? p.formTemplateKey
+        : null,
+    formSchemaVersion:
+      p.formSchemaVersion != null ? Number(p.formSchemaVersion) : null,
     voteCount: Number(p._count?.votes || 0),
+    /** Compteur uniquement — aucune donnée personnelle de contact. */
+    leadsCount: Number(p._count?.leads || 0),
     options: (p.options || []).map((option) => {
       const n = counts[option.id] || 0;
       /** Régie (auth propriétaire) : isCorrect pour Modifier / badge après révélation. */

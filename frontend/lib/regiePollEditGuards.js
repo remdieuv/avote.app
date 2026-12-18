@@ -16,6 +16,7 @@ function asNonNegInt(n) {
  *   isLocked?: unknown;
  *   isLiveConsumed?: unknown;
  *   voteCount?: unknown;
+ *   leadsCount?: unknown;
  *   quizRevealed?: unknown;
  *   isQuiz?: unknown;
  *   allowsOptionEdit?: unknown;
@@ -25,9 +26,11 @@ function asNonNegInt(n) {
  *   inTestMode: boolean;
  *   inRealMode: boolean;
  *   voteCount: number;
+ *   leadsCount: number;
  *   canEditSoftFields: boolean;
  *   canEditOptions: boolean;
  *   canChangeType: boolean;
+ *   typeChangeBlockedReason: string | null;
  *   canEditQuizCorrect: boolean;
  *   softWarning: string | null;
  *   optionsBlockedReason: string | null;
@@ -42,6 +45,7 @@ export function getRegiePollEditGuardState(input = {}) {
   const inTestMode = input.isLiveConsumed === false;
   const inRealMode = input.isLiveConsumed === true;
   const voteCount = asNonNegInt(input.voteCount);
+  const leadsCount = asNonNegInt(input.leadsCount);
   const quizRevealed = Boolean(input.quizRevealed);
   const isQuiz = Boolean(input.isQuiz);
   const allowsOptionEdit = input.allowsOptionEdit !== false;
@@ -59,8 +63,15 @@ export function getRegiePollEditGuardState(input = {}) {
     : pollOpenForVotes
       ? "La description ne peut pas être modifiée tant que cette question est ouverte aux votes."
       : null;
-  /** Type modifiable uniquement avant le 1er vote (jamais en clôture). */
-  const canChangeType = !eventLocked && voteCount === 0;
+  /** Type modifiable uniquement sans vote et sans contact collecté. */
+  const canChangeType = !eventLocked && voteCount === 0 && leadsCount === 0;
+  const typeChangeBlockedReason = eventLocked
+    ? lockedReason
+    : voteCount > 0
+      ? "Le type de question ne peut plus être modifié après le premier vote."
+      : leadsCount > 0
+        ? "Le type de question ne peut plus être modifié : des contacts ou inscriptions ont déjà été collectés."
+        : null;
 
   let canEditOptions = !eventLocked && allowsOptionEdit && voteCount === 0;
   let optionsBlockedReason = null;
@@ -111,11 +122,13 @@ export function getRegiePollEditGuardState(input = {}) {
     inTestMode,
     inRealMode,
     voteCount,
+    leadsCount,
     canEditSoftFields,
     canEditDescription,
     descriptionBlockedReason,
     canEditOptions,
     canChangeType,
+    typeChangeBlockedReason,
     canEditQuizCorrect,
     softWarning,
     optionsBlockedReason,
