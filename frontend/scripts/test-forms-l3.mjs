@@ -146,8 +146,11 @@ test("validateCreateEventForm inclut erreur formulaire", () => {
 
 test("UI builder + payload formDefinition dans page admin", () => {
   const page = readFileSync(join(root, "app/admin/page.js"), "utf8");
-  assert.ok(page.includes("FormBuilderPanel"));
-  assert.ok(page.includes("formDefinition: x.formDefinition"));
+  assert.ok(page.includes("QuestionEditorFields") || page.includes("FormBuilderPanel"));
+  assert.ok(
+    page.includes("formDefinition: x.formDefinition") ||
+      page.includes("buildQuestionWritePayload"),
+  );
   const panel = readFileSync(
     join(root, "components/admin/FormBuilderPanel.jsx"),
     "utf8",

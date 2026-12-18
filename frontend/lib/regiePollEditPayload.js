@@ -14,10 +14,14 @@ import {
   isPollOpenForVotesClient,
   validatePollDescriptionClient,
 } from "./pollDescription.js";
+import { pollTypeAllowsOptionEdit } from "./pollOptionsForm.js";
 import {
-  pollTypeAllowsOptionEdit,
-  validatePollOptionLabels,
-} from "./pollOptionsForm.js";
+  prepareQuestionOptions,
+  sameJsonValue,
+  sameOptionLabels,
+  validateContestPrize,
+  validateQuestionText,
+} from "./questionEditor.js";
 
 /**
  * @param {{
@@ -129,17 +133,22 @@ export function buildRegiePollEditPayload(input = {}) {
     };
   }
 
-  const question = String(input.question || "").trim();
-  if (!question) {
+  const previousQuestion = String(poll.question || poll.title || "");
+  const textCheck = validateQuestionText(input.question, {
+    allowUnchangedHistorical: true,
+    previousQuestion,
+  });
+  if (!textCheck.ok) {
     return {
       ok: false,
-      error: "Texte de question requis.",
+      error: textCheck.error || "Texte de question requis.",
       payload: null,
       guard,
       descriptionChanging: false,
       requiresDescriptionVotesConfirm: false,
     };
   }
+  const question = textCheck.value;
 
   const descCheck = validatePollDescriptionClient(input.description);
   if (!descCheck.ok) {
@@ -181,11 +190,31 @@ export function buildRegiePollEditPayload(input = {}) {
       typeof input.normalizeContestWinnerCount === "function"
         ? input.normalizeContestWinnerCount
         : (v) => Math.max(1, Math.floor(Number(v) || 1));
-    payload.contestPrize = String(input.contestPrize || "").trim() || null;
+    const previousPrize = String(poll.contestPrize || "").trim();
+    const prizeCheck = validateContestPrize(input.contestPrize, {
+      required: typeChanged || Boolean(previousPrize),
+      previousPrize,
+    });
+    if (!prizeCheck.ok) {
+      return {
+        ok: false,
+        error: prizeCheck.error,
+        payload: null,
+        guard,
+      };
+    }
+    if (prizeCheck.value || previousPrize || typeChanged) {
+      payload.contestPrize = prizeCheck.value;
+    }
     payload.contestWinnerCount = norm(input.contestWinnerCount);
   }
 
-  // L6 — parité create-event : PATCH formDefinition Lead/Concours (soft lock serveur).
+  const currentLabels = (Array.isArray(poll.options) ? poll.options : []).map(
+    (opt) => String(opt?.label ?? opt ?? "").trim(),
+  );
+  const historicalMax = Math.max(32, currentLabels.length);
+
+  // L6 — n’envoyer le formulaire que s’il change, pour ne pas le réécrire inutilement.
   if (formKind && input.formDefinition != null) {
     const formCheck = validateQuestionFormBuilder({
       type: formKind,
@@ -203,20 +232,40 @@ export function buildRegiePollEditPayload(input = {}) {
         guard,
       };
     }
-    payload.formDefinition = input.formDefinition;
-    payload.formTemplateKey =
-      (typeof input.formTemplateKey === "string" &&
-        input.formTemplateKey.trim()) ||
-      (input.formDefinition &&
-      typeof input.formDefinition === "object" &&
-      typeof /** @type {{ templateKey?: unknown }} */ (input.formDefinition)
-        .templateKey === "string"
-        ? /** @type {{ templateKey: string }} */ (input.formDefinition)
-            .templateKey
-        : formKind === "CONTEST_ENTRY"
-          ? "contest"
-          : "contact");
+    const formChanged =
+      typeChanged ||
+      !sameJsonValue(poll.formDefinition, input.formDefinition) ||
+      String(poll.formTemplateKey || "") !==
+        String(input.formTemplateKey || poll.formTemplateKey || "");
+    if (formChanged) {
+      payload.formDefinition = input.formDefinition;
+      payload.formTemplateKey =
+        (typeof input.formTemplateKey === "string" &&
+          input.formTemplateKey.trim()) ||
+        (input.formDefinition &&
+        typeof input.formDefinition === "object" &&
+        typeof /** @type {{ templateKey?: unknown }} */ (input.formDefinition)
+          .templateKey === "string"
+          ? /** @type {{ templateKey: string }} */ (input.formDefinition)
+              .templateKey
+          : formKind === "CONTEST_ENTRY"
+            ? "contest"
+            : "contact");
+    }
   }
+
+  const currentTrigger = (() => {
+    const opts = Array.isArray(poll.options) ? poll.options : [];
+    const idx = opts.findIndex(
+      (opt) => String(opt?.id || "") === String(poll.leadTriggerOptionId || ""),
+    );
+    return idx >= 0 ? idx : 0;
+  })();
+  const currentQuiz = (() => {
+    const opts = Array.isArray(poll.options) ? poll.options : [];
+    const idx = opts.findIndex((opt) => opt?.isCorrect === true);
+    return idx >= 0 ? idx : 0;
+  })();
 
   if (typeChanged && isContest) {
     payload.options = [...CONTEST_DEFAULT_OPTIONS];
@@ -227,57 +276,52 @@ export function buildRegiePollEditPayload(input = {}) {
       : typeChanged && draftType === "LEAD"
         ? [...LEAD_DEFAULT_OPTIONS]
         : [];
-    // Refusoins les lignes vides silencieuses (sinon 4e réponse « disparait »).
-    const emptyIdx = draftRows.findIndex(
-      (row) => !String(row ?? "").trim(),
-    );
-    if (emptyIdx >= 0) {
+    const prepared = prepareQuestionOptions({
+      type: draftType,
+      options: draftRows,
+      quizCorrectOrder: input.quizCorrectOrder,
+      leadTriggerOrder: input.leadTriggerOrder,
+      maxOptions: historicalMax,
+    });
+    if (!prepared.ok) {
       return {
         ok: false,
-        error: `La réponse ${emptyIdx + 1} est vide. Saisissez un libellé ou retirez-la.`,
+        error: prepared.error || "Réponses invalides.",
         payload: null,
         guard,
       };
     }
-    const validated = validatePollOptionLabels(draftRows);
-    if (!validated.ok) {
-      return {
-        ok: false,
-        error: validated.error || "Réponses invalides.",
-        payload: null,
-        guard,
-      };
+    const labelsChanged = typeChanged || !sameOptionLabels(prepared.labels, currentLabels);
+    if (labelsChanged) {
+      payload.options = prepared.labels;
     }
-    if (validated.labels.length !== draftRows.length) {
-      return {
-        ok: false,
-        error: "Chaque réponse doit avoir un libellé non vide.",
-        payload: null,
-        guard,
-      };
-    }
-    payload.options = validated.labels;
     if (Boolean(effectivePoll.leadEnabled) || draftType === "LEAD") {
-      payload.leadTriggerOrder = Math.max(
-        0,
-        Math.min(
-          validated.labels.length - 1,
-          Math.floor(Number(input.leadTriggerOrder) || 0),
-        ),
-      );
-    }
-    if (isQuiz) {
-      const idx = Number(input.quizCorrectOrder);
-      const max = validated.labels.length - 1;
-      if (!Number.isFinite(idx) || idx < 0 || idx > max) {
-        return {
-          ok: false,
-          error: "Sélectionnez la bonne réponse du quiz.",
-          payload: null,
-          guard,
-        };
+      if (labelsChanged || prepared.leadTriggerOrder !== currentTrigger) {
+        payload.leadTriggerOrder = prepared.leadTriggerOrder;
       }
-      payload.quizCorrectOrder = idx;
+    }
+    if (isQuiz && (labelsChanged || prepared.quizCorrectOrder !== currentQuiz)) {
+      payload.quizCorrectOrder = prepared.quizCorrectOrder;
+    }
+  } else if (isContest) {
+    const contestRows = Array.isArray(input.optionLabels) && input.optionLabels.length
+      ? input.optionLabels
+      : [...CONTEST_DEFAULT_OPTIONS];
+    const prepared = prepareQuestionOptions({
+      type: "CONTEST_ENTRY",
+      options: contestRows,
+      leadTriggerOrder: input.leadTriggerOrder,
+    });
+    if (!prepared.ok) {
+      return {
+        ok: false,
+        error: prepared.error || "Déclencheur invalide.",
+        payload: null,
+        guard,
+      };
+    }
+    if (guard.voteCount === 0 && prepared.leadTriggerOrder !== currentTrigger) {
+      payload.leadTriggerOrder = prepared.leadTriggerOrder;
     }
   } else if (isQuiz && guard.canEditQuizCorrect) {
     const quizOpts = Array.isArray(poll.options) ? poll.options : [];
@@ -291,7 +335,9 @@ export function buildRegiePollEditPayload(input = {}) {
         guard,
       };
     }
-    payload.quizCorrectOrder = idx;
+    if (idx !== currentQuiz) {
+      payload.quizCorrectOrder = idx;
+    }
   }
 
   return {

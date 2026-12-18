@@ -183,9 +183,14 @@ test("trois éditeurs exposent PollDescriptionField", () => {
     join(here, "../app/admin/event/[eventId]/page.jsx"),
     "utf8",
   );
-  assert.ok(create.includes("PollDescriptionField"));
-  assert.ok(live.includes("PollDescriptionField"));
-  assert.ok(regie.includes("PollDescriptionField"));
+  assert.ok(create.includes("QuestionEditorFields") || create.includes("PollDescriptionField"));
+  assert.ok(live.includes("QuestionEditorFields") || live.includes("PollDescriptionField"));
+  assert.ok(regie.includes("RegieEditQuestionModal") || regie.includes("PollDescriptionField"));
+  const shared = readFileSync(
+    join(here, "../components/question-editor/QuestionEditorFields.jsx"),
+    "utf8",
+  );
+  assert.ok(shared.includes("PollDescriptionField"));
   assert.ok(regie.includes("POLL_DESCRIPTION_VOTES_CONFIRM"));
 });
 

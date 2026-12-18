@@ -66,6 +66,7 @@ function resolvePatchOptionsRequest(body, pollType) {
  *   quizCorrectOrder?: number | null;
  *   leadEnabled?: boolean;
  *   leadTriggerOrder?: number;
+ *   maxOptions?: number;
  * }} input
  * @returns {Promise<{
  *   ok: boolean;
@@ -76,7 +77,9 @@ function resolvePatchOptionsRequest(body, pollType) {
  * }>}
  */
 async function applyPollOptionsPatch(prisma, input) {
-  const validated = validatePollOptionLabels(input.labelsRaw);
+  const validated = validatePollOptionLabels(input.labelsRaw, {
+    maxOptions: input.maxOptions,
+  });
   if (!validated.ok) {
     return {
       ok: false,

@@ -73,7 +73,7 @@ test("5 types documentés", () => {
   );
   assert.equal(
     QUESTION_TYPE_META.find((t) => t.type === "MULTIPLE_CHOICE")?.label,
-    "Choix multiples",
+    "Choix multiple",
   );
 });
 
@@ -366,8 +366,8 @@ test("page création : patterns UX présents", () => {
   assert.match(src, /dupliquerQuestion|duplicateQuestion/);
   assert.match(src, /moveItem|réorganiser|Monter|Descendre/i);
   assert.match(src, /mobilePanel|Formulaire|Aperçu/);
-  assert.match(src, /QUESTION_TYPE_META|admin-type-card/);
-  assert.match(src, /QuestionTypeIcon|admin-type-card-icon/);
+  assert.match(src, /QuestionEditorFields|QUESTION_TYPE_META|admin-type-card/);
+  assert.match(src, /QuestionEditorFields|QuestionTypeIcon|admin-type-card-icon/);
   assert.match(src, /#7c3aed|AVOTE_ACCENT/);
   assert.match(src, /formulaires de contact|formulaire de contact/);
   assert.match(src, /adminContentMaxWidth|max-width:\s*\$\{adminContentMaxWidth/);

@@ -168,7 +168,7 @@ test("source — EventLivePreview branche description + PollQuestionDescription"
 test("source — page /admin passe questions (avec description d’état) à EventLivePreview", () => {
   const src = readFileSync(join(root, "app/admin/page.js"), "utf8");
   assert.match(src, /<EventLivePreview[\s\S]*?questions=\{questions\}/);
-  assert.match(src, /majQuestion\(item\.id,\s*\{\s*description:\s*next\s*\}\)/);
+  assert.match(src, /onDescriptionChange=\{\(description\) =>[\s\S]*?majQuestion\(item\.id, \{ description \}\)/);
 });
 
 test("source — PollQuestionDescription : vide → null, wrap long, pre-wrap", () => {

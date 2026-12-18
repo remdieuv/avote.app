@@ -117,7 +117,8 @@ await test("server.js appelle applyPollOptionsPatch (pas createMany)", () => {
   const src = readFileSync(join(here, "../server.js"), "utf8");
   const patchIdx = src.indexOf('app.patch("/polls/:pollId"');
   assert.ok(patchIdx > 0);
-  const slice = src.slice(patchIdx, patchIdx + 6500);
+  const nextRoute = src.indexOf("\napp.", patchIdx + 10);
+  const slice = src.slice(patchIdx, nextRoute > patchIdx ? nextRoute : patchIdx + 12000);
   assert.ok(slice.includes("applyPollOptionsPatch"));
   assert.equal(slice.includes("createMany"), false);
   const applySrc = readFileSync(

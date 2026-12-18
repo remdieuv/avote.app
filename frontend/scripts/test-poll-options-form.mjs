@@ -47,12 +47,12 @@ test("types éditables", () => {
   assert.equal(pollTypeAllowsOptionEdit("CONTEST_ENTRY"), false);
 });
 
-test("AjouterQuestionLiveModal réutilise validatePollOptionLabels", () => {
+test("AjouterQuestionLiveModal réutilise la préparation commune", () => {
   const src = readFileSync(
     join(here, "../components/AjouterQuestionLiveModal.jsx"),
     "utf8",
   );
-  assert.ok(src.includes("validatePollOptionLabels"));
+  assert.ok(src.includes("buildQuestionWritePayload"));
 });
 
 if (failed > 0) {

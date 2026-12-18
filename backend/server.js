@@ -100,6 +100,13 @@ const {
 } = require("./lib/accountDeletionRequest");
 const { isDisallowedDemoQuestionText } = require("./lib/demoQuestionGuard");
 const {
+  validateQuestionTextLength,
+  validateOptionCount,
+  validateContestPrizeInput,
+  remapOrderIgnoringEmptyRows,
+  optionRowsHaveEmpty,
+} = require("./lib/questionWriteLimits");
+const {
   assertEventOwnedBy,
   assertEventOwnedByOrPlatformAdmin,
   assertPollOwnedBy,
@@ -11968,13 +11975,18 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
       .status(descriptionNormLive.status || 400)
       .json({ error: descriptionNormLive.error });
   }
-  const contestPrize = normalizeContestPrize(body.contestPrize);
+  const contestPrizeCheck = validateContestPrizeInput(body.contestPrize, {
+    required: (parseTypeSondage(typeBrut) ?? "SINGLE_CHOICE") === "CONTEST_ENTRY",
+  });
+  if (!contestPrizeCheck.ok) {
+    return res.status(400).json({ error: contestPrizeCheck.error });
+  }
+  const contestPrize = contestPrizeCheck.value;
   const contestWinnerCount = normalizeContestWinnerCount(body.contestWinnerCount);
 
-  if (!questionBrute || questionBrute.length > 2000) {
-    return res
-      .status(400)
-      .json({ error: "question requise (1 à 2000 caractères)." });
+  const questionLength = validateQuestionTextLength(questionBrute);
+  if (!questionLength.ok) {
+    return res.status(400).json({ error: questionLength.error });
   }
   if (isDisallowedDemoQuestionText(questionBrute)) {
     return res.status(400).json({
@@ -11985,24 +11997,47 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
 
   const pollTypeParsed = parseTypeSondage(typeBrut) ?? "SINGLE_CHOICE";
   const pollType = pollTypeParsed === "LEAD" ? "SINGLE_CHOICE" : pollTypeParsed;
-  const leadTriggerOrder = normalizeLeadTriggerOrder(
-    body.leadTriggerOrder,
-    optionsBrutes.length,
-  );
 
   const labels = optionsBrutes
     .map((x) => (typeof x === "string" ? x.trim() : ""))
     .filter(Boolean);
+  let leadTriggerOrder = normalizeLeadTriggerOrder(
+    body.leadTriggerOrder,
+    labels.length,
+  );
   if (labels.length < 2) {
     return res.status(400).json({ error: "Au moins 2 réponses non vides." });
   }
-  if (labels.length > 32) {
-    return res.status(400).json({ error: "Maximum 32 réponses." });
+  const liveOptionCount = validateOptionCount(labels);
+  if (!liveOptionCount.ok) {
+    return res.status(400).json({ error: liveOptionCount.error });
   }
-  const quizCorrectOrder = normalizeQuizCorrectOrder(
+  let quizCorrectOrder = normalizeQuizCorrectOrder(
     body.quizCorrectOrder,
     labels.length,
   );
+  if (optionRowsHaveEmpty(optionsBrutes)) {
+    if (pollTypeParsed === "LEAD" || pollTypeParsed === "CONTEST_ENTRY") {
+      const remappedLead = remapOrderIgnoringEmptyRows(
+        optionsBrutes,
+        body.leadTriggerOrder ?? 0,
+      );
+      if (!remappedLead.ok) {
+        return res.status(400).json({
+          error:
+            "Le déclencheur du formulaire doit correspondre à une réponse renseignée.",
+        });
+      }
+      leadTriggerOrder = remappedLead.order;
+    }
+    if (pollTypeParsed === "QUIZ") {
+      const remappedQuiz = remapOrderIgnoringEmptyRows(
+        optionsBrutes,
+        body.quizCorrectOrder,
+      );
+      quizCorrectOrder = remappedQuiz.ok ? remappedQuiz.order : null;
+    }
+  }
   if (pollTypeParsed === "QUIZ" && quizCorrectOrder == null) {
     return res
       .status(400)
@@ -13590,10 +13625,8 @@ function normalizeLeadTriggerOrder(raw, labelsLength) {
 }
 
 function normalizeContestPrize(raw) {
-  if (typeof raw !== "string") return null;
-  const t = raw.trim();
-  if (!t) return null;
-  return t.slice(0, 240);
+  const checked = validateContestPrizeInput(raw, { required: false });
+  return checked.ok ? checked.value : null;
 }
 
 function normalizeContestWinnerCount(raw) {
@@ -13823,18 +13856,38 @@ app.post("/polls", requireAuth, async (req, res) => {
               : "";
         const labels = normaliserLibellesOptions(p?.options);
         const typ = parseTypeSondage(p?.type);
-        const leadTriggerOrder = normalizeLeadTriggerOrder(
+        let leadTriggerOrder = normalizeLeadTriggerOrder(
           p?.leadTriggerOrder,
           labels.length,
         );
-        const contestPrize = normalizeContestPrize(p?.contestPrize);
+        if (
+          optionRowsHaveEmpty(p?.options) &&
+          (typ === "LEAD" || typ === "CONTEST_ENTRY")
+        ) {
+          const remappedLead = remapOrderIgnoringEmptyRows(
+            p.options,
+            p?.leadTriggerOrder ?? 0,
+          );
+          leadTriggerOrder = remappedLead.ok ? remappedLead.order : -1;
+        }
+        const contestPrizeCheck = validateContestPrizeInput(p?.contestPrize, {
+          required: typ === "CONTEST_ENTRY",
+        });
+        const contestPrize = contestPrizeCheck.ok ? contestPrizeCheck.value : null;
         const contestWinnerCount = normalizeContestWinnerCount(
           p?.contestWinnerCount,
         );
-        const quizCorrectOrder = normalizeQuizCorrectOrder(
+        let quizCorrectOrder = normalizeQuizCorrectOrder(
           p?.quizCorrectOrder,
           labels.length,
         );
+        if (optionRowsHaveEmpty(p?.options) && typ === "QUIZ") {
+          const remappedQuiz = remapOrderIgnoringEmptyRows(
+            p.options,
+            p?.quizCorrectOrder,
+          );
+          quizCorrectOrder = remappedQuiz.ok ? remappedQuiz.order : null;
+        }
         const descNorm = Object.prototype.hasOwnProperty.call(
           p || {},
           "description",
@@ -13848,6 +13901,8 @@ app.post("/polls", requireAuth, async (req, res) => {
           type: typ,
           leadTriggerOrder,
           contestPrize,
+          contestPrizeCheckOk: contestPrizeCheck.ok,
+          contestPrizeError: contestPrizeCheck.error,
           contestWinnerCount,
           quizCorrectOrder,
           descriptionNorm: descNorm,
@@ -13869,9 +13924,15 @@ app.post("/polls", requireAuth, async (req, res) => {
             error: `Question n°${i + 1} : ${p.descriptionNorm?.error || "description invalide."}`,
           });
         }
-        if (!p.question) {
+        const questionLength = validateQuestionTextLength(p.question);
+        if (!questionLength.ok) {
           return res.status(400).json({
-            error: `Question n°${i + 1} : le texte de la question est obligatoire.`,
+            error: `Question n°${i + 1} : ${questionLength.error}`,
+          });
+        }
+        if (!p.contestPrizeCheckOk) {
+          return res.status(400).json({
+            error: `Question n°${i + 1} : ${p.contestPrizeError || "lot invalide."}`,
           });
         }
         if (isDisallowedDemoQuestionText(p.question)) {
@@ -13889,9 +13950,23 @@ app.post("/polls", requireAuth, async (req, res) => {
             error: `Question « ${p.question.slice(0, 48)}${p.question.length > 48 ? "…" : ""} » : au moins 2 options non vides sont requises.`,
           });
         }
+        const optionCount = validateOptionCount(p.labels);
+        if (!optionCount.ok) {
+          return res.status(400).json({
+            error: `Question « ${p.question.slice(0, 48)}${p.question.length > 48 ? "…" : ""} » : ${optionCount.error}`,
+          });
+        }
         if (p.type === "QUIZ" && p.quizCorrectOrder == null) {
           return res.status(400).json({
             error: `Question « ${p.question.slice(0, 48)}${p.question.length > 48 ? "…" : ""} » : QUIZ requiert exactement une bonne réponse.`,
+          });
+        }
+        if (
+          (p.type === "LEAD" || p.type === "CONTEST_ENTRY") &&
+          p.leadTriggerOrder < 0
+        ) {
+          return res.status(400).json({
+            error: `Question « ${p.question.slice(0, 48)}${p.question.length > 48 ? "…" : ""} » : le déclencheur du formulaire doit correspondre à une réponse renseignée.`,
           });
         }
       }
@@ -13991,7 +14066,6 @@ app.post("/polls", requireAuth, async (req, res) => {
     const question = body.question;
     const optionsInput = body.options;
     const typeRaw = body.type;
-    const contestPrize = normalizeContestPrize(body.contestPrize);
     const contestWinnerCount = normalizeContestWinnerCount(
       body.contestWinnerCount,
     );
@@ -14027,22 +14101,65 @@ app.post("/polls", requireAuth, async (req, res) => {
         error: "Au moins 2 options non vides sont requises.",
       });
     }
+    const legacyOptionCount = validateOptionCount(labels);
+    if (!legacyOptionCount.ok) {
+      return res.status(400).json({ error: legacyOptionCount.error });
+    }
+    const legacyQuestionLength = validateQuestionTextLength(questionTrim);
+    if (!legacyQuestionLength.ok) {
+      return res.status(400).json({ error: legacyQuestionLength.error });
+    }
+    if (isDisallowedDemoQuestionText(questionTrim)) {
+      return res.status(400).json({
+        error:
+          "Remplacez le texte de démonstration par une vraie question pour vos participants.",
+      });
+    }
 
     const pollTypeParsed = parseTypeSondage(typeRaw);
+    const legacyPrize = validateContestPrizeInput(body.contestPrize, {
+      required: pollTypeParsed === "CONTEST_ENTRY",
+    });
+    if (!legacyPrize.ok) {
+      return res.status(400).json({ error: legacyPrize.error });
+    }
+    const contestPrize = legacyPrize.value;
     if (!pollTypeParsed) {
       return res.status(400).json({
         error:
           'Le type doit être "SINGLE_CHOICE", "MULTIPLE_CHOICE", "LEAD", "CONTEST_ENTRY" ou "QUIZ".',
       });
     }
-    const leadTriggerOrder = normalizeLeadTriggerOrder(
+    let leadTriggerOrder = normalizeLeadTriggerOrder(
       body.leadTriggerOrder,
       labels.length,
     );
-    const quizCorrectOrder = normalizeQuizCorrectOrder(
+    let quizCorrectOrder = normalizeQuizCorrectOrder(
       body.quizCorrectOrder,
       labels.length,
     );
+    if (optionRowsHaveEmpty(optionsInput)) {
+      if (pollTypeParsed === "LEAD" || pollTypeParsed === "CONTEST_ENTRY") {
+        const remappedLead = remapOrderIgnoringEmptyRows(
+          optionsInput,
+          body.leadTriggerOrder ?? 0,
+        );
+        if (!remappedLead.ok) {
+          return res.status(400).json({
+            error:
+              "Le déclencheur du formulaire doit correspondre à une réponse renseignée.",
+          });
+        }
+        leadTriggerOrder = remappedLead.order;
+      }
+      if (pollTypeParsed === "QUIZ") {
+        const remappedQuiz = remapOrderIgnoringEmptyRows(
+          optionsInput,
+          body.quizCorrectOrder,
+        );
+        quizCorrectOrder = remappedQuiz.ok ? remappedQuiz.order : null;
+      }
+    }
     if (pollTypeParsed === "QUIZ" && quizCorrectOrder == null) {
       return res
         .status(400)
@@ -14410,13 +14527,19 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
         id: true,
         type: true,
         eventId: true,
+        question: true,
         description: true,
+        contestPrize: true,
+        leadTriggerOptionId: true,
         status: true,
         leadEnabled: true,
         quizRevealed: true,
         formDefinition: true,
         formTemplateKey: true,
-        options: { select: { id: true }, orderBy: { order: "asc" } },
+        options: {
+          select: { id: true, order: true, label: true },
+          orderBy: { order: "asc" },
+        },
         event: {
           select: {
             isLocked: true,
@@ -14559,7 +14682,21 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     const data = {};
     if (typeof body.question === "string") {
       const q = body.question.trim();
-      if (!q || q.length > 2000) {
+      const previousQuestion = String(poll.question || "").trim();
+      const unchangedHistorical =
+        previousQuestion.length > 2000 && q === previousQuestion;
+      if (!unchangedHistorical) {
+        const questionLength = validateQuestionTextLength(q);
+        if (!questionLength.ok) {
+          return res.status(400).json({ error: questionLength.error });
+        }
+        if (q !== previousQuestion && isDisallowedDemoQuestionText(q)) {
+          return res.status(400).json({
+            error:
+              "Remplacez le texte de démonstration par une vraie question pour vos participants.",
+          });
+        }
+      } else if (!q) {
         return res
           .status(400)
           .json({ error: "question requise (1 à 2000 caractères)." });
@@ -14609,7 +14746,19 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     const isQuiz = nextType === "QUIZ";
     if (isContestEntry) {
       if (Object.prototype.hasOwnProperty.call(body, "contestPrize")) {
-        data.contestPrize = normalizeContestPrize(body.contestPrize);
+        const previousPrize = String(poll.contestPrize || "").trim();
+        const prizeCheck = validateContestPrizeInput(body.contestPrize, {
+          required: wantsTypeChange || Boolean(previousPrize),
+        });
+        if (!prizeCheck.ok) {
+          return res.status(400).json({ error: prizeCheck.error });
+        }
+        data.contestPrize = prizeCheck.value;
+      } else if (wantsTypeChange && isContestEntry) {
+        return res.status(400).json({
+          error:
+            "Précisez le lot à gagner pour rendre le concours clair pour les participants.",
+        });
       }
       if (Object.prototype.hasOwnProperty.call(body, "contestWinnerCount")) {
         data.contestWinnerCount = normalizeContestWinnerCount(
@@ -14692,22 +14841,56 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       const labelsForPatch = forceContestOptions
         ? ["Oui", "Non"]
         : optionsReq.options || [];
+      const filteredPatchLabels = Array.isArray(labelsForPatch)
+        ? labelsForPatch
+            .map((x) =>
+              typeof x === "string"
+                ? x.trim()
+                : x && typeof x === "object" && typeof x.label === "string"
+                  ? x.label.trim()
+                  : "",
+            )
+            .filter(Boolean)
+        : [];
       let quizCorrectOrder = null;
       if (isQuiz) {
         quizCorrectOrder = normalizeQuizCorrectOrder(
           body.quizCorrectOrder,
-          Array.isArray(labelsForPatch) ? labelsForPatch.length : 0,
+          filteredPatchLabels.length,
         );
+        if (optionRowsHaveEmpty(labelsForPatch)) {
+          const remappedQuiz = remapOrderIgnoringEmptyRows(
+            labelsForPatch,
+            body.quizCorrectOrder,
+          );
+          quizCorrectOrder = remappedQuiz.ok ? remappedQuiz.order : null;
+        }
         if (quizCorrectOrder == null) {
           return res.status(400).json({
             error: "QUIZ: une seule bonne réponse doit être définie.",
           });
         }
       }
-      const leadTriggerOrder = normalizeLeadTriggerOrder(
+      let leadTriggerOrder = normalizeLeadTriggerOrder(
         body.leadTriggerOrder,
-        Array.isArray(labelsForPatch) ? labelsForPatch.length : 0,
+        filteredPatchLabels.length,
       );
+      if (
+        optionRowsHaveEmpty(labelsForPatch) &&
+        (nextType === "LEAD" || isContestEntry)
+      ) {
+        const remappedLead = remapOrderIgnoringEmptyRows(
+          labelsForPatch,
+          body.leadTriggerOrder ?? 0,
+        );
+        if (!remappedLead.ok) {
+          return res.status(400).json({
+            error:
+              "Le déclencheur du formulaire doit correspondre à une réponse renseignée.",
+          });
+        }
+        leadTriggerOrder = remappedLead.order;
+      }
       const applied = await applyPollOptionsPatch(prisma, {
         pollId,
         labelsRaw: labelsForPatch,
@@ -14715,6 +14898,10 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
         quizCorrectOrder,
         leadEnabled: nextType === "LEAD" || isContestEntry,
         leadTriggerOrder,
+        maxOptions: Math.max(
+          32,
+          Array.isArray(poll.options) ? poll.options.length : 0,
+        ),
       });
       if (!applied.ok) {
         return res.status(applied.status).json({ error: applied.error });
@@ -14750,11 +14937,43 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       quizCorrectUpdated = true;
     }
 
+    let leadTriggerUpdated = false;
+    if (
+      !optionsUpdated &&
+      (nextType === "LEAD" || isContestEntry) &&
+      Object.prototype.hasOwnProperty.call(body, "leadTriggerOrder")
+    ) {
+      if ((poll._count?.votes ?? 0) > 0) {
+        return res.status(409).json({
+          error:
+            "Le déclencheur du formulaire ne peut plus être modifié après des votes.",
+        });
+      }
+      const triggerOrder = normalizeLeadTriggerOrder(
+        body.leadTriggerOrder,
+        Array.isArray(poll.options) ? poll.options.length : 0,
+      );
+      const target = Array.isArray(poll.options)
+        ? poll.options.find((opt) => opt.order === triggerOrder) ||
+          poll.options[triggerOrder]
+        : null;
+      if (!target) {
+        return res.status(400).json({
+          error: "Déclencheur du formulaire introuvable.",
+        });
+      }
+      if (String(poll.leadTriggerOptionId || "") !== String(target.id)) {
+        data.leadTriggerOptionId = target.id;
+        leadTriggerUpdated = true;
+      }
+    }
+
     if (
       Object.keys(data).length === 0 &&
       !quizCorrectUpdated &&
       !optionsUpdated &&
-      !formDefinitionUpdated
+      !formDefinitionUpdated &&
+      !leadTriggerUpdated
     ) {
       return res.status(400).json({ error: "Aucune modification détectée." });
     }

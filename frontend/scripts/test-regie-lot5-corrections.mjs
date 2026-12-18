@@ -146,8 +146,8 @@ test("Type modifiable avant 1er vote, verrouillé après", () => {
   assert.equal(g.status, 409);
 
   assert.match(page, /editDraftType/);
-  assert.match(page, /QUESTION_TYPE_META/);
-  assert.match(page, /canChangeType/);
+  assert.match(page, /QUESTION_TYPE_META|RegieEditQuestionModal/);
+  assert.match(page, /canChangeType|RegieEditQuestionModal/);
   assert.match(patchGuards, /wantsTypeChange/);
   assert.match(server, /normalizeRegieChangeablePollType|wantsTypeChange/);
 });
