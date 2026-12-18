@@ -18,14 +18,12 @@ import {
   syncQuestionTimerClockOffset,
 } from "@/lib/chronoFormat";
 import { AjouterQuestionLiveModal } from "@/components/AjouterQuestionLiveModal";
-import { FormBuilderPanel } from "@/components/admin/FormBuilderPanel";
-import { PollDescriptionField } from "@/components/admin/PollDescriptionField";
+import { RegieEditQuestionModal } from "@/components/question-editor/RegieEditQuestionModal";
 import { LiveMicroLabel } from "@/components/admin/LiveMicroIcon";
 import { RegieFinishEventModal } from "@/components/admin/RegieFinishEventModal";
 import {
   CONTEST_DEFAULT_OPTIONS,
   LEAD_DEFAULT_OPTIONS,
-  QUESTION_TYPE_META,
 } from "@/lib/createEventForm";
 import { defaultFormStateForPollKind } from "@/lib/forms/formBuilder";
 import {
@@ -6048,7 +6046,7 @@ export default function RegieEventPage() {
 
   async function submitPollEdit() {
     const pollId = String(editingPoll?.id || "");
-    if (!pollId) return;
+    if (!pollId || busy) return;
     // Compteurs / options les plus frais pour guards + payload.
     const livePoll =
       Array.isArray(eventData?.polls)
@@ -8291,6 +8289,7 @@ export default function RegieEventPage() {
           onClose={() => setAddQuestionModalOpen(false)}
           apiBase={apiBaseBrowser()}
           eventId={eventId}
+          consultationMode={eventData?.consultationMode}
           onSuccess={handleQuestionLiveAdded}
         />
       ) : null}
@@ -8303,610 +8302,102 @@ export default function RegieEventPage() {
         />
       ) : null}
       {editPollModalOpen && editingPoll ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 10012,
-            background: "rgba(15, 23, 42, 0.45)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "1rem",
-            boxSizing: "border-box",
+        <RegieEditQuestionModal
+          open={editPollModalOpen}
+          busy={busy}
+          eventLocked={pollEditGuard.eventLocked}
+          draft={{
+            question: editQuestionText,
+            description: editDescriptionText,
+            type: editDraftType,
+            options: editOptionLabels,
+            leadTriggerOrder: editLeadTriggerOrder,
+            quizCorrectOrder: editQuizCorrectOrder,
+            contestPrize: editContestPrize,
+            contestWinnerCount: editContestWinnerCount,
+            formTemplateKey: editFormTemplateKey,
+            formDefinition: editFormDefinition,
           }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !busy) {
-              setEditPollModalOpen(false);
+          guard={pollEditGuard}
+          error={editModalError}
+          historicalOptionCount={Array.isArray(editingPoll?.options) ? editingPoll.options.length : 0}
+          canEditTrigger={
+            !pollEditGuard.eventLocked &&
+            Number(editingPoll?.voteCount || 0) === 0 &&
+            (String(editDraftType || "").toUpperCase() === "LEAD" ||
+              String(editDraftType || "").toUpperCase() === "CONTEST_ENTRY") &&
+            (String(editDraftType || "").toUpperCase() === "CONTEST_ENTRY" || pollEditGuard.canEditOptions)
+          }
+          usedFieldIds={editUsedFieldIds}
+          usedOptionIdsByField={editUsedOptionIdsByField}
+          onClose={() => {
+            if (!busy) setEditPollModalOpen(false);
+          }}
+          onSave={submitPollEdit}
+          onQuestionChange={setEditQuestionText}
+          onDescriptionChange={setEditDescriptionText}
+          onTypeChange={(next) => {
+            const type = String(next || "").toUpperCase();
+            setEditDraftType(type);
+            if (type === "LEAD") {
+              setEditOptionLabels([...LEAD_DEFAULT_OPTIONS]);
+              setEditLeadTriggerOrder(0);
+              const defaults = defaultFormStateForPollKind("LEAD");
+              setEditFormDefinition(defaults.formDefinition);
+              setEditFormTemplateKey(defaults.formTemplateKey);
+            } else if (type === "CONTEST_ENTRY") {
+              setEditOptionLabels([...CONTEST_DEFAULT_OPTIONS]);
+              setEditLeadTriggerOrder(0);
+              setEditContestPrize((prev) => prev || "");
+              setEditContestWinnerCount((prev) => normalizeContestWinnerCount(prev));
+              const defaults = defaultFormStateForPollKind("CONTEST_ENTRY");
+              setEditFormDefinition(defaults.formDefinition);
+              setEditFormTemplateKey(defaults.formTemplateKey);
+            } else {
+              setEditFormDefinition(null);
+              setEditFormTemplateKey(null);
+              setEditOptionLabels((prev) =>
+                Array.isArray(prev) && prev.length >= 2 ? prev : ["", ""],
+              );
+              if (type === "QUIZ") setEditQuizCorrectOrder(0);
             }
           }}
-        >
-          <div
-            style={{
-              width: "100%",
-              maxWidth:
-                editDraftType === "LEAD" || editDraftType === "CONTEST_ENTRY"
-                  ? "34rem"
-                  : "30rem",
-              maxHeight: "min(92vh, 760px)",
-              overflow: "auto",
-              borderRadius: "14px",
-              background: "#fff",
-              border: "1px solid #e5e7eb",
-              boxShadow: "0 24px 60px rgba(0, 0, 0, 0.25)",
-              padding: "1rem 1.1rem",
-            }}
-          >
-            <p
-              style={{
-                margin: 0,
-                fontSize: "0.72rem",
-                fontWeight: 700,
-                color: "#6b7280",
-                textTransform: "uppercase",
-                letterSpacing: "0.06em",
-              }}
-            >
-              {pollEditGuard.eventLocked
-                ? "Consulter la question"
-                : "Modifier la question"}
-            </p>
-            {pollEditGuard.canChangeType ? (
-              <label
-                style={{
-                  display: "block",
-                  margin: "0.28rem 0 0 0",
-                  fontSize: "0.86rem",
-                  color: "#64748b",
-                }}
-              >
-                Type
-                <select
-                  value={editDraftType}
-                  disabled={busy}
-                  data-testid="regie-edit-poll-type"
-                  onChange={(e) => {
-                    const next = String(e.target.value || "").toUpperCase();
-                    setEditDraftType(next);
-                    if (next === "LEAD") {
-                      setEditOptionLabels([...LEAD_DEFAULT_OPTIONS]);
-                      setEditLeadTriggerOrder(0);
-                      const defaults = defaultFormStateForPollKind("LEAD");
-                      setEditFormDefinition(defaults.formDefinition);
-                      setEditFormTemplateKey(defaults.formTemplateKey);
-                    } else if (next === "CONTEST_ENTRY") {
-                      setEditOptionLabels([...CONTEST_DEFAULT_OPTIONS]);
-                      setEditLeadTriggerOrder(0);
-                      setEditContestPrize((prev) => prev || "");
-                      setEditContestWinnerCount((prev) =>
-                        normalizeContestWinnerCount(prev),
-                      );
-                      const defaults =
-                        defaultFormStateForPollKind("CONTEST_ENTRY");
-                      setEditFormDefinition(defaults.formDefinition);
-                      setEditFormTemplateKey(defaults.formTemplateKey);
-                    } else {
-                      setEditFormDefinition(null);
-                      setEditFormTemplateKey(null);
-                      setEditOptionLabels((prev) =>
-                        Array.isArray(prev) && prev.length >= 2
-                          ? prev
-                          : ["", ""],
-                      );
-                      if (next === "QUIZ") {
-                        setEditQuizCorrectOrder(0);
-                      }
-                    }
-                  }}
-                  style={{
-                    display: "block",
-                    width: "100%",
-                    boxSizing: "border-box",
-                    marginTop: "0.32rem",
-                    padding: "0.5rem 0.6rem",
-                    borderRadius: "8px",
-                    border: "1px solid #cbd5e1",
-                    fontSize: "0.88rem",
-                    background: "#fff",
-                    color: "#111827",
-                  }}
-                >
-                  {QUESTION_TYPE_META.map((meta) => (
-                    <option key={meta.type} value={meta.type}>
-                      {meta.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <p
-                style={{
-                  margin: "0.28rem 0 0 0",
-                  fontSize: "0.86rem",
-                  color: "#64748b",
-                }}
-              >
-                Type :{" "}
-                <strong style={{ color: "#111827" }}>
-                  {QUESTION_TYPE_META.find((m) => m.type === editDraftType)
-                    ?.label ||
-                    getRegiePollTypeLabel({
-                      type:
-                        editDraftType === "LEAD"
-                          ? "SINGLE_CHOICE"
-                          : editDraftType || editingPoll.type,
-                      leadEnabled: editDraftType === "LEAD",
-                    })}
-                </strong>
-                {" · "}
-                {pollEditGuard.typeChangeBlockedReason || "non modifiable"}
-              </p>
-            )}
-            {pollEditGuard.lockedReason ? (
-              <p
-                style={{
-                  margin: "0.55rem 0 0 0",
-                  padding: "0.5rem 0.6rem",
-                  borderRadius: "8px",
-                  background: "#fef2f2",
-                  border: "1px solid #fecaca",
-                  fontSize: "0.78rem",
-                  fontWeight: 600,
-                  color: "#991b1b",
-                }}
-              >
-                {pollEditGuard.lockedReason}
-              </p>
-            ) : null}
-            {pollEditGuard.softWarning ? (
-              <p
-                style={{
-                  margin: "0.55rem 0 0 0",
-                  padding: "0.5rem 0.6rem",
-                  borderRadius: "8px",
-                  background: "#fffbeb",
-                  border: "1px solid #fde68a",
-                  fontSize: "0.78rem",
-                  fontWeight: 600,
-                  color: "#92400e",
-                }}
-              >
-                {pollEditGuard.softWarning}
-              </p>
-            ) : null}
-            {pollEditGuard.optionsBlockedReason ? (
-              <p
-                style={{
-                  margin: "0.55rem 0 0 0",
-                  padding: "0.5rem 0.6rem",
-                  borderRadius: "8px",
-                  background: "#fff7ed",
-                  border: "1px solid #fed7aa",
-                  fontSize: "0.78rem",
-                  fontWeight: 600,
-                  color: "#9a3412",
-                }}
-              >
-                {pollEditGuard.optionsBlockedReason}
-              </p>
-            ) : null}
-            {editModalError ? (
-              <p
-                role="alert"
-                style={{
-                  margin: "0.55rem 0 0 0",
-                  padding: "0.5rem 0.6rem",
-                  borderRadius: "8px",
-                  background: "#fef2f2",
-                  border: "1px solid #fecaca",
-                  fontSize: "0.78rem",
-                  fontWeight: 700,
-                  color: "#991b1b",
-                }}
-              >
-                {editModalError}
-              </p>
-            ) : null}
-            <label
-              style={{
-                display: "block",
-                marginTop: "0.7rem",
-                fontSize: "0.78rem",
-                fontWeight: 700,
-                color: "#475569",
-              }}
-            >
-              Texte de la question
-            </label>
-            <textarea
-              value={editQuestionText}
-              onChange={(e) => setEditQuestionText(e.target.value)}
-              disabled={busy || !pollEditGuard.canEditSoftFields}
-              rows={3}
-              style={{
-                width: "100%",
-                boxSizing: "border-box",
-                marginTop: "0.32rem",
-                padding: "0.52rem 0.62rem",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                fontSize: "0.88rem",
-                fontFamily: "inherit",
-                resize: "vertical",
-              }}
-            />
-            <PollDescriptionField
-              id="regie-edit-poll-description"
-              value={editDescriptionText}
-              onChange={setEditDescriptionText}
-              disabled={busy || !pollEditGuard.canEditDescription}
-              blockedReason={pollEditGuard.descriptionBlockedReason}
-            />
-            {String(editDraftType || "").toUpperCase() === "CONTEST_ENTRY" ? (
+          onOptionsChange={setEditOptionLabels}
+          onOptionRemove={(index) => {
+            setEditOptionLabels((prev) => {
+              if (prev.length <= 2) return prev;
+              const next = prev.filter((_, idx) => idx !== index);
+              setEditQuizCorrectOrder((cur) => {
+                if (cur === index) return 0;
+                if (cur > index) return cur - 1;
+                return Math.min(cur, Math.max(0, next.length - 1));
+              });
+              setEditLeadTriggerOrder((cur) => {
+                if (cur === index) return 0;
+                if (cur > index) return cur - 1;
+                return Math.min(cur, Math.max(0, next.length - 1));
+              });
+              return next;
+            });
+          }}
+          onLeadTriggerOrderChange={setEditLeadTriggerOrder}
+          onQuizCorrectOrderChange={setEditQuizCorrectOrder}
+          onContestPrizeChange={setEditContestPrize}
+          onContestWinnerCountChange={setEditContestWinnerCount}
+          onFormChange={(next) => {
+            setEditFormTemplateKey(next.formTemplateKey);
+            setEditFormDefinition(next.formDefinition);
+          }}
+          quizExtra={
+            String(editDraftType || "").toUpperCase() === "QUIZ" ? (
               <>
-                <label
-                  style={{
-                    display: "block",
-                    marginTop: "0.62rem",
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    color: "#475569",
-                  }}
-                >
-                  Lot à gagner
-                </label>
-                <input
-                  type="text"
-                  value={editContestPrize}
-                  onChange={(e) => setEditContestPrize(e.target.value)}
-                  disabled={busy || !pollEditGuard.canEditSoftFields}
-                  style={{
-                    width: "100%",
-                    boxSizing: "border-box",
-                    marginTop: "0.32rem",
-                    padding: "0.5rem 0.6rem",
-                    borderRadius: "8px",
-                    border: "1px solid #cbd5e1",
-                    fontSize: "0.88rem",
-                  }}
-                />
-                <label
-                  style={{
-                    display: "block",
-                    marginTop: "0.62rem",
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    color: "#475569",
-                  }}
-                >
-                  Nombre de gagnants
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={normalizeContestWinnerCount(editContestWinnerCount)}
-                  onChange={(e) => setEditContestWinnerCount(e.target.value)}
-                  onBlur={(e) =>
-                    setEditContestWinnerCount(
-                      normalizeContestWinnerCount(e.target.value),
-                    )
-                  }
-                  disabled={busy || !pollEditGuard.canEditSoftFields}
-                  style={{
-                    width: "100%",
-                    boxSizing: "border-box",
-                    marginTop: "0.32rem",
-                    padding: "0.5rem 0.6rem",
-                    borderRadius: "8px",
-                    border: "1px solid #cbd5e1",
-                    fontSize: "0.88rem",
-                  }}
-                />
-              </>
-            ) : null}
-            {pollTypeAllowsOptionEdit(editDraftType, {
-              leadEnabled: String(editDraftType || "").toUpperCase() === "LEAD",
-            }) ? (
-              <div style={{ marginTop: "0.85rem" }}>
-                <p
-                  style={{
-                    margin: "0 0 0.4rem 0",
-                    fontSize: "0.72rem",
-                    fontWeight: 700,
-                    color: "#64748b",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                  }}
-                >
-                  Réponses
-                </p>
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "0.45rem",
-                    marginBottom: "0.55rem",
-                  }}
-                >
-                  {editOptionLabels.map((r, i) => (
-                    <div
-                      key={`edit-opt-${i}`}
-                      style={{
-                        display: "flex",
-                        gap: "0.35rem",
-                        alignItems: "center",
-                      }}
-                    >
-                      <input
-                        type="text"
-                        value={r}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setEditOptionLabels((prev) => {
-                            const next = [...prev];
-                            next[i] = val;
-                            return next;
-                          });
-                        }}
-                        disabled={busy || !pollEditGuard.canEditOptions}
-                        placeholder={`Réponse ${i + 1}`}
-                        style={{
-                          flex: 1,
-                          minWidth: 0,
-                          padding: "0.4rem 0.5rem",
-                          borderRadius: "7px",
-                          border: "1px solid #cbd5e1",
-                          fontSize: "0.86rem",
-                          background: pollEditGuard.canEditOptions
-                            ? "#fff"
-                            : "#f8fafc",
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={
-                          busy ||
-                          !pollEditGuard.canEditOptions ||
-                          editOptionLabels.length <= 2
-                        }
-                        onClick={() => {
-                          setEditOptionLabels((prev) => {
-                            if (prev.length <= 2) return prev;
-                            const next = prev.filter((_, idx) => idx !== i);
-                            setEditQuizCorrectOrder((cur) =>
-                              Math.min(cur, Math.max(0, next.length - 1)),
-                            );
-                            setEditLeadTriggerOrder((cur) =>
-                              Math.min(cur, Math.max(0, next.length - 1)),
-                            );
-                            return next;
-                          });
-                        }}
-                        style={{
-                          flexShrink: 0,
-                          padding: "0.35rem 0.5rem",
-                          fontSize: "0.72rem",
-                          fontWeight: 600,
-                          borderRadius: "6px",
-                          border: "1px solid #e2e8f0",
-                          background: "#f8fafc",
-                          color: "#64748b",
-                          cursor:
-                            busy ||
-                            !pollEditGuard.canEditOptions ||
-                            editOptionLabels.length <= 2
-                              ? "not-allowed"
-                              : "pointer",
-                        }}
-                      >
-                        Retirer
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  disabled={
-                    busy ||
-                    !pollEditGuard.canEditOptions ||
-                    editOptionLabels.length >= 32
-                  }
-                  onClick={() =>
-                    setEditOptionLabels((prev) =>
-                      prev.length >= 32 ? prev : [...prev, ""],
-                    )
-                  }
-                  style={{
-                    marginBottom: "0.55rem",
-                    padding: "0.4rem 0.65rem",
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    borderRadius: "8px",
-                    border: "1px dashed #94a3b8",
-                    background: "#f8fafc",
-                    color: "#475569",
-                    cursor:
-                      busy || !pollEditGuard.canEditOptions
-                        ? "not-allowed"
-                        : "pointer",
-                  }}
-                >
-                  + Ajouter une réponse
-                </button>
-                {String(editDraftType || "").toUpperCase() === "LEAD" ? (
-                  <div
-                    style={{
-                      margin: "0.35rem 0 0.55rem 0",
-                      padding: "0.55rem 0.65rem",
-                      borderRadius: "8px",
-                      border: "1px solid #e2e8f0",
-                      background: "#f8fafc",
-                    }}
-                  >
-                    <label
-                      style={{
-                        display: "block",
-                        fontSize: "0.74rem",
-                        fontWeight: 700,
-                        color: "#475569",
-                        marginBottom: "0.35rem",
-                      }}
-                    >
-                      Déclencheur du formulaire
-                    </label>
-                    <select
-                      value={Math.min(
-                        Math.max(0, Number(editLeadTriggerOrder ?? 0)),
-                        Math.max(0, editOptionLabels.length - 1),
-                      )}
-                      onChange={(e) => {
-                        const n = Number(e.target.value);
-                        setEditLeadTriggerOrder(
-                          Number.isFinite(n) && n >= 0 ? n : 0,
-                        );
-                      }}
-                      disabled={busy || !pollEditGuard.canEditOptions}
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: "0.42rem 0.5rem",
-                        borderRadius: "7px",
-                        border: "1px solid #cbd5e1",
-                        fontSize: "0.84rem",
-                        background: "#fff",
-                      }}
-                    >
-                      {editOptionLabels.map((r, idx) => (
-                        <option key={`edit-lead-trigger-${idx}`} value={idx}>
-                          {`Option ${idx + 1}${
-                            String(r || "").trim()
-                              ? ` - ${String(r).trim()}`
-                              : ""
-                          }`}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-            {(editDraftType === "LEAD" || editDraftType === "CONTEST_ENTRY") &&
-            editFormDefinition ? (
-              <div
-                data-testid="regie-edit-form-builder"
-                style={{ marginTop: "0.85rem" }}
-              >
-                <FormBuilderPanel
-                  pollKind={
-                    editDraftType === "CONTEST_ENTRY"
-                      ? "CONTEST_ENTRY"
-                      : "LEAD"
-                  }
-                  formTemplateKey={editFormTemplateKey}
-                  formDefinition={editFormDefinition}
-                  disabled={busy || !pollEditGuard.canEditSoftFields}
-                  usedFieldIds={editUsedFieldIds}
-                  usedOptionIdsByField={editUsedOptionIdsByField}
-                  onChange={(next) => {
-                    setEditFormTemplateKey(next.formTemplateKey);
-                    setEditFormDefinition(next.formDefinition);
-                  }}
-                />
-              </div>
-            ) : null}
-            {String(editDraftType || "").toUpperCase() === "QUIZ" ? (
-              <div
-                style={{
-                  marginTop: "0.7rem",
-                  padding: "0.55rem 0.65rem",
-                  borderRadius: "8px",
-                  border: "1px solid #dcfce7",
-                  background: "#f0fdf4",
-                }}
-              >
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "0.74rem",
-                    fontWeight: 700,
-                    color: "#166534",
-                    marginBottom: "0.35rem",
-                  }}
-                >
-                  Bonne réponse
-                </label>
-                <select
-                  value={Math.min(
-                    Math.max(0, Number(editQuizCorrectOrder ?? 0)),
-                    Math.max(0, editOptionLabels.length - 1),
-                  )}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    setEditQuizCorrectOrder(
-                      Number.isFinite(n) && n >= 0 ? n : 0,
-                    );
-                  }}
-                  disabled={busy || !pollEditGuard.canEditQuizCorrect}
-                  style={{
-                    width: "100%",
-                    boxSizing: "border-box",
-                    padding: "0.42rem 0.5rem",
-                    borderRadius: "7px",
-                    border: "1px solid #86efac",
-                    fontSize: "0.84rem",
-                    background: pollEditGuard.canEditQuizCorrect
-                      ? "#fff"
-                      : "#f8fafc",
-                    opacity: pollEditGuard.canEditQuizCorrect ? 1 : 0.72,
-                  }}
-                >
-                  {editOptionLabels.map((r, idx) => (
-                    <option key={`edit-quiz-correct-${idx}`} value={idx}>
-                      {`Option ${idx + 1}${
-                        String(r || "").trim()
-                          ? ` - ${String(r).trim()}`
-                          : ""
-                      }`}
-                    </option>
-                  ))}
-                </select>
                 {pollEditGuard.quizBlockedReason ? (
-                  <p
-                    style={{
-                      margin: "0.45rem 0 0 0",
-                      fontSize: "0.74rem",
-                      fontWeight: 700,
-                      color: "#991b1b",
-                    }}
-                  >
-                    {pollEditGuard.quizBlockedReason}
-                  </p>
+                  <p className="qe-error">{pollEditGuard.quizBlockedReason}</p>
                 ) : null}
                 {pollEditGuard.quizHint ? (
-                  <p
-                    style={{
-                      margin: "0.35rem 0 0 0",
-                      fontSize: "0.74rem",
-                      fontWeight: 600,
-                      color: "#92400e",
-                    }}
-                  >
-                    {pollEditGuard.quizHint}
-                  </p>
+                  <p className="qe-warn">{pollEditGuard.quizHint}</p>
                 ) : null}
-                <p
-                  style={{
-                    margin: "0.45rem 0 0 0",
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    color: quizCorrectEditStatus.hasSaved
-                      ? "#166534"
-                      : "#b45309",
-                  }}
-                >
+                <p className="qe-help">
                   {quizCorrectEditStatus.hasSaved
                     ? `Bonne réponse enregistrée : ${quizCorrectEditStatus.savedLabel}`
                     : "Aucune bonne réponse enregistrée"}
@@ -8914,77 +8405,19 @@ export default function RegieEventPage() {
                 {pollEditGuard.canEditQuizCorrect &&
                 quizCorrectEditStatus.draftPending &&
                 quizCorrectEditStatus.draftLabel ? (
-                  <p
-                    style={{
-                      margin: "0.25rem 0 0 0",
-                      fontSize: "0.74rem",
-                      fontWeight: 600,
-                      color: "#b45309",
-                    }}
-                  >
+                  <p className="qe-warn">
                     {quizCorrectEditStatus.hasSaved
                       ? `Modification non enregistrée : ${quizCorrectEditStatus.draftLabel}`
                       : `Sélection en cours (non enregistrée) : ${quizCorrectEditStatus.draftLabel}`}
                   </p>
                 ) : null}
-                <p
-                  style={{
-                    margin: "0.35rem 0 0 0",
-                    fontSize: "0.72rem",
-                    color: "#64748b",
-                  }}
-                >
-                  Visible sur Screen et participants seulement après « Afficher
-                  les résultats » (vote fermé).
+                <p className="qe-help">
+                  Visible sur Screen et participants seulement après « Afficher les résultats » (vote fermé).
                 </p>
-              </div>
-            ) : null}
-            <div
-              style={{
-                marginTop: "0.95rem",
-                display: "flex",
-                gap: "0.55rem",
-                justifyContent: "flex-end",
-                flexWrap: "wrap",
-              }}
-            >
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setEditPollModalOpen(false)}
-                style={{
-                  padding: "0.45rem 0.75rem",
-                  borderRadius: "9px",
-                  border: "1px solid #d1d5db",
-                  background: "#fff",
-                  color: "#475569",
-                  fontWeight: 700,
-                  cursor: busy ? "not-allowed" : "pointer",
-                }}
-              >
-                {pollEditGuard.eventLocked ? "Fermer" : "Annuler"}
-              </button>
-              {pollEditGuard.canEditSoftFields ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void submitPollEdit()}
-                  style={{
-                    padding: "0.45rem 0.82rem",
-                    borderRadius: "9px",
-                    border: "1px solid #1d4ed8",
-                    background: busy ? "#f1f5f9" : "#2563eb",
-                    color: busy ? "#94a3b8" : "#fff",
-                    fontWeight: 800,
-                    cursor: busy ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {busy ? "Enregistrement..." : "Enregistrer"}
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
+              </>
+            ) : null
+          }
+        />
       ) : null}
       <RegieFinishEventModal
         open={finishModalOpen}

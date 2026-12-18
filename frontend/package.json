@@ -97,6 +97,7 @@
     "test:poll-options-form": "node scripts/test-poll-options-form.mjs",
     "test:poll-description-gq1": "node scripts/test-poll-description-gq1.mjs",
     "test:event-live-preview-gq12": "node scripts/test-event-live-preview-gq12.mjs",
+    "test:gq21-question-editor": "node scripts/test-gq21-question-editor.mjs",
     "test:create-event-form": "node scripts/test-create-event-form.mjs",
     "test:ux-lot2-create-event": "node scripts/test-ux-lot2-create-event.mjs",
     "test:public-test-participation-ui": "node scripts/test-public-test-participation-ui.mjs",

@@ -192,7 +192,7 @@ test("eventArticles : select description pour restitution article", () => {
 test("FE create admin : payload polls[].description", () => {
   assert.match(
     createAdminSrc,
-    /description:\s*normalizePollDescriptionClient\(x\.description\)/,
+    /buildQuestionWritePayload|description:\s*normalizePollDescriptionClient\(x\.description\)/,
   );
 });
 

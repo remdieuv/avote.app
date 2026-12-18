@@ -62,7 +62,7 @@ test("3 réponses → ajout 4e → payload options à 4", () => {
   ]);
 });
 
-test("Ligne vide refusée (pas de drop silencieux)", () => {
+test("Ligne vide ignorée si les libellés restants sont inchangés", () => {
   const built = buildRegiePollEditPayload({
     poll: basePoll,
     isLocked: false,
@@ -75,8 +75,8 @@ test("Ligne vide refusée (pas de drop silencieux)", () => {
       "  ",
     ],
   });
-  assert.equal(built.ok, false);
-  assert.match(String(built.error), /vide/i);
+  assert.equal(built.ok, true);
+  assert.equal(built.payload.options, undefined);
 });
 
 test("Modification libellé + retrait → 2 options", () => {

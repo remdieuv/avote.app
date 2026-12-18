@@ -132,8 +132,13 @@ export const QUESTION_TYPE_META = [
   },
   {
     type: "MULTIPLE_CHOICE",
-    label: "Choix multiples",
+    label: "Choix multiple",
     help: "Plusieurs réponses possibles.",
+  },
+  {
+    type: "QUIZ",
+    label: "Quiz",
+    help: "Une bonne réponse à révéler après le vote.",
   },
   {
     type: "LEAD",
@@ -144,11 +149,6 @@ export const QUESTION_TYPE_META = [
     type: "CONTEST_ENTRY",
     label: "Concours",
     help: "Participation au tirage avec lot et gagnants.",
-  },
-  {
-    type: "QUIZ",
-    label: "Quiz",
-    help: "Une bonne réponse à révéler après le vote.",
   },
 ];
 
@@ -450,6 +450,11 @@ export function validateCreateEventForm(input) {
       qErr.question = "Saisis le texte de la question.";
       formError =
         formError || `Question ${i + 1} : saisis le texte de la question.`;
+    } else if (qi.length > 2000) {
+      qErr.question = "Le texte de la question ne peut pas dépasser 2000 caractères.";
+      formError =
+        formError ||
+        `Question ${i + 1} : le texte de la question ne peut pas dépasser 2000 caractères.`;
     } else if (isDisallowedDemoQuestionText(qi)) {
       qErr.question =
         "Remplace ce texte de démonstration par une vraie question pour vos participants.";
@@ -481,7 +486,8 @@ export function validateCreateEventForm(input) {
         formError ||
         `Question ${i + 1} : le nombre de gagnants doit être au minimum de 1.`;
     }
-    const opts = (Array.isArray(x?.options) ? x.options : [])
+    const rawOptions = Array.isArray(x?.options) ? x.options : [];
+    const opts = rawOptions
       .map((s) => String(s ?? "").trim())
       .filter(Boolean);
     if (opts.length < 2) {
@@ -490,15 +496,35 @@ export function validateCreateEventForm(input) {
       formError =
         formError ||
         `Question ${i + 1} (« ${slice}${qi.length > 40 ? "…" : ""} ») : au moins 2 réponses non vides.`;
+    } else if (opts.length > 32) {
+      qErr.options = "Maximum 32 réponses.";
+      formError = formError || `Question ${i + 1} : maximum 32 réponses.`;
+    }
+    if (isContestEntryQuestion(x?.type) && String(x?.contestPrize || "").trim().length > 240) {
+      qErr.contestPrize = "Le lot ne peut pas dépasser 240 caractères.";
+      formError =
+        formError || `Question ${i + 1} : le lot ne peut pas dépasser 240 caractères.`;
     }
     if (isQuizQuestion(x?.type)) {
-      const idx = Number(x?.quizCorrectOrder);
-      const max = Math.max(0, opts.length - 1);
-      if (!Number.isFinite(idx) || idx < 0 || idx > max) {
+      const idx = Math.floor(Number(x?.quizCorrectOrder));
+      const selected = Number.isFinite(idx) ? String(rawOptions[idx] ?? "").trim() : "";
+      if (!selected) {
         qErr.quizCorrectOrder = "Sélectionnez la bonne réponse du quiz.";
         formError =
           formError ||
           `Question ${i + 1} : sélectionnez la bonne réponse du quiz.`;
+      }
+    }
+    if (isLeadLikeQuestionType(x?.type)) {
+      const idx = Math.floor(Number(x?.leadTriggerOrder ?? 0));
+      const selected = Number.isFinite(idx) ? String(rawOptions[idx] ?? "").trim() : "";
+      if (!selected) {
+        qErr.options =
+          qErr.options ||
+          "Le déclencheur du formulaire doit correspondre à une réponse renseignée.";
+        formError =
+          formError ||
+          `Question ${i + 1} : le déclencheur du formulaire doit correspondre à une réponse renseignée.`;
       }
     }
     if (isLeadLikeQuestionType(x?.type)) {

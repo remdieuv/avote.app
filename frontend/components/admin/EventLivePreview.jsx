@@ -24,12 +24,14 @@ import { mapQuestionsForLivePreview } from "@/lib/eventLivePreview";
  *    formTemplateKey?: string;
  *  }>;
  *  activeQuestionIndex?: number;
+ *  variant?: "event" | "question";
  * }} props
  */
 export function EventLivePreview({
   title,
   questions,
   activeQuestionIndex = 0,
+  variant = "event",
 }) {
   const safeQuestions = useMemo(
     () => mapQuestionsForLivePreview(questions),
@@ -78,10 +80,12 @@ export function EventLivePreview({
 
   return (
     <section className="event-preview-wrap" aria-label="Aperçu en direct">
+      {variant === "question" ? null : (
       <div className="event-preview-head">
         <p className="event-preview-kicker">Aperçu en direct</p>
         <span className="event-preview-badge">Aperçu mobile</span>
       </div>
+      )}
 
       {safeQuestions.length > 1 ? (
         <div className="event-preview-tabs" role="tablist" aria-label="Questions">
@@ -101,10 +105,12 @@ export function EventLivePreview({
       ) : null}
 
       <article className="event-preview-phone">
+        {variant === "question" ? null : (
         <header>
           <h4>{previewTitle}</h4>
           <p>{question ? `Question ${selectedIdx + 1}` : "Aucune question"}</p>
         </header>
+        )}
 
         <div className="event-preview-card">
           <p className="event-preview-question">

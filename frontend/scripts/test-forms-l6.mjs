@@ -139,12 +139,21 @@ test("UI AjouterQuestionLiveModal + Régie page branchés FormBuilder", () => {
     join(root, "lib/regiePollEditPayload.js"),
     "utf8",
   );
-  assert.ok(add.includes("FormBuilderPanel"));
+  assert.ok(add.includes("QuestionEditorFields"));
   assert.ok(add.includes("formDefinition"));
   assert.ok(add.includes("regie-add-form-builder"));
-  assert.ok(page.includes("FormBuilderPanel"));
+  assert.ok(page.includes("RegieEditQuestionModal"));
   assert.ok(page.includes("usedFieldIds"));
-  assert.ok(page.includes("regie-edit-form-builder"));
+  const shared = readFileSync(
+    join(root, "components/question-editor/QuestionTypeParams.jsx"),
+    "utf8",
+  );
+  const edit = readFileSync(
+    join(root, "components/question-editor/RegieEditQuestionModal.jsx"),
+    "utf8",
+  );
+  assert.ok(shared.includes("FormBuilderPanel"));
+  assert.ok(edit.includes("regie-edit-form-builder"));
   assert.ok(page.includes("collectUsedFormIdsFromLeadRows"));
   assert.ok(payload.includes("formDefinition"));
   assert.ok(payload.includes("validateQuestionFormBuilder"));
@@ -154,7 +163,7 @@ test("backend polls/live accepte formDefinition client", () => {
   const src = readFileSync(join(root, "../backend/server.js"), "utf8");
   const idx = src.indexOf('app.post("/events/:eventId/polls/live"');
   assert.ok(idx >= 0);
-  const slice = src.slice(idx, idx + 4500);
+  const slice = src.slice(idx, idx + 8000);
   assert.ok(slice.includes("formCreateDataForPollType(pollTypeParsed"));
   assert.ok(slice.includes("formDefinition: body.formDefinition"));
 });

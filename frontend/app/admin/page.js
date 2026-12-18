@@ -8,16 +8,15 @@ import { CreateEventPrepChecklist } from "@/components/admin/CreateEventPrepChec
 import { EventLivePreview } from "@/components/admin/EventLivePreview";
 import { EventOrganizerTemplateFields } from "@/components/admin/EventOrganizerTemplateFields";
 import { EventStructuredInfoFields } from "@/components/admin/EventStructuredInfoFields";
-import { FormBuilderPanel } from "@/components/admin/FormBuilderPanel";
-import { PollDescriptionField } from "@/components/admin/PollDescriptionField";
+import { QuestionEditorFields } from "@/components/question-editor/QuestionEditorFields";
+import { buildQuestionWritePayload } from "@/lib/questionEditor";
+import { POLL_OPTIONS_MAX } from "@/lib/pollOptionsForm";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
-import { normalizePollDescriptionClient } from "@/lib/pollDescription";
 import {
   ADMIN_CONTENT_PADDING,
   adminContentMaxWidth,
 } from "@/lib/adminLayout";
 import {
-  CONTEST_PRIZE_PLACEHOLDER,
   QUESTION_TYPE_META,
   applyQuestionType,
   buildContestQuestion,
@@ -27,8 +26,6 @@ import {
   duplicateQuestion,
   isContestEntryQuestion,
   isCreateEventDraftMeaningful,
-  isLeadLikeQuestionType,
-  isQuizQuestion,
   listCreatePublicDiscoverGaps,
   loadCreateEventDraft,
   moveItem,
@@ -82,86 +79,6 @@ const btnGhost = {
 
 const QUESTION_INITIALE = createBlankQuestion("q-1");
 const AVOTE_ACCENT = "#7c3aed";
-
-/** Icônes alignées sur le tableau de bord organisateur (AccountDashboardPanels). */
-function QuestionTypeIcon({ type }) {
-  const t = String(type || "");
-  if (t === "SINGLE_CHOICE") {
-    return (
-      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-        <circle
-          cx="12"
-          cy="12"
-          r="7"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-        />
-        <circle cx="12" cy="12" r="3.2" fill="currentColor" />
-      </svg>
-    );
-  }
-  if (t === "MULTIPLE_CHOICE") {
-    return (
-      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-        <rect
-          x="4"
-          y="4"
-          width="16"
-          height="16"
-          rx="3"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-        />
-        <path
-          d="M8 12.2 10.4 14.6 16 9"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
-  }
-  if (t === "QUIZ") {
-    return (
-      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-        <path
-          d="M12 3.5 14.2 9.2 20 9.6 15.6 13.5 17 19.2 12 16.2 7 19.2 8.4 13.5 4 9.6 9.8 9.2Z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-      </svg>
-    );
-  }
-  if (t === "LEAD") {
-    return (
-      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-        <path
-          d="M5 6h14M5 12h14M5 18h9"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
-  }
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-      <path
-        d="M12 4.5 14 10h5.5L15.5 13.5 17.2 19 12 15.8 6.8 19 8.5 13.5 4.5 10H10Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 export default function AdminPage() {
   const router = useRouter();
@@ -474,7 +391,7 @@ export default function AdminPage() {
     setQuestions((q) =>
       q.map((item) =>
         item.id === id
-          ? item.type === "CONTEST_ENTRY"
+          ? item.type === "CONTEST_ENTRY" || item.options.length >= POLL_OPTIONS_MAX
             ? item
             : { ...item, options: [...item.options, ""] }
           : item,
@@ -488,22 +405,19 @@ export default function AdminPage() {
         if (item.id !== qid) return item;
         if (item.type === "CONTEST_ENTRY") return item;
         if (item.options.length <= 2) return item;
+        const options = item.options.filter((_, i) => i !== indexOption);
+        const shift = (order) => {
+          const n = Number(order) || 0;
+          if (n === indexOption) return 0;
+          if (n > indexOption) return n - 1;
+          return Math.min(n, Math.max(0, options.length - 1));
+        };
         return {
           ...item,
-          options: item.options.filter((_, i) => i !== indexOption),
+          options,
+          quizCorrectOrder: shift(item.quizCorrectOrder),
+          leadTriggerOrder: shift(item.leadTriggerOrder),
         };
-      }),
-    );
-  }
-
-  function majOption(qid, indexOption, valeur) {
-    setQuestions((q) =>
-      q.map((item) => {
-        if (item.id !== qid) return item;
-        if (item.type === "CONTEST_ENTRY") return item;
-        const next = [...item.options];
-        next[indexOption] = valeur;
-        return { ...item, options: next };
       }),
     );
   }
@@ -542,26 +456,32 @@ export default function AdminPage() {
 
   function importerOptionsEnMasse(questionId) {
     const brutes = importMasseTexte.split(/\r?\n/);
+    const current = questions.find((item) => item.id === questionId);
+    if (!current || current.type === "CONTEST_ENTRY") return;
+    const deja = new Set();
+    for (const o of current.options) {
+      const t = o.trim();
+      if (t) deja.add(t);
+    }
+    const aAjouter = [];
+    const vuBloc = new Set();
+    for (const ligne of brutes) {
+      const t = ligne.trim();
+      if (!t || vuBloc.has(t) || deja.has(t)) continue;
+      vuBloc.add(t);
+      deja.add(t);
+      aAjouter.push(t);
+    }
+    if (current.options.length + aAjouter.length > POLL_OPTIONS_MAX) {
+      setFormError("Maximum 32 réponses. Retirez des réponses avant d’importer.");
+      return;
+    }
     setQuestions((q) =>
-      q.map((item) => {
-        if (item.id !== questionId) return item;
-        if (item.type === "CONTEST_ENTRY") return item;
-        const deja = new Set();
-        for (const o of item.options) {
-          const t = o.trim();
-          if (t) deja.add(t);
-        }
-        const aAjouter = [];
-        const vuBloc = new Set();
-        for (const ligne of brutes) {
-          const t = ligne.trim();
-          if (!t || vuBloc.has(t) || deja.has(t)) continue;
-          vuBloc.add(t);
-          deja.add(t);
-          aAjouter.push(t);
-        }
-        return { ...item, options: [...item.options, ...aAjouter] };
-      }),
+      q.map((item) =>
+        item.id === questionId
+          ? { ...item, options: [...item.options, ...aAjouter] }
+          : item,
+      ),
     );
     setImportMasseTexte("");
   }
@@ -622,7 +542,18 @@ export default function AdminPage() {
     setCreating(true);
     setError(null);
 
-    const premier = questions[0];
+    const preparedQuestions = [];
+    for (let i = 0; i < questions.length; i += 1) {
+      const built = buildQuestionWritePayload(questions[i]);
+      if (!built.ok || !built.payload) {
+        createLockRef.current = false;
+        setCreating(false);
+        setFormError(built.error || `Question ${i + 1} : données invalides.`);
+        return;
+      }
+      preparedQuestions.push({ ...built.payload, order: i });
+    }
+    const premier = preparedQuestions[0];
     const descTrim = eventDescription.trim();
     const createOrganizerProfileId = String(
       structuredInfo?.organizerProfileId || "",
@@ -640,46 +571,14 @@ export default function AdminPage() {
         ? { eventTemplateId: createEventTemplateId }
         : {}),
       /** Rétro-compat : anciens serveurs / legacy sans tableau `polls` */
-      question: premier.question.trim(),
+      question: premier.question,
       type: premier.type,
-      contestPrize: isContestEntryQuestion(premier.type)
-        ? premier.contestPrize.trim() || null
-        : null,
-      contestWinnerCount: isContestEntryQuestion(premier.type)
-        ? normalizeContestWinnerCount(premier.contestWinnerCount)
-        : 1,
-      options: premier.options.map((s) => s.trim()).filter(Boolean),
-      leadTriggerOrder: isLeadLikeQuestionType(premier.type)
-        ? Number(premier.leadTriggerOrder ?? 0)
-        : 0,
-      quizCorrectOrder: isQuizQuestion(premier.type)
-        ? Number(premier.quizCorrectOrder ?? 0)
-        : null,
-      polls: questions.map((x, order) => ({
-        question: x.question.trim(),
-        description: normalizePollDescriptionClient(x.description),
-        type: x.type,
-        contestPrize: isContestEntryQuestion(x.type)
-          ? x.contestPrize.trim() || null
-          : null,
-        contestWinnerCount: isContestEntryQuestion(x.type)
-          ? normalizeContestWinnerCount(x.contestWinnerCount)
-          : 1,
-        order,
-        options: x.options.map((s) => s.trim()).filter(Boolean),
-        leadTriggerOrder: isLeadLikeQuestionType(x.type)
-          ? Number(x.leadTriggerOrder ?? 0)
-          : 0,
-        quizCorrectOrder: isQuizQuestion(x.type)
-          ? Number(x.quizCorrectOrder ?? 0)
-          : null,
-        ...(isLeadLikeQuestionType(x.type) && x.formDefinition
-          ? {
-              formTemplateKey: x.formTemplateKey || x.formDefinition.templateKey,
-              formDefinition: x.formDefinition,
-            }
-          : {}),
-      })),
+      contestPrize: premier.contestPrize ?? null,
+      contestWinnerCount: premier.contestWinnerCount ?? 1,
+      options: premier.options,
+      leadTriggerOrder: premier.leadTriggerOrder ?? 0,
+      quizCorrectOrder: premier.quizCorrectOrder ?? null,
+      polls: preparedQuestions,
     };
 
     try {
@@ -1507,387 +1406,71 @@ export default function AdminPage() {
 
                       {isOpen ? (
                         <div className="admin-question-body">
-                          <label
-                            className="admin-label"
-                            htmlFor={`q-text-${item.id}`}
-                          >
-                            Texte de la question
-                          </label>
-                          <input
-                            id={`q-text-${item.id}`}
-                            type="text"
-                            value={item.question}
-                            onChange={(ev) =>
-                              majTexteQuestion(item.id, ev.target.value)
-                            }
-                            placeholder="Ex. Qui va marquer le prochain but ?"
-                            disabled={creating}
-                            aria-invalid={qErr.question ? "true" : undefined}
-                            style={{
-                              ...(qErr.question ? inputErrorStyle : inputStyle),
-                              marginBottom: qErr.question
-                                ? "0.35rem"
-                                : "0.35rem",
+                          <QuestionEditorFields
+                            idPrefix={`q-${item.id}`}
+                            typeName={`pollType-${item.id}`}
+                            draft={{
+                              question: item.question,
+                              description:
+                                typeof item.description === "string"
+                                  ? item.description
+                                  : "",
+                              type: item.type,
+                              options: item.options,
+                              leadTriggerOrder: item.leadTriggerOrder,
+                              quizCorrectOrder: item.quizCorrectOrder,
+                              contestPrize: item.contestPrize || "",
+                              contestWinnerCount: item.contestWinnerCount,
+                              formTemplateKey: item.formTemplateKey,
+                              formDefinition: item.formDefinition,
                             }}
-                          />
-                          {qErr.question ? (
-                            <p className="admin-field-error" role="alert">
-                              {qErr.question}
-                            </p>
-                          ) : (
-                            <p
-                              style={{
-                                margin: "0 0 0.35rem",
-                                fontSize: "0.78rem",
-                                color: "#64748b",
-                                fontWeight: 500,
-                                lineHeight: 1.4,
-                              }}
-                            >
-                              Écrivez une vraie question pour vos participants — évitez les textes de démo du type « Placeholder ».
-                            </p>
-                          )}
-
-                          <PollDescriptionField
-                            id={`q-desc-${item.id}`}
-                            value={
-                              typeof item.description === "string"
-                                ? item.description
-                                : ""
+                            onQuestionChange={(value) =>
+                              majTexteQuestion(item.id, value)
                             }
-                            onChange={(next) =>
-                              majQuestion(item.id, { description: next })
+                            onDescriptionChange={(description) =>
+                              majQuestion(item.id, { description })
+                            }
+                            onTypeChange={(type) =>
+                              majTypeQuestion(item.id, type)
+                            }
+                            onOptionsChange={(options) =>
+                              majQuestion(item.id, { options })
+                            }
+                            onOptionRemove={(indexOpt) =>
+                              retirerOption(item.id, indexOpt)
+                            }
+                            onLeadTriggerOrderChange={(order) =>
+                              majLeadTriggerOrder(item.id, order)
+                            }
+                            onQuizCorrectOrderChange={(quizCorrectOrder) =>
+                              majQuestion(item.id, { quizCorrectOrder })
+                            }
+                            onContestPrizeChange={(value) =>
+                              majContestPrize(item.id, value)
+                            }
+                            onContestWinnerCountChange={(value) =>
+                              majContestWinnerCount(item.id, value)
+                            }
+                            onFormChange={(next) =>
+                              majFormBuilder(item.id, next)
                             }
                             disabled={creating}
-                            error={qErr.description || null}
-                          />
-
-                          <div className="admin-question-separator" />
-
-                          <fieldset
-                            style={{
-                              border: "none",
-                              padding: 0,
-                              margin: "0 0 0.9rem 0",
+                            errors={{
+                              question: qErr.question,
+                              description: qErr.description,
+                              options: qErr.options,
+                              contestPrize: qErr.contestPrize,
+                              quizCorrectOrder: qErr.quizCorrectOrder,
+                              formDefinition: qErr.formDefinition,
                             }}
-                          >
-                            <legend
-                              className="admin-label"
-                              style={{ marginBottom: "0.5rem" }}
-                            >
-                              Type de vote
-                            </legend>
-                            <div className="admin-type-grid">
-                              {QUESTION_TYPE_META.map((meta) => {
-                                const checked = item.type === meta.type;
-                                return (
-                                  <label
-                                    key={meta.type}
-                                    className={`admin-type-card ${checked ? "is-selected" : ""}`}
-                                  >
-                                    <input
-                                      type="radio"
-                                      name={`pollType-${item.id}`}
-                                      checked={checked}
-                                      disabled={creating}
-                                      onChange={() =>
-                                        majTypeQuestion(item.id, meta.type)
-                                      }
-                                    />
-                                    <span className="admin-type-card-label">
-                                      <span
-                                        className="admin-type-card-icon"
-                                        aria-hidden
-                                      >
-                                        <QuestionTypeIcon type={meta.type} />
-                                      </span>
-                                      {meta.label}
-                                    </span>
-                                    <span className="admin-type-card-help">
-                                      {meta.help}
-                                    </span>
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          </fieldset>
-
-                          {isContestEntryQuestion(item.type) ? (
-                            <div style={{ marginBottom: "0.9rem" }}>
-                              <label
-                                className="admin-label"
-                                htmlFor={`q-prize-${item.id}`}
-                              >
-                                Lot à gagner
-                              </label>
-                              <input
-                                id={`q-prize-${item.id}`}
-                                type="text"
-                                value={item.contestPrize || ""}
-                                onChange={(ev) =>
-                                  majContestPrize(item.id, ev.target.value)
-                                }
-                                placeholder={CONTEST_PRIZE_PLACEHOLDER}
-                                disabled={creating}
-                                aria-invalid={
-                                  qErr.contestPrize ? "true" : undefined
-                                }
-                                style={{
-                                  ...(qErr.contestPrize
-                                    ? inputErrorStyle
-                                    : inputStyle),
-                                  marginBottom: "0.45rem",
-                                }}
-                              />
-                              {qErr.contestPrize ||
-                              !(item.contestPrize || "").trim() ? (
-                                <p
-                                  className={
-                                    qErr.contestPrize
-                                      ? "admin-field-error"
-                                      : undefined
-                                  }
-                                  style={
-                                    qErr.contestPrize
-                                      ? undefined
-                                      : {
-                                          margin: 0,
-                                          fontSize: "0.86rem",
-                                          color: "#b45309",
-                                        }
-                                  }
-                                  role={qErr.contestPrize ? "alert" : undefined}
-                                >
-                                  {qErr.contestPrize ||
-                                    "Précisez le lot à gagner pour rendre le concours clair pour les participants."}
-                                </p>
-                              ) : null}
-                              <div style={{ marginTop: "0.65rem" }}>
-                                <label
-                                  className="admin-label"
-                                  htmlFor={`q-winner-count-${item.id}`}
-                                >
-                                  Nombre de gagnants
-                                </label>
-                                <input
-                                  id={`q-winner-count-${item.id}`}
-                                  type="number"
-                                  min={1}
-                                  step={1}
-                                  value={normalizeContestWinnerCount(
-                                    item.contestWinnerCount,
-                                  )}
-                                  onChange={(ev) =>
-                                    majContestWinnerCount(
-                                      item.id,
-                                      ev.target.value,
-                                    )
-                                  }
-                                  disabled={creating}
-                                  style={{
-                                    ...inputStyle,
-                                    marginBottom: "0.32rem",
-                                  }}
-                                />
-                                <p
-                                  style={{
-                                    margin: 0,
-                                    fontSize: "0.8rem",
-                                    color: "#64748b",
-                                  }}
-                                >
-                                  Nombre total de gagnants à tirer pour ce
-                                  concours.
-                                </p>
-                              </div>
-                            </div>
-                          ) : null}
-
-                          <div className="admin-question-separator" />
-
-                          <p
-                            className="admin-label"
-                            style={{ marginBottom: "0.45rem" }}
-                          >
-                            Réponses
-                          </p>
-                          <ul className="admin-options-list">
-                            {item.options.map((value, indexOpt) => (
-                              <li
-                                key={`${item.id}-opt-${indexOpt}`}
-                                className="admin-option-row"
-                              >
-                                <span
-                                  className={`admin-option-indicator ${
-                                    item.type === "MULTIPLE_CHOICE"
-                                      ? "checkbox"
-                                      : "radio"
-                                  }`}
-                                  aria-hidden
-                                />
-                                <input
-                                  type="text"
-                                  value={value}
-                                  onChange={(ev) =>
-                                    majOption(
-                                      item.id,
-                                      indexOpt,
-                                      ev.target.value,
-                                    )
-                                  }
-                                  placeholder={`Option ${indexOpt + 1}`}
-                                  disabled={
-                                    creating || item.type === "CONTEST_ENTRY"
-                                  }
-                                  className="admin-option-input"
-                                />
-                                <button
-                                  type="button"
-                                  disabled={
-                                    creating ||
-                                    item.options.length <= 2 ||
-                                    item.type === "CONTEST_ENTRY"
-                                  }
-                                  onClick={() =>
-                                    retirerOption(item.id, indexOpt)
-                                  }
-                                  className="admin-option-remove"
-                                >
-                                  Supprimer
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                          {qErr.options ? (
-                            <p className="admin-field-error" role="alert">
-                              {qErr.options}
-                            </p>
-                          ) : null}
-
-                          {isLeadLikeQuestionType(item.type) ? (
-                            <>
-                              <div className="admin-lead-config">
-                                <label
-                                  htmlFor={`lead-trigger-${item.id}`}
-                                  className="admin-label"
-                                >
-                                  Option déclencheuse du formulaire
-                                </label>
-                                <select
-                                  id={`lead-trigger-${item.id}`}
-                                  value={Math.min(
-                                    Math.max(
-                                      0,
-                                      Number(item.leadTriggerOrder ?? 0),
-                                    ),
-                                    Math.max(0, item.options.length - 1),
-                                  )}
-                                  onChange={(ev) =>
-                                    majLeadTriggerOrder(
-                                      item.id,
-                                      Number(ev.target.value),
-                                    )
-                                  }
-                                  disabled={creating}
-                                  style={{
-                                    ...inputStyle,
-                                    padding: "0.45rem 0.6rem",
-                                  }}
-                                >
-                                  {item.options.map((opt, idx) => (
-                                    <option
-                                      key={`${item.id}-lead-trigger-${idx}`}
-                                      value={idx}
-                                    >
-                                      {opt.trim() || `Option ${idx + 1}`}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                              <FormBuilderPanel
-                                pollKind={
-                                  item.type === "CONTEST_ENTRY"
-                                    ? "CONTEST_ENTRY"
-                                    : "LEAD"
-                                }
-                                formTemplateKey={item.formTemplateKey}
-                                formDefinition={item.formDefinition}
-                                disabled={creating}
-                                error={qErr.formDefinition || null}
-                                onChange={(next) =>
-                                  majFormBuilder(item.id, next)
-                                }
-                              />
-                            </>
-                          ) : null}
-                          {isQuizQuestion(item.type) ? (
-                            <div className="admin-lead-config">
-                              <label
-                                htmlFor={`quiz-correct-${item.id}`}
-                                className="admin-label"
-                              >
-                                Bonne réponse
-                              </label>
-                              <select
-                                id={`quiz-correct-${item.id}`}
-                                value={Math.min(
-                                  Math.max(
-                                    0,
-                                    Number(item.quizCorrectOrder ?? 0),
-                                  ),
-                                  Math.max(0, item.options.length - 1),
-                                )}
-                                onChange={(ev) =>
-                                  majQuestion(item.id, {
-                                    quizCorrectOrder: Number(ev.target.value),
-                                  })
-                                }
-                                disabled={creating}
-                                aria-invalid={
-                                  qErr.quizCorrectOrder ? "true" : undefined
-                                }
-                                style={{
-                                  ...(qErr.quizCorrectOrder
-                                    ? inputErrorStyle
-                                    : inputStyle),
-                                  padding: "0.45rem 0.6rem",
-                                }}
-                              >
-                                {item.options.map((opt, idx) => (
-                                  <option
-                                    key={`${item.id}-quiz-correct-${idx}`}
-                                    value={idx}
-                                  >
-                                    {opt.trim() || `Option ${idx + 1}`}
-                                  </option>
-                                ))}
-                              </select>
-                              {qErr.quizCorrectOrder ? (
-                                <p className="admin-field-error" role="alert">
-                                  {qErr.quizCorrectOrder}
-                                </p>
-                              ) : null}
-                            </div>
-                          ) : null}
-
+                            showPreview={false}
+                            bulkSlot={
+                              item.type === "CONTEST_ENTRY" ? null : (
+                                <>
                           <div className="admin-option-actions">
                             <button
                               type="button"
-                              disabled={
-                                creating || item.type === "CONTEST_ENTRY"
-                              }
-                              onClick={() => ajouterOption(item.id)}
-                              className="admin-option-add-btn"
-                            >
-                              {item.type === "CONTEST_ENTRY"
-                                ? "Options fixées à Oui / Non"
-                                : "Ajouter une option"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={
-                                creating || item.type === "CONTEST_ENTRY"
-                              }
+                              disabled={creating}
                               onClick={() =>
                                 basculerPanneauImportMasse(item.id)
                               }
@@ -1945,6 +1528,11 @@ export default function AdminPage() {
                               </div>
                             </div>
                           ) : null}
+                                </>
+                              )
+                            }
+                          />
+
                         </div>
                       ) : null}
                     </article>
@@ -2022,7 +1610,7 @@ export default function AdminPage() {
                   <li>{stats.totalQuestions} question(s)</li>
                   <li>{stats.totalOptions} option(s) au total</li>
                   <li>{stats.single} en choix unique</li>
-                  <li>{stats.multiple} en choix multiples</li>
+                  <li>{stats.multiple} en choix multiple</li>
                   <li>{stats.quiz} quiz</li>
                   <li>
                     {stats.lead}{" "}

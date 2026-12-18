@@ -38,8 +38,11 @@ function normalizePollOptionLabels(raw) {
  * @param {unknown} raw
  * @returns {{ ok: boolean; error: string | null; labels: string[] }}
  */
-function validatePollOptionLabels(raw) {
+function validatePollOptionLabels(raw, opts = {}) {
   const labels = normalizePollOptionLabels(raw);
+  const maxOptions = Number.isFinite(Number(opts.maxOptions))
+    ? Math.max(POLL_OPTIONS_MAX, Math.floor(Number(opts.maxOptions)))
+    : POLL_OPTIONS_MAX;
   if (labels.length < POLL_OPTIONS_MIN) {
     return {
       ok: false,
@@ -47,10 +50,13 @@ function validatePollOptionLabels(raw) {
       labels,
     };
   }
-  if (labels.length > POLL_OPTIONS_MAX) {
+  if (labels.length > maxOptions) {
     return {
       ok: false,
-      error: "Maximum 32 réponses.",
+      error:
+        maxOptions > POLL_OPTIONS_MAX
+          ? `Cette question historique compte déjà ${maxOptions} réponses. Vous pouvez les conserver, sans en ajouter.`
+          : "Maximum 32 réponses.",
       labels,
     };
   }

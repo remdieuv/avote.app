@@ -141,15 +141,23 @@ test("page.jsx : éditeur réponses + Consulter", () => {
   );
   assert.ok(src.includes("editOptionLabels"));
   assert.ok(src.includes("canEditOptions"));
-  assert.ok(src.includes("optionsBlockedReason"));
   assert.ok(src.includes('editActionLabel={playlistEditActionLabel}'));
   assert.ok(src.includes('playlistEditActionLabel = eventLocked ? "Consulter"'));
   assert.ok(src.includes("buildRegiePollEditPayload"));
   assert.ok(src.includes("assertPollEditOptionsPersisted"));
-  assert.ok(src.includes("+ Ajouter une réponse"));
+  assert.ok(src.includes("RegieEditQuestionModal"));
   assert.ok(src.includes("pollEditGuard.canEditOptions"));
-  assert.ok(src.includes("Consulter la question"));
-  assert.ok(src.includes("editOptionLabels.map"));
+  const modal = readFileSync(
+    join(here, "../components/question-editor/RegieEditQuestionModal.jsx"),
+    "utf8",
+  );
+  const options = readFileSync(
+    join(here, "../components/question-editor/QuestionOptionsEditor.jsx"),
+    "utf8",
+  );
+  assert.ok(modal.includes("Consulter la question"));
+  assert.ok(modal.includes("optionsBlockedReason"));
+  assert.ok(options.includes("Ajouter une réponse"));
 });
 
 if (failed > 0) {
