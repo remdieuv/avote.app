@@ -116,6 +116,9 @@ await test("EE.6.2 — nom public, fils, statuts français, actions contextuelle
   assert.match(workspace, /canReplyToComment/);
   assert.match(workspace, /canRestoreComment/);
   assert.match(workspace, /commentsClosed/);
+  assert.match(workspace, /event-comments-reply-reports/);
+  assert.match(workspace, /reviewReport\(r\.id, "REVIEWED"\)/);
+  assert.match(workspace, /reviewReport\(r\.id, "DISMISSED"\)/);
   assert.doesNotMatch(workspace, /Fermer discussion article[\s\S]{0,400}Rouvrir discussion article/);
   const labels = read("lib/exchangesStatus.js");
   assert.match(labels, /PUBLISHED: "Publié"/);

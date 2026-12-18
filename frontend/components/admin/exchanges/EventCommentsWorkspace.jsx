@@ -1214,19 +1214,47 @@ export function EventCommentsWorkspace({
                             />
                           </div>
                           {expandedReports[reply.id] ? (
-                            <div style={{ marginTop: "0.5rem" }}>
+                            <div
+                              data-testid="event-comments-reply-reports"
+                              style={{ marginTop: "0.5rem" }}
+                            >
                               {expandedReports[reply.id].length === 0 ? (
                                 <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b" }}>
                                   Aucun signalement.
                                 </p>
                               ) : (
                                 expandedReports[reply.id].map((r) => (
-                                  <p
+                                  <div
                                     key={r.id}
-                                    style={{ margin: "0 0 0.3rem", fontSize: "0.78rem" }}
+                                    style={{
+                                      fontSize: "0.78rem",
+                                      marginBottom: "0.35rem",
+                                      color: "#334155",
+                                    }}
                                   >
-                                    {reportStatusLabel(r.status)} — {r.reason}
-                                  </p>
+                                    <strong>{reportStatusLabel(r.status)}</strong> — {r.reason}
+                                    {r.createdAt
+                                      ? ` · ${new Date(r.createdAt).toLocaleString("fr-FR")}`
+                                      : ""}
+                                    {r.status === "OPEN" ? (
+                                      <span style={{ marginLeft: "0.45rem" }}>
+                                        <button
+                                          type="button"
+                                          style={btnSecondary}
+                                          onClick={() => void reviewReport(r.id, "REVIEWED")}
+                                        >
+                                          Traité
+                                        </button>{" "}
+                                        <button
+                                          type="button"
+                                          style={btnSecondary}
+                                          onClick={() => void reviewReport(r.id, "DISMISSED")}
+                                        >
+                                          Ignorer
+                                        </button>
+                                      </span>
+                                    ) : null}
+                                  </div>
                                 ))
                               )}
                             </div>
