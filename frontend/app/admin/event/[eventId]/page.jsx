@@ -8008,6 +8008,7 @@ export default function RegieEventPage() {
         isLocked: eventData?.isLocked,
         isLiveConsumed: eventData?.isLiveConsumed,
         voteCount: editingPoll?.voteCount,
+        leadsCount: editingPoll?.leadsCount ?? editingPoll?.leads?.length,
         quizRevealed: editingPoll?.quizRevealed,
         isQuiz: String(editDraftType || "").toUpperCase() === "QUIZ",
         allowsOptionEdit: pollTypeAllowsOptionEdit(editDraftType, {
@@ -8032,6 +8033,8 @@ export default function RegieEventPage() {
       eventData?.activePollId,
       eventData?.selfServiceOpen,
       editingPoll?.voteCount,
+      editingPoll?.leadsCount,
+      editingPoll?.leads,
       editingPoll?.quizRevealed,
       editingPoll?.id,
       editingPoll?.status,
@@ -8438,9 +8441,7 @@ export default function RegieEventPage() {
                     })}
                 </strong>
                 {" · "}
-                {Number(editingPoll?.voteCount || 0) > 0
-                  ? "verrouillé après le premier vote"
-                  : "non modifiable"}
+                {pollEditGuard.typeChangeBlockedReason || "non modifiable"}
               </p>
             )}
             {pollEditGuard.lockedReason ? (

@@ -84,6 +84,40 @@ test("TEST + votes : options bloquées (replay), quizCorrect encore OK", () => {
   assert.equal(g.canEditQuizCorrect, true);
 });
 
+test("0 vote + 0 contact : changement de type autorisé", () => {
+  const g = getRegiePollEditGuardState({
+    isLocked: false,
+    isLiveConsumed: true,
+    voteCount: 0,
+    leadsCount: 0,
+  });
+  assert.equal(g.canChangeType, true);
+  assert.equal(g.typeChangeBlockedReason, null);
+});
+
+test("0 vote + contacts : changement de type bloqué, texte encore modifiable", () => {
+  const g = getRegiePollEditGuardState({
+    isLocked: false,
+    isLiveConsumed: true,
+    voteCount: 0,
+    leadsCount: 2,
+  });
+  assert.equal(g.canChangeType, false);
+  assert.equal(g.canEditSoftFields, true);
+  assert.equal(g.canEditDescription, true);
+  assert.match(String(g.typeChangeBlockedReason), /contacts ou inscriptions/i);
+});
+
+test("votes : changement de type toujours bloqué", () => {
+  const g = getRegiePollEditGuardState({
+    isLocked: false,
+    voteCount: 1,
+    leadsCount: 0,
+  });
+  assert.equal(g.canChangeType, false);
+  assert.match(String(g.typeChangeBlockedReason), /premier vote/i);
+});
+
 test("CONTEST : options non éditables", () => {
   assert.equal(pollTypeAllowsOptionEdit("CONTEST_ENTRY"), false);
   const g = getRegiePollEditGuardState({

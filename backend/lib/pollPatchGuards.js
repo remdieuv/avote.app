@@ -62,6 +62,7 @@ function validatePollOptionLabels(raw) {
  *   isLocked?: unknown;
  *   isLiveConsumed?: unknown;
  *   voteCount?: unknown;
+ *   leadsCount?: unknown;
  *   quizRevealed?: unknown;
  *   wantsQuizCorrectChange?: unknown;
  *   wantsOptionsChange?: unknown;
@@ -82,6 +83,7 @@ function evaluatePollPatchGuards(input = {}) {
   const isLiveConsumed = input.isLiveConsumed === true;
   const isTestMode = input.isLiveConsumed === false;
   const voteCount = asNonNegInt(input.voteCount);
+  const leadsCount = asNonNegInt(input.leadsCount);
   const quizRevealed = Boolean(input.quizRevealed);
   const wantsQuizCorrectChange = Boolean(input.wantsQuizCorrectChange);
   const wantsOptionsChange = Boolean(input.wantsOptionsChange);
@@ -106,6 +108,19 @@ function evaluatePollPatchGuards(input = {}) {
       status: 409,
       error:
         "Le type de question ne peut plus être modifié après le premier vote.",
+      blockQuizCorrect: true,
+      blockOptions: true,
+      softEditWithVotes,
+      isTestMode,
+    };
+  }
+
+  if (wantsTypeChange && leadsCount > 0) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        "Le type de question ne peut plus être modifié : des contacts ou inscriptions ont déjà été collectés.",
       blockQuizCorrect: true,
       blockOptions: true,
       softEditWithVotes,

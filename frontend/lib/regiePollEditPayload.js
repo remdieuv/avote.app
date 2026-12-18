@@ -98,6 +98,7 @@ export function buildRegiePollEditPayload(input = {}) {
     isLocked: input.isLocked,
     isLiveConsumed: input.isLiveConsumed,
     voteCount: poll.voteCount,
+    leadsCount: poll.leadsCount ?? poll.leads?.length,
     quizRevealed: poll.quizRevealed,
     isQuiz,
     allowsOptionEdit,
@@ -119,9 +120,8 @@ export function buildRegiePollEditPayload(input = {}) {
     return {
       ok: false,
       error:
-        guard.voteCount > 0
-          ? "Le type de question ne peut plus être modifié après le premier vote."
-          : "Le type de question n’est pas modifiable.",
+        guard.typeChangeBlockedReason ||
+        "Le type de question n’est pas modifiable.",
       payload: null,
       guard,
       descriptionChanging: false,

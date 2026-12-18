@@ -14317,7 +14317,7 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
             selfServiceSelectedPollIds: true,
           },
         },
-        _count: { select: { votes: true } },
+        _count: { select: { votes: true, leads: true } },
       },
     });
     if (!poll) {
@@ -14434,6 +14434,7 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       isLocked: poll.event?.isLocked,
       isLiveConsumed: poll.event?.isLiveConsumed,
       voteCount: poll._count?.votes ?? 0,
+      leadsCount: poll._count?.leads ?? 0,
       quizRevealed: poll.quizRevealed,
       wantsQuizCorrectChange,
       wantsOptionsChange,
@@ -14460,11 +14461,27 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     }
 
     if (wantsTypeChange) {
-      // Défense : ne jamais changer de type s’il existe déjà des votes.
-      if ((poll._count?.votes ?? 0) > 0) {
-        return res.status(409).json({
-          error:
-            "Le type de question ne peut plus être modifié après le premier vote.",
+      // Relecture juste avant écriture : votes et contacts réels, pas le compteur client.
+      const freshTypeState = await prisma.poll.findUnique({
+        where: { id: pollId },
+        select: {
+          _count: { select: { votes: true, leads: true } },
+          event: { select: { isLocked: true, isLiveConsumed: true } },
+        },
+      });
+      if (!freshTypeState) {
+        return res.status(404).json({ error: "Sondage introuvable." });
+      }
+      const freshTypeGuard = evaluatePollPatchGuards({
+        isLocked: freshTypeState.event?.isLocked,
+        isLiveConsumed: freshTypeState.event?.isLiveConsumed,
+        voteCount: freshTypeState._count?.votes ?? 0,
+        leadsCount: freshTypeState._count?.leads ?? 0,
+        wantsTypeChange: true,
+      });
+      if (!freshTypeGuard.ok) {
+        return res.status(freshTypeGuard.status).json({
+          error: freshTypeGuard.error,
         });
       }
       const typePatch = typeChangePersistencePatch(nextType);

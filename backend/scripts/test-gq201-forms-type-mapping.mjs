@@ -392,6 +392,42 @@ test("exécuté — guards : type après votes 409 ; lock 403", () => {
   assert.equal(locked.status, 403);
 });
 
+test("exécuté — 0 vote + 0 contact : changement de type autorisé", () => {
+  const g = evaluatePollPatchGuards({
+    isLocked: false,
+    voteCount: 0,
+    leadsCount: 0,
+    wantsTypeChange: true,
+  });
+  assert.equal(g.ok, true);
+});
+
+test("exécuté — 0 vote + contact : changement de type refusé, formulaire intact", () => {
+  const stored = storedLeadPoll({ _count: { votes: 0, contestWinners: 0, leads: 1 } });
+  const g = evaluatePollPatchGuards({
+    isLocked: false,
+    voteCount: stored._count.votes,
+    leadsCount: stored._count.leads,
+    wantsTypeChange: true,
+  });
+  assert.equal(g.ok, false);
+  assert.equal(g.status, 409);
+  assert.match(String(g.error), /contacts ou inscriptions/i);
+  const api = mapRegieEventPollJson(stored, {});
+  assert.deepEqual(api.formDefinition, customForm);
+  assert.equal(api.leadsCount, 1);
+});
+
+test("exécuté — contacts : texte/description sans changement de type autorisés", () => {
+  const g = evaluatePollPatchGuards({
+    isLocked: false,
+    voteCount: 0,
+    leadsCount: 3,
+    wantsTypeChange: false,
+  });
+  assert.equal(g.ok, true);
+});
+
 test("simulation PATCH — détection type logique puis persist (pas HTTP réel)", () => {
   const poll = { type: "SINGLE_CHOICE", leadEnabled: true };
   const body = { type: "LEAD", question: "Texte seul" };
@@ -424,6 +460,10 @@ test("source — PATCH utilise resolvePatchPollTypeChange et n’écrit plus typ
   assert.doesNotMatch(slice, /data\.leadEnabled = nextType === "LEAD"/);
   assert.match(slice, /evaluatePollPatchGuards/);
   assert.match(slice, /evaluateFormDefinitionSoftLock/);
+  assert.match(slice, /leads: true/);
+  assert.match(slice, /freshTypeState/);
+  const guardsSrc = readFileSync(join(root, "lib/pollPatchGuards.js"), "utf8");
+  assert.match(guardsSrc, /contacts ou inscriptions/);
 });
 
 if (failed > 0) {

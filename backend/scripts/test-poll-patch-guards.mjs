@@ -94,6 +94,42 @@ test("RÉEL + votes + quizCorrect seul → 409", () => {
   assert.equal(g.status, 409);
 });
 
+test("0 vote + 0 contact + changement de type → OK", () => {
+  const g = evaluatePollPatchGuards({
+    isLocked: false,
+    isLiveConsumed: true,
+    voteCount: 0,
+    leadsCount: 0,
+    wantsTypeChange: true,
+  });
+  assert.equal(g.ok, true);
+});
+
+test("0 vote + contacts → changement de type 409", () => {
+  const g = evaluatePollPatchGuards({
+    isLocked: false,
+    isLiveConsumed: true,
+    voteCount: 0,
+    leadsCount: 1,
+    wantsTypeChange: true,
+  });
+  assert.equal(g.ok, false);
+  assert.equal(g.status, 409);
+  assert.match(String(g.error), /contacts ou inscriptions/i);
+});
+
+test("contacts sans changement de type : texte autorisé", () => {
+  const g = evaluatePollPatchGuards({
+    isLocked: false,
+    isLiveConsumed: true,
+    voteCount: 0,
+    leadsCount: 2,
+    wantsTypeChange: false,
+    wantsOptionsChange: false,
+  });
+  assert.equal(g.ok, true);
+});
+
 test("RÉEL soft edit avec votes → OK", () => {
   const g = evaluatePollPatchGuards({
     isLocked: false,
@@ -154,6 +190,9 @@ test("server.js PATCH : options + guards + emit sync", () => {
   assert.ok(slice.includes("_count"));
   assert.ok(slice.includes("resolvePollDescriptionPatch"));
   assert.ok(slice.includes("evaluatePollDescriptionChangeGuards"));
+  assert.ok(slice.includes("leads: true"));
+  assert.ok(slice.includes("freshTypeState"));
+  assert.ok(slice.includes("leadsCount:"));
 });
 
 if (failed > 0) {

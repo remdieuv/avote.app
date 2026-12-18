@@ -91,6 +91,36 @@ test("Modification libellé + retrait → 2 options", () => {
   assert.deepEqual(built.payload.options, ["Oui", "Je connais très bien"]);
 });
 
+test("0 vote + contacts : changement de type refusé avec message explicite", () => {
+  const built = buildRegiePollEditPayload({
+    poll: { ...basePoll, type: "SINGLE_CHOICE", leadEnabled: true, voteCount: 0, leadsCount: 1 },
+    isLocked: false,
+    isLiveConsumed: true,
+    question: "Souhaitez-vous être recontacté ?",
+    draftType: "SINGLE_CHOICE",
+    optionLabels: ["Oui", "Non"],
+  });
+  assert.equal(built.ok, false);
+  assert.match(String(built.error), /contacts ou inscriptions/i);
+});
+
+test("contacts : modification du texte sans changement de type autorisée", () => {
+  const built = buildRegiePollEditPayload({
+    poll: { ...basePoll, voteCount: 0, leadsCount: 2 },
+    isLocked: false,
+    isLiveConsumed: true,
+    question: "Nouveau texte de question",
+    optionLabels: [
+      "Oui, première fois",
+      "J'ai déjà entendu parler",
+      "Je connais bien",
+    ],
+  });
+  assert.equal(built.ok, true);
+  assert.equal(built.payload.question, "Nouveau texte de question");
+  assert.equal(built.payload.type, undefined);
+});
+
 test("TEST + votes : options absentes du payload", () => {
   const built = buildRegiePollEditPayload({
     poll: { ...basePoll, voteCount: 2 },
