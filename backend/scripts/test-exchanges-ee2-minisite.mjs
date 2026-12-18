@@ -14,6 +14,7 @@ const require = createRequire(import.meta.url);
 const {
   mapMiniSiteExchangesPublic,
   withExchangesMiniSiteTab,
+  getPublicCommentCounts,
 } = require("../lib/eventComments.js");
 const { miniSiteApiFields } = require("../lib/miniSite.js");
 
@@ -114,7 +115,217 @@ await test("onglet Échanges après Journal / avant À propos", () => {
     journal: { status: "open" },
     homeLatest: false,
   });
-  assert.ok(!generalOff.some((t) => t.id === "echanges"));
+  assert.ok(generalOff.some((t) => t.id === "echanges"));
+});
+
+await test("EE.6.3 — fil ALL, compteurs publics et routes", () => {
+  const lib = readFileSync(join(root, "lib/eventComments.js"), "utf8");
+  const routes = readFileSync(join(root, "lib/eventCommentsRoutes.js"), "utf8");
+  assert.match(lib, /listAllPublicRootComments/);
+  assert.match(lib, /getPublicCommentCounts/);
+  assert.match(lib, /status: "PUBLISHED"/);
+  assert.match(routes, /comments\/counts/);
+  assert.match(routes, /context === "ALL"/);
+  assert.match(lib, /Pas de Socket\.IO/);
+  assert.match(lib, /eventComment\.groupBy/);
+  assert.doesNotMatch(
+    lib.slice(
+      lib.indexOf("async function getPublicCommentCounts"),
+      lib.indexOf("function commentPublicInclude"),
+    ),
+    /eventComment\.findMany/,
+  );
+});
+
+await test("EE.6.3 — compteurs publics excluent le non visible", async () => {
+  const rows = [
+        {
+          id: "r1",
+          context: "EVENT",
+          articleId: null,
+          photoId: null,
+          parentId: null,
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: null,
+          photo: null,
+        },
+        {
+          id: "p1",
+          context: "EVENT",
+          articleId: null,
+          photoId: null,
+          parentId: null,
+          status: "PENDING",
+          deletedBy: null,
+          article: null,
+          photo: null,
+        },
+        {
+          id: "a1",
+          context: "ARTICLE",
+          articleId: "art-public",
+          photoId: null,
+          parentId: null,
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: { status: "PUBLISHED", commentsClosed: false },
+          photo: null,
+        },
+        {
+          id: "a2",
+          context: "ARTICLE",
+          articleId: "art-draft",
+          photoId: null,
+          parentId: null,
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: { status: "DRAFT", commentsClosed: false },
+          photo: null,
+        },
+        {
+          id: "rep-ok",
+          context: "ARTICLE",
+          articleId: "art-public",
+          photoId: null,
+          parentId: "a1",
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: { status: "PUBLISHED", commentsClosed: false },
+          photo: null,
+        },
+        {
+          id: "rep-hidden-parent",
+          context: "EVENT",
+          articleId: null,
+          photoId: null,
+          parentId: "hidden-root",
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: null,
+          photo: null,
+        },
+        {
+          id: "hidden-root",
+          context: "EVENT",
+          articleId: null,
+          photoId: null,
+          parentId: null,
+          status: "HIDDEN",
+          deletedBy: null,
+          article: null,
+          photo: null,
+        },
+        {
+          id: "del-root",
+          context: "EVENT",
+          articleId: null,
+          photoId: null,
+          parentId: null,
+          status: "DELETED",
+          deletedBy: "AUTHOR",
+          article: null,
+          photo: null,
+        },
+        {
+          id: "del-reply",
+          context: "EVENT",
+          articleId: null,
+          photoId: null,
+          parentId: "del-root",
+          status: "PUBLISHED",
+          deletedBy: null,
+          article: null,
+          photo: null,
+        },
+  ];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  function matchesContext(row, where) {
+    const clauses = Array.isArray(where.OR) ? where.OR : [];
+    return clauses.some((clause) => {
+      if (clause.context && row.context !== clause.context) return false;
+      if (clause.context === "ARTICLE" && row.article?.status !== "PUBLISHED") {
+        return false;
+      }
+      if (clause.context === "PHOTO" && !row.photoId) return false;
+      return true;
+    });
+  }
+  function parentVisible(parent) {
+    if (!parent || parent.parentId) return false;
+    if (parent.status === "PUBLISHED") return true;
+    return (
+      parent.status === "DELETED" &&
+      parent.deletedBy === "AUTHOR" &&
+      rows.some((row) => row.parentId === parent.id && row.status === "PUBLISHED")
+    );
+  }
+  const prisma = {
+    eventComment: {
+      groupBy: async ({ where }) => {
+        const matched = rows.filter((row) => {
+          if (row.eventId && row.eventId !== where.eventId) return false;
+          if (!matchesContext(row, where)) return false;
+          if (where.parentId === null && row.parentId) return false;
+          if (where.parentId?.not === null && !row.parentId) return false;
+          if (where.status && row.status !== where.status) return false;
+          if (where.parent) {
+            const parent = byId.get(row.parentId);
+            if (!parentVisible(parent)) return false;
+          }
+          return true;
+        });
+        /** @type {Map<string, any>} */
+        const groups = new Map();
+        for (const row of matched) {
+          const key = `${row.context}|${row.articleId || ""}|${row.photoId || ""}`;
+          const current = groups.get(key) || {
+            context: row.context,
+            articleId: row.articleId,
+            photoId: row.photoId,
+            _count: { _all: 0 },
+          };
+          current._count._all += 1;
+          groups.set(key, current);
+        }
+        return [...groups.values()];
+      },
+    },
+    eventArticle: {
+      findMany: async () => [
+        { id: "art-public", commentsClosed: false },
+        { id: "art-closed-empty", commentsClosed: true },
+      ],
+    },
+    eventLandingPhoto: {
+      findMany: async () => [{ id: "moment-closed-empty", commentsClosed: true }],
+    },
+  };
+  const counts = await getPublicCommentCounts(prisma, {
+    event: {
+      id: "evt",
+      exchangesGeneralMode: "OPEN",
+      exchangesJournalMode: "OPEN",
+    },
+  });
+  assert.equal(counts.totalVisible, 4);
+  assert.equal(counts.articles["art-public"].count, 2);
+  assert.equal(counts.articles["art-draft"], undefined);
+  assert.equal(counts.articles["art-closed-empty"].count, 0);
+  assert.equal(counts.articles["art-closed-empty"].commentsClosed, true);
+  assert.equal(counts.photos["moment-closed-empty"].count, 0);
+  assert.equal(counts.photos["moment-closed-empty"].commentsClosed, true);
+
+  const journalOff = await getPublicCommentCounts(prisma, {
+    event: {
+      id: "evt",
+      exchangesGeneralMode: "CLOSED",
+      exchangesJournalMode: "OFF",
+    },
+  });
+  assert.equal(journalOff.totalVisible, 2);
+  assert.equal(journalOff.anyOpen, false);
+  assert.equal(journalOff.articles["art-public"], undefined);
 });
 
 await test("landing branche mapMiniSiteExchangesPublic + withExchangesMiniSiteTab", () => {

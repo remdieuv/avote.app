@@ -7,15 +7,18 @@ import { adminFetch, apiBaseBrowser } from "@/lib/config";
 /**
  * @param {string} slug
  * @param {{
- *   context: 'EVENT' | 'ARTICLE' | 'PHOTO';
- *   articleId?: string | null;
- *   photoId?: string | null;
- *   cursor?: string | null;
- *   limit?: number;
- *   variant?: 'default' | 'latest';
  *   signal?: AbortSignal;
- * }} opts
+ * }} [opts]
  */
+export async function fetchExchangesCommentCounts(slug, opts = {}) {
+  const res = await adminFetch(
+    `${apiBaseBrowser()}/events/slug/${encodeURIComponent(slug)}/comments/counts`,
+    { cache: "no-store", signal: opts.signal },
+  );
+  const body = await res.json().catch(() => ({}));
+  return { res, body };
+}
+
 export async function fetchExchangesComments(slug, opts) {
   const params = new URLSearchParams();
   params.set("context", opts.context);

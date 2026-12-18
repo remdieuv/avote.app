@@ -17,6 +17,7 @@ import {
   isJournalCommentsVisible,
   isHomeLatestExchangesVisible,
 } from "../lib/exchangesCapabilities.js";
+import { exchangesCountLabel } from "../lib/exchangesCountLabel.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -103,6 +104,38 @@ test("capacités ON : general / journal / homeLatest", () => {
   };
   assert.equal(isHomeLatestExchangesVisible(noHome), false);
   assert.equal(isJournalCommentsVisible(noHome), false);
+
+  const journalOnly = {
+    exchanges: {
+      available: true,
+      general: null,
+      journal: { status: "open" },
+      homeLatest: false,
+    },
+  };
+  assert.equal(isExchangesTabVisible(journalOnly), true);
+});
+
+test("EE.6.3 — filtres, compteurs et navigation", () => {
+  const tab = read("components/minisite/exchanges/MiniSiteExchangesTab.jsx");
+  const journal = read("components/minisite/MiniSiteJournal.jsx");
+  const home = read("components/minisite/MiniSiteHome.jsx");
+  const article = read("components/minisite/MiniSiteNewsDetail.jsx");
+  assert.match(tab, /Tous les échanges/);
+  assert.match(tab, /Discussion générale/);
+  assert.match(tab, /context=\{discussionContext\}|\"ALL\"/);
+  assert.match(tab, /Publier dans la discussion générale/);
+  assert.match(journal, /fetchExchangesCommentCounts/);
+  assert.match(journal, /journal-article-comments-link/);
+  assert.match(journal, /#commentaires/);
+  assert.match(journal, /get\("moment"\)/);
+  assert.match(article, /id="commentaires"/);
+  assert.match(home, /MiniSiteExchangesBannerButton/);
+  assert.doesNotMatch(journal, /setInterval\([^)]*comments\/counts/);
+  assert.equal(exchangesCountLabel(0, { open: true, emptyLabel: "Commenter" }), "Commenter");
+  assert.equal(exchangesCountLabel(1, { open: true, emptyLabel: "Commenter" }), "1 commentaire");
+  assert.equal(exchangesCountLabel(4, { open: false, emptyLabel: "Commenter" }), "4 commentaires");
+  assert.equal(exchangesCountLabel(0, { open: false, emptyLabel: "Commenter" }), null);
 });
 
 test("EE.6.2 — cadre et icône de discussion sur les surfaces", () => {
@@ -157,9 +190,9 @@ const capsLib = read("lib/exchangesCapabilities.js");
 test("onglet : intro + fallback URL + discussion EVENT", () => {
   assert.match(
     tabComp,
-    /Partagez vos idées, posez vos questions et échangez autour de cet[\s\S]*événement/,
+    /discussion générale/,
   );
-  assert.match(tabComp, /context=["']EVENT["']/);
+  assert.match(tabComp, /Tous les échanges/);
   assert.match(tabPage, /isExchangesTabVisible/);
   assert.match(tabPage, /router\.replace/);
   // Contribution EE.3 via ExchangesDiscussion (pas de submit direct dans l’onglet).

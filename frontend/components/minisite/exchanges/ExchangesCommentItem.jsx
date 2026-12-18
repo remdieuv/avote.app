@@ -4,6 +4,9 @@ import { ExchangesCommentAuthor } from "@/components/minisite/exchanges/Exchange
 import { ExchangesCommentActions } from "@/components/minisite/exchanges/ExchangesCommentActions";
 import { ExchangesCommentReplies } from "@/components/minisite/exchanges/ExchangesCommentReplies";
 import { ExchangesPlainBody } from "@/components/minisite/exchanges/ExchangesPlainBody";
+import { ExchangesDiscussionIcon } from "@/components/minisite/exchanges/ExchangesDiscussionIcon";
+import { resolveApiAssetUrlNullable } from "@/lib/assetUrl";
+import Link from "next/link";
 
 /**
  * Commentaire individuel (racine ou réponse).
@@ -17,6 +20,7 @@ import { ExchangesPlainBody } from "@/components/minisite/exchanges/ExchangesPla
  *   accent?: string;
  *   isReply?: boolean;
  *   canReply?: boolean;
+ *   showContext?: boolean;
  *   onChanged?: (comment: any | null, action: 'edit' | 'delete' | 'reply') => void;
  * }} props
  */
@@ -30,6 +34,7 @@ export function ExchangesCommentItem({
   accent = "#0f766e",
   isReply = false,
   canReply = false,
+  showContext = false,
   onChanged,
 }) {
   const deleted = String(comment?.status || "") === "DELETED";
@@ -143,6 +148,9 @@ export function ExchangesCommentItem({
         </div>
       </div>
 
+      {showContext && !isReply ? (
+        <ExchangesCommentContext comment={comment} accent={accent} />
+      ) : null}
       <ExchangesPlainBody
         text={typeof comment?.body === "string" ? comment.body : null}
         placeholder={placeholder}
@@ -192,6 +200,66 @@ export function ExchangesCommentItem({
         />
       ) : null}
     </article>
+  );
+}
+
+function ExchangesCommentContext({ comment, accent }) {
+  const target =
+    comment?.contextTarget && typeof comment.contextTarget === "object"
+      ? comment.contextTarget
+      : null;
+  const kind = String(target?.kind || comment?.context || "EVENT");
+  const image =
+    typeof target?.imageUrl === "string"
+      ? resolveApiAssetUrlNullable(target.imageUrl.trim())
+      : null;
+  const label =
+    kind === "ARTICLE"
+      ? target?.title || "Article"
+      : kind === "PHOTO"
+        ? target?.caption || "Moment"
+        : "Discussion générale";
+  const href = typeof target?.href === "string" ? target.href : null;
+  const body = (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "0.4rem",
+        marginTop: "0.45rem",
+        maxWidth: "100%",
+        color: "#475569",
+        fontSize: "0.78rem",
+        fontWeight: 700,
+      }}
+    >
+      <span style={{ color: accent, display: "inline-flex" }}>
+        <ExchangesDiscussionIcon size={14} />
+      </span>
+      {image ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={image}
+          alt=""
+          style={{
+            width: 28,
+            height: 28,
+            objectFit: "cover",
+            borderRadius: 6,
+            background: "#e2e8f0",
+          }}
+        />
+      ) : null}
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {label}
+      </span>
+    </span>
+  );
+  if (!href || kind === "EVENT") return body;
+  return (
+    <Link href={href} style={{ textDecoration: "none" }}>
+      {body}
+    </Link>
   );
 }
 

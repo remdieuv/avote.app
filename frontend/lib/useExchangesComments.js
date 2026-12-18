@@ -9,7 +9,7 @@ import { fetchExchangesComments } from "@/lib/exchangesApi";
  *
  * @param {{
  *   slug: string;
- *   context: 'EVENT' | 'ARTICLE' | 'PHOTO';
+ *   context: 'EVENT' | 'ARTICLE' | 'PHOTO' | 'ALL';
  *   articleId?: string | null;
  *   photoId?: string | null;
  *   enabled?: boolean;
@@ -104,13 +104,15 @@ export function useExchangesComments({
             : null,
         );
         const mode =
-          body?.settings &&
-          typeof body.settings === "object" &&
-          context === "EVENT"
-            ? String(body.settings.exchangesGeneralMode || "")
-            : body?.settings && typeof body.settings === "object"
-              ? String(body.settings.exchangesJournalMode || "")
-              : "";
+          context === "ALL"
+            ? ""
+            : body?.settings &&
+                typeof body.settings === "object" &&
+                context === "EVENT"
+              ? String(body.settings.exchangesGeneralMode || "")
+              : body?.settings && typeof body.settings === "object"
+                ? String(body.settings.exchangesJournalMode || "")
+                : "";
         setClosed(mode.toUpperCase() === "CLOSED");
         setTargetClosed(body?.targetCommentsClosed === true);
         setError(null);

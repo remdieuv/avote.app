@@ -5,6 +5,7 @@ import { resolveApiAssetUrlNullable } from "@/lib/assetUrl";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
 import { resolveMiniSiteAccent } from "@/lib/miniSiteUi";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
+import { MiniSiteExchangesBannerButton } from "@/components/minisite/exchanges/MiniSiteExchangesBannerButton";
 
 /**
  * Accueil mini-site (Lot 1).
@@ -253,6 +254,7 @@ export function MiniSiteHome({ slug, payload }) {
             >
               Comment participer
             </Link>
+            <MiniSiteExchangesBannerButton slug={slug} payload={payload} />
             <MiniSiteShare
               url={shareUrl}
               title={title}

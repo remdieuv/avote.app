@@ -11,6 +11,8 @@ const {
   mapExchangesOrgaSettingsResponse,
   resolveCommentTarget,
   listRootComments,
+  listAllPublicRootComments,
+  getPublicCommentCounts,
   listReplies,
   createComment,
   editComment,
@@ -192,6 +194,32 @@ function registerEventCommentRoutes(app, deps) {
 
   // ——— Lecture publique paginée ———
   app.get(
+    "/events/slug/:slug/comments/counts",
+    optionalAuth,
+    async (req, res) => {
+      try {
+        const slug =
+          typeof req.params.slug === "string" ? req.params.slug.trim() : "";
+        const loaded = await loadSlugEventAccess(req, slug);
+        if (!loaded.ok) {
+          return res.status(loaded.status).json({
+            error: loaded.error,
+            code: loaded.code,
+            invitePath: loaded.invitePath,
+          });
+        }
+        const counts = await getPublicCommentCounts(prisma, {
+          event: loaded.event,
+        });
+        return res.json(counts);
+      } catch (e) {
+        console.error("GET /events/slug/:slug/comments/counts", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
     "/events/slug/:slug/comments",
     optionalAuth,
     async (req, res) => {
@@ -207,6 +235,29 @@ function registerEventCommentRoutes(app, deps) {
           });
         }
         const context = String(req.query.context || "EVENT").toUpperCase();
+        if (context === "ALL") {
+          const listed = await listAllPublicRootComments(prisma, {
+            event: loaded.event,
+            cursor: typeof req.query.cursor === "string" ? req.query.cursor : null,
+            limit: req.query.limit,
+            viewerUserId: loaded.access.userId || null,
+            slug,
+          });
+          if (!listed.ok) {
+            return res.status(listed.status || 400).json({
+              error: listed.error,
+              code: listed.code,
+            });
+          }
+          return res.json({
+            ...listed,
+            settings: mapExchangesSettingsPublic(loaded.event),
+            context: "ALL",
+            articleId: null,
+            photoId: null,
+            targetCommentsClosed: false,
+          });
+        }
         const target = await resolveCommentTarget(prisma, {
           event: loaded.event,
           context,
@@ -243,6 +294,7 @@ function registerEventCommentRoutes(app, deps) {
           limit: req.query.limit,
           viewerUserId: loaded.access.userId || null,
           variant,
+          slug,
         });
         const targetCommentsClosed =
           target.context === "ARTICLE"

@@ -57,7 +57,7 @@ function normalizeThreadStatus(value) {
  */
 export function isExchangesTabVisible(payload) {
   const caps = resolveExchangesCapabilities(payload);
-  return Boolean(caps.available && caps.general);
+  return Boolean(caps.available && (caps.general || caps.journal));
 }
 
 /**
