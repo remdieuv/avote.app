@@ -1143,87 +1143,117 @@ async function getPublicCommentCounts(prisma, opts) {
   };
   if (!generalVisible && !journalVisible) return empty;
 
-  const rows = await prisma.eventComment.findMany({
-    where: { eventId: event.id },
-    select: {
-      id: true,
-      context: true,
-      articleId: true,
-      photoId: true,
-      parentId: true,
-      status: true,
-      deletedBy: true,
-      article: { select: { status: true, commentsClosed: true } },
-      photo: { select: { id: true, commentsClosed: true } },
-    },
-  });
-
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const publishedRepliesByParent = new Map();
-  for (const row of rows) {
-    if (row.parentId && row.status === "PUBLISHED") {
-      publishedRepliesByParent.set(
-        row.parentId,
-        (publishedRepliesByParent.get(row.parentId) || 0) + 1,
-      );
-    }
+  /** @type {any[]} */
+  const contextOr = [];
+  if (generalVisible) {
+    contextOr.push({ context: "EVENT", articleId: null, photoId: null });
+  }
+  if (journalVisible) {
+    contextOr.push({
+      context: "ARTICLE",
+      article: { status: "PUBLISHED" },
+    });
+    contextOr.push({
+      context: "PHOTO",
+      photoId: { not: null },
+    });
   }
 
-  function contextAccessible(row) {
-    if (row.context === "EVENT") return generalVisible;
-    if (!journalVisible) return false;
-    if (row.context === "ARTICLE") return row.article?.status === "PUBLISHED";
-    if (row.context === "PHOTO") return Boolean(row.photo?.id);
-    return false;
-  }
+  const accessibleWhere = {
+    eventId: event.id,
+    OR: contextOr,
+  };
 
-  function rootVisible(row) {
-    if (!row || row.parentId) return false;
-    if (!contextAccessible(row)) return false;
-    if (row.status === "PUBLISHED") return true;
-    return (
-      row.status === "DELETED" &&
-      row.deletedBy === "AUTHOR" &&
-      (publishedRepliesByParent.get(row.id) || 0) > 0
-    );
-  }
+  // Un parent reste un fil visible s’il est publié, ou supprimé par son auteur
+  // avec au moins une réponse publiée. Le commentaire supprimé lui-même n’est pas compté.
+  const visibleParentWhere = {
+    parentId: null,
+    OR: [
+      { status: "PUBLISHED" },
+      {
+        status: "DELETED",
+        deletedBy: "AUTHOR",
+        replies: { some: { status: "PUBLISHED" } },
+      },
+    ],
+  };
+
+  const [rootGroups, replyGroups] = await Promise.all([
+    prisma.eventComment.groupBy({
+      by: ["context", "articleId", "photoId"],
+      where: {
+        ...accessibleWhere,
+        parentId: null,
+        status: "PUBLISHED",
+      },
+      _count: { _all: true },
+    }),
+    prisma.eventComment.groupBy({
+      by: ["context", "articleId", "photoId"],
+      where: {
+        ...accessibleWhere,
+        parentId: { not: null },
+        status: "PUBLISHED",
+        parent: visibleParentWhere,
+      },
+      _count: { _all: true },
+    }),
+  ]);
 
   let totalVisible = 0;
+  /** @type {Record<string, number>} */
+  const articleCounts = {};
+  /** @type {Record<string, number>} */
+  const photoCounts = {};
+
+  for (const group of [...rootGroups, ...replyGroups]) {
+    const n = Number(group?._count?._all) || 0;
+    if (n <= 0) continue;
+    totalVisible += n;
+    if (group.context === "ARTICLE" && group.articleId) {
+      const key = String(group.articleId);
+      articleCounts[key] = (articleCounts[key] || 0) + n;
+    }
+    if (group.context === "PHOTO" && group.photoId) {
+      const key = String(group.photoId);
+      photoCounts[key] = (photoCounts[key] || 0) + n;
+    }
+  }
+
+  const articleIds = Object.keys(articleCounts);
+  const photoIds = Object.keys(photoCounts);
+  const [articleFlags, photoFlags] = await Promise.all([
+    articleIds.length
+      ? prisma.eventArticle.findMany({
+          where: { eventId: event.id, id: { in: articleIds } },
+          select: { id: true, commentsClosed: true },
+        })
+      : Promise.resolve([]),
+    photoIds.length
+      ? prisma.eventLandingPhoto.findMany({
+          where: { eventId: event.id, id: { in: photoIds } },
+          select: { id: true, commentsClosed: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
   /** @type {Record<string, { count: number; commentsClosed: boolean }>} */
   const articles = {};
+  for (const id of articleIds) {
+    const flag = articleFlags.find((row) => row.id === id);
+    articles[id] = {
+      count: articleCounts[id],
+      commentsClosed: Boolean(flag?.commentsClosed),
+    };
+  }
   /** @type {Record<string, { count: number; commentsClosed: boolean }>} */
   const photos = {};
-
-  for (const row of rows) {
-    if (!contextAccessible(row)) continue;
-    let visible = false;
-    if (!row.parentId) visible = rootVisible(row);
-    else {
-      const parent = byId.get(row.parentId);
-      visible = row.status === "PUBLISHED" && rootVisible(parent);
-    }
-    if (!visible) continue;
-    totalVisible += 1;
-    if (row.context === "ARTICLE" && row.articleId) {
-      const key = String(row.articleId);
-      if (!articles[key]) {
-        articles[key] = {
-          count: 0,
-          commentsClosed: Boolean(row.article?.commentsClosed),
-        };
-      }
-      articles[key].count += 1;
-    }
-    if (row.context === "PHOTO" && row.photoId) {
-      const key = String(row.photoId);
-      if (!photos[key]) {
-        photos[key] = {
-          count: 0,
-          commentsClosed: Boolean(row.photo?.commentsClosed),
-        };
-      }
-      photos[key].count += 1;
-    }
+  for (const id of photoIds) {
+    const flag = photoFlags.find((row) => row.id === id);
+    photos[id] = {
+      count: photoCounts[id],
+      commentsClosed: Boolean(flag?.commentsClosed),
+    };
   }
 
   return {
