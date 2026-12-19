@@ -1,8 +1,9 @@
 /**
- * GQ.2.2 — ajout en masse et réorganisation des réponses.
+ * GQ.2.2 / GQ.2.3 — ajout en masse, réorganisation et comptage des réponses.
  * Les index quiz / déclencheur suivent la réponse logique, pas l’ancien rang.
  * Aucune troncature silencieuse. Les lignes vides du brouillon ne consomment
- * pas la capacité d’ajout en masse.
+ * pas la capacité d’ajout. Un champ vide déjà présent peut être renseigné
+ * sans créer un nouveau champ ; l’accumulation de champs vides reste bornée.
  */
 
 import { moveItem } from "./createEventForm.js";
@@ -29,11 +30,58 @@ export function countFilledOptionRows(rows) {
 
 /**
  * @param {unknown} rows
+ * @returns {number}
+ */
+export function countEmptyOptionRows(rows) {
+  return optionDraftRows(rows).filter((row) => !row.trim()).length;
+}
+
+/**
+ * Comptage commun : réponses renseignées, places disponibles, capacité restante.
+ * @param {unknown} rows
+ * @param {unknown} maxOptions
+ */
+export function getOptionSlotUsage(rows, maxOptions) {
+  const filled = countFilledOptionRows(rows);
+  const empty = countEmptyOptionRows(rows);
+  const capacity = resolveOptionCapacity(maxOptions);
+  const remaining = Math.max(0, capacity - filled);
+  return {
+    filled,
+    empty,
+    maxOptions: capacity,
+    remaining,
+    canAdd: remaining > 0 && empty < remaining,
+  };
+}
+
+/**
+ * @param {unknown} rows
+ * @param {unknown} maxOptions
+ * @returns {number}
+ */
+export function remainingOptionSlots(rows, maxOptions) {
+  return getOptionSlotUsage(rows, maxOptions).remaining;
+}
+
+/**
+ * @param {unknown} rows
  * @param {unknown} maxOptions
  * @returns {number}
  */
 export function remainingBulkOptionSlots(rows, maxOptions) {
-  return Math.max(0, resolveOptionCapacity(maxOptions) - countFilledOptionRows(rows));
+  return remainingOptionSlots(rows, maxOptions);
+}
+
+/**
+ * Ajout individuel d’un champ : autorisé seulement s’il reste de la capacité
+ * et si un champ vide n’occupe pas déjà une place encore disponible.
+ * @param {unknown} rows
+ * @param {unknown} maxOptions
+ * @returns {boolean}
+ */
+export function canAddIndividualOption(rows, maxOptions) {
+  return getOptionSlotUsage(rows, maxOptions).canAdd;
 }
 
 /**
@@ -167,14 +215,16 @@ export function analyzeBulkOptionImport(input = {}) {
     }
     toAdd.push(label);
   }
-  const maxOptions = resolveOptionCapacity(input.maxOptions);
-  const filled = countFilledOptionRows(input.options);
-  const remaining = Math.max(0, maxOptions - filled);
+  const slots = getOptionSlotUsage(input.options, input.maxOptions);
+  const maxOptions = slots.maxOptions;
+  const filled = slots.filled;
+  const remaining = slots.remaining;
   const overflow = toAdd.length > remaining;
   const ignored = parsed.emptyIgnored + parsed.duplicateInPaste + duplicateExisting;
+  const hasContent = Boolean(String(input.text ?? "").trim());
   /** @type {string[]} */
   const messages = [];
-  if (parsed.emptyIgnored > 0) {
+  if (hasContent && parsed.emptyIgnored > 0) {
     messages.push(
       parsed.emptyIgnored === 1
         ? "1 ligne vide ignorée."
@@ -288,5 +338,7 @@ export function moveQuestionOption(draft, from, to) {
  */
 export function bulkAddButtonLabel(count) {
   const n = Math.max(0, Math.floor(Number(count) || 0));
+  if (n <= 0) return "Ajouter les réponses";
+  if (n === 1) return "Ajouter la réponse";
   return `Ajouter les ${n} réponses`;
 }

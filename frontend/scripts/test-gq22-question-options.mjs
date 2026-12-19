@@ -137,7 +137,7 @@ test("exécuté — ajout vide refusé", () => {
   });
   assert.equal(analysis.canApply, false);
   assert.equal(analysis.validCount, 0);
-  assert.equal(bulkAddButtonLabel(0), "Ajouter les 0 réponses");
+  assert.equal(bulkAddButtonLabel(0), "Ajouter les réponses");
   assert.equal(bulkAddButtonLabel(3), "Ajouter les 3 réponses");
 });
 

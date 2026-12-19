@@ -506,6 +506,14 @@
   color: #fff;
 }
 
+.qe-btn-primary:disabled {
+  opacity: 1;
+  border-color: #cbd5e1;
+  background: #e2e8f0;
+  color: #64748b;
+  box-shadow: none;
+}
+
 .qe-btn-secondary {
   border: 1px solid #cbd5e1;
   background: #fff;
