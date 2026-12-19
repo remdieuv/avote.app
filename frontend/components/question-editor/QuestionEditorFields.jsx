@@ -32,6 +32,11 @@ import "./question-editor.css";
  *   onDescriptionChange: (value: string) => void;
  *   onTypeChange: (type: string) => void;
  *   onOptionsChange: (options: string[]) => void;
+ *   onOptionBindingsChange?: (next: {
+ *     options: string[];
+ *     quizCorrectOrder: number;
+ *     leadTriggerOrder: number;
+ *   }) => void;
  *   onOptionRemove?: (index: number) => void;
  *   onLeadTriggerOrderChange: (value: number) => void;
  *   onQuizCorrectOrderChange: (value: number) => void;
@@ -52,7 +57,6 @@ import "./question-editor.css";
  *   errors?: Record<string, string | undefined>;
  *   showPreview?: boolean;
  *   previewCollapsible?: boolean;
- *   bulkSlot?: import("react").ReactNode;
  *   quizExtra?: import("react").ReactNode;
  *   notices?: import("react").ReactNode;
  *   usedFieldIds?: Iterable<string> | null;
@@ -68,6 +72,7 @@ export function QuestionEditorFields({
   onDescriptionChange,
   onTypeChange,
   onOptionsChange,
+  onOptionBindingsChange,
   onOptionRemove,
   onLeadTriggerOrderChange,
   onQuizCorrectOrderChange,
@@ -88,7 +93,6 @@ export function QuestionEditorFields({
   errors = {},
   showPreview = true,
   previewCollapsible = false,
-  bulkSlot = null,
   quizExtra = null,
   notices = null,
   usedFieldIds = null,
@@ -143,6 +147,14 @@ export function QuestionEditorFields({
             options={draft.options}
             onChange={onOptionsChange}
             onRemove={onOptionRemove}
+            onBindingsChange={
+              onOptionBindingsChange ||
+              ((next) => {
+                onOptionsChange(next.options);
+                onQuizCorrectOrderChange(next.quizCorrectOrder);
+                onLeadTriggerOrderChange(next.leadTriggerOrder);
+              })
+            }
             disabled={disabled}
             locked={!canEditOptions}
             error={errors.options || null}
@@ -151,14 +163,15 @@ export function QuestionEditorFields({
             quizCorrect={quiz}
             quizCorrectOrder={draft.quizCorrectOrder}
             quizCorrectDisabled={!canEditQuizCorrect}
+            leadTriggerOrder={draft.leadTriggerOrder}
             onQuizCorrectOrderChange={onQuizCorrectOrderChange}
+            onLeadTriggerOrderChange={onLeadTriggerOrderChange}
           />
           {optionsBlockedReason ? (
             <p className="qe-warn" role="status">
               {optionsBlockedReason}
             </p>
           ) : null}
-          {bulkSlot}
           <QuestionTypeParams
             idPrefix={idPrefix}
             type={draft.type}

@@ -69,6 +69,23 @@ test("Brouillon différent → modification non enregistrée", () => {
   assert.equal(st.draftLabel, "Lyon");
 });
 
+test("Réorganisation du brouillon : libellé enregistré inchangé", () => {
+  const poll = {
+    options: [
+      { label: "Alice", isCorrect: false },
+      { label: "Bob", isCorrect: true },
+    ],
+  };
+  const st = getQuizCorrectAnswerEditStatus({
+    poll,
+    draftOrder: 0,
+    draftLabels: ["Bob", "Alice"],
+  });
+  assert.equal(st.savedLabel, "Bob");
+  assert.equal(st.draftLabel, "Bob");
+  assert.equal(st.draftPending, true);
+});
+
 test("Label vide → Option N", () => {
   const poll = {
     options: [

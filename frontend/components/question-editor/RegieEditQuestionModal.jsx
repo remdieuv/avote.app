@@ -31,6 +31,7 @@ export function RegieEditQuestionModal({
   onDescriptionChange,
   onTypeChange,
   onOptionsChange,
+  onOptionBindingsChange,
   onOptionRemove,
   onLeadTriggerOrderChange,
   onQuizCorrectOrderChange,
@@ -104,6 +105,7 @@ export function RegieEditQuestionModal({
         onDescriptionChange={onDescriptionChange}
         onTypeChange={onTypeChange}
         onOptionsChange={onOptionsChange}
+        onOptionBindingsChange={onOptionBindingsChange}
         onOptionRemove={onOptionRemove}
         onLeadTriggerOrderChange={onLeadTriggerOrderChange}
         onQuizCorrectOrderChange={onQuizCorrectOrderChange}

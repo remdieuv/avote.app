@@ -105,6 +105,7 @@ test("source — clic extérieur, blur et mouseleave ne ferment pas la fenêtre"
   assert.doesNotMatch(dialog, /e\.target === e\.currentTarget/);
   assert.doesNotMatch(dialog, /onMouseLeave|onBlur|mouseleave/);
   assert.match(dialog, /event\.key === "Escape"/);
+  assert.match(dialog, /question-options-bulk/);
   assert.match(dialog, /onClick=\{onClose\}/);
 });
 
