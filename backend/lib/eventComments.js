@@ -1344,6 +1344,172 @@ function mapCommentContextTarget(row, slug) {
   return null;
 }
 
+const OWN_CONTRIBUTIONS_MAX = 500;
+
+/** Champs événement nécessaires à l’accès mini-site et aux modes d’échanges. */
+function ownContributionEventSelect() {
+  return {
+    id: true,
+    title: true,
+    slug: true,
+    userId: true,
+    landingEnabled: true,
+    inviteEnabled: true,
+    inviteCodeHash: true,
+    visibility: true,
+    exchangesGeneralMode: true,
+    exchangesJournalMode: true,
+    exchangesRequirePremoderation: true,
+    exchangesAdminRestrictedAt: true,
+    exchangesAdminRestrictionScope: true,
+    exchangesAdminRestrictionMode: true,
+    exchangesAdminRestrictionLiftedAt: true,
+  };
+}
+
+/**
+ * Publication d’origine encore consultable (mini-site + échanges non OFF).
+ * @param {any} row
+ * @param {boolean} landingAccessible
+ */
+function ownContributionPublicationAccessible(row, landingAccessible) {
+  if (!landingAccessible) return false;
+  const mode = resolveExchangesModeForContext(row.event || {}, row.context);
+  if (mode === "OFF") return false;
+  if (row.context === "ARTICLE" && row.article?.status !== "PUBLISHED") {
+    return false;
+  }
+  if (row.context === "PHOTO" && !row.photo) return false;
+  return true;
+}
+
+/**
+ * Contribution du compte connecté — réutilise le mapping public EE.1.
+ * @param {any} row
+ * @param {{
+ *   viewerUserId: string;
+ *   publicationAccessible?: boolean;
+ * }} opts
+ */
+function mapOwnContributionJson(row, opts) {
+  const slug = typeof row.event?.slug === "string" ? row.event.slug : "";
+  const mapped = mapCommentPublicJson(row, {
+    viewerUserId: opts.viewerUserId,
+    slug,
+  });
+  if (!mapped) return null;
+  const mode = resolveExchangesModeForContext(row.event || {}, row.context);
+  const target = mapped.contextTarget;
+  const publicationPath =
+    opts.publicationAccessible && target && typeof target.href === "string"
+      ? target.href
+      : null;
+  const contextTitle =
+    row.context === "ARTICLE" && typeof row.article?.title === "string"
+      ? row.article.title
+      : row.context === "PHOTO" && typeof row.photo?.caption === "string"
+        ? row.photo.caption
+        : null;
+  return {
+    ...mapped,
+    canEdit: Boolean(mapped.canEdit && mode === "OPEN"),
+    kind: row.parentId ? "REPLY" : "COMMENT",
+    event: {
+      id: row.event?.id || row.eventId || null,
+      title:
+        typeof row.event?.title === "string" && row.event.title.trim()
+          ? row.event.title.trim()
+          : "Événement",
+      slug,
+    },
+    contextTitle,
+    publicationPath,
+  };
+}
+
+/**
+ * Liste les commentaires et réponses du compte, sans second moteur.
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{
+ *   userId: string;
+ *   limit?: unknown;
+ *   resolveLandingAccess?: (event: any) => Promise<{ allowed?: boolean } | null>;
+ * }} opts
+ */
+async function listOwnContributions(prisma, opts) {
+  const userId = String(opts.userId || "").trim();
+  if (!userId) {
+    return { ok: false, status: 401, error: "Non authentifié." };
+  }
+  const limitRaw = Number(opts.limit);
+  const take =
+    Number.isFinite(limitRaw) && limitRaw > 0
+      ? Math.min(Math.floor(limitRaw), OWN_CONTRIBUTIONS_MAX)
+      : OWN_CONTRIBUTIONS_MAX;
+
+  const [total, rows] = await Promise.all([
+    prisma.eventComment.count({ where: { authorUserId: userId } }),
+    prisma.eventComment.findMany({
+      where: { authorUserId: userId },
+      orderBy: { createdAt: "desc" },
+      take,
+      include: {
+        ...commentPublicInclude(),
+        event: { select: ownContributionEventSelect() },
+      },
+    }),
+  ]);
+
+  /** @type {Map<string, boolean>} */
+  const accessCache = new Map();
+  async function landingAccessible(event) {
+    const eventId = typeof event?.id === "string" ? event.id : "";
+    if (!eventId) return false;
+    if (accessCache.has(eventId)) return accessCache.get(eventId);
+    let allowed = false;
+    if (
+      event.landingEnabled &&
+      typeof opts.resolveLandingAccess === "function"
+    ) {
+      try {
+        const access = await opts.resolveLandingAccess(event);
+        allowed = Boolean(access && access.allowed);
+      } catch {
+        allowed = false;
+      }
+    }
+    accessCache.set(eventId, allowed);
+    return allowed;
+  }
+
+  /** @type {any[]} */
+  const contributions = [];
+  /** @type {Map<string, { id: string; title: string; slug: string }>} */
+  const eventsMap = new Map();
+  for (const row of rows) {
+    const landingOk = await landingAccessible(row.event);
+    const mapped = mapOwnContributionJson(row, {
+      viewerUserId: userId,
+      publicationAccessible: ownContributionPublicationAccessible(
+        row,
+        landingOk,
+      ),
+    });
+    if (!mapped) continue;
+    contributions.push(mapped);
+    if (mapped.event?.id && !eventsMap.has(mapped.event.id)) {
+      eventsMap.set(mapped.event.id, mapped.event);
+    }
+  }
+
+  return {
+    ok: true,
+    total,
+    contributions,
+    events: [...eventsMap.values()],
+  };
+}
+
 /** Include Prisma pour la file de modération orga (EE.4). */
 function commentModerationInclude() {
   return {
@@ -2971,6 +3137,9 @@ module.exports = {
   encodeCommentCursor,
   decodeCommentCursor,
   mapCommentPublicJson,
+  mapOwnContributionJson,
+  listOwnContributions,
+  OWN_CONTRIBUTIONS_MAX,
   rootThreadWhere,
   listRootComments,
   listAllPublicRootComments,

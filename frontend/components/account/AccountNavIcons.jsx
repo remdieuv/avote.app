@@ -104,6 +104,15 @@ export function IconAccountInvitations({ size = 18 }) {
   );
 }
 
+export function IconAccountContributions({ size = 18 }) {
+  return (
+    <Svg size={size}>
+      <path d="M5 6.5h14v9.2H9.2L5 19.2V6.5Z" {...stroke} />
+      <path d="M8.2 10.2h7.6M8.2 13h5" {...stroke} />
+    </Svg>
+  );
+}
+
 export function IconAccountFollowing({ size = 18 }) {
   return (
     <Svg size={size}>
@@ -157,6 +166,7 @@ export const ACCOUNT_NAV_ICON_MAP = Object.freeze({
   favorites: IconAccountFavorites,
   participations: IconAccountParticipations,
   invitations: IconAccountInvitations,
+  contributions: IconAccountContributions,
   following: IconAccountFollowing,
   personalData: IconAccountPersonalData,
   help: IconAccountHelp,

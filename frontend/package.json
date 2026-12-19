@@ -173,7 +173,8 @@
     "test:exchanges-ee4-orga": "node scripts/test-exchanges-ee4-orga.mjs",
     "test:exchanges-ee5-admin": "node scripts/test-exchanges-ee5-admin.mjs",
     "test:v1b-lot1-participant-space": "node scripts/test-v1b-lot1-participant-space.mjs",
-    "test:v1b-lot2-participations": "node scripts/test-v1b-lot2-participations.mjs"
+    "test:v1b-lot2-participations": "node scripts/test-v1b-lot2-participations.mjs",
+    "test:v1b-lot3-contributions": "node scripts/test-v1b-lot3-contributions.mjs"
   },
   "dependencies": {
     "@tiptap/extension-link": "^2.27.3",

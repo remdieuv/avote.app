@@ -25,6 +25,7 @@ const {
   updateExchangesSettings,
   setTargetCommentsClosed,
   mapCommentPublicJson,
+  listOwnContributions,
   commentPublicInclude,
   listModerationComments,
   getModerationCounters,
@@ -188,6 +189,29 @@ function registerEventCommentRoutes(app, deps) {
       return res.json(result);
     } catch (e) {
       console.error("POST /me/contribution-rules/accept", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  // ——— Contributions du compte (V1B Lot 3) — moteur EE.1 existant ———
+  app.get("/me/contributions", requireAuth, async (req, res) => {
+    try {
+      const listed = await listOwnContributions(prisma, {
+        userId: req.userId,
+        limit: req.query.limit,
+        resolveLandingAccess: (event) =>
+          resolveLandingSouvenirAccess(event, req),
+      });
+      if (!listed.ok) {
+        return res.status(listed.status || 400).json({ error: listed.error });
+      }
+      return res.json({
+        total: listed.total,
+        contributions: listed.contributions,
+        events: listed.events,
+      });
+    } catch (e) {
+      console.error("GET /me/contributions", e);
       return res.status(500).json({ error: "Erreur serveur." });
     }
   });

@@ -7,7 +7,8 @@ import { adminFetch, apiBaseBrowser } from "@/lib/config";
 
 /**
  * EE.5 — parcours minimal de recours (personne concernée authentifiée).
- * Pas d’espace participant V1B. Déclarants externes sans compte : hors parcours
+ * Accessible depuis l’espace participant et l’espace organisateur.
+ * Déclarants externes sans compte : hors parcours
  * (limite documentée — validation juridique).
  */
 export default function AccountRecoursPage() {
