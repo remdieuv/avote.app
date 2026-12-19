@@ -19,7 +19,7 @@ export const CONTEST_PRIZE_MAX_LENGTH = 240;
 
 export const QUESTION_TEXT_LABEL = "Texte de la question";
 export const QUESTION_TEXT_HELP =
-  "Écrivez une vraie question pour vos participants — évitez les textes de démo du type « Placeholder ».";
+  "Formulez une question claire pour vos participants.";
 
 /**
  * @param {unknown} rows

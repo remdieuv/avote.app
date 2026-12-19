@@ -120,7 +120,12 @@
 .qe-type-card {
   display: grid;
   justify-items: center;
+  align-content: center;
   gap: 0.28rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 4.55rem;
   padding: 0.55rem 0.35rem;
   border-radius: 12px;
   border: 1px solid #e9e0ff;
@@ -154,9 +159,9 @@
 }
 
 .qe-type-card.is-selected {
-  border-color: #c4b5fd;
+  border-color: #7c3aed;
   background: #f5f3ff;
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+  box-shadow: inset 0 0 0 1px #7c3aed;
 }
 
 .qe-type-card.is-selected .qe-type-card-icon {
@@ -284,13 +289,19 @@
   gap: 1rem;
 }
 
+.qe-column-title,
 .qe-preview-kicker {
-  margin: 0 0 0.45rem;
+  margin: 0 0 0.55rem;
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #7c3aed;
+}
+
+.qe-editor-main > .qe-field:first-of-type,
+.qe-editor-main > .qe-column-title + .qe-field {
+  margin-top: 0;
 }
 
 .qe-preview-mobile {
@@ -310,6 +321,16 @@
   color: #6d28d9;
 }
 
+.qe-preview .event-preview-empty {
+  margin: 0;
+  padding: 0.85rem 0.7rem;
+  border: 1px dashed #ddd6fe;
+  border-radius: 12px;
+  background: #fff;
+  color: #64748b;
+  text-align: center;
+}
+
 .qe-overlay {
   position: fixed;
   inset: 0;
@@ -317,14 +338,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: 0.75rem;
   background: rgba(15, 23, 42, 0.52);
   box-sizing: border-box;
 }
 
 .qe-dialog {
   width: min(1120px, 100%);
-  max-height: min(92vh, 900px);
+  height: min(900px, calc(100dvh - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -332,6 +354,7 @@
   border: 1px solid #e9e0ff;
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .qe-dialog-head,
@@ -370,8 +393,33 @@
 .qe-dialog-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
-  padding: 1rem 1.1rem 1.15rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 0.9rem 1.1rem 1rem;
+}
+
+.qe-dialog .qe-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.qe-dialog .qe-type {
+  flex: 0 0 auto;
+}
+
+.qe-dialog .qe-editor > .qe-error,
+.qe-dialog .qe-editor > .qe-warn {
+  flex: 0 0 auto;
+}
+
+.qe-dialog .qe-editor-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 0.85rem;
 }
 
 .qe-dialog-foot {
@@ -422,13 +470,45 @@
 
 @media (min-width: 900px) {
   .qe-editor-split {
-    grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
-    align-items: start;
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+    align-items: stretch;
   }
 
-  .qe-preview-desktop {
-    position: sticky;
-    top: 0;
+  .qe-dialog .qe-editor-main,
+  .qe-dialog .qe-preview-desktop {
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+  }
+
+  .qe-dialog .qe-editor-main {
+    padding-top: 0.85rem;
+  }
+
+  .qe-dialog .qe-preview-desktop {
+    display: flex;
+  }
+
+  .qe-preview-desktop .qe-preview {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 100%;
+    padding: 0.85rem 0.9rem 1rem;
+    border: 1px solid #e9e0ff;
+    border-radius: 14px;
+    background: #faf8ff;
+  }
+
+  .qe-preview .event-preview-phone {
+    background: #fff;
+  }
+
+  .qe-preview .event-preview-empty,
+  .qe-preview .event-preview-question {
+    overflow-wrap: anywhere;
   }
 }
 
@@ -446,7 +526,14 @@
   }
 
   .qe-dialog {
-    max-height: 96vh;
+    height: auto;
+    max-height: calc(100dvh - 0.8rem);
+  }
+
+  .qe-dialog-body {
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
   }
 
   .qe-actions {
@@ -455,6 +542,11 @@
 
   .qe-btn {
     width: 100%;
+  }
+
+  .qe-preview-fold {
+    margin-top: 0.35rem;
+    background: #faf8ff;
   }
 }
 

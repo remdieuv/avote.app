@@ -23,7 +23,7 @@ export function QuestionParticipantPreview({ question, collapsible = false }) {
   if (!collapsible) {
     return (
       <aside className="qe-preview" aria-label="Aperçu participant" data-testid="question-participant-preview">
-        <p className="qe-preview-kicker">Aperçu participant</p>
+        <p className="qe-preview-kicker qe-column-title">Aperçu participant</p>
         {preview}
       </aside>
     );
