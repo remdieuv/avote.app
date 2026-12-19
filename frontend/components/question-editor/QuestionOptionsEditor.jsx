@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { POLL_OPTIONS_MAX } from "@/lib/pollOptionsForm";
 import {
   applyBulkOptionImport,
+  canAddIndividualOption,
+  getOptionSlotUsage,
   moveQuestionOption,
-  remainingBulkOptionSlots,
 } from "@/lib/questionOptionList";
 import { QuestionOptionsBulkDialog } from "./QuestionOptionsBulkDialog";
 
@@ -60,10 +61,11 @@ export function QuestionOptionsEditor({
 }) {
   const rows = Array.isArray(options) ? options : [];
   const blocked = disabled || locked || fixedContest;
-  const canAdd = !blocked && rows.length < maxOptions;
+  const slots = getOptionSlotUsage(rows, maxOptions);
+  const remainingBulk = slots.remaining;
+  const canAdd = !blocked && canAddIndividualOption(rows, maxOptions);
   const canRemove = !blocked && rows.length > 2;
   const canReorder = !blocked && rows.length > 1;
-  const remainingBulk = remainingBulkOptionSlots(rows, maxOptions);
   const canBulk = !blocked && remainingBulk > 0;
   const selectedQuiz = Math.min(
     Math.max(0, Number(quizCorrectOrder) || 0),
