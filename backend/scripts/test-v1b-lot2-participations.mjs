@@ -73,8 +73,17 @@ test("POST /me/participations : auth, Origin, limiteur existant, hors vote", () 
   assert.ok(postIdx > 0);
   const block = serverSrc.slice(postIdx, postIdx + 1600);
   assert.match(block, /requireAuth/);
-  assert.match(block, /minisiteResultsLimiter/);
+  assert.match(block, /accountParticipationLimiter/);
+  assert.doesNotMatch(block, /minisiteResultsLimiter/);
   assert.match(block, /assertSameOriginMutation/);
+  assert.match(
+    serverSrc,
+    /const accountParticipationLimiter = rateLimit\(\{\s*windowMs: 60 \* 1000,\s*max: 120,/,
+  );
+  assert.match(
+    serverSrc,
+    /const minisiteResultsLimiter = rateLimit\(\{\s*windowMs: 60 \* 1000,\s*max: 120,/,
+  );
   assert.match(block, /recordAccountParticipationFromAcceptedVote/);
   assert.doesNotMatch(block, /voteIpBurstLimiter|voteSessionLimiter/);
   assert.doesNotMatch(block, /console\.error\([^)]*voterSessionId/);

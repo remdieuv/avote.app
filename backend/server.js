@@ -900,6 +900,15 @@ const minisiteResultsLimiter = rateLimit({
   message: { error: "Trop de requêtes. Réessayez plus tard." },
 });
 
+/** V1B Lot 2.1 — quota dédié POST /me/participations (même seuil, compteur distinct). */
+const accountParticipationLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Trop de requêtes. Réessayez plus tard." },
+});
+
 const CUSTOM_THEME_MODES = new Set(["dark", "light", "auto"]);
 const CUSTOM_OVERLAY = new Set(["low", "medium", "strong"]);
 const MAX_EVENT_LANDING_PHOTOS = 50;
@@ -5886,7 +5895,7 @@ app.get("/me/participations", requireAuth, async (req, res) => {
 app.post(
   "/me/participations",
   requireAuth,
-  minisiteResultsLimiter,
+  accountParticipationLimiter,
   async (req, res) => {
     try {
       const originGate = assertSameOriginMutation(req);
