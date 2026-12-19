@@ -333,6 +333,16 @@ test("source — pas de poignée de réorganisation ni bouton inactif de masse e
   assert.match(fields, /qe-editor-split/);
 });
 
+test("source — fenêtre régie à hauteur stable et colonnes à défilement réservé", () => {
+  const css = read("components/question-editor/question-editor.css");
+  const help = read("lib/questionEditor.js");
+  assert.match(css, /\.qe-dialog\s*\{[^}]*height:\s*min\(900px,\s*calc\(100dvh - 1\.5rem\)\)/);
+  assert.match(css, /scrollbar-gutter:\s*stable/);
+  assert.match(css, /\.qe-dialog-body\s*\{[^}]*overflow:\s*hidden/);
+  assert.match(css, /@media \(max-width: 899px\)[\s\S]*\.qe-dialog\s*\{[^}]*height:\s*auto/);
+  assert.match(help, /Formulez une question claire pour vos participants\./);
+});
+
 if (failed > 0) {
   console.error(`\n${failed} test(s) en échec`);
   process.exit(1);

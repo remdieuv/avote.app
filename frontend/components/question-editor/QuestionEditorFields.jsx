@@ -122,6 +122,7 @@ export function QuestionEditorFields({
       {notices}
       <div className={showPreview ? "qe-editor-split" : undefined}>
         <div className="qe-editor-main">
+          {showPreview ? <p className="qe-column-title">Édition</p> : null}
           <QuestionTextField
             id={`${idPrefix}-question`}
             value={draft.question}

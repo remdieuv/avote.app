@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import "./question-editor.css";
 
 /**
- * Fenêtre modale régie : en-tête, corps défilant, actions toujours visibles.
+ * Fenêtre modale régie : en-tête et actions fixes, contenu central défilant.
  *
  * @param {{
  *   open: boolean;

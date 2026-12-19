@@ -2,6 +2,7 @@
 
 /**
  * Icônes des cinq types de questions — identité AVOTE.
+ * La fiche contact reprend le glyphe déjà utilisé par IconContacts.
  * @param {{ type?: string }} props
  */
 export function QuestionTypeIcon({ type }) {
@@ -17,40 +18,37 @@ export function QuestionTypeIcon({ type }) {
   if (t === "MULTIPLE_CHOICE") {
     return (
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-        <rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
-        <path d="M8 12.2 10.4 14.6 16 9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        <rect x="3.5" y="4" width="7.5" height="7.5" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
+        <path d="M5.4 7.8 6.7 9.1 9.2 6.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        <rect x="13" y="12.5" width="7.5" height="7.5" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
+        <path d="M14.9 16.3 16.2 17.6 18.7 14.9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
       </svg>
     );
   }
   if (t === "QUIZ") {
     return (
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-        <path
-          d="M12 3.5 14.2 9.2 20 9.6 15.6 13.5 17 19.2 12 16.2 7 19.2 8.4 13.5 4 9.6 9.8 9.2Z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
+        <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M9.6 9.4a2.5 2.5 0 0 1 4.7.9c0 1.6-2.3 2-2.3 3.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        <circle cx="12" cy="16.6" r="0.9" fill="currentColor" />
       </svg>
     );
   }
   if (t === "LEAD") {
     return (
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-        <path d="M5 6h14M5 12h14M5 18h9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        <rect x="5" y="3.5" width="14" height="17" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+        <circle cx="12" cy="9" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M8.2 16.5c.7-1.7 2-2.6 3.8-2.6s3.1.9 3.8 2.6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
       </svg>
     );
   }
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-      <path
-        d="M12 4.5 14 10h5.5L15.5 13.5 17.2 19 12 15.8 6.8 19 8.5 13.5 4.5 10H10Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
+      <path d="M8 4.5h8v3.2a4 4 0 0 1-8 0V4.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M8 6.2H5.6A2.2 2.2 0 0 0 7.8 9.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <path d="M16 6.2h2.4A2.2 2.2 0 0 1 16.2 9.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <path d="M12 11.7v3.2M9.2 19.5h5.6M10.2 16.8h3.6v2.7h-3.6z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
     </svg>
   );
 }
