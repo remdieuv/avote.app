@@ -5,6 +5,7 @@ import "./question-editor.css";
 
 /**
  * Fenêtre modale régie : en-tête et actions fixes, contenu central défilant.
+ * Le clic sur l’arrière-plan ne ferme pas la fenêtre.
  *
  * @param {{
  *   open: boolean;
@@ -73,13 +74,7 @@ export function QuestionEditorDialog({
   if (!open) return null;
 
   return (
-    <div
-      className="qe-overlay"
-      role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose();
-      }}
-    >
+    <div className="qe-overlay" role="presentation">
       <div
         ref={dialogRef}
         className="qe-dialog"

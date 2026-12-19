@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { QuestionEditorCloseConfirm } from "@/components/question-editor/QuestionEditorCloseConfirm";
 import { QuestionEditorDialog } from "@/components/question-editor/QuestionEditorDialog";
 import { QuestionEditorFields } from "@/components/question-editor/QuestionEditorFields";
 import { adminFetch } from "@/lib/config";
@@ -14,6 +15,10 @@ import {
   normalizeContestWinnerCount,
 } from "@/lib/createEventForm";
 import { buildQuestionWritePayload } from "@/lib/questionEditor";
+import {
+  isQuestionEditorDraftDirty,
+  snapshotQuestionEditorDraft,
+} from "@/lib/questionEditorCloseGuard";
 
 /**
  * @param {{
@@ -34,6 +39,8 @@ export function AjouterQuestionLiveModal({
   onSuccess,
 }) {
   const [draft, setDraft] = useState(() => createBlankQuestion("live-add"));
+  const [baseline, setBaseline] = useState(/** @type {ReturnType<typeof snapshotQuestionEditorDraft> | null} */ (null));
+  const [confirmClose, setConfirmClose] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [erreur, setErreur] = useState(/** @type {string | null} */ (null));
   const submitLock = useRef(false);
@@ -43,12 +50,34 @@ export function AjouterQuestionLiveModal({
     !selfService || isSelfServiceCatalogType(draft.type);
 
   useEffect(() => {
-    if (!open) return;
-    setDraft(createBlankQuestion("live-add"));
+    if (!open) {
+      setBaseline(null);
+      setConfirmClose(false);
+      return;
+    }
+    const blank = createBlankQuestion("live-add");
+    setDraft(blank);
+    setBaseline(snapshotQuestionEditorDraft(blank));
+    setConfirmClose(false);
     setErreur(null);
     setSubmitting(false);
     submitLock.current = false;
   }, [open, eventId]);
+
+  const dirty = isQuestionEditorDraftDirty(baseline, draft);
+
+  const requestClose = useCallback(() => {
+    if (submitting) return;
+    if (confirmClose) {
+      setConfirmClose(false);
+      return;
+    }
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    onClose();
+  }, [submitting, confirmClose, dirty, onClose]);
 
   const patch = useCallback((partial) => {
     setDraft((prev) => ({ ...prev, ...partial }));
@@ -161,10 +190,11 @@ export function AjouterQuestionLiveModal({
   );
 
   return (
+    <>
     <QuestionEditorDialog
       open={open}
       title="Nouvelle question"
-      onClose={onClose}
+      onClose={requestClose}
       busy={submitting}
       footer={
         <div className="qe-actions">
@@ -172,7 +202,7 @@ export function AjouterQuestionLiveModal({
             type="button"
             className="qe-btn qe-btn-ghost"
             disabled={submitting}
-            onClick={onClose}
+            onClick={requestClose}
           >
             Annuler
           </button>
@@ -245,5 +275,14 @@ export function AjouterQuestionLiveModal({
         }
       />
     </QuestionEditorDialog>
+    <QuestionEditorCloseConfirm
+      open={open && confirmClose}
+      onContinue={() => setConfirmClose(false)}
+      onDiscard={() => {
+        setConfirmClose(false);
+        onClose();
+      }}
+    />
+    </>
   );
 }

@@ -1,8 +1,14 @@
 "use client";
 
+import { useRef, useState } from "react";
+import { QuestionEditorCloseConfirm } from "./QuestionEditorCloseConfirm";
 import { QuestionEditorDialog } from "./QuestionEditorDialog";
 import { QuestionEditorFields } from "./QuestionEditorFields";
 import { POLL_OPTIONS_MAX } from "@/lib/pollOptionsForm";
+import {
+  isQuestionEditorDraftDirty,
+  snapshotQuestionEditorDraft,
+} from "@/lib/questionEditorCloseGuard";
 
 /**
  * Modification / consultation d’une question depuis la régie.
@@ -32,7 +38,28 @@ export function RegieEditQuestionModal({
   onContestWinnerCountChange,
   onFormChange,
 }) {
-  if (!open) return null;
+  const baselineRef = useRef(/** @type {ReturnType<typeof snapshotQuestionEditorDraft> | null} */ (null));
+  const [confirmClose, setConfirmClose] = useState(false);
+  if (!open) {
+    baselineRef.current = null;
+    return null;
+  }
+  if (!baselineRef.current) {
+    baselineRef.current = snapshotQuestionEditorDraft(draft);
+  }
+  const dirty = isQuestionEditorDraftDirty(baselineRef.current, draft);
+  const requestClose = () => {
+    if (busy) return;
+    if (confirmClose) {
+      setConfirmClose(false);
+      return;
+    }
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    onClose();
+  };
   const maxOptions = Math.max(
     POLL_OPTIONS_MAX,
     Number(historicalOptionCount) || 0,
@@ -40,10 +67,11 @@ export function RegieEditQuestionModal({
   const title = eventLocked ? "Consulter la question" : "Modifier la question";
 
   return (
+    <>
     <QuestionEditorDialog
       open={open}
       title={title}
-      onClose={onClose}
+      onClose={requestClose}
       busy={busy}
       footer={
         <div className="qe-actions">
@@ -51,7 +79,7 @@ export function RegieEditQuestionModal({
             type="button"
             className="qe-btn qe-btn-secondary"
             disabled={busy}
-            onClick={onClose}
+            onClick={requestClose}
           >
             {eventLocked ? "Fermer" : "Annuler"}
           </button>
@@ -120,5 +148,14 @@ export function RegieEditQuestionModal({
         }
       />
     </QuestionEditorDialog>
+    <QuestionEditorCloseConfirm
+      open={confirmClose}
+      onContinue={() => setConfirmClose(false)}
+      onDiscard={() => {
+        setConfirmClose(false);
+        onClose();
+      }}
+    />
+    </>
   );
 }
