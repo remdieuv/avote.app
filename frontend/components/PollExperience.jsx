@@ -30,6 +30,11 @@ import {
 } from "@/lib/notationPoll";
 import { resolveApiAssetUrlNullable } from "@/lib/assetUrl";
 import { API_URL, SOCKET_URL } from "@/lib/config";
+import { recordAccountParticipationAfterAcceptedVote } from "@/lib/accountEventParticipation";
+import {
+  refreshAuthSession,
+  useAuthMe,
+} from "@/components/navigation/useAuthMe";
 import {
   LIVE_UX_BODY_POLL_NO_POLL_SLUG,
   LIVE_UX_BODY_POLL_WAITING,
@@ -122,6 +127,47 @@ import {
 } from "@/lib/publicTestParticipation";
 
 const API_POLLS = `${API_URL}/polls`;
+
+/**
+ * Enregistrement compte après vote accepté — hors chemin critique du vote.
+ * @param {{
+ *   authReady: boolean;
+ *   isAuthed: boolean;
+ *   userId?: string | null;
+ *   pollId: string;
+ *   voterSessionId: string;
+ *   eventId?: string | null;
+ * }} input
+ */
+function scheduleAccountParticipationAfterAcceptedVote(input) {
+  void (async () => {
+    let isAuthed = Boolean(input.isAuthed);
+    let userId =
+      typeof input.userId === "string" && input.userId.trim()
+        ? input.userId.trim()
+        : "";
+    if (!input.authReady) {
+      try {
+        const snap = await refreshAuthSession();
+        isAuthed = Boolean(snap?.user);
+        userId =
+          snap?.user && typeof snap.user.id === "string"
+            ? snap.user.id.trim()
+            : "";
+      } catch {
+        return;
+      }
+    }
+    if (!isAuthed) return;
+    await recordAccountParticipationAfterAcceptedVote({
+      isAuthed: true,
+      userId,
+      pollId: input.pollId,
+      voterSessionId: input.voterSessionId,
+      eventId: input.eventId,
+    });
+  })();
+}
 
 /** @param {number | null | undefined} x */
 function formatNotationMoyenneUneDecimale(x) {
@@ -434,6 +480,7 @@ export function PollExperience({
   const eventModeFromSocket = useEventMode(eventModeUi);
   const isTestModeEffective = eventMode.isTestMode || eventModeFromSocket.isTestMode;
 
+  const { ready: authReady, isAuthed, user: authUser } = useAuthMe();
   const voteLockRef = useRef(false);
   /** True si GET /events/slug a renvoyé 404 — évite d’écraser l’erreur avec un message « en attente » */
   const evenementInvalideRef = useRef(false);
@@ -1788,6 +1835,19 @@ export function PollExperience({
       }
 
       const pollAfterVote = await res.json().catch(() => null);
+
+      scheduleAccountParticipationAfterAcceptedVote({
+        authReady,
+        isAuthed,
+        userId: authUser?.id,
+        pollId,
+        voterSessionId: sessionId,
+        eventId:
+          (typeof pollAfterVote?.eventId === "string" &&
+            pollAfterVote.eventId) ||
+          (typeof poll?.eventId === "string" && poll.eventId) ||
+          eventId,
+      });
 
       try {
         if (typeof window !== "undefined") {

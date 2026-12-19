@@ -12,6 +12,9 @@ const {
   mapParticipationEventCard,
   parseParticipationFilter,
   filterParticipations,
+  findAcceptedVoteEventId,
+  recordAccountParticipationFromAcceptedVote,
+  recordAccountEventParticipation,
 } = require("../lib/eventParticipations.js");
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -65,6 +68,27 @@ test("vote connecté enregistre la participation après succès, sans bloquer le
   assert.match(serverSrc.slice(recordIdx, recordIdx + 400), /\.catch\(/);
 });
 
+test("POST /me/participations : auth, Origin, limiteur existant, hors vote", () => {
+  const postIdx = serverSrc.indexOf('app.post(\n  "/me/participations"');
+  assert.ok(postIdx > 0);
+  const block = serverSrc.slice(postIdx, postIdx + 1600);
+  assert.match(block, /requireAuth/);
+  assert.match(block, /minisiteResultsLimiter/);
+  assert.match(block, /assertSameOriginMutation/);
+  assert.match(block, /recordAccountParticipationFromAcceptedVote/);
+  assert.doesNotMatch(block, /voteIpBurstLimiter|voteSessionLimiter/);
+  assert.doesNotMatch(block, /console\.error\([^)]*voterSessionId/);
+  assert.doesNotMatch(block, /console\.error\([^)]*userId/);
+  const voteBlock = serverSrc.slice(
+    serverSrc.indexOf('"/polls/:pollId/vote"'),
+    serverSrc.indexOf('app.post("/polls/:pollId/leads"'),
+  );
+  assert.match(voteBlock, /optionalAuth/);
+  assert.match(voteBlock, /voteIpBurstLimiter/);
+  assert.match(voteBlock, /voteSessionLimiter/);
+  assert.doesNotMatch(voteBlock, /recordAccountParticipationFromAcceptedVote/);
+});
+
 test("pas de backfill rétroactif", () => {
   assert.doesNotMatch(serverSrc, /eventParticipation\.createMany/);
   assert.doesNotMatch(migrationSrc, /INSERT INTO "EventParticipation"/);
@@ -109,6 +133,103 @@ test("carte participation : accès conditionnels, pas de vote", () => {
   assert.equal(closed.joinPath, null);
   assert.equal(closed.resultsPath, null);
   assert.equal(closed.statusLabel, "Terminée");
+});
+
+async function testAsync(name, fn) {
+  try {
+    await fn();
+    console.log(`ok — ${name}`);
+  } catch (e) {
+    failed += 1;
+    console.error(`FAIL — ${name}`, e);
+  }
+}
+
+function mockPrisma({ voteRow, upserts }) {
+  return {
+    vote: {
+      findFirst: async (args) => {
+        mockPrisma.lastFind = args;
+        return voteRow;
+      },
+    },
+    eventParticipation: {
+      upsert: async (args) => {
+        upserts.push(args);
+        return {
+          userId: args.create.userId,
+          eventId: args.create.eventId,
+          participatedAt: new Date("2026-12-19T12:00:00.000Z"),
+        };
+      },
+    },
+  };
+}
+
+await testAsync("preuve vote accepté : eventId sans lire le choix", async () => {
+  const prisma = mockPrisma({
+    voteRow: { poll: { eventId: "evt-1" } },
+    upserts: [],
+  });
+  const eventId = await findAcceptedVoteEventId(prisma, "poll-1", "sess-1");
+  assert.equal(eventId, "evt-1");
+  assert.deepEqual(mockPrisma.lastFind.select, {
+    poll: { select: { eventId: true } },
+  });
+  assert.equal(mockPrisma.lastFind.select.optionId, undefined);
+  assert.deepEqual(mockPrisma.lastFind.where, {
+    pollId: "poll-1",
+    voterSessionId: "sess-1",
+  });
+});
+
+await testAsync("vote connecté accepté enregistre userId + eventId", async () => {
+  const upserts = [];
+  const prisma = mockPrisma({
+    voteRow: { poll: { eventId: "evt-1" } },
+    upserts,
+  });
+  const row = await recordAccountParticipationFromAcceptedVote(
+    prisma,
+    "user-1",
+    "poll-1",
+    "sess-1",
+  );
+  assert.equal(row.userId, "user-1");
+  assert.equal(row.eventId, "evt-1");
+  assert.equal(upserts.length, 1);
+  assert.deepEqual(upserts[0].create, { userId: "user-1", eventId: "evt-1" });
+  assert.deepEqual(upserts[0].update, {});
+  assert.equal(upserts[0].create.voterSessionId, undefined);
+  assert.equal(upserts[0].create.optionId, undefined);
+});
+
+await testAsync("preuve invalide : aucun enregistrement", async () => {
+  const upserts = [];
+  const prisma = mockPrisma({ voteRow: null, upserts });
+  const row = await recordAccountParticipationFromAcceptedVote(
+    prisma,
+    "user-1",
+    "poll-1",
+    "sess-inconnu",
+  );
+  assert.equal(row, null);
+  assert.equal(upserts.length, 0);
+});
+
+await testAsync("absence de doublon : upsert idempotent", async () => {
+  const upserts = [];
+  const prisma = mockPrisma({
+    voteRow: { poll: { eventId: "evt-1" } },
+    upserts,
+  });
+  await recordAccountEventParticipation(prisma, "user-1", "evt-1");
+  await recordAccountEventParticipation(prisma, "user-1", "evt-1");
+  assert.equal(upserts.length, 2);
+  assert.deepEqual(upserts[0].where, {
+    userId_eventId: { userId: "user-1", eventId: "evt-1" },
+  });
+  assert.deepEqual(upserts[1].update, {});
 });
 
 test("filtres Toutes / En cours / Terminées", () => {
