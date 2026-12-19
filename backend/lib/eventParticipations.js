@@ -1,7 +1,8 @@
 /**
  * V1B Lot 2 — participations compte.
  * Enregistre uniquement le fait d’avoir voté en étant connecté.
- * Ne lit ni n’écrit Vote.voterSessionId. Pas de backfill.
+ * La preuve d’un vote accepté lit Vote par pollId + voterSessionId, sans optionId.
+ * EventParticipation n’écrit ni voterSessionId ni choix. Pas de backfill.
  */
 
 const { resolveDiscoverCategory } = require("./discoverEvents");
@@ -20,6 +21,50 @@ async function recordAccountEventParticipation(prisma, userId, eventId) {
     create: { userId: uid, eventId: eid },
     update: {},
   });
+}
+
+/**
+ * Preuve serveur d’un vote déjà accepté.
+ * Sélectionne uniquement l’événement du sondage, jamais le choix.
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {unknown} pollId
+ * @param {unknown} voterSessionId
+ * @returns {Promise<string | null>}
+ */
+async function findAcceptedVoteEventId(prisma, pollId, voterSessionId) {
+  const pid = typeof pollId === "string" ? pollId.trim() : "";
+  const sid = typeof voterSessionId === "string" ? voterSessionId.trim() : "";
+  if (!pid || !sid) return null;
+  const row = await prisma.vote.findFirst({
+    where: { pollId: pid, voterSessionId: sid },
+    select: {
+      poll: { select: { eventId: true } },
+    },
+  });
+  const eventId =
+    row && row.poll && typeof row.poll.eventId === "string"
+      ? row.poll.eventId.trim()
+      : "";
+  return eventId || null;
+}
+
+/**
+ * Enregistre la participation seulement si un vote accepté existe.
+ * N’associe pas le compte au voterSessionId dans le stockage.
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {unknown} userId
+ * @param {unknown} pollId
+ * @param {unknown} voterSessionId
+ */
+async function recordAccountParticipationFromAcceptedVote(
+  prisma,
+  userId,
+  pollId,
+  voterSessionId,
+) {
+  const eventId = await findAcceptedVoteEventId(prisma, pollId, voterSessionId);
+  if (!eventId) return null;
+  return recordAccountEventParticipation(prisma, userId, eventId);
 }
 
 /**
@@ -116,6 +161,8 @@ function filterParticipations(rows, filter) {
 
 module.exports = {
   recordAccountEventParticipation,
+  findAcceptedVoteEventId,
+  recordAccountParticipationFromAcceptedVote,
   mapParticipationEventCard,
   parseParticipationFilter,
   filterParticipations,

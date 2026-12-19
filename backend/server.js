@@ -206,6 +206,7 @@ const {
 } = require("./lib/favoritesFollows");
 const {
   recordAccountEventParticipation,
+  recordAccountParticipationFromAcceptedVote,
   mapParticipationEventCard,
 } = require("./lib/eventParticipations");
 const {
@@ -892,6 +893,15 @@ const landingLikeLimiter = rateLimit({
 
 /** Soft refresh résultats mini-site — plafond large pour salles jusqu’à ~1000. */
 const minisiteResultsLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Trop de requêtes. Réessayez plus tard." },
+});
+
+/** V1B Lot 2.1 — quota dédié POST /me/participations (même seuil, compteur distinct). */
+const accountParticipationLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 120,
   standardHeaders: true,
@@ -5876,6 +5886,51 @@ app.get("/me/participations", requireAuth, async (req, res) => {
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
+
+/**
+ * V1B Lot 2.1 — enregistrement indépendant après un vote accepté.
+ * Le POST de vote reste inchangé. Preuve : Vote existant pour pollId + voterSessionId.
+ * Aucun choix, aucun voterSessionId n’est persisté ni renvoyé.
+ */
+app.post(
+  "/me/participations",
+  requireAuth,
+  accountParticipationLimiter,
+  async (req, res) => {
+    try {
+      const originGate = assertSameOriginMutation(req);
+      if (!originGate.ok) {
+        return res.status(originGate.status).json({ error: originGate.error });
+      }
+      const body = req.body ?? {};
+      const pollId = typeof body.pollId === "string" ? body.pollId.trim() : "";
+      const voterSessionId =
+        typeof body.voterSessionId === "string"
+          ? body.voterSessionId.trim()
+          : "";
+      if (!pollId || !voterSessionId) {
+        return res.status(400).json({ error: "Preuve de vote incomplète." });
+      }
+      const row = await recordAccountParticipationFromAcceptedVote(
+        prisma,
+        req.userId,
+        pollId,
+        voterSessionId,
+      );
+      if (!row) {
+        return res.status(404).json({ error: "Vote accepté introuvable." });
+      }
+      return res.json({
+        ok: true,
+        eventId: row.eventId,
+        participatedAt: row.participatedAt.toISOString(),
+      });
+    } catch (_e) {
+      console.error("POST /me/participations");
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
 
 /**
  * Lot F — événements auxquels le compte a été invité (souvenirs).
