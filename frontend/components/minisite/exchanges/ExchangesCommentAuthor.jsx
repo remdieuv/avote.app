@@ -81,7 +81,7 @@ export function ExchangesCommentAuthor({
         ) : (
           <AvatarCircle initials={initials} accent={accent} />
         )}
-        <div style={{ minWidth: 0 }}>
+        <div style={{ minWidth: 0, maxWidth: "100%" }}>
           <p
             style={{
               margin: 0,
@@ -89,6 +89,7 @@ export function ExchangesCommentAuthor({
               fontWeight: 720,
               color: "#0f172a",
               lineHeight: 1.25,
+              overflowWrap: "anywhere",
             }}
           >
             {displayName}

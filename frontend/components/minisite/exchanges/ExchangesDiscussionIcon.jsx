@@ -29,6 +29,9 @@ export function exchangesDiscussionFrameStyle(accent = "#0f766e") {
   return {
     marginTop: "0.85rem",
     padding: "0.85rem 0.9rem 1rem",
+    minWidth: 0,
+    maxWidth: "100%",
+    boxSizing: "border-box",
     borderRadius: 16,
     border: `1px solid color-mix(in srgb, ${accent} 22%, rgba(15,23,42,0.08))`,
     background: `color-mix(in srgb, ${accent} 6%, #fff)`,
