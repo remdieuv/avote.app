@@ -52,7 +52,7 @@ test("navigation participant inclut participations et invitations", () => {
   const labels = PARTICIPANT_NAV_ITEMS.map((i) => i.label);
   assert.ok(labels.includes("Mes participations"));
   assert.ok(labels.includes("Mes invitations"));
-  assert.ok(!labels.includes("Mes contributions"));
+  assert.ok(labels.includes("Mes contributions"));
   assert.ok(!labels.includes("Mes résultats"));
   const menu = PARTICIPANT_HEADER_MENU_ITEMS.map((i) => i.label);
   assert.ok(menu.includes("Mes participations"));

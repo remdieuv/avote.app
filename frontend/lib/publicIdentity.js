@@ -58,6 +58,8 @@ export function resolvePublicAvatarInitials(identity) {
  *   publicAvatarInitials: string | null;
  *   hasPublicIdentity: boolean;
  *   emailVerified: boolean | null;
+ *   canChangePublicDisplayName: boolean | null;
+ *   nextPublicDisplayNameChangeAt: string | null;
  * }}
  */
 export function readOwnerPublicIdentity(body) {
@@ -76,11 +78,22 @@ export function readOwnerPublicIdentity(body) {
       : null;
   const emailVerified =
     typeof root.emailVerified === "boolean" ? root.emailVerified : null;
+  const canChangePublicDisplayName =
+    typeof src.canChangePublicDisplayName === "boolean"
+      ? src.canChangePublicDisplayName
+      : null;
+  const nextPublicDisplayNameChangeAt =
+    typeof src.nextPublicDisplayNameChangeAt === "string" &&
+    src.nextPublicDisplayNameChangeAt.trim()
+      ? src.nextPublicDisplayNameChangeAt.trim()
+      : null;
   return {
     publicDisplayName,
     publicAvatarInitials,
     hasPublicIdentity: Boolean(publicDisplayName),
     emailVerified,
+    canChangePublicDisplayName,
+    nextPublicDisplayNameChangeAt,
   };
 }
 

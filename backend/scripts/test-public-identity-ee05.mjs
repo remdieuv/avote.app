@@ -604,7 +604,6 @@ async function run() {
     assert.doesNotMatch(privAvatar, /publicDisplayName/);
 
     const nav = fs.readFileSync(path.join(feRoot, "lib/accountNav.js"), "utf8");
-    assert.doesNotMatch(nav, /Mes contributions/);
     assert.doesNotMatch(nav, /public-identity/);
   });
 

@@ -108,6 +108,7 @@
     "test:exchanges-ee5-admin": "node scripts/test-exchanges-ee5-admin.mjs",
     "test:v1b-lot1-preferred-space": "node scripts/test-v1b-lot1-preferred-space.mjs",
     "test:v1b-lot2-participations": "node scripts/test-v1b-lot2-participations.mjs",
+    "test:v1b-lot3-contributions": "node scripts/test-v1b-lot3-contributions.mjs",
     "postinstall": "prisma generate"
   },
   "keywords": [],

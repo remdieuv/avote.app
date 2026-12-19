@@ -12,10 +12,13 @@ import { DiscoverEventCard } from "@/components/discover/DiscoverEventCard";
 import { accountUserDisplayName } from "@/lib/accountNav";
 import { upcomingParticipantEvents } from "@/lib/participantOverview";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import {
+  commentContextLabel,
+  commentStatusLabel,
+} from "@/lib/exchangesStatus";
 
 /**
  * Vue d’ensemble participant — compteurs et listes réels uniquement.
- * Lot 3 : contributions non affichées.
  */
 export default function ParticipantOverviewPage() {
   const [user, setUser] = useState(/** @type {Record<string, any> | null} */ (null));
@@ -29,6 +32,12 @@ export default function ParticipantOverviewPage() {
     /** @type {number | null} */ (null),
   );
   const [invitations, setInvitations] = useState(
+    /** @type {Array<Record<string, any>> | null} */ (null),
+  );
+  const [contributionsCount, setContributionsCount] = useState(
+    /** @type {number | null} */ (null),
+  );
+  const [recentContributions, setRecentContributions] = useState(
     /** @type {Array<Record<string, any>> | null} */ (null),
   );
 
@@ -155,6 +164,41 @@ export default function ParticipantOverviewPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await adminFetch(
+          `${apiBaseBrowser()}/me/contributions?limit=3`,
+          { cache: "no-store" },
+        );
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || cancelled) {
+          if (!cancelled) {
+            setContributionsCount(null);
+            setRecentContributions(null);
+          }
+          return;
+        }
+        const list = Array.isArray(body.contributions) ? body.contributions : [];
+        const total =
+          typeof body.total === "number" ? body.total : list.length;
+        if (!cancelled) {
+          setContributionsCount(total);
+          setRecentContributions(list.slice(0, 3));
+        }
+      } catch {
+        if (!cancelled) {
+          setContributionsCount(null);
+          setRecentContributions(null);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const firstName = String(user?.firstName || "").trim();
   const greeting = firstName
     ? `Bonjour ${firstName}`
@@ -217,12 +261,6 @@ export default function ParticipantOverviewPage() {
           href="/participant/favorites"
         />
         <StatCard
-          label="Organisateurs suivis"
-          labelMobile="Suivis"
-          value={followingCount == null ? "—" : String(followingCount)}
-          href="/admin/following"
-        />
-        <StatCard
           label="Participations"
           labelMobile="Particip."
           value={participationsCount == null ? "—" : String(participationsCount)}
@@ -233,6 +271,18 @@ export default function ParticipantOverviewPage() {
           labelMobile="Invit."
           value={invitationsCount == null ? "—" : String(invitationsCount)}
           href="/participant/invitations"
+        />
+        <StatCard
+          label="Contributions"
+          labelMobile="Contrib."
+          value={contributionsCount == null ? "—" : String(contributionsCount)}
+          href="/participant/contributions"
+        />
+        <StatCard
+          label="Organisateurs suivis"
+          labelMobile="Suivis"
+          value={followingCount == null ? "—" : String(followingCount)}
+          href="/admin/following"
         />
       </section>
       <style>{overviewStatsCss}</style>
@@ -268,13 +318,82 @@ export default function ParticipantOverviewPage() {
       </section>
 
       <section style={{ ...ACCOUNT_CARD, marginTop: "0.85rem" }}>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.5rem",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: "0.65rem",
+          }}
+        >
+          <h2 style={{ ...ACCOUNT_CARD_TITLE, margin: 0 }}>Mes dernières contributions</h2>
+          <Link href="/participant/contributions" style={inlineLink}>
+            Mes contributions
+          </Link>
+        </div>
+        {recentContributions == null ? (
+          <p style={muted}>Aperçu indisponible pour le moment.</p>
+        ) : recentContributions.length === 0 ? (
+          <p style={muted}>
+            Aucune contribution pour le moment.{" "}
+            <Link href="/participant/contributions" style={inlineLink}>
+              Mes contributions
+            </Link>
+          </p>
+        ) : (
+          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            {recentContributions.map((row) => (
+              <li
+                key={row.id}
+                style={{
+                  borderTop: "1px solid #e2e8f0",
+                  padding: "0.75rem 0",
+                }}
+              >
+                <p style={{ margin: 0, fontWeight: 850 }}>
+                  {row.event?.title || "Événement"}
+                </p>
+                <p
+                  style={{
+                    margin: "0.2rem 0 0",
+                    color: "#64748b",
+                    fontSize: "0.82rem",
+                  }}
+                >
+                  {row.kind === "REPLY" ? "Réponse" : "Commentaire"}
+                  {` · ${commentContextLabel(row.context)}`}
+                  {` · ${commentStatusLabel(row.status)}`}
+                </p>
+                <p
+                  style={{
+                    margin: "0.35rem 0 0",
+                    color: "#0f172a",
+                    fontSize: "0.88rem",
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {typeof row.body === "string" && row.body
+                    ? row.body
+                    : row.placeholder || "—"}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section style={{ ...ACCOUNT_CARD, marginTop: "0.85rem" }}>
         <h2 style={ACCOUNT_CARD_TITLE}>Raccourcis</h2>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
           <Shortcut href="/participant/favorites" label="Mes favoris" />
           <Shortcut href="/participant/participations" label="Mes participations" />
           <Shortcut href="/participant/invitations" label="Mes invitations" />
+          <Shortcut href="/participant/contributions" label="Mes contributions" />
           <Shortcut href="/admin/following" label="Organisateurs suivis" />
           <Shortcut href="/admin/account/info" label="Mes informations" />
+          <Shortcut href="/admin/account/recours" label="Recours de modération" />
           <Shortcut href="/admin" label="Créer un événement" />
         </div>
       </section>
@@ -350,7 +469,7 @@ const overviewStatsCss = `
   .account-overview-stats {
     margin-top: 0.85rem;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.55rem;
     min-width: 0;
     max-width: 100%;
@@ -375,6 +494,11 @@ const overviewStatsCss = `
     color: #64748b;
   }
   .account-overview-stat-label-mobile { display: none; }
+  @media (max-width: 900px) {
+    .account-overview-stats {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
   @media (max-width: 700px) {
     .account-overview-stats {
       grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -1,6 +1,6 @@
 /**
  * V1A Lot 1 / 1 bis — navigation espace personnel (/admin/account).
- * V1B Lot 1 — navigation espace participant, sans rubriques Lots 2 et 3.
+ * V1B Lot 1–3 — navigation espace participant.
  * Sections opérationnelles de l’espace personnel (V1A).
  */
 
@@ -89,7 +89,6 @@ export const ACCOUNT_NAV_ITEMS = Object.freeze([
 
 /**
  * Navigation interne espace participant — rubriques livrées.
- * Lot 3 : Mes contributions (pas de lien inactif).
  * @type {readonly AccountNavItem[]}
  */
 export const PARTICIPANT_NAV_ITEMS = Object.freeze([
@@ -122,6 +121,13 @@ export const PARTICIPANT_NAV_ITEMS = Object.freeze([
     iconId: "invitations",
   },
   {
+    id: "contributions",
+    href: "/participant/contributions",
+    label: "Mes contributions",
+    match: "prefix",
+    iconId: "contributions",
+  },
+  {
     id: "following",
     href: "/admin/following",
     label: "Organisateurs suivis",
@@ -148,6 +154,13 @@ export const PARTICIPANT_NAV_ITEMS = Object.freeze([
     label: "Mes données personnelles",
     match: "prefix",
     iconId: "personalData",
+  },
+  {
+    id: "moderation-appeals",
+    href: "/admin/account/recours",
+    label: "Recours de modération",
+    match: "prefix",
+    iconId: "security",
   },
   {
     id: "help",
@@ -233,6 +246,11 @@ export const PARTICIPANT_HEADER_MENU_ITEMS = Object.freeze([
     iconId: "invitations",
   },
   {
+    href: "/participant/contributions",
+    label: "Mes contributions",
+    iconId: "contributions",
+  },
+  {
     href: "/admin/following",
     label: "Organisateurs suivis",
     iconId: "following",
@@ -251,6 +269,11 @@ export const PARTICIPANT_HEADER_MENU_ITEMS = Object.freeze([
     href: "/admin/account/donnees",
     label: "Mes données personnelles",
     iconId: "personalData",
+  },
+  {
+    href: "/admin/account/recours",
+    label: "Recours de modération",
+    iconId: "security",
   },
   {
     href: "/aide",

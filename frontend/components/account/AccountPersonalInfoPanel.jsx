@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccountAvatar } from "@/components/account/AccountAvatar";
+import { AccountPublicIdentitySection } from "@/components/account/AccountPublicIdentitySection";
 import {
   ACCOUNT_CARD,
   ACCOUNT_CARD_TITLE,
@@ -181,21 +182,27 @@ export function AccountPersonalInfoPanel() {
 
   if (loadError) {
     return (
-      <article style={ACCOUNT_CARD}>
-        <h2 style={ACCOUNT_CARD_TITLE}>Mes informations</h2>
-        <p style={{ margin: 0, color: "#64748b", fontWeight: 600 }}>
-          Impossible de charger vos informations pour le moment.
-        </p>
-      </article>
+      <>
+        <article style={ACCOUNT_CARD}>
+          <h2 style={ACCOUNT_CARD_TITLE}>Mes informations</h2>
+          <p style={{ margin: 0, color: "#64748b", fontWeight: 600 }}>
+            Impossible de charger vos informations pour le moment.
+          </p>
+        </article>
+        <AccountPublicIdentitySection />
+      </>
     );
   }
 
   if (!user) {
     return (
-      <article style={ACCOUNT_CARD}>
-        <h2 style={ACCOUNT_CARD_TITLE}>Mes informations</h2>
-        <p style={{ margin: 0, color: "#64748b", fontWeight: 600 }}>Chargement…</p>
-      </article>
+      <>
+        <article style={ACCOUNT_CARD}>
+          <h2 style={ACCOUNT_CARD_TITLE}>Mes informations</h2>
+          <p style={{ margin: 0, color: "#64748b", fontWeight: 600 }}>Chargement…</p>
+        </article>
+        <AccountPublicIdentitySection />
+      </>
     );
   }
 
@@ -210,6 +217,7 @@ export function AccountPersonalInfoPanel() {
       : null;
 
   return (
+    <>
     <article style={ACCOUNT_CARD}>
       <h2 style={ACCOUNT_CARD_TITLE}>Mes informations</h2>
       <p
@@ -421,5 +429,7 @@ export function AccountPersonalInfoPanel() {
         </button>
       </form>
     </article>
+    <AccountPublicIdentitySection />
+    </>
   );
 }
