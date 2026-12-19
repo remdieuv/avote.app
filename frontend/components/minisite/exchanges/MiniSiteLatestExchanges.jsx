@@ -151,6 +151,8 @@ export function MiniSiteLatestExchanges({
             padding: 0,
             display: "grid",
             gap: "0.65rem",
+            minWidth: 0,
+            maxWidth: "100%",
           }}
         >
           {items.map((item) => {
@@ -159,6 +161,9 @@ export function MiniSiteLatestExchanges({
               <li
                 key={String(item.id)}
                 style={{
+                  minWidth: 0,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
                   padding: "0.75rem 0.85rem",
                   borderRadius: 12,
                   border: "1px solid rgba(15,23,42,0.06)",

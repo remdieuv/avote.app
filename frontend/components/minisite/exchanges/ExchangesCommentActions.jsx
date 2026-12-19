@@ -141,8 +141,19 @@ export function ExchangesCommentActions({
   }
 
   return (
-    <div data-testid="exchanges-comment-actions" style={{ marginTop: "0.55rem" }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.55rem" }}>
+    <div
+      data-testid="exchanges-comment-actions"
+      style={{ marginTop: "0.55rem", minWidth: 0, maxWidth: "100%" }}
+    >
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "0.55rem",
+          minWidth: 0,
+          maxWidth: "100%",
+        }}
+      >
         {canReply && !isReply ? (
           <button
             type="button"
@@ -202,8 +213,11 @@ export function ExchangesCommentActions({
           style={{
             ...linkBtn("#64748b"),
             textDecoration: "none",
-            display: "inline-flex",
-            alignItems: "center",
+            display: "inline",
+            maxWidth: "100%",
+            whiteSpace: "normal",
+            overflowWrap: "anywhere",
+            textAlign: "left",
           }}
         >
           Signaler un contenu potentiellement illicite

@@ -56,6 +56,10 @@ export function ExchangesCommentItem({
       data-testid={isReply ? "exchanges-reply-item" : "exchanges-comment-item"}
       data-pinned={pinned ? "true" : "false"}
       style={{
+        minWidth: 0,
+        maxWidth: "100%",
+        width: "100%",
+        boxSizing: "border-box",
         padding: isReply ? "0.45rem 0.55rem" : "0.8rem 0.9rem",
         borderRadius: isReply ? 10 : 12,
         border: isReply
@@ -80,6 +84,8 @@ export function ExchangesCommentItem({
           alignItems: "flex-start",
           justifyContent: "space-between",
           gap: "0.45rem 0.75rem",
+          minWidth: 0,
+          maxWidth: "100%",
         }}
       >
         {deleted ? (
@@ -113,6 +119,8 @@ export function ExchangesCommentItem({
             flexWrap: "wrap",
             gap: "0.35rem",
             alignItems: "center",
+            minWidth: 0,
+            maxWidth: "100%",
           }}
         >
           {pinned ? (
@@ -139,6 +147,8 @@ export function ExchangesCommentItem({
                 fontSize: "0.78rem",
                 color: "#94a3b8",
                 fontWeight: 600,
+                whiteSpace: "normal",
+                overflowWrap: "anywhere",
               }}
             >
               {dateLabel}
@@ -224,16 +234,17 @@ function ExchangesCommentContext({ comment, accent }) {
     <span
       style={{
         display: "inline-flex",
-        alignItems: "center",
+        alignItems: "flex-start",
         gap: "0.4rem",
         marginTop: "0.45rem",
+        minWidth: 0,
         maxWidth: "100%",
         color: "#475569",
         fontSize: "0.78rem",
         fontWeight: 700,
       }}
     >
-      <span style={{ color: accent, display: "inline-flex" }}>
+      <span style={{ color: accent, display: "inline-flex", flexShrink: 0 }}>
         <ExchangesDiscussionIcon size={14} />
       </span>
       {image ? (
@@ -247,10 +258,11 @@ function ExchangesCommentContext({ comment, accent }) {
             objectFit: "cover",
             borderRadius: 6,
             background: "#e2e8f0",
+            flexShrink: 0,
           }}
         />
       ) : null}
-      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <span style={{ minWidth: 0, overflowWrap: "anywhere", whiteSpace: "normal" }}>
         {label}
       </span>
     </span>

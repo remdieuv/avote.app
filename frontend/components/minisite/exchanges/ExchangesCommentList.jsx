@@ -116,7 +116,7 @@ export function ExchangesCommentList({
   };
 
   return (
-    <div data-testid="exchanges-comment-list">
+    <div data-testid="exchanges-comment-list" style={{ minWidth: 0, maxWidth: "100%" }}>
       {closed ? (
         <p data-testid="exchanges-closed-banner" style={bannerStyle}>
           {closedLabel}
@@ -147,10 +147,12 @@ export function ExchangesCommentList({
             padding: 0,
             display: "grid",
             gap: "0.6rem",
+            minWidth: 0,
+            maxWidth: "100%",
           }}
         >
           {items.map((item) => (
-            <li key={String(item.id)}>
+            <li key={String(item.id)} style={{ minWidth: 0, maxWidth: "100%" }}>
               <ExchangesCommentItem
                 comment={item}
                 slug={slug}

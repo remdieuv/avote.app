@@ -155,10 +155,12 @@ export function ExchangesCommentReplies({
               borderLeft: "2px solid rgba(15,23,42,0.08)",
               display: "grid",
               gap: "0.75rem",
+              minWidth: 0,
+              maxWidth: "100%",
             }}
           >
             {items.map((item) => (
-              <li key={String(item.id)}>
+              <li key={String(item.id)} style={{ minWidth: 0, maxWidth: "100%" }}>
                 <ExchangesCommentItem
                   comment={item}
                   slug={slug}
