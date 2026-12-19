@@ -249,6 +249,14 @@ export function AjouterQuestionLiveModal({
           if (draft.type === "CONTEST_ENTRY") return;
           patch({ options });
         }}
+        onOptionBindingsChange={(next) => {
+          if (draft.type === "CONTEST_ENTRY") return;
+          patch({
+            options: next.options,
+            quizCorrectOrder: next.quizCorrectOrder,
+            leadTriggerOrder: next.leadTriggerOrder,
+          });
+        }}
         onOptionRemove={onOptionRemove}
         onLeadTriggerOrderChange={(leadTriggerOrder) => patch({ leadTriggerOrder })}
         onQuizCorrectOrderChange={(quizCorrectOrder) => patch({ quizCorrectOrder })}

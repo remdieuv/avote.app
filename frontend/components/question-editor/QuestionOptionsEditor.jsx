@@ -1,6 +1,20 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { POLL_OPTIONS_MAX } from "@/lib/pollOptionsForm";
+import {
+  applyBulkOptionImport,
+  moveQuestionOption,
+  remainingBulkOptionSlots,
+} from "@/lib/questionOptionList";
+import { QuestionOptionsBulkDialog } from "./QuestionOptionsBulkDialog";
+
+let optionKeySeq = 0;
+
+function nextOptionKey(idPrefix) {
+  optionKeySeq += 1;
+  return `${idPrefix}-opt-${optionKeySeq}`;
+}
 
 /**
  * @param {{
@@ -8,6 +22,11 @@ import { POLL_OPTIONS_MAX } from "@/lib/pollOptionsForm";
  *   options: string[];
  *   onChange: (next: string[]) => void;
  *   onRemove?: (index: number) => void;
+ *   onBindingsChange?: (next: {
+ *     options: string[];
+ *     quizCorrectOrder: number;
+ *     leadTriggerOrder: number;
+ *   }) => void;
  *   disabled?: boolean;
  *   locked?: boolean;
  *   error?: string | null;
@@ -16,7 +35,9 @@ import { POLL_OPTIONS_MAX } from "@/lib/pollOptionsForm";
  *   quizCorrect?: boolean;
  *   quizCorrectOrder?: number;
  *   quizCorrectDisabled?: boolean;
+ *   leadTriggerOrder?: number;
  *   onQuizCorrectOrderChange?: (value: number) => void;
+ *   onLeadTriggerOrderChange?: (value: number) => void;
  * }} props
  */
 export function QuestionOptionsEditor({
@@ -24,6 +45,7 @@ export function QuestionOptionsEditor({
   options,
   onChange,
   onRemove,
+  onBindingsChange,
   disabled = false,
   locked = false,
   error = null,
@@ -32,16 +54,49 @@ export function QuestionOptionsEditor({
   quizCorrect = false,
   quizCorrectOrder = 0,
   quizCorrectDisabled = false,
+  leadTriggerOrder = 0,
   onQuizCorrectOrderChange,
+  onLeadTriggerOrderChange,
 }) {
   const rows = Array.isArray(options) ? options : [];
   const blocked = disabled || locked || fixedContest;
   const canAdd = !blocked && rows.length < maxOptions;
   const canRemove = !blocked && rows.length > 2;
+  const canReorder = !blocked && rows.length > 1;
+  const remainingBulk = remainingBulkOptionSlots(rows, maxOptions);
+  const canBulk = !blocked && remainingBulk > 0;
   const selectedQuiz = Math.min(
     Math.max(0, Number(quizCorrectOrder) || 0),
     Math.max(0, rows.length - 1),
   );
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkText, setBulkText] = useState("");
+  const [dragFrom, setDragFrom] = useState(/** @type {number | null} */ (null));
+  const [dragOver, setDragOver] = useState(/** @type {number | null} */ (null));
+  const keysRef = useRef(/** @type {string[]} */ ([]));
+
+  if (keysRef.current.length !== rows.length) {
+    const next = keysRef.current.slice(0, rows.length);
+    while (next.length < rows.length) next.push(nextOptionKey(idPrefix));
+    keysRef.current = next;
+  }
+
+  useEffect(() => {
+    if (blocked) {
+      setBulkOpen(false);
+      setBulkText("");
+    }
+  }, [blocked]);
+
+  function commitBindings(next) {
+    if (typeof onBindingsChange === "function") {
+      onBindingsChange(next);
+      return;
+    }
+    onChange(next.options);
+    onQuizCorrectOrderChange?.(next.quizCorrectOrder);
+    onLeadTriggerOrderChange?.(next.leadTriggerOrder);
+  }
 
   function updateRow(index, value) {
     if (blocked) return;
@@ -52,6 +107,7 @@ export function QuestionOptionsEditor({
 
   function removeRow(index) {
     if (!canRemove) return;
+    keysRef.current = keysRef.current.filter((_, i) => i !== index);
     if (typeof onRemove === "function") {
       onRemove(index);
       return;
@@ -61,7 +117,62 @@ export function QuestionOptionsEditor({
 
   function addRow() {
     if (!canAdd) return;
+    keysRef.current = [...keysRef.current, nextOptionKey(idPrefix)];
     onChange([...rows, ""]);
+  }
+
+  function moveRow(from, to) {
+    if (!canReorder) return;
+    const moved = moveQuestionOption(
+      {
+        options: rows,
+        quizCorrectOrder,
+        leadTriggerOrder,
+      },
+      from,
+      to,
+    );
+    if (!moved.moved) return;
+    const keys = [...keysRef.current];
+    const [key] = keys.splice(from, 1);
+    keys.splice(to, 0, key);
+    keysRef.current = keys;
+    commitBindings({
+      options: moved.options,
+      quizCorrectOrder: moved.quizCorrectOrder,
+      leadTriggerOrder: moved.leadTriggerOrder,
+    });
+  }
+
+  function openBulk() {
+    if (!canBulk) return;
+    setBulkText("");
+    setBulkOpen(true);
+  }
+
+  function cancelBulk() {
+    setBulkOpen(false);
+    setBulkText("");
+  }
+
+  function confirmBulk() {
+    if (blocked) return;
+    const applied = applyBulkOptionImport({
+      options: rows,
+      quizCorrectOrder,
+      leadTriggerOrder,
+      text: bulkText,
+      maxOptions,
+    });
+    if (!applied.ok) return;
+    keysRef.current = applied.options.map(() => nextOptionKey(idPrefix));
+    commitBindings({
+      options: applied.options,
+      quizCorrectOrder: applied.quizCorrectOrder,
+      leadTriggerOrder: applied.leadTriggerOrder,
+    });
+    setBulkOpen(false);
+    setBulkText("");
   }
 
   return (
@@ -72,11 +183,46 @@ export function QuestionOptionsEditor({
       <ol className="qe-option-list" aria-labelledby={`${idPrefix}-options-label`}>
         {rows.map((value, index) => {
           const inputId = `${idPrefix}-option-${index}`;
+          const rowKey = keysRef.current[index] || inputId;
           return (
             <li
-              key={inputId}
-              className={`qe-option-row${quizCorrect ? " has-quiz" : ""}`}
+              key={rowKey}
+              className={`qe-option-row${quizCorrect ? " has-quiz" : ""}${
+                dragFrom === index ? " is-dragging" : ""
+              }${dragOver === index && dragFrom !== index ? " is-drop-target" : ""}`}
+              onDragOver={(event) => {
+                if (!canReorder || dragFrom == null) return;
+                event.preventDefault();
+                setDragOver(index);
+              }}
+              onDrop={(event) => {
+                if (!canReorder || dragFrom == null) return;
+                event.preventDefault();
+                moveRow(dragFrom, index);
+                setDragFrom(null);
+                setDragOver(null);
+              }}
             >
+              <button
+                type="button"
+                className="qe-drag-handle"
+                draggable={canReorder}
+                disabled={!canReorder}
+                aria-label={`Déplacer la réponse ${index + 1}`}
+                title={`Déplacer la réponse ${index + 1}`}
+                onDragStart={(event) => {
+                  if (!canReorder) return;
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", String(index));
+                  setDragFrom(index);
+                }}
+                onDragEnd={() => {
+                  setDragFrom(null);
+                  setDragOver(null);
+                }}
+              >
+                <span aria-hidden>⋮⋮</span>
+              </button>
               <span className="qe-option-num" aria-hidden>
                 {index + 1}
               </span>
@@ -104,6 +250,28 @@ export function QuestionOptionsEditor({
                   <span>Bonne réponse</span>
                 </label>
               ) : null}
+              <div className="qe-option-move">
+                <button
+                  type="button"
+                  className="qe-icon-btn"
+                  disabled={!canReorder || index === 0}
+                  onClick={() => moveRow(index, index - 1)}
+                  aria-label={`Monter la réponse ${index + 1}`}
+                  title="Monter"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="qe-icon-btn"
+                  disabled={!canReorder || index === rows.length - 1}
+                  onClick={() => moveRow(index, index + 1)}
+                  aria-label={`Descendre la réponse ${index + 1}`}
+                  title="Descendre"
+                >
+                  ↓
+                </button>
+              </div>
               <button
                 type="button"
                 className="qe-icon-btn"
@@ -130,17 +298,31 @@ export function QuestionOptionsEditor({
       {fixedContest ? (
         <p className="qe-help">Les réponses du concours sont fixées à Oui / Non.</p>
       ) : (
-        <button
-          type="button"
-          className="qe-add-btn"
-          disabled={!canAdd}
-          onClick={addRow}
-        >
-          Ajouter une réponse
-        </button>
+        <div className="qe-option-actions">
+          <button
+            type="button"
+            className="qe-add-btn"
+            disabled={!canAdd}
+            onClick={addRow}
+          >
+            Ajouter une réponse
+          </button>
+          <button
+            type="button"
+            className="qe-add-btn qe-bulk-btn"
+            disabled={!canBulk}
+            onClick={openBulk}
+          >
+            Ajouter en masse
+          </button>
+        </div>
       )}
-      {!fixedContest && rows.length >= maxOptions ? (
-        <p className="qe-help">Maximum {maxOptions} réponses.</p>
+      {!fixedContest && remainingBulk === 0 ? (
+        <p className="qe-help">
+          {maxOptions > POLL_OPTIONS_MAX
+            ? `Cette question historique compte déjà ${maxOptions} réponses. Vous pouvez les conserver, sans en ajouter.`
+            : `Maximum ${maxOptions} réponses.`}
+        </p>
       ) : null}
       <p className="qe-help">Les lignes vides sont ignorées à l’enregistrement.</p>
       {error ? (
@@ -148,6 +330,16 @@ export function QuestionOptionsEditor({
           {error}
         </p>
       ) : null}
+      <QuestionOptionsBulkDialog
+        open={bulkOpen}
+        text={bulkText}
+        options={rows}
+        maxOptions={maxOptions}
+        disabled={blocked}
+        onTextChange={setBulkText}
+        onCancel={cancelBulk}
+        onConfirm={confirmBulk}
+      />
     </div>
   );
 }

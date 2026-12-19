@@ -24,6 +24,7 @@ export function getSavedQuizCorrectAnswer(poll) {
  * @param {{
  *   poll?: { options?: Array<{ label?: unknown; isCorrect?: unknown }> | null } | null;
  *   draftOrder?: unknown;
+ *   draftLabels?: unknown;
  * }} [input]
  * @returns {{
  *   hasSaved: boolean;
@@ -37,21 +38,26 @@ export function getSavedQuizCorrectAnswer(poll) {
 export function getQuizCorrectAnswerEditStatus(input = {}) {
   const poll = input.poll;
   const opts = Array.isArray(poll?.options) ? poll.options : [];
+  const draftRows = Array.isArray(input.draftLabels)
+    ? input.draftLabels.map((row) => String(row ?? ""))
+    : opts.map((row) => String(row?.label ?? ""));
   const saved = getSavedQuizCorrectAnswer(poll);
   const rawDraft = Number(input.draftOrder);
   const draftIndex =
-    Number.isFinite(rawDraft) && opts.length > 0
-      ? Math.min(Math.max(0, Math.floor(rawDraft)), opts.length - 1)
+    Number.isFinite(rawDraft) && draftRows.length > 0
+      ? Math.min(Math.max(0, Math.floor(rawDraft)), draftRows.length - 1)
       : null;
   const draftLabel =
     draftIndex == null
       ? null
-      : String(opts[draftIndex]?.label ?? "").trim() ||
+      : String(draftRows[draftIndex] ?? "").trim() ||
         `Option ${draftIndex + 1}`;
   const draftPending =
     draftIndex == null
       ? false
-      : !saved.hasSaved || draftIndex !== saved.index;
+      : !saved.hasSaved ||
+        draftIndex !== saved.index ||
+        draftLabel !== saved.label;
   return {
     hasSaved: saved.hasSaved,
     savedIndex: saved.index,

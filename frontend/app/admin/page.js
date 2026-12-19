@@ -120,9 +120,6 @@ export default function AdminPage() {
   const questionCardRefs = useRef(/** @type {Record<string, HTMLElement|null>} */ ({}));
   const titleInputRef = useRef(/** @type {HTMLInputElement|null} */ (null));
   const skipNextDraftSaveRef = useRef(false);
-  /** Import en masse des réponses (une question à la fois) */
-  const [importMasseQuestionId, setImportMasseQuestionId] = useState(null);
-  const [importMasseTexte, setImportMasseTexte] = useState("");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -244,10 +241,6 @@ export default function AdminPage() {
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [eventTitle, eventDescription, questions]);
-
-  useEffect(() => {
-    if (importMasseQuestionId === null) setImportMasseTexte("");
-  }, [importMasseQuestionId]);
 
   function resetFormToBlank() {
     const blank = createBlankQuestion("q-1");
@@ -443,47 +436,6 @@ export default function AdminPage() {
         return { ...fe, questions: questionsErr };
       });
     }
-  }
-
-  function basculerPanneauImportMasse(questionId) {
-    if (importMasseQuestionId === questionId) {
-      setImportMasseQuestionId(null);
-      return;
-    }
-    setImportMasseTexte("");
-    setImportMasseQuestionId(questionId);
-  }
-
-  function importerOptionsEnMasse(questionId) {
-    const brutes = importMasseTexte.split(/\r?\n/);
-    const current = questions.find((item) => item.id === questionId);
-    if (!current || current.type === "CONTEST_ENTRY") return;
-    const deja = new Set();
-    for (const o of current.options) {
-      const t = o.trim();
-      if (t) deja.add(t);
-    }
-    const aAjouter = [];
-    const vuBloc = new Set();
-    for (const ligne of brutes) {
-      const t = ligne.trim();
-      if (!t || vuBloc.has(t) || deja.has(t)) continue;
-      vuBloc.add(t);
-      deja.add(t);
-      aAjouter.push(t);
-    }
-    if (current.options.length + aAjouter.length > POLL_OPTIONS_MAX) {
-      setFormError("Maximum 32 réponses. Retirez des réponses avant d’importer.");
-      return;
-    }
-    setQuestions((q) =>
-      q.map((item) =>
-        item.id === questionId
-          ? { ...item, options: [...item.options, ...aAjouter] }
-          : item,
-      ),
-    );
-    setImportMasseTexte("");
   }
 
   function focusValidationError(result) {
@@ -1436,6 +1388,13 @@ export default function AdminPage() {
                             onOptionsChange={(options) =>
                               majQuestion(item.id, { options })
                             }
+                            onOptionBindingsChange={(next) =>
+                              majQuestion(item.id, {
+                                options: next.options,
+                                quizCorrectOrder: next.quizCorrectOrder,
+                                leadTriggerOrder: next.leadTriggerOrder,
+                              })
+                            }
                             onOptionRemove={(indexOpt) =>
                               retirerOption(item.id, indexOpt)
                             }
@@ -1464,73 +1423,6 @@ export default function AdminPage() {
                               formDefinition: qErr.formDefinition,
                             }}
                             showPreview={false}
-                            bulkSlot={
-                              item.type === "CONTEST_ENTRY" ? null : (
-                                <>
-                          <div className="admin-option-actions">
-                            <button
-                              type="button"
-                              disabled={creating}
-                              onClick={() =>
-                                basculerPanneauImportMasse(item.id)
-                              }
-                              className="admin-bulk-btn"
-                            >
-                              {importMasseQuestionId === item.id
-                                ? "Fermer l’import en masse"
-                                : "Ajouter en masse"}
-                            </button>
-                          </div>
-
-                          {importMasseQuestionId === item.id ? (
-                            <div className="admin-bulk-panel">
-                              <p>
-                                Collez une réponse par ligne. Les lignes vides et
-                                doublons sont ignorés.
-                              </p>
-                              <textarea
-                                value={importMasseTexte}
-                                onChange={(ev) =>
-                                  setImportMasseTexte(ev.target.value)
-                                }
-                                disabled={creating}
-                                rows={6}
-                                placeholder={"Mbappé\nDembélé\nVitinha"}
-                                style={{
-                                  ...inputStyle,
-                                  display: "block",
-                                  width: "100%",
-                                  minHeight: "7rem",
-                                  resize: "vertical",
-                                  fontFamily: "inherit",
-                                  marginBottom: "0.65rem",
-                                }}
-                              />
-                              <div className="admin-bulk-actions">
-                                <button
-                                  type="button"
-                                  disabled={creating}
-                                  onClick={() =>
-                                    importerOptionsEnMasse(item.id)
-                                  }
-                                  className="admin-bulk-import"
-                                >
-                                  Importer
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={creating}
-                                  onClick={() => setImportMasseQuestionId(null)}
-                                  style={btnGhost}
-                                >
-                                  Annuler
-                                </button>
-                              </div>
-                            </div>
-                          ) : null}
-                                </>
-                              )
-                            }
                           />
 
                         </div>
@@ -2195,50 +2087,6 @@ export default function AdminPage() {
           background: #f5f3ff;
           border-color: #a78bfa;
           transform: translateY(-1px);
-        }
-        .admin-bulk-btn {
-          width: 100%;
-          min-height: 40px;
-          padding: 0.58rem 0.8rem;
-          border-radius: 10px;
-          border: 1px solid #e9e0ff;
-          background: #fff;
-          color: #6d28d9;
-          font-size: 0.86rem;
-          font-weight: 700;
-          cursor: pointer;
-        }
-        .admin-bulk-btn:hover {
-          border-color: #c4b5fd;
-          background: #faf5ff;
-        }
-        .admin-bulk-panel {
-          margin-top: 0.6rem;
-          padding: 0.85rem;
-          border-radius: 10px;
-          border: 1px solid #e9e0ff;
-          background: #faf8ff;
-        }
-        .admin-bulk-panel p {
-          margin: 0 0 0.5rem;
-          font-size: 0.82rem;
-          color: #475569;
-        }
-        .admin-bulk-actions {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 0.5rem;
-        }
-        .admin-bulk-import {
-          min-height: 40px;
-          padding: 0.52rem 0.9rem;
-          font-size: 0.88rem;
-          border-radius: 10px;
-          border: 1px solid #c4b5fd;
-          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
-          color: #fff;
-          font-weight: 700;
-          cursor: pointer;
         }
         .admin-alert-error {
           margin: 0;

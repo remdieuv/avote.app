@@ -1,0 +1,292 @@
+/**
+ * GQ.2.2 — ajout en masse et réorganisation des réponses.
+ * Les index quiz / déclencheur suivent la réponse logique, pas l’ancien rang.
+ * Aucune troncature silencieuse. Les lignes vides du brouillon ne consomment
+ * pas la capacité d’ajout en masse.
+ */
+
+import { moveItem } from "./createEventForm.js";
+import { POLL_OPTIONS_MAX } from "./pollOptionsForm.js";
+import { optionDraftRows } from "./questionEditor.js";
+
+/**
+ * @param {unknown} maxOptions
+ * @returns {number}
+ */
+export function resolveOptionCapacity(maxOptions) {
+  const n = Math.floor(Number(maxOptions));
+  if (!Number.isFinite(n) || n < 1) return POLL_OPTIONS_MAX;
+  return Math.max(POLL_OPTIONS_MAX, n);
+}
+
+/**
+ * @param {unknown} rows
+ * @returns {number}
+ */
+export function countFilledOptionRows(rows) {
+  return optionDraftRows(rows).filter((row) => row.trim()).length;
+}
+
+/**
+ * @param {unknown} rows
+ * @param {unknown} maxOptions
+ * @returns {number}
+ */
+export function remainingBulkOptionSlots(rows, maxOptions) {
+  return Math.max(0, resolveOptionCapacity(maxOptions) - countFilledOptionRows(rows));
+}
+
+/**
+ * Recalcule un index après déplacement de `from` vers `to`.
+ * @param {unknown} order
+ * @param {number} from
+ * @param {number} to
+ * @returns {number}
+ */
+export function remapIndexAfterMove(order, from, to) {
+  const n = Math.floor(Number(order));
+  const idx = Number.isFinite(n) ? n : 0;
+  if (from === to) return idx;
+  if (idx === from) return to;
+  if (from < to) {
+    if (idx > from && idx <= to) return idx - 1;
+    return idx;
+  }
+  if (idx >= to && idx < from) return idx + 1;
+  return idx;
+}
+
+/**
+ * Recalcule un index après suppression d’une ligne.
+ * Aligné sur le comportement actuel : si la ligne pointée disparaît, retour à 0.
+ * @param {unknown} order
+ * @param {number} removedIndex
+ * @param {number} nextLength
+ * @returns {number}
+ */
+export function remapIndexAfterRemove(order, removedIndex, nextLength) {
+  const n = Math.floor(Number(order));
+  const idx = Number.isFinite(n) ? n : 0;
+  const len = Math.max(0, Math.floor(Number(nextLength) || 0));
+  if (idx === removedIndex) return 0;
+  if (idx > removedIndex) return Math.max(0, idx - 1);
+  return Math.min(idx, Math.max(0, len - 1));
+}
+
+/**
+ * Retire les lignes vides du brouillon et rattache les index aux réponses restantes.
+ * @param {unknown} rows
+ * @param {unknown} quizCorrectOrder
+ * @param {unknown} leadTriggerOrder
+ */
+export function compactEmptyOptionRows(rows, quizCorrectOrder, leadTriggerOrder) {
+  const list = optionDraftRows(rows);
+  /** @type {string[]} */
+  const kept = [];
+  /** @type {number[]} */
+  const map = [];
+  for (let i = 0; i < list.length; i += 1) {
+    if (!list[i].trim()) {
+      map[i] = -1;
+      continue;
+    }
+    map[i] = kept.length;
+    kept.push(list[i]);
+  }
+
+  /**
+   * @param {unknown} order
+   */
+  function remap(order) {
+    const idx = Math.floor(Number(order));
+    if (!Number.isFinite(idx) || idx < 0 || idx >= map.length) return 0;
+    if (map[idx] < 0) return 0;
+    return map[idx];
+  }
+
+  return {
+    options: kept,
+    quizCorrectOrder: remap(quizCorrectOrder),
+    leadTriggerOrder: remap(leadTriggerOrder),
+    removedEmpty: list.length - kept.length,
+  };
+}
+
+/**
+ * @param {unknown} text
+ */
+export function parseBulkOptionLines(text) {
+  const lines = String(text ?? "").split(/\r?\n/);
+  /** @type {string[]} */
+  const unique = [];
+  const seen = new Set();
+  let emptyIgnored = 0;
+  let duplicateInPaste = 0;
+  for (const line of lines) {
+    const label = line.trim();
+    if (!label) {
+      emptyIgnored += 1;
+      continue;
+    }
+    if (seen.has(label)) {
+      duplicateInPaste += 1;
+      continue;
+    }
+    seen.add(label);
+    unique.push(label);
+  }
+  return {
+    unique,
+    emptyIgnored,
+    duplicateInPaste,
+    lineCount: lines.length,
+  };
+}
+
+/**
+ * @param {{
+ *   text?: unknown;
+ *   options?: unknown;
+ *   maxOptions?: unknown;
+ * }} [input]
+ */
+export function analyzeBulkOptionImport(input = {}) {
+  const parsed = parseBulkOptionLines(input.text);
+  const existing = new Set();
+  for (const row of optionDraftRows(input.options)) {
+    const label = row.trim();
+    if (label) existing.add(label);
+  }
+  /** @type {string[]} */
+  const toAdd = [];
+  let duplicateExisting = 0;
+  for (const label of parsed.unique) {
+    if (existing.has(label)) {
+      duplicateExisting += 1;
+      continue;
+    }
+    toAdd.push(label);
+  }
+  const maxOptions = resolveOptionCapacity(input.maxOptions);
+  const filled = countFilledOptionRows(input.options);
+  const remaining = Math.max(0, maxOptions - filled);
+  const overflow = toAdd.length > remaining;
+  const ignored = parsed.emptyIgnored + parsed.duplicateInPaste + duplicateExisting;
+  /** @type {string[]} */
+  const messages = [];
+  if (parsed.emptyIgnored > 0) {
+    messages.push(
+      parsed.emptyIgnored === 1
+        ? "1 ligne vide ignorée."
+        : `${parsed.emptyIgnored} lignes vides ignorées.`,
+    );
+  }
+  const duplicates = parsed.duplicateInPaste + duplicateExisting;
+  if (duplicates > 0) {
+    messages.push(
+      duplicates === 1 ? "1 doublon ignoré." : `${duplicates} doublons ignorés.`,
+    );
+  }
+  if (overflow) {
+    messages.push(
+      maxOptions > POLL_OPTIONS_MAX
+        ? `Impossible d’ajouter ${toAdd.length} réponse${toAdd.length > 1 ? "s" : ""} : il reste ${remaining} place${remaining > 1 ? "s" : ""}. Cette question historique compte déjà ${maxOptions} réponses.`
+        : `Impossible d’ajouter ${toAdd.length} réponse${toAdd.length > 1 ? "s" : ""} : il reste ${remaining} place${remaining > 1 ? "s" : ""} sur ${maxOptions}.`,
+    );
+  } else if (toAdd.length === 0 && String(input.text ?? "").trim()) {
+    messages.push("Aucune réponse valide à ajouter.");
+  }
+  return {
+    toAdd,
+    validCount: toAdd.length,
+    remaining,
+    maxOptions,
+    filled,
+    emptyIgnored: parsed.emptyIgnored,
+    duplicateInPaste: parsed.duplicateInPaste,
+    duplicateExisting,
+    ignored,
+    overflow,
+    canApply: toAdd.length > 0 && !overflow,
+    messages,
+  };
+}
+
+/**
+ * @param {{
+ *   options?: unknown;
+ *   quizCorrectOrder?: unknown;
+ *   leadTriggerOrder?: unknown;
+ *   text?: unknown;
+ *   maxOptions?: unknown;
+ * }} [draft]
+ */
+export function applyBulkOptionImport(draft = {}) {
+  const analysis = analyzeBulkOptionImport(draft);
+  if (!analysis.canApply) {
+    return {
+      ok: false,
+      error: analysis.messages[analysis.messages.length - 1] || "Aucune réponse valide à ajouter.",
+      analysis,
+      options: optionDraftRows(draft.options),
+      quizCorrectOrder: Math.max(0, Math.floor(Number(draft.quizCorrectOrder) || 0)),
+      leadTriggerOrder: Math.max(0, Math.floor(Number(draft.leadTriggerOrder) || 0)),
+    };
+  }
+  const compacted = compactEmptyOptionRows(
+    draft.options,
+    draft.quizCorrectOrder,
+    draft.leadTriggerOrder,
+  );
+  return {
+    ok: true,
+    error: null,
+    analysis,
+    options: [...compacted.options, ...analysis.toAdd],
+    quizCorrectOrder: compacted.quizCorrectOrder,
+    leadTriggerOrder: compacted.leadTriggerOrder,
+  };
+}
+
+/**
+ * @param {{
+ *   options?: unknown;
+ *   quizCorrectOrder?: unknown;
+ *   leadTriggerOrder?: unknown;
+ * }} draft
+ * @param {number} from
+ * @param {number} to
+ */
+export function moveQuestionOption(draft, from, to) {
+  const options = optionDraftRows(draft?.options);
+  const len = options.length;
+  if (
+    from < 0 ||
+    to < 0 ||
+    from >= len ||
+    to >= len ||
+    from === to
+  ) {
+    return {
+      moved: false,
+      options,
+      quizCorrectOrder: Math.max(0, Math.floor(Number(draft?.quizCorrectOrder) || 0)),
+      leadTriggerOrder: Math.max(0, Math.floor(Number(draft?.leadTriggerOrder) || 0)),
+    };
+  }
+  return {
+    moved: true,
+    options: moveItem(options, from, to),
+    quizCorrectOrder: remapIndexAfterMove(draft?.quizCorrectOrder, from, to),
+    leadTriggerOrder: remapIndexAfterMove(draft?.leadTriggerOrder, from, to),
+  };
+}
+
+/**
+ * @param {number} count
+ * @returns {string}
+ */
+export function bulkAddButtonLabel(count) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  return `Ajouter les ${n} réponses`;
+}

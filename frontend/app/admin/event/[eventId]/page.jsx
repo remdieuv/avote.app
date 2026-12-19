@@ -7985,17 +7985,9 @@ export default function RegieEventPage() {
   const quizCorrectEditStatus = useMemo(
     () =>
       getQuizCorrectAnswerEditStatus({
-        poll: {
-          options: editOptionLabels.map((label, i) => ({
-            label,
-            isCorrect: Boolean(
-              Array.isArray(editingPoll?.options)
-                ? editingPoll.options[i]?.isCorrect
-                : false,
-            ),
-          })),
-        },
+        poll: editingPoll,
         draftOrder: editQuizCorrectOrder,
+        draftLabels: editOptionLabels,
       }),
     [editingPoll, editQuizCorrectOrder, editOptionLabels],
   );
@@ -8363,6 +8355,11 @@ export default function RegieEventPage() {
             }
           }}
           onOptionsChange={setEditOptionLabels}
+          onOptionBindingsChange={(next) => {
+            setEditOptionLabels(next.options);
+            setEditQuizCorrectOrder(next.quizCorrectOrder);
+            setEditLeadTriggerOrder(next.leadTriggerOrder);
+          }}
           onOptionRemove={(index) => {
             setEditOptionLabels((prev) => {
               if (prev.length <= 2) return prev;

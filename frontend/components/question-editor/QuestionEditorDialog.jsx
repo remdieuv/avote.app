@@ -46,6 +46,9 @@ export function QuestionEditorDialog({
 
     function onKey(event) {
       if (event.key === "Escape" && !busy) {
+        if (document.querySelector('[data-testid="question-options-bulk"]')) {
+          return;
+        }
         event.preventDefault();
         onClose();
         return;

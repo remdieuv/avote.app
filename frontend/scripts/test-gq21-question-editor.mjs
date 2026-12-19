@@ -304,14 +304,13 @@ test("source — trois éditeurs utilisent les composants communs", () => {
   const edit = read("components/question-editor/RegieEditQuestionModal.jsx");
   const regie = read("app/admin/event/[eventId]/page.jsx");
   assert.ok(create.includes("QuestionEditorFields"));
-  assert.ok(create.includes("Ajouter en masse"));
   assert.ok(add.includes("QuestionEditorFields"));
   assert.ok(add.includes("QuestionEditorDialog"));
   assert.ok(edit.includes("QuestionEditorFields"));
   assert.ok(regie.includes("RegieEditQuestionModal"));
   assert.ok(regie.includes("AjouterQuestionLiveModal"));
-  assert.doesNotMatch(create, /réorganiser les réponses|drag/i);
-  assert.doesNotMatch(add, /Ajouter en masse/);
+  const options = read("components/question-editor/QuestionOptionsEditor.jsx");
+  assert.match(options, /Ajouter en masse/);
 });
 
 test("source — aperçu local sans participation réelle", () => {
@@ -323,9 +322,8 @@ test("source — aperçu local sans participation réelle", () => {
   assert.doesNotMatch(live, /adminFetch|socket\.io|\/vote/);
 });
 
-test("source — pas de poignée de réorganisation ni bouton inactif de masse en régie", () => {
+test("source — éditeur commun : suppression et bonne réponse toujours présentes", () => {
   const options = read("components/question-editor/QuestionOptionsEditor.jsx");
-  assert.doesNotMatch(options, /drag|poignée|Ajouter en masse/i);
   assert.match(options, /Supprimer la réponse/);
   assert.match(options, /Bonne réponse/);
   const fields = read("components/question-editor/QuestionEditorFields.jsx");
