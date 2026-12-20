@@ -1583,3 +1583,30 @@ model ModerationCommunicationLog {
   @@index([appealId, createdAt])
   @@index([status, createdAt])
 }
+
+/**
+ * V1C.3.01A — journal administratif append-only.
+ * Distinct de ModerationDecision, EventCommentModerationLog et ActivationLedger.
+ * Aucune relation User : l’identifiant administrateur reste après suppression du compte.
+ * Pas de mise à jour ni de suppression applicative.
+ */
+model AdminJournalEntry {
+  id            String   @id @default(cuid())
+  createdAt     DateTime @default(now())
+  actorUserId   String
+  action        String
+  targetType    String
+  targetId      String?
+  previousValue String?
+  newValue      String?
+  reason        String?
+  /** SUCCESS | FAILURE */
+  result        String
+  technicalRef  String?
+
+  @@index([createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+  @@index([targetType, targetId])
+  @@index([result, createdAt])
+}

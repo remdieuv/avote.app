@@ -6,15 +6,16 @@ import { useEffect, useMemo, useState } from "react";
 import { ADMIN_CONTENT_MAX_WORKSPACE } from "@/lib/adminLayout";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import { fetchModerationAvailability } from "@/lib/internalModerationApi";
+import {
+  INTERNAL_ADMIN_NAV_GROUPS,
+  internalAdminActiveHref,
+  internalAdminNavItems,
+} from "@/lib/internalAdminNav";
 
 const INTERNAL_SHELL_MAX = `${ADMIN_CONTENT_MAX_WORKSPACE}px`;
 
-const BASE_NAV = [
-  { href: "/admin-internal", label: "Dashboard" },
-  { href: "/admin-internal/users", label: "Utilisateurs" },
-  { href: "/admin-internal/events", label: "Événements" },
-  { href: "/admin-internal/leads", label: "Leads" },
-];
+/** Conservé pour le contrat de navigation Modération (EE.5 / EE.6). */
+const MODERATION_NAV_ITEM = { href: "/admin-internal/moderation", label: "Modération" };
 
 export function InternalAdminShell({ children }) {
   const pathname = usePathname();
@@ -75,20 +76,12 @@ export function InternalAdminShell({ children }) {
     };
   }, [router]);
 
-  const nav = useMemo(() => {
-    if (!showModerationNav) return BASE_NAV;
-    return [
-      ...BASE_NAV,
-      { href: "/admin-internal/moderation", label: "Modération" },
-    ];
-  }, [showModerationNav]);
+  const nav = useMemo(() => internalAdminNavItems(showModerationNav), [showModerationNav]);
 
-  const activeHref = useMemo(() => {
-    const exact = nav.find((x) => x.href === pathname);
-    if (exact) return exact.href;
-    const pref = nav.find((x) => pathname?.startsWith(`${x.href}/`));
-    return pref?.href || "/admin-internal";
-  }, [pathname, nav]);
+  const activeHref = useMemo(
+    () => internalAdminActiveHref(pathname, nav),
+    [pathname, nav],
+  );
 
   async function logout() {
     try {
@@ -157,7 +150,7 @@ export function InternalAdminShell({ children }) {
                 }}
               />
             </Link>
-            <span style={{ fontSize: "0.78rem", color: "#64748b" }}>Back-office interne</span>
+            <span style={{ fontSize: "0.78rem", color: "#64748b" }}>Administration générale</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
             <Link href="/admin/events" style={{ fontSize: "0.82rem", color: "#475569", textDecoration: "none" }}>
@@ -171,26 +164,63 @@ export function InternalAdminShell({ children }) {
             </button>
           </div>
         </div>
-        <nav style={{ maxWidth: INTERNAL_SHELL_MAX, margin: "0 auto", padding: "0 clamp(16px, 3vw, 24px) 0.7rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          {nav.map((item) => {
-            const active = item.href === activeHref;
+        <nav
+          aria-label="Navigation administration générale"
+          style={{
+            maxWidth: INTERNAL_SHELL_MAX,
+            margin: "0 auto",
+            padding: "0 clamp(16px, 3vw, 24px) 0.75rem",
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.45rem",
+          }}
+        >
+          {INTERNAL_ADMIN_NAV_GROUPS.map((group) => {
+            const items = group.items.filter((item) => {
+              if (!item.moderation) return true;
+              return showModerationNav && item.href === MODERATION_NAV_ITEM.href;
+            });
+            if (!items.length) return null;
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                style={{
-                  textDecoration: "none",
-                  fontSize: "0.86rem",
-                  fontWeight: active ? 700 : 600,
-                  color: active ? "#1d4ed8" : "#475569",
-                  background: active ? "#eff6ff" : "#fff",
-                  border: `1px solid ${active ? "#bfdbfe" : "#e2e8f0"}`,
-                  borderRadius: "9999px",
-                  padding: "0.35rem 0.7rem",
-                }}
+              <div
+                key={group.id}
+                style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}
               >
-                {item.label}
-              </Link>
+                <span
+                  style={{
+                    fontSize: "0.72rem",
+                    fontWeight: 700,
+                    letterSpacing: "0.04em",
+                    textTransform: "uppercase",
+                    color: "#64748b",
+                    minWidth: "5.5rem",
+                  }}
+                >
+                  {group.label}
+                </span>
+                {items.map((item) => {
+                  const active = item.href === activeHref;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      style={{
+                        textDecoration: "none",
+                        fontSize: "0.86rem",
+                        fontWeight: active ? 700 : 600,
+                        color: active ? "#1d4ed8" : "#475569",
+                        background: active ? "#eff6ff" : "#fff",
+                        border: `1px solid ${active ? "#bfdbfe" : "#e2e8f0"}`,
+                        borderRadius: "9999px",
+                        padding: "0.35rem 0.7rem",
+                      }}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>
