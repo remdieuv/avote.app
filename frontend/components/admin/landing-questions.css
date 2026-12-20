@@ -1,0 +1,59 @@
+.landing-questions-counters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.landing-questions-counters p {
+  overflow-wrap: anywhere;
+}
+
+.landing-question-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.landing-question-actions button {
+  min-height: 44px;
+  padding: 0.45rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid #ddd6fe;
+  background: #fff;
+  color: #5b21b6;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.landing-question-actions button:disabled {
+  cursor: not-allowed;
+  color: #94a3b8;
+  border-color: #e2e8f0;
+  background: #f8fafc;
+}
+
+.landing-questions-add {
+  min-height: 44px;
+  padding: 0.65rem 1rem;
+  border: 0;
+  border-radius: 10px;
+  background: #6d28d9;
+  color: #fff;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.landing-questions-add:disabled {
+  cursor: not-allowed;
+  background: #c4b5fd;
+}
+
+@media (max-width: 280px) {
+  .landing-questions-counters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

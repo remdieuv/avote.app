@@ -38,6 +38,7 @@ export function RegieEditQuestionModal({
   onContestPrizeChange,
   onContestWinnerCountChange,
   onFormChange,
+  saveLabel = "Enregistrer",
 }) {
   const baselineRef = useRef(/** @type {ReturnType<typeof snapshotQuestionEditorDraft> | null} */ (null));
   const [confirmClose, setConfirmClose] = useState(false);
@@ -91,7 +92,7 @@ export function RegieEditQuestionModal({
               disabled={busy}
               onClick={() => void onSave()}
             >
-              {busy ? "Enregistrement…" : "Enregistrer"}
+              {busy ? "Enregistrement…" : saveLabel}
             </button>
           ) : null}
         </div>

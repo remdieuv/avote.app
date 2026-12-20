@@ -28,6 +28,11 @@ import {
  *   eventId: string | null;
  *   consultationMode?: unknown;
  *   onSuccess: (payload: { pollId: string }) => void | Promise<void>;
+ *   title?: string;
+ *   submitLabel?: string;
+ *   allowLaunchNow?: boolean;
+ *   initialDraft?: Record<string, unknown> | null;
+ *   idPrefix?: string;
  * }} props
  */
 export function AjouterQuestionLiveModal({
@@ -37,6 +42,11 @@ export function AjouterQuestionLiveModal({
   eventId,
   consultationMode,
   onSuccess,
+  title = "Nouvelle question",
+  submitLabel = "Ajouter à la file",
+  allowLaunchNow = true,
+  initialDraft = null,
+  idPrefix = "live-add",
 }) {
   const [draft, setDraft] = useState(() => createBlankQuestion("live-add"));
   const [baseline, setBaseline] = useState(/** @type {ReturnType<typeof snapshotQuestionEditorDraft> | null} */ (null));
@@ -55,14 +65,16 @@ export function AjouterQuestionLiveModal({
       setConfirmClose(false);
       return;
     }
-    const blank = createBlankQuestion("live-add");
+    const blank = initialDraft
+      ? { ...createBlankQuestion(idPrefix), ...initialDraft }
+      : createBlankQuestion(idPrefix);
     setDraft(blank);
     setBaseline(snapshotQuestionEditorDraft(blank));
     setConfirmClose(false);
     setErreur(null);
     setSubmitting(false);
     submitLock.current = false;
-  }, [open, eventId]);
+  }, [open, eventId, initialDraft, idPrefix]);
 
   const dirty = isQuestionEditorDraftDirty(baseline, draft);
 
@@ -148,7 +160,12 @@ export function AjouterQuestionLiveModal({
         setErreur(built.error || "Question invalide.");
         return;
       }
-      if (launchNow && selfService && !isSelfServiceCatalogType(draft.type)) {
+      if (
+        launchNow &&
+        allowLaunchNow &&
+        selfService &&
+        !isSelfServiceCatalogType(draft.type)
+      ) {
         setErreur(
           "Ce type de question n’est pas disponible en libre-service.",
         );
@@ -165,7 +182,7 @@ export function AjouterQuestionLiveModal({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               ...built.payload,
-              launchNow: Boolean(launchNow),
+              launchNow: allowLaunchNow ? Boolean(launchNow) : false,
             }),
           },
         );
@@ -186,14 +203,14 @@ export function AjouterQuestionLiveModal({
         setSubmitting(false);
       }
     },
-    [eventId, apiBase, draft, onSuccess, onClose, selfService],
+    [eventId, apiBase, draft, onSuccess, onClose, selfService, allowLaunchNow],
   );
 
   return (
     <>
     <QuestionEditorDialog
       open={open}
-      title="Nouvelle question"
+      title={title}
       onClose={requestClose}
       busy={submitting}
       footer={
@@ -208,13 +225,13 @@ export function AjouterQuestionLiveModal({
           </button>
           <button
             type="button"
-            className="qe-btn qe-btn-secondary"
+            className={allowLaunchNow ? "qe-btn qe-btn-secondary" : "qe-btn qe-btn-primary"}
             disabled={submitting}
             onClick={() => void soumettre(false)}
           >
-            {submitting ? "Ajout…" : "Ajouter à la file"}
+            {submitting ? "Ajout…" : submitLabel}
           </button>
-          {canLaunchNow ? (
+          {allowLaunchNow && canLaunchNow ? (
             <button
               type="button"
               className="qe-btn qe-btn-primary"
@@ -228,8 +245,8 @@ export function AjouterQuestionLiveModal({
       }
     >
       <QuestionEditorFields
-        idPrefix="live-add"
-        typeName="pollTypeAjout"
+        idPrefix={idPrefix}
+        typeName={idPrefix === "live-add" ? "pollTypeAjout" : `${idPrefix}-poll-type`}
         draft={{
           question: draft.question,
           description: typeof draft.description === "string" ? draft.description : "",
@@ -273,7 +290,11 @@ export function AjouterQuestionLiveModal({
         disabled={submitting}
         showPreview
         previewCollapsible
-        formTestId="regie-add-form-builder"
+        formTestId={
+          idPrefix === "live-add"
+            ? "regie-add-form-builder"
+            : `${idPrefix}-form-builder`
+        }
         notices={
           erreur ? (
             <p className="qe-error" role="alert">
