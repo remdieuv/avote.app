@@ -11,6 +11,29 @@ import { POLL_OPTIONS_MAX } from "./pollOptionsForm.js";
 import { optionDraftRows } from "./questionEditor.js";
 
 /**
+ * Conserve les identifiants locaux des lignes tant que leur nombre ne change pas.
+ * Le contenu d’une réponse ne participe pas à l’identité de la ligne.
+ *
+ * @param {unknown} keys
+ * @param {unknown} length
+ * @param {() => string} createKey
+ * @returns {string[]}
+ */
+export function retainOptionRowKeys(keys, length, createKey) {
+  const current = Array.isArray(keys) ? keys : [];
+  const size = Math.max(0, Math.floor(Number(length) || 0));
+  if (
+    current.length === size &&
+    current.every((key) => typeof key === "string")
+  ) {
+    return /** @type {string[]} */ (current);
+  }
+  const next = current.slice(0, size).map((key) => String(key));
+  while (next.length < size) next.push(createKey());
+  return next;
+}
+
+/**
  * @param {unknown} maxOptions
  * @returns {number}
  */

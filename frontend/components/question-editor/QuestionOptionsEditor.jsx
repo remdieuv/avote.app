@@ -7,6 +7,7 @@ import {
   canAddIndividualOption,
   getOptionSlotUsage,
   moveQuestionOption,
+  retainOptionRowKeys,
 } from "@/lib/questionOptionList";
 import { QuestionOptionsBulkDialog } from "./QuestionOptionsBulkDialog";
 
@@ -77,11 +78,9 @@ export function QuestionOptionsEditor({
   const [dragOver, setDragOver] = useState(/** @type {number | null} */ (null));
   const keysRef = useRef(/** @type {string[]} */ ([]));
 
-  if (keysRef.current.length !== rows.length) {
-    const next = keysRef.current.slice(0, rows.length);
-    while (next.length < rows.length) next.push(nextOptionKey(idPrefix));
-    keysRef.current = next;
-  }
+  keysRef.current = retainOptionRowKeys(keysRef.current, rows.length, () =>
+    nextOptionKey(idPrefix),
+  );
 
   useEffect(() => {
     if (blocked) {
