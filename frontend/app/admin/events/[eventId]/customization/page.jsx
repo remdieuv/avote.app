@@ -1165,7 +1165,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
   }, [load]);
 
   const refreshLandingQuestions = useCallback(async () => {
-    if (!eventId) return;
+    if (!eventId) return null;
     setQuestionsRefreshing(true);
     try {
       const res = await adminFetch(`${apiBaseBrowser()}/events/${eventId}`, {
@@ -1173,7 +1173,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
       });
       if (res.status === 404) {
         setLoadError("Événement introuvable.");
-        return;
+        return null;
       }
       if (!res.ok) throw new Error(`Erreur ${res.status}`);
       const data = await res.json();
@@ -1201,9 +1201,9 @@ export function EventCustomizationEditor({ mode = "live" }) {
               .filter(Boolean)
           : [],
       }));
-      setLoadError(null);
-    } catch (e) {
-      setLoadError(e.message || "Chargement impossible.");
+      return pollsRaw;
+    } catch {
+      return null;
     } finally {
       setQuestionsRefreshing(false);
     }
@@ -2237,8 +2237,14 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     <LandingQuestionsWorkspace
                       polls={landingPolls}
                       event={eventRecord}
+                      eventId={eventId}
                       loadError={loadError}
                       refreshing={questionsRefreshing}
+                      onRefresh={refreshLandingQuestions}
+                      onNotice={(message) => {
+                        setToast(message);
+                        window.setTimeout(() => setToast(null), 2800);
+                      }}
                     />
                   ) : null}
 
