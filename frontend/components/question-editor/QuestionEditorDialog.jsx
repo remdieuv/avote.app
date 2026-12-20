@@ -27,6 +27,10 @@ export function QuestionEditorDialog({
   const titleId = useId();
   const dialogRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   const previousFocusRef = useRef(/** @type {HTMLElement | null} */ (null));
+  const onCloseRef = useRef(onClose);
+  const busyRef = useRef(busy);
+  onCloseRef.current = onClose;
+  busyRef.current = busy;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -45,12 +49,12 @@ export function QuestionEditorDialog({
     first?.focus();
 
     function onKey(event) {
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !busyRef.current) {
         if (document.querySelector('[data-testid="question-options-bulk"]')) {
           return;
         }
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab" || !node) return;
@@ -72,7 +76,7 @@ export function QuestionEditorDialog({
       window.removeEventListener("keydown", onKey);
       previousFocusRef.current?.focus?.();
     };
-  }, [open, busy, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
