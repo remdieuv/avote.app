@@ -35,6 +35,7 @@ const {
   adminRectifyPublicDisplayName,
 } = require("./lib/publicIdentity");
 const { registerEventCommentRoutes } = require("./lib/eventCommentsRoutes");
+const { recordAdminJournal, listAdminJournal } = require("./lib/adminJournal");
 const {
   generateInviteCode,
   hashInviteCode,
@@ -6584,6 +6585,10 @@ app.patch(
   async (req, res) => {
     const { userId } = req.params;
     try {
+      const before = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { publicDisplayName: true },
+      });
       const result = await adminRectifyPublicDisplayName(prisma, {
         actorUserId: req.userId,
         targetUserId: userId,
@@ -6594,6 +6599,22 @@ app.patch(
           error: result.error,
           code: result.code,
         });
+      }
+      if (!result.unchanged) {
+        try {
+          await recordAdminJournal(prisma, {
+            actorUserId: req.userId,
+            action: "USER_PUBLIC_IDENTITY_RECTIFY",
+            targetType: "USER",
+            targetId: userId,
+            previousValue: before?.publicDisplayName || null,
+            newValue: result.identity?.publicDisplayName || null,
+            reason: "Rectification administrative du nom d’affichage public",
+            result: "SUCCESS",
+          });
+        } catch (journalError) {
+          console.error("admin-journal public-identity", journalError);
+        }
       }
       return res.json({
         ok: true,
@@ -6623,13 +6644,39 @@ app.patch(
       return res.status(400).json({ error: "Vous ne pouvez pas retirer votre propre rôle ADMIN." });
     }
     try {
-      const updated = await prisma.user.update({
-        where: { id: userId },
-        data: { role: nextRole },
-        select: { id: true, email: true, role: true, createdAt: true },
+      const updated = await prisma.$transaction(async (tx) => {
+        const current = await tx.user.findUnique({
+          where: { id: userId },
+          select: { id: true, email: true, role: true, createdAt: true },
+        });
+        if (!current) {
+          const err = new Error("USER_NOT_FOUND");
+          err.code = "USER_NOT_FOUND";
+          throw err;
+        }
+        const previousRole = current.role || "USER";
+        if (previousRole === nextRole) return current;
+        const saved = await tx.user.update({
+          where: { id: userId },
+          data: { role: nextRole },
+          select: { id: true, email: true, role: true, createdAt: true },
+        });
+        await recordAdminJournal(tx, {
+          actorUserId: req.userId,
+          action: "USER_ROLE_CHANGE",
+          targetType: "USER",
+          targetId: userId,
+          previousValue: previousRole,
+          newValue: nextRole,
+          result: "SUCCESS",
+        });
+        return saved;
       });
       return res.json({ user: updated });
     } catch (e) {
+      if (e && typeof e === "object" && "code" in e && e.code === "USER_NOT_FOUND") {
+        return res.status(404).json({ error: "Utilisateur introuvable." });
+      }
       if (e && typeof e === "object" && "code" in e && e.code === "P2025") {
         return res.status(404).json({ error: "Utilisateur introuvable." });
       }
@@ -6804,15 +6851,34 @@ app.patch(
       return res.status(400).json({ error: parsed.error, code: "ARTICLE_LIMIT_INVALID" });
     }
     try {
-      const updated = await prisma.event.update({
+      const previous = await prisma.event.findUnique({
         where: { id: eventId },
-        data: { articleLimit: parsed.articleLimit },
-        select: {
-          id: true,
-          title: true,
-          articleLimit: true,
-          _count: { select: { articles: true } },
-        },
+        select: { articleLimit: true },
+      });
+      const updated = await prisma.$transaction(async (tx) => {
+        const saved = await tx.event.update({
+          where: { id: eventId },
+          data: { articleLimit: parsed.articleLimit },
+          select: {
+            id: true,
+            title: true,
+            articleLimit: true,
+            _count: { select: { articles: true } },
+          },
+        });
+        if (!previous || previous.articleLimit !== saved.articleLimit) {
+          await recordAdminJournal(tx, {
+            actorUserId: req.userId,
+            action: "EVENT_ARTICLE_LIMIT",
+            targetType: "EVENT",
+            targetId: eventId,
+            previousValue: previous ? String(previous.articleLimit ?? "") : null,
+            newValue: String(saved.articleLimit ?? ""),
+            reason: "Ajustement administratif du quota d’articles",
+            result: "SUCCESS",
+          });
+        }
+        return saved;
       });
       const used = updated._count?.articles ?? 0;
       const limit = resolveArticleLimit(updated);
@@ -6906,6 +6972,16 @@ app.get(
     }
   },
 );
+
+app.get("/internal/admin-journal", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const payload = await listAdminJournal(prisma, req.query || {});
+    return res.json(payload);
+  } catch (e) {
+    console.error("internal/admin-journal", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
 
 app.get("/internal/leads", requireAuth, requireAdmin, async (req, res) => {
   const takeRaw = Number(req.query?.take ?? 300);

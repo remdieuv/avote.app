@@ -27,7 +27,7 @@ export default function AdminInternalDashboardPage() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
-      <h1 style={{ margin: 0, fontSize: "1.35rem", color: "#0f172a" }}>Dashboard plateforme</h1>
+      <h1 style={{ margin: 0, fontSize: "1.35rem", color: "#0f172a" }}>Tableau de bord</h1>
       {error ? <p style={{ color: "#b91c1c", margin: 0 }}>{error}</p> : null}
       <div style={{ display: "grid", gap: "0.75rem", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))" }}>
         <StatsCard label="Utilisateurs" value={stats?.users ?? "-"} />
