@@ -175,13 +175,17 @@ async function applyEventPollDelete(prisma, input) {
       orderBy: { order: "asc" },
       select: { id: true, order: true },
     });
+    const eventAfter = await tx.event.findUnique({
+      where: { id: eventId },
+      select: { activePollId: true },
+    });
 
     return {
       ok: true,
       status: 200,
       error: null,
       deletedPollId: pollId,
-      activePollId,
+      activePollId: eventAfter?.activePollId ?? activePollId,
       polls,
     };
   });

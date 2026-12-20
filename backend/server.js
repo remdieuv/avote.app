@@ -276,6 +276,7 @@ const {
   canInsertArticleResults,
   mapArticleAdminJson,
   resolvePublicArticleResults,
+  collectArticleQuestionPollIds,
   collectArticleResultPollIds,
   collectArticleReferencedPollIds,
   ARTICLE_RESULT_NODE,
@@ -398,8 +399,6 @@ const {
 } = require("./lib/applyPollOptionsPatch");
 const {
   evaluatePlaylistReorderGuards,
-  computeReorderByDirection,
-  validateFullPollOrder,
 } = require("./lib/playlistPollGuards");
 const { applyEventPollsReorder } = require("./lib/reorderEventPolls");
 const { applyEventPollDelete } = require("./lib/deleteEventPoll");
@@ -10468,44 +10467,9 @@ app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
         code: body.code || "ARTICLE_BODY_INVALID",
       });
     }
-    const questionGate = await assertArticleQuestionPollsForEvent(
-      prisma,
-      eventId,
-      body.questionPollIds || [],
-    );
-    if (!questionGate.ok) {
-      return res.status(400).json({
-        error: questionGate.error,
-        code: questionGate.code || "ARTICLE_QUESTION_INVALID",
-      });
-    }
     const resultPollIds = Array.isArray(body.resultPollIds)
       ? body.resultPollIds
       : [];
-    if (resultPollIds.length > 0) {
-      const evGate = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: { liveState: true, isLocked: true },
-      });
-      if (!canInsertArticleResults(evGate)) {
-        return res.status(403).json({
-          error:
-            "Les blocs résultats sont réservés aux événements réels définitivement terminés.",
-          code: "ARTICLE_RESULT_LOCKED",
-        });
-      }
-      const resultGate = await assertArticleResultPollsForEvent(
-        prisma,
-        eventId,
-        resultPollIds,
-      );
-      if (!resultGate.ok) {
-        return res.status(400).json({
-          error: resultGate.error,
-          code: resultGate.code || "ARTICLE_RESULT_INVALID",
-        });
-      }
-    }
     if (
       Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl") ||
       Object.prototype.hasOwnProperty.call(
@@ -10544,6 +10508,42 @@ app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
           err.articleUsed = used;
           throw err;
         }
+        const questionGate = await assertArticleQuestionPollsForEvent(
+          tx,
+          eventId,
+          body.questionPollIds || [],
+        );
+        if (!questionGate.ok) {
+          const err = new Error(questionGate.error);
+          err.status = 400;
+          err.code = questionGate.code || "ARTICLE_QUESTION_INVALID";
+          throw err;
+        }
+        if (resultPollIds.length > 0) {
+          const evGate = await tx.event.findUnique({
+            where: { id: eventId },
+            select: { liveState: true, isLocked: true },
+          });
+          if (!canInsertArticleResults(evGate)) {
+            const err = new Error(
+              "Les blocs résultats sont réservés aux événements réels définitivement terminés.",
+            );
+            err.status = 403;
+            err.code = "ARTICLE_RESULT_LOCKED";
+            throw err;
+          }
+          const resultGate = await assertArticleResultPollsForEvent(
+            tx,
+            eventId,
+            resultPollIds,
+          );
+          if (!resultGate.ok) {
+            const err = new Error(resultGate.error);
+            err.status = 400;
+            err.code = resultGate.code || "ARTICLE_RESULT_INVALID";
+            throw err;
+          }
+        }
         return tx.eventArticle.create({
           data: {
             eventId,
@@ -10577,6 +10577,17 @@ app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
       }
       if (inner && typeof inner === "object" && inner.status === 404) {
         return res.status(404).json({ error: "Événement introuvable." });
+      }
+      if (
+        inner &&
+        typeof inner === "object" &&
+        (inner.status === 400 || inner.status === 403) &&
+        inner.code
+      ) {
+        return res.status(inner.status).json({
+          error: inner.message,
+          code: inner.code,
+        });
       }
       throw inner;
     }
@@ -10629,6 +10640,7 @@ app.patch(
         }
         data.dek = d;
       }
+      let sanitizedBody = null;
       if (Object.prototype.hasOwnProperty.call(req.body || {}, "bodyDoc")) {
         const body = sanitizeArticleBodyDoc(req.body.bodyDoc);
         if (!body.ok) {
@@ -10637,46 +10649,7 @@ app.patch(
             code: body.code || "ARTICLE_BODY_INVALID",
           });
         }
-        const questionGate = await assertArticleQuestionPollsForEvent(
-          prisma,
-          eventId,
-          body.questionPollIds || [],
-        );
-        if (!questionGate.ok) {
-          return res.status(400).json({
-            error: questionGate.error,
-            code: questionGate.code || "ARTICLE_QUESTION_INVALID",
-          });
-        }
-        const resultPollIds = Array.isArray(body.resultPollIds)
-          ? body.resultPollIds
-          : [];
-        if (resultPollIds.length > 0) {
-          const evGate = await prisma.event.findUnique({
-            where: { id: eventId },
-            select: { liveState: true, isLocked: true },
-          });
-          if (!canInsertArticleResults(evGate)) {
-            return res.status(403).json({
-              error:
-                "Les blocs résultats sont réservés aux événements réels définitivement terminés.",
-              code: "ARTICLE_RESULT_LOCKED",
-            });
-          }
-          const resultGate = await assertArticleResultPollsForEvent(
-            prisma,
-            eventId,
-            resultPollIds,
-          );
-          if (!resultGate.ok) {
-            return res.status(400).json({
-              error: resultGate.error,
-              code: resultGate.code || "ARTICLE_RESULT_INVALID",
-            });
-          }
-        }
-        data.bodyDoc = body.bodyDoc;
-        data.bodyText = body.bodyText;
+        sanitizedBody = body;
       }
       // Couverture : clear uniquement via PATCH ; upload/replace via POST …/cover.
       const clearingCover =
@@ -10709,13 +10682,109 @@ app.patch(
           code: "ARTICLE_COVER_USE_UPLOAD",
         });
       }
-      if (Object.keys(data).length === 0) {
+      if (Object.keys(data).length === 0 && !sanitizedBody) {
         return res.status(400).json({ error: "Rien à mettre à jour." });
       }
-      const row = await prisma.eventArticle.update({
-        where: { id: aid },
-        data,
-      });
+      let row;
+      if (sanitizedBody) {
+        try {
+          row = await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`;
+            await tx.$queryRaw`SELECT "id" FROM "EventArticle" WHERE "id" = ${aid} AND "eventId" = ${eventId} FOR UPDATE`;
+            const locked = await tx.eventArticle.findFirst({
+              where: { id: aid, eventId },
+              select: { id: true, bodyDoc: true },
+            });
+            if (!locked) {
+              const err = new Error("Article introuvable.");
+              err.status = 404;
+              err.code = "ARTICLE_NOT_FOUND";
+              throw err;
+            }
+            const questionGate = await assertArticleQuestionPollsForEvent(
+              tx,
+              eventId,
+              sanitizedBody.questionPollIds || [],
+              {
+                retainedOrphanPollIds: collectArticleQuestionPollIds(
+                  locked.bodyDoc,
+                ),
+              },
+            );
+            if (!questionGate.ok) {
+              const err = new Error(questionGate.error);
+              err.status = 400;
+              err.code = questionGate.code || "ARTICLE_QUESTION_INVALID";
+              throw err;
+            }
+            const resultPollIds = Array.isArray(sanitizedBody.resultPollIds)
+              ? sanitizedBody.resultPollIds
+              : [];
+            if (resultPollIds.length > 0) {
+              const evGate = await tx.event.findUnique({
+                where: { id: eventId },
+                select: { liveState: true, isLocked: true },
+              });
+              if (!canInsertArticleResults(evGate)) {
+                const err = new Error(
+                  "Les blocs résultats sont réservés aux événements réels définitivement terminés.",
+                );
+                err.status = 403;
+                err.code = "ARTICLE_RESULT_LOCKED";
+                throw err;
+              }
+              const resultGate = await assertArticleResultPollsForEvent(
+                tx,
+                eventId,
+                resultPollIds,
+                {
+                  retainedOrphanPollIds: collectArticleResultPollIds(
+                    locked.bodyDoc,
+                  ),
+                },
+              );
+              if (!resultGate.ok) {
+                const err = new Error(resultGate.error);
+                err.status = 400;
+                err.code = resultGate.code || "ARTICLE_RESULT_INVALID";
+                throw err;
+              }
+            }
+            return tx.eventArticle.update({
+              where: { id: aid },
+              data: {
+                ...data,
+                bodyDoc: sanitizedBody.bodyDoc,
+                bodyText: sanitizedBody.bodyText,
+              },
+            });
+          });
+        } catch (inner) {
+          if (inner && typeof inner === "object" && inner.status === 404) {
+            return res.status(404).json({
+              error: "Article introuvable.",
+              code: "ARTICLE_NOT_FOUND",
+            });
+          }
+          if (
+            inner &&
+            typeof inner === "object" &&
+            (inner.status === 400 || inner.status === 403) &&
+            inner.code
+          ) {
+            return res.status(inner.status).json({
+              error: inner.message,
+              code: inner.code,
+            });
+          }
+          throw inner;
+        }
+      } else {
+        row = await prisma.eventArticle.update({
+          where: { id: aid },
+          data,
+        });
+      }
       if (previousCoverPublicId) {
         destroyLandingCloudinaryAsset(previousCoverPublicId);
       }
@@ -14947,32 +15016,10 @@ app.patch("/events/:eventId/polls/reorder", requireAuth, async (req, res) => {
     }
 
     const body = req.body ?? {};
-    const existing = await prisma.poll.findMany({
-      where: { eventId },
-      orderBy: { order: "asc" },
-      select: { id: true },
-    });
-    const currentIds = existing.map((p) => p.id);
-
-    /** @type {string[]} */
-    let nextIds;
-    if (Array.isArray(body.pollIds)) {
-      const validated = validateFullPollOrder(currentIds, body.pollIds);
-      if (!validated.ok) {
-        return res.status(400).json({ error: validated.error });
-      }
-      nextIds = validated.pollIds;
-    } else if (typeof body.pollId === "string" && body.direction != null) {
-      const moved = computeReorderByDirection(
-        currentIds,
-        body.pollId,
-        body.direction,
-      );
-      if (!moved.ok) {
-        return res.status(400).json({ error: moved.error });
-      }
-      nextIds = moved.pollIds;
-    } else {
+    if (
+      !Array.isArray(body.pollIds) &&
+      !(typeof body.pollId === "string" && body.direction != null)
+    ) {
       return res.status(400).json({
         error:
           'Fournis "pollIds" (tableau) ou "pollId" + "direction" ("up"|"down").',
@@ -14981,30 +15028,18 @@ app.patch("/events/:eventId/polls/reorder", requireAuth, async (req, res) => {
 
     const applied = await applyEventPollsReorder(prisma, {
       eventId,
-      pollIdsOrdered: nextIds,
+      pollIdsOrdered: Array.isArray(body.pollIds) ? body.pollIds : undefined,
+      pollId: typeof body.pollId === "string" ? body.pollId : undefined,
+      direction: body.direction,
     });
     if (!applied.ok) {
       return res.status(applied.status).json({ error: applied.error });
     }
 
-    // Garantie : activePollId inchangé (réordonnancement pur).
-    const after = await prisma.event.findUnique({
-      where: { id: eventId },
-      select: { activePollId: true },
-    });
-    if (
-      String(after?.activePollId || "") !== String(event.activePollId || "")
-    ) {
-      await prisma.event.update({
-        where: { id: eventId },
-        data: { activePollId: event.activePollId },
-      });
-    }
-
     await emitEventLiveUpdated(io, eventId);
     return res.json({
       ok: true,
-      activePollId: event.activePollId,
+      activePollId: applied.activePollId,
       polls: applied.polls,
     });
   } catch (e) {
@@ -15055,23 +15090,11 @@ app.delete("/polls/:pollId", requireAuth, async (req, res) => {
       });
     }
 
-    const activeBefore = applied.activePollId;
-    const after = await prisma.event.findUnique({
-      where: { id: poll.eventId },
-      select: { activePollId: true },
-    });
-    if (String(after?.activePollId || "") !== String(activeBefore || "")) {
-      await prisma.event.update({
-        where: { id: poll.eventId },
-        data: { activePollId: activeBefore },
-      });
-    }
-
     await emitEventLiveUpdated(io, poll.eventId);
     return res.json({
       ok: true,
       deletedPollId: applied.deletedPollId,
-      activePollId: activeBefore,
+      activePollId: applied.activePollId,
       polls: applied.polls,
     });
   } catch (e) {
