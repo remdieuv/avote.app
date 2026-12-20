@@ -44,6 +44,9 @@ const ARTICLE_MAX_DEPTH = 24;
 const ARTICLE_QUESTION_MAX = 10;
 const ARTICLE_QUESTION_NODE = "articleQuestion";
 
+const ARTICLE_POLL_UNAVAILABLE_ERROR =
+  "Une question utilisée dans cet article n'est plus disponible. Retirez le bloc concerné avant d'enregistrer votre article.";
+
 /** V1.2 Lot 1 — blocs résultats (indépendants des questions interactives). */
 const ARTICLE_RESULT_MAX = 10;
 const ARTICLE_RESULT_NODE = "articleResult";
@@ -211,6 +214,56 @@ function collectArticleResultPollIds(doc) {
   }
   walk(doc);
   return ids;
+}
+
+/**
+ * Références éditoriales réelles (blocs question et résultat), structures imbriquées comprises.
+ * Une occurrence uniquement textuelle n’est pas une référence.
+ * @param {unknown} doc
+ * @returns {string[]}
+ */
+function collectArticleReferencedPollIds(doc) {
+  /** @type {Set<string>} */
+  const ids = new Set();
+  /** @param {unknown} node */
+  function walk(node) {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child);
+      return;
+    }
+    const raw = /** @type {Record<string, unknown>} */ (node);
+    if (
+      raw.type === ARTICLE_QUESTION_NODE ||
+      raw.type === ARTICLE_RESULT_NODE
+    ) {
+      const attrs =
+        raw.attrs && typeof raw.attrs === "object"
+          ? /** @type {Record<string, unknown>} */ (raw.attrs)
+          : {};
+      const id = normalizeArticleQuestionPollId(attrs.pollId);
+      if (id) ids.add(id);
+    }
+    if (Array.isArray(raw.content)) {
+      for (const child of raw.content) walk(child);
+    }
+    if (Array.isArray(raw.marks)) {
+      for (const mark of raw.marks) walk(mark);
+    }
+  }
+  walk(doc);
+  return [...ids];
+}
+
+/**
+ * @param {unknown} doc
+ * @param {unknown} pollId
+ * @returns {boolean}
+ */
+function articleDocReferencesPollId(doc, pollId) {
+  const id = normalizeArticleQuestionPollId(pollId);
+  if (!id) return false;
+  return collectArticleReferencedPollIds(doc).includes(id);
 }
 
 /**
@@ -1094,13 +1147,26 @@ function sanitizeArticleBodyDoc(raw) {
 }
 
 /**
+ * @param {unknown} raw
+ * @returns {Set<string>}
+ */
+function retainedOrphanPollIdSet(raw) {
+  const ids = Array.isArray(raw) ? raw : [];
+  return new Set(
+    ids.map((id) => normalizeArticleQuestionPollId(id)).filter(Boolean),
+  );
+}
+
+/**
  * Vérifie l’appartenance / type des polls référencés.
- * Orphelins (supprimés) : OK — l’éditeur affiche un état « retirer ».
+ * Une référence absente n’est conservée que si elle figurait déjà,
+ * pour le même type de bloc, dans l’article enregistré.
  * Mauvais événement ou type incompatible : refus.
  *
  * @param {import("@prisma/client").PrismaClient | { poll: { findMany: Function } }} db
  * @param {string} eventId
  * @param {string[]} pollIds
+ * @param {{ retainedOrphanPollIds?: unknown }} [options]
  * @returns {Promise<{
  *   ok: true;
  *   orphanPollIds: string[];
@@ -1110,11 +1176,12 @@ function sanitizeArticleBodyDoc(raw) {
  *   code: string;
  * }>}
  */
-async function assertArticleQuestionPollsForEvent(db, eventId, pollIds) {
+async function assertArticleQuestionPollsForEvent(db, eventId, pollIds, options = {}) {
   const eid = typeof eventId === "string" ? eventId.trim() : "";
   const ids = Array.isArray(pollIds)
     ? [...new Set(pollIds.map((x) => normalizeArticleQuestionPollId(x)).filter(Boolean))]
     : [];
+  const retained = retainedOrphanPollIdSet(options?.retainedOrphanPollIds);
   if (!eid) {
     return {
       ok: false,
@@ -1144,8 +1211,15 @@ async function assertArticleQuestionPollsForEvent(db, eventId, pollIds) {
   for (const id of ids) {
     const poll = byId.get(id);
     if (!poll) {
-      orphanPollIds.push(id);
-      continue;
+      if (retained.has(id)) {
+        orphanPollIds.push(id);
+        continue;
+      }
+      return {
+        ok: false,
+        error: ARTICLE_POLL_UNAVAILABLE_ERROR,
+        code: "ARTICLE_QUESTION_MISSING",
+      };
     }
     if (String(poll.eventId) !== eid) {
       return {
@@ -1167,7 +1241,8 @@ async function assertArticleQuestionPollsForEvent(db, eventId, pollIds) {
 
 /**
  * Vérifie l’appartenance / type des polls référencés par des blocs résultats.
- * Orphelins (supprimés) : OK — l’éditeur affiche un état « indisponible ».
+ * Une référence absente n’est conservée que si elle figurait déjà
+ * dans un bloc résultat de l’article enregistré.
  * Mauvais événement ou type incompatible : refus.
  * La sélection exposable n’est PAS exigée à l’enregistrement (références privées conservées).
  *
@@ -1183,11 +1258,12 @@ async function assertArticleQuestionPollsForEvent(db, eventId, pollIds) {
  *   code: string;
  * }>}
  */
-async function assertArticleResultPollsForEvent(db, eventId, pollIds) {
+async function assertArticleResultPollsForEvent(db, eventId, pollIds, options = {}) {
   const eid = typeof eventId === "string" ? eventId.trim() : "";
   const ids = Array.isArray(pollIds)
     ? [...new Set(pollIds.map((x) => normalizeArticleQuestionPollId(x)).filter(Boolean))]
     : [];
+  const retained = retainedOrphanPollIdSet(options?.retainedOrphanPollIds);
   if (!eid) {
     return {
       ok: false,
@@ -1217,8 +1293,15 @@ async function assertArticleResultPollsForEvent(db, eventId, pollIds) {
   for (const id of ids) {
     const poll = byId.get(id);
     if (!poll) {
-      orphanPollIds.push(id);
-      continue;
+      if (retained.has(id)) {
+        orphanPollIds.push(id);
+        continue;
+      }
+      return {
+        ok: false,
+        error: ARTICLE_POLL_UNAVAILABLE_ERROR,
+        code: "ARTICLE_RESULT_MISSING",
+      };
     }
     if (String(poll.eventId) !== eid) {
       return {
@@ -1496,6 +1579,9 @@ module.exports = {
   isArticleResultSelectablePoll,
   collectArticleQuestionPollIds,
   collectArticleResultPollIds,
+  collectArticleReferencedPollIds,
+  articleDocReferencesPollId,
+  ARTICLE_POLL_UNAVAILABLE_ERROR,
   stripArticleQuestionNodes,
   filterArticleQuestionNodesByPollIds,
   isArticleQuestionPubliclyExposable,

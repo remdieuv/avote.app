@@ -152,7 +152,7 @@ await test("sanitize refuse une 11e résultat", () => {
   assert.equal(bad.code, "ARTICLE_RESULT_LIMIT");
 });
 
-await test("assert résultats : mauvais événement / type ; orphelin OK", async () => {
+await test("assert résultats : mauvais événement / type ; orphelin nouveau refusé", async () => {
   const fakeDb = {
     poll: {
       async findMany({ where }) {
@@ -170,8 +170,17 @@ await test("assert résultats : mauvais événement / type ; orphelin OK", async
     },
   };
   const orphan = await assertArticleResultPollsForEvent(fakeDb, "evt1", ["gone"]);
-  assert.equal(orphan.ok, true);
-  assert.deepEqual(orphan.orphanPollIds, ["gone"]);
+  assert.equal(orphan.ok, false);
+  assert.equal(orphan.code, "ARTICLE_RESULT_MISSING");
+
+  const retained = await assertArticleResultPollsForEvent(
+    fakeDb,
+    "evt1",
+    ["gone"],
+    { retainedOrphanPollIds: ["gone"] },
+  );
+  assert.equal(retained.ok, true);
+  assert.deepEqual(retained.orphanPollIds, ["gone"]);
 
   const wrong = await assertArticleResultPollsForEvent(fakeDb, "evt1", ["foreign"]);
   assert.equal(wrong.ok, false);

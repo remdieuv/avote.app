@@ -53,11 +53,67 @@ function evaluatePlaylistReorderGuards(input = {}) {
   return { ok: true, status: 200, error: null };
 }
 
+const ARTICLE_REFERENCE_DELETE_ERROR =
+  "Cette question est utilisée dans un article de votre événement. Retirez-la de l'article avant de pouvoir la supprimer.";
+
+const OPEN_VOTE_DELETE_ERROR =
+  "Impossible de supprimer une question ouverte au vote.";
+
+/**
+ * Données de test dont la suppression exige confirmWipeTestData.
+ * @param {{
+ *   voteCount?: unknown;
+ *   leadsCount?: unknown;
+ *   contestDrawsCount?: unknown;
+ *   contestWinnersCount?: unknown;
+ *   quizRevealed?: unknown;
+ * }} [input]
+ */
+function pollHasTestWipeData(input = {}) {
+  return (
+    asNonNegInt(input.voteCount) > 0 ||
+    asNonNegInt(input.leadsCount) > 0 ||
+    asNonNegInt(input.contestDrawsCount) > 0 ||
+    asNonNegInt(input.contestWinnersCount) > 0 ||
+    Boolean(input.quizRevealed)
+  );
+}
+
+/**
+ * @param {{
+ *   voteCount?: unknown;
+ *   leadsCount?: unknown;
+ *   contestDrawsCount?: unknown;
+ *   contestWinnersCount?: unknown;
+ *   quizRevealed?: unknown;
+ * }} [input]
+ * @returns {string}
+ */
+function buildTestWipeConfirmMessage(input = {}) {
+  /** @type {string[]} */
+  const parts = [];
+  const votes = asNonNegInt(input.voteCount);
+  const leads = asNonNegInt(input.leadsCount);
+  const draws = asNonNegInt(input.contestDrawsCount);
+  const winners = asNonNegInt(input.contestWinnersCount);
+  if (votes > 0) parts.push(votes === 1 ? "1 vote" : `${votes} votes`);
+  if (leads > 0) {
+    parts.push(leads === 1 ? "1 contact ou inscription" : `${leads} contacts ou inscriptions`);
+  }
+  if (draws > 0) parts.push(draws === 1 ? "1 tirage au sort" : `${draws} tirages au sort`);
+  if (winners > 0) parts.push(winners === 1 ? "1 gagnant" : `${winners} gagnants`);
+  if (Boolean(input.quizRevealed)) parts.push("la bonne réponse du quiz révélée");
+  const detail = parts.length > 0 ? parts.join(", ") : "des données de test";
+  return `Cette question contient ${detail}. La suppression est définitive et effacera ces données de test. Confirmer ?`;
+}
+
 /**
  * @param {{
  *   isLocked?: unknown;
  *   isLiveConsumed?: unknown;
  *   isActivePoll?: unknown;
+ *   pollOpenForVotes?: unknown;
+ *   articleReferenced?: unknown;
  *   voteCount?: unknown;
  *   status?: unknown;
  *   leadsCount?: unknown;
@@ -81,10 +137,19 @@ function evaluatePlaylistDeleteGuards(input = {}) {
   const isLiveConsumed = input.isLiveConsumed === true;
   const isTestMode = input.isLiveConsumed === false;
   const isActivePoll = Boolean(input.isActivePoll);
+  const pollOpenForVotes = Boolean(input.pollOpenForVotes);
+  const articleReferenced = Boolean(input.articleReferenced);
   const voteCount = asNonNegInt(input.voteCount);
   const hasVotes = voteCount > 0;
   const hasDiffusionHistory = pollHasDiffusionHistory({
     status: input.status,
+    voteCount,
+    leadsCount: input.leadsCount,
+    contestDrawsCount: input.contestDrawsCount,
+    contestWinnersCount: input.contestWinnersCount,
+    quizRevealed: input.quizRevealed,
+  });
+  const hasTestWipeData = pollHasTestWipeData({
     voteCount,
     leadsCount: input.leadsCount,
     contestDrawsCount: input.contestDrawsCount,
@@ -118,12 +183,37 @@ function evaluatePlaylistDeleteGuards(input = {}) {
     };
   }
 
-  if (isTestMode && hasVotes && !confirmWipeTestData) {
+  if (pollOpenForVotes) {
+    return {
+      ok: false,
+      status: 409,
+      error: OPEN_VOTE_DELETE_ERROR,
+      requiresWipeConfirm: false,
+      isTestMode,
+      hasVotes,
+      hasDiffusionHistory,
+    };
+  }
+
+  if (articleReferenced) {
+    return {
+      ok: false,
+      status: 409,
+      error: ARTICLE_REFERENCE_DELETE_ERROR,
+      code: "POLL_REFERENCED_IN_ARTICLE",
+      requiresWipeConfirm: false,
+      isTestMode,
+      hasVotes,
+      hasDiffusionHistory,
+    };
+  }
+
+  if (isTestMode && hasTestWipeData && !confirmWipeTestData) {
     return {
       ok: false,
       status: 409,
       error:
-        "Des votes existent en mode test. Confirmez la remise à zéro explicite (confirmWipeTestData) avant suppression.",
+        "Des données de test existent. Confirmez la suppression définitive (confirmWipeTestData) avant suppression.",
       requiresWipeConfirm: true,
       isTestMode,
       hasVotes,
@@ -267,6 +357,10 @@ function buildContiguousOrderUpdates(pollIdsOrdered) {
 module.exports = {
   asNonNegInt,
   pollHasDiffusionHistory,
+  pollHasTestWipeData,
+  buildTestWipeConfirmMessage,
+  ARTICLE_REFERENCE_DELETE_ERROR,
+  OPEN_VOTE_DELETE_ERROR,
   evaluatePlaylistReorderGuards,
   evaluatePlaylistDeleteGuards,
   computeReorderByDirection,

@@ -432,6 +432,9 @@ function PollCard({
   playlistTotal = 0,
   isLocked = false,
   isLiveConsumed = null,
+  consultationMode = null,
+  selfServiceOpen = false,
+  selfServiceSelectedPollIds = null,
   onMoveUp = null,
   onMoveDown = null,
   onDelete = null,
@@ -578,6 +581,15 @@ function PollCard({
     isLocked,
     isLiveConsumed,
     isActivePoll: isActive,
+    consultationMode,
+    voteState,
+    activePollId,
+    pollId: poll.id,
+    pollStatus: poll.status,
+    pollType: poll.type,
+    selfServiceOpen,
+    selectedPollIds: selfServiceSelectedPollIds,
+    articleReferenced: poll.articleReferenced === true,
     indexZeroBased: playlistIndex,
     totalPolls: playlistTotal,
     voteCount: poll.voteCount,
@@ -7647,6 +7659,7 @@ export default function RegieEventPage() {
         );
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
+          await fetchEvent({ silent: true });
           throw new Error(mapApiError(body, res.status));
         }
         setSelectedPollId((prev) =>
@@ -7888,6 +7901,9 @@ export default function RegieEventPage() {
             playlistTotal={pollsOrdonnes.length}
             isLocked={eventLocked}
             isLiveConsumed={eventData?.isLiveConsumed}
+            consultationMode={eventData?.consultationMode}
+            selfServiceOpen={eventData?.selfServiceOpen === true}
+            selfServiceSelectedPollIds={eventData?.selfServiceSelectedPollIds}
             onMoveUp={(id) => handlePlaylistMove(id, "up")}
             onMoveDown={(id) => handlePlaylistMove(id, "down")}
             onDelete={handlePlaylistDelete}

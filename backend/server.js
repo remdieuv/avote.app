@@ -276,7 +276,9 @@ const {
   canInsertArticleResults,
   mapArticleAdminJson,
   resolvePublicArticleResults,
+  collectArticleQuestionPollIds,
   collectArticleResultPollIds,
+  collectArticleReferencedPollIds,
   ARTICLE_RESULT_NODE,
   normalizeArticleQuestionPollId,
 } = require("./lib/eventArticles");
@@ -397,12 +399,14 @@ const {
 } = require("./lib/applyPollOptionsPatch");
 const {
   evaluatePlaylistReorderGuards,
-  evaluatePlaylistDeleteGuards,
-  computeReorderByDirection,
-  validateFullPollOrder,
 } = require("./lib/playlistPollGuards");
 const { applyEventPollsReorder } = require("./lib/reorderEventPolls");
 const { applyEventPollDelete } = require("./lib/deleteEventPoll");
+const {
+  lockEventForAntenna,
+  lockPollForAntenna,
+  resolveNextAntennaPoll,
+} = require("./lib/liveAntennaLock");
 const {
   evaluateSkipPollGuards,
   resolveSkipPollPlaylist,
@@ -2046,88 +2050,115 @@ async function fermerVoteSiChronoEpuise(io, eventId) {
  * Suivante → PRÉPARÉ (V1.1) : antenne = question suivante, vote fermé, pas d’ouverture.
  * Ouvrir reste l’unique déclencheur de VOTING.
  */
-async function passerAuSondageSuivant(eventId) {
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    include: {
-      polls: { orderBy: { order: "asc" } },
-    },
-  });
-
-  if (!event) {
-    return { ok: false, code: 404, message: "Événement introuvable." };
-  }
-
+async function passerAuSondageSuivant(eventId, options = {}) {
+  const allowFinish = options.allowFinish !== false;
   await annulationAutoRevealProgrammee(eventId);
 
-  const liste = event.polls.filter((p) => p.status !== "ARCHIVED");
-  const idx = liste.findIndex((p) => p.id === event.activePollId);
-  const suivant = idx >= 0 ? liste[idx + 1] : liste[0];
+  return prisma.$transaction(async (tx) => {
+    await lockEventForAntenna(tx, eventId);
+    const event = await tx.event.findUnique({
+      where: { id: eventId },
+      include: {
+        polls: { orderBy: { order: "asc" } },
+      },
+    });
 
-  await prisma.poll.updateMany({
-    where: { eventId, status: "ACTIVE" },
-    data: { status: "CLOSED" },
-  });
+    if (!event) {
+      return { ok: false, code: 404, message: "Événement introuvable." };
+    }
+    if (event.isLocked) {
+      return {
+        ok: false,
+        code: 403,
+        message: "Cet événement est terminé et ne peut plus être rejoué.",
+      };
+    }
 
-  const screenAfterPrepare = screenDisplayStateForLiveTransition(
-    event.screenDisplayState,
-    "prepare",
-  );
-  /** @type {Record<string, unknown>} */
-  const clearStickyScreen =
-    screenAfterPrepare !== undefined
-      ? { screenDisplayState: screenAfterPrepare }
-      : {};
+    const suivant = resolveNextAntennaPoll(event.polls, event.activePollId);
 
-  if (!suivant) {
-    const misAJour = await prisma.event.update({
+    const screenAfterPrepare = screenDisplayStateForLiveTransition(
+      event.screenDisplayState,
+      "prepare",
+    );
+    /** @type {Record<string, unknown>} */
+    const clearStickyScreen =
+      screenAfterPrepare !== undefined
+        ? { screenDisplayState: screenAfterPrepare }
+        : {};
+
+    if (!suivant) {
+      if (!allowFinish) {
+        return {
+          ok: false,
+          code: 409,
+          message:
+            "Dernière question : proposez de terminer l’événement plutôt que de passer.",
+          businessCode: "LAST_QUESTION",
+        };
+      }
+      await tx.poll.updateMany({
+        where: { eventId, status: "ACTIVE" },
+        data: { status: "CLOSED" },
+      });
+      const misAJour = await tx.event.update({
+        where: { id: eventId },
+        data: {
+          activePollId: null,
+          liveState: "FINISHED",
+          voteState: "CLOSED",
+          displayState: "WAITING",
+          autoRevealShowResultsAt: null,
+          ...clearStickyScreen,
+          ...QUESTION_TIMER_RESET,
+        },
+      });
+      return {
+        ok: true,
+        finished: true,
+        event: misAJour,
+      };
+    }
+
+    const locked = await lockPollForAntenna(tx, suivant.id, eventId);
+    if (!locked) {
+      return { ok: false, code: 409, message: "Sondage introuvable." };
+    }
+
+    await tx.poll.updateMany({
+      where: { eventId, status: "ACTIVE" },
+      data: { status: "CLOSED" },
+    });
+
+    await tx.poll.update({
+      where: { id: suivant.id },
+      data: {
+        status: "ACTIVE",
+        quizRevealed:
+          String(suivant.type || "").toUpperCase() === "QUIZ" ? false : undefined,
+      },
+    });
+
+    const misAJour = await tx.event.update({
       where: { id: eventId },
       data: {
-        activePollId: null,
-        liveState: "FINISHED",
+        activePollId: suivant.id,
         voteState: "CLOSED",
         displayState: "WAITING",
+        liveState: "WAITING",
         autoRevealShowResultsAt: null,
         ...clearStickyScreen,
         ...QUESTION_TIMER_RESET,
       },
     });
+
     return {
       ok: true,
-      finished: true,
+      finished: false,
+      prepared: true,
+      activePollId: suivant.id,
       event: misAJour,
     };
-  }
-
-  await prisma.poll.update({
-    where: { id: suivant.id },
-    data: {
-      status: "ACTIVE",
-      quizRevealed:
-        String(suivant.type || "").toUpperCase() === "QUIZ" ? false : undefined,
-    },
   });
-
-  const misAJour = await prisma.event.update({
-    where: { id: eventId },
-    data: {
-      activePollId: suivant.id,
-      voteState: "CLOSED",
-      displayState: "WAITING",
-      liveState: "WAITING",
-      autoRevealShowResultsAt: null,
-      ...clearStickyScreen,
-      ...QUESTION_TIMER_RESET,
-    },
-  });
-
-  return {
-    ok: true,
-    finished: false,
-    prepared: true,
-    activePollId: suivant.id,
-    event: misAJour,
-  };
 }
 
 /**
@@ -8797,7 +8828,14 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
         orderBy: { order: "asc" },
         include: {
           options: { orderBy: { order: "asc" } },
-          _count: { select: { votes: true, contestWinners: true, leads: true } },
+          _count: {
+            select: {
+              votes: true,
+              contestWinners: true,
+              contestDraws: true,
+              leads: true,
+            },
+          },
         },
       },
       ...(scopeLive
@@ -8842,6 +8880,16 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       }
     }
     await repairStaleVotingLiveState(event);
+    const articleDocs = await prisma.eventArticle.findMany({
+      where: { eventId: event.id },
+      select: { bodyDoc: true },
+    });
+    const articleReferencedPollIds = new Set();
+    for (const article of articleDocs) {
+      for (const referencedId of collectArticleReferencedPollIds(article.bodyDoc)) {
+        articleReferencedPollIds.add(referencedId);
+      }
+    }
     /** Régie : totaux option + participants en parallèle. */
     const [participantsUsed, optionVoteCounts] = await Promise.all([
       countDistinctParticipantsForEvent(prisma, event.id),
@@ -8888,7 +8936,13 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       questionTimer: questionTimerSnapshot(event),
       // GQ.1.1 — mapRegieEventPollJson inclut description (sinon formulaire régie vide).
       polls: event.polls.map((p) =>
-        mapRegieEventPollJson(p, optionVoteCounts),
+        mapRegieEventPollJson(
+          {
+            ...p,
+            articleReferenced: articleReferencedPollIds.has(String(p.id)),
+          },
+          optionVoteCounts,
+        ),
       ),
       landingPhotos: scopeLive
         ? []
@@ -10445,44 +10499,9 @@ app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
         code: body.code || "ARTICLE_BODY_INVALID",
       });
     }
-    const questionGate = await assertArticleQuestionPollsForEvent(
-      prisma,
-      eventId,
-      body.questionPollIds || [],
-    );
-    if (!questionGate.ok) {
-      return res.status(400).json({
-        error: questionGate.error,
-        code: questionGate.code || "ARTICLE_QUESTION_INVALID",
-      });
-    }
     const resultPollIds = Array.isArray(body.resultPollIds)
       ? body.resultPollIds
       : [];
-    if (resultPollIds.length > 0) {
-      const evGate = await prisma.event.findUnique({
-        where: { id: eventId },
-        select: { liveState: true, isLocked: true },
-      });
-      if (!canInsertArticleResults(evGate)) {
-        return res.status(403).json({
-          error:
-            "Les blocs résultats sont réservés aux événements réels définitivement terminés.",
-          code: "ARTICLE_RESULT_LOCKED",
-        });
-      }
-      const resultGate = await assertArticleResultPollsForEvent(
-        prisma,
-        eventId,
-        resultPollIds,
-      );
-      if (!resultGate.ok) {
-        return res.status(400).json({
-          error: resultGate.error,
-          code: resultGate.code || "ARTICLE_RESULT_INVALID",
-        });
-      }
-    }
     if (
       Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl") ||
       Object.prototype.hasOwnProperty.call(
@@ -10521,6 +10540,42 @@ app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
           err.articleUsed = used;
           throw err;
         }
+        const questionGate = await assertArticleQuestionPollsForEvent(
+          tx,
+          eventId,
+          body.questionPollIds || [],
+        );
+        if (!questionGate.ok) {
+          const err = new Error(questionGate.error);
+          err.status = 400;
+          err.code = questionGate.code || "ARTICLE_QUESTION_INVALID";
+          throw err;
+        }
+        if (resultPollIds.length > 0) {
+          const evGate = await tx.event.findUnique({
+            where: { id: eventId },
+            select: { liveState: true, isLocked: true },
+          });
+          if (!canInsertArticleResults(evGate)) {
+            const err = new Error(
+              "Les blocs résultats sont réservés aux événements réels définitivement terminés.",
+            );
+            err.status = 403;
+            err.code = "ARTICLE_RESULT_LOCKED";
+            throw err;
+          }
+          const resultGate = await assertArticleResultPollsForEvent(
+            tx,
+            eventId,
+            resultPollIds,
+          );
+          if (!resultGate.ok) {
+            const err = new Error(resultGate.error);
+            err.status = 400;
+            err.code = resultGate.code || "ARTICLE_RESULT_INVALID";
+            throw err;
+          }
+        }
         return tx.eventArticle.create({
           data: {
             eventId,
@@ -10554,6 +10609,17 @@ app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
       }
       if (inner && typeof inner === "object" && inner.status === 404) {
         return res.status(404).json({ error: "Événement introuvable." });
+      }
+      if (
+        inner &&
+        typeof inner === "object" &&
+        (inner.status === 400 || inner.status === 403) &&
+        inner.code
+      ) {
+        return res.status(inner.status).json({
+          error: inner.message,
+          code: inner.code,
+        });
       }
       throw inner;
     }
@@ -10606,6 +10672,7 @@ app.patch(
         }
         data.dek = d;
       }
+      let sanitizedBody = null;
       if (Object.prototype.hasOwnProperty.call(req.body || {}, "bodyDoc")) {
         const body = sanitizeArticleBodyDoc(req.body.bodyDoc);
         if (!body.ok) {
@@ -10614,46 +10681,7 @@ app.patch(
             code: body.code || "ARTICLE_BODY_INVALID",
           });
         }
-        const questionGate = await assertArticleQuestionPollsForEvent(
-          prisma,
-          eventId,
-          body.questionPollIds || [],
-        );
-        if (!questionGate.ok) {
-          return res.status(400).json({
-            error: questionGate.error,
-            code: questionGate.code || "ARTICLE_QUESTION_INVALID",
-          });
-        }
-        const resultPollIds = Array.isArray(body.resultPollIds)
-          ? body.resultPollIds
-          : [];
-        if (resultPollIds.length > 0) {
-          const evGate = await prisma.event.findUnique({
-            where: { id: eventId },
-            select: { liveState: true, isLocked: true },
-          });
-          if (!canInsertArticleResults(evGate)) {
-            return res.status(403).json({
-              error:
-                "Les blocs résultats sont réservés aux événements réels définitivement terminés.",
-              code: "ARTICLE_RESULT_LOCKED",
-            });
-          }
-          const resultGate = await assertArticleResultPollsForEvent(
-            prisma,
-            eventId,
-            resultPollIds,
-          );
-          if (!resultGate.ok) {
-            return res.status(400).json({
-              error: resultGate.error,
-              code: resultGate.code || "ARTICLE_RESULT_INVALID",
-            });
-          }
-        }
-        data.bodyDoc = body.bodyDoc;
-        data.bodyText = body.bodyText;
+        sanitizedBody = body;
       }
       // Couverture : clear uniquement via PATCH ; upload/replace via POST …/cover.
       const clearingCover =
@@ -10686,13 +10714,109 @@ app.patch(
           code: "ARTICLE_COVER_USE_UPLOAD",
         });
       }
-      if (Object.keys(data).length === 0) {
+      if (Object.keys(data).length === 0 && !sanitizedBody) {
         return res.status(400).json({ error: "Rien à mettre à jour." });
       }
-      const row = await prisma.eventArticle.update({
-        where: { id: aid },
-        data,
-      });
+      let row;
+      if (sanitizedBody) {
+        try {
+          row = await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`;
+            await tx.$queryRaw`SELECT "id" FROM "EventArticle" WHERE "id" = ${aid} AND "eventId" = ${eventId} FOR UPDATE`;
+            const locked = await tx.eventArticle.findFirst({
+              where: { id: aid, eventId },
+              select: { id: true, bodyDoc: true },
+            });
+            if (!locked) {
+              const err = new Error("Article introuvable.");
+              err.status = 404;
+              err.code = "ARTICLE_NOT_FOUND";
+              throw err;
+            }
+            const questionGate = await assertArticleQuestionPollsForEvent(
+              tx,
+              eventId,
+              sanitizedBody.questionPollIds || [],
+              {
+                retainedOrphanPollIds: collectArticleQuestionPollIds(
+                  locked.bodyDoc,
+                ),
+              },
+            );
+            if (!questionGate.ok) {
+              const err = new Error(questionGate.error);
+              err.status = 400;
+              err.code = questionGate.code || "ARTICLE_QUESTION_INVALID";
+              throw err;
+            }
+            const resultPollIds = Array.isArray(sanitizedBody.resultPollIds)
+              ? sanitizedBody.resultPollIds
+              : [];
+            if (resultPollIds.length > 0) {
+              const evGate = await tx.event.findUnique({
+                where: { id: eventId },
+                select: { liveState: true, isLocked: true },
+              });
+              if (!canInsertArticleResults(evGate)) {
+                const err = new Error(
+                  "Les blocs résultats sont réservés aux événements réels définitivement terminés.",
+                );
+                err.status = 403;
+                err.code = "ARTICLE_RESULT_LOCKED";
+                throw err;
+              }
+              const resultGate = await assertArticleResultPollsForEvent(
+                tx,
+                eventId,
+                resultPollIds,
+                {
+                  retainedOrphanPollIds: collectArticleResultPollIds(
+                    locked.bodyDoc,
+                  ),
+                },
+              );
+              if (!resultGate.ok) {
+                const err = new Error(resultGate.error);
+                err.status = 400;
+                err.code = resultGate.code || "ARTICLE_RESULT_INVALID";
+                throw err;
+              }
+            }
+            return tx.eventArticle.update({
+              where: { id: aid },
+              data: {
+                ...data,
+                bodyDoc: sanitizedBody.bodyDoc,
+                bodyText: sanitizedBody.bodyText,
+              },
+            });
+          });
+        } catch (inner) {
+          if (inner && typeof inner === "object" && inner.status === 404) {
+            return res.status(404).json({
+              error: "Article introuvable.",
+              code: "ARTICLE_NOT_FOUND",
+            });
+          }
+          if (
+            inner &&
+            typeof inner === "object" &&
+            (inner.status === 400 || inner.status === 403) &&
+            inner.code
+          ) {
+            return res.status(inner.status).json({
+              error: inner.message,
+              code: inner.code,
+            });
+          }
+          throw inner;
+        }
+      } else {
+        row = await prisma.eventArticle.update({
+          where: { id: aid },
+          data,
+        });
+      }
       if (previousCoverPublicId) {
         destroyLandingCloudinaryAsset(previousCoverPublicId);
       }
@@ -12633,9 +12757,9 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
         ? `${questionBrute.slice(0, 117)}…`
         : questionBrute;
 
-    // Libre-service : DRAFT = jamais publié (hors catalogue / URL publique).
-    // Live : CLOSED (historique) jusqu’à activation antenne.
-    const initialPollStatus = eventIsSelfService ? "DRAFT" : "CLOSED";
+    // Sans lancement : DRAFT en Live animé et en Libre-service.
+    // Le lancement immédiat conserve le passage en ACTIVE ci-dessous.
+    const initialPollStatus = "DRAFT";
 
     let created = await prisma.poll.create({
       data: {
@@ -12678,31 +12802,38 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
 
     if (launchNow) {
       await annulationAutoRevealProgrammee(eventId);
-      if (eventIsSelfService) {
-        // Libre-service : activer sans fermer les autres questions ouvertes.
-        if (!isSelfServiceCatalogType(pollType)) {
-          return res.status(400).json({
-            error:
-              "Ce type de question n’est pas disponible en libre-service (V1).",
-          });
+      const launched = await prisma.$transaction(async (tx) => {
+        await lockEventForAntenna(tx, eventId);
+        const stillThere = await lockPollForAntenna(tx, created.id, eventId);
+        if (!stillThere) {
+          return { ok: false };
         }
-        await prisma.poll.update({
-          where: { id: created.id },
-          data: { status: "ACTIVE" },
-        });
-        const prevSelected = normalizeSelfServiceSelectedPollIds(
-          eventMode?.selfServiceSelectedPollIds,
-        );
-        await prisma.event.update({
-          where: { id: eventId },
-          data: {
-            selfServiceSelectedPollIds: [
-              ...new Set([...prevSelected, created.id]),
-            ],
-          },
-        });
-      } else {
-        await prisma.poll.updateMany({
+        if (eventIsSelfService) {
+          if (!isSelfServiceCatalogType(pollType)) {
+            return { ok: false, catalog: true };
+          }
+          await tx.poll.update({
+            where: { id: created.id },
+            data: { status: "ACTIVE" },
+          });
+          const freshEvent = await tx.event.findUnique({
+            where: { id: eventId },
+            select: { selfServiceSelectedPollIds: true },
+          });
+          const prevSelected = normalizeSelfServiceSelectedPollIds(
+            freshEvent?.selfServiceSelectedPollIds,
+          );
+          await tx.event.update({
+            where: { id: eventId },
+            data: {
+              selfServiceSelectedPollIds: [
+                ...new Set([...prevSelected, created.id]),
+              ],
+            },
+          });
+          return { ok: true };
+        }
+        await tx.poll.updateMany({
           where: {
             eventId,
             status: "ACTIVE",
@@ -12710,15 +12841,19 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
           },
           data: { status: "CLOSED" },
         });
-        await prisma.poll.update({
+        await tx.poll.update({
           where: { id: created.id },
           data: { status: "ACTIVE" },
         });
+        const freshEvent = await tx.event.findUnique({
+          where: { id: eventId },
+          select: { screenDisplayState: true },
+        });
         const screenAfterLaunch = screenDisplayStateForLiveTransition(
-          eventMode?.screenDisplayState,
+          freshEvent?.screenDisplayState,
           "open",
         );
-        await prisma.event.update({
+        await tx.event.update({
           where: { id: eventId },
           data: {
             activePollId: created.id,
@@ -12726,13 +12861,18 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
             displayState: "QUESTION",
             liveState: "VOTING",
             autoRevealShowResultsAt: null,
-            // LOT-5 — comme POST /open : nettoyer RESULTS collant (préserve BLACK).
             ...(screenAfterLaunch !== undefined
               ? { screenDisplayState: screenAfterLaunch }
               : {}),
-            // LOT-4 : pas de chrono auto 30 s en TEST — même comportement que RÉEL
-            // (lancer via POST /events/:id/question-timer si besoin).
           },
+        });
+        return { ok: true };
+      });
+      if (!launched.ok) {
+        return res.status(launched.catalog ? 400 : 409).json({
+          error: launched.catalog
+            ? "Ce type de question n’est pas disponible en libre-service (V1)."
+            : "Sondage introuvable.",
         });
       }
     }
@@ -12871,9 +13011,13 @@ app.post("/events/:eventId/skip-poll", requireAuth, async (req, res) => {
       });
     }
 
-    const result = await passerAuSondageSuivant(eventId);
+    const result = await passerAuSondageSuivant(eventId, { allowFinish: false });
     if (!result.ok) {
-      return res.status(result.code || 404).json({ error: result.message });
+      return res.status(result.code || 404).json({
+        error: result.message,
+        code: result.businessCode || undefined,
+        requiresFinish: result.businessCode === "LAST_QUESTION",
+      });
     }
 
     await emitEventLiveUpdated(io, eventId);
@@ -12994,21 +13138,38 @@ app.patch("/events/:eventId/consultation-mode", requireAuth, async (req, res) =>
     }
 
     const updated = await prisma.$transaction(async (tx) => {
+      await lockEventForAntenna(tx, eventId);
+      const lockedEvent = await tx.event.findUnique({
+        where: { id: eventId },
+        select: {
+          activePollId: true,
+          selfServiceSelectedPollIds: true,
+          polls: {
+            select: { id: true, status: true, type: true, order: true },
+            orderBy: { order: "asc" },
+          },
+        },
+      });
+      if (!lockedEvent) {
+        const err = new Error("Événement introuvable.");
+        err.status = 404;
+        throw err;
+      }
       /** @type {Record<string, unknown>} */
       const data = { ...decision.eventData };
-      let nextActive = event.activePollId ?? null;
+      let nextActive = lockedEvent.activePollId ?? null;
 
       if (decision.normalizeLivePolls) {
         // Persiste la sélection SS avant de réduire à 1 ACTIVE (Live).
         const snapshot = snapshotSelfServiceSelectedPollIds({
-          polls: event.polls,
+          polls: lockedEvent.polls,
         });
         if (snapshot.length > 0) {
           data.selfServiceSelectedPollIds = snapshot;
         }
         const plan = buildNormalizeLivePollsPlan({
-          polls: event.polls,
-          activePollId: event.activePollId,
+          polls: lockedEvent.polls,
+          activePollId: lockedEvent.activePollId,
         });
         nextActive = plan.activePollId;
         data.activePollId = plan.activePollId;
@@ -13025,8 +13186,8 @@ app.patch("/events/:eventId/consultation-mode", requireAuth, async (req, res) =>
       ) {
         // Retour Libre-service : restaure la sélection indépendamment du Live.
         const restore = buildRestoreSelfServicePollsPlan({
-          polls: event.polls,
-          savedPollIds: event.selfServiceSelectedPollIds,
+          polls: lockedEvent.polls,
+          savedPollIds: lockedEvent.selfServiceSelectedPollIds,
         });
         if (restore.pollIdsToDeactivate.length > 0) {
           await tx.poll.updateMany({
@@ -13076,6 +13237,9 @@ app.patch("/events/:eventId/consultation-mode", requireAuth, async (req, res) =>
       mode: consultationModeApiFields(updated.row).consultationMode,
     });
   } catch (e) {
+    if (e?.status === 404) {
+      return res.status(404).json({ error: "Événement introuvable." });
+    }
     console.error("PATCH /events/:eventId/consultation-mode", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
@@ -13691,69 +13855,89 @@ app.post("/polls/:pollId/open", requireAuth, async (req, res) => {
     }
     const poll = await prisma.poll.findUnique({
       where: { id: pollId },
-      include: { event: true },
+      select: { id: true, eventId: true },
     });
     if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable." });
     }
 
-    if (poll.event?.isLocked) {
-      return res.status(403).json({
-        error: "Cet événement est terminé et ne peut plus être rejoué.",
-      });
-    }
-
-    if (poll.status === "ARCHIVED") {
-      return res.status(400).json({
-        error: "Impossible d'ouvrir un sondage archivé.",
-      });
-    }
-
     await annulationAutoRevealProgrammee(poll.eventId);
 
-    await prisma.poll.updateMany({
-      where: {
-        eventId: poll.eventId,
-        status: "ACTIVE",
-        NOT: { id: poll.id },
-      },
-      data: { status: "CLOSED" },
+    const opened = await prisma.$transaction(async (tx) => {
+      await lockEventForAntenna(tx, poll.eventId);
+      const locked = await lockPollForAntenna(tx, poll.id, poll.eventId);
+      if (!locked) {
+        return { ok: false, status: 404, error: "Sondage introuvable." };
+      }
+      const fresh = await tx.poll.findUnique({
+        where: { id: poll.id },
+        include: { event: true },
+      });
+      if (!fresh || String(fresh.eventId) !== String(poll.eventId)) {
+        return { ok: false, status: 404, error: "Sondage introuvable." };
+      }
+      if (fresh.event?.isLocked) {
+        return {
+          ok: false,
+          status: 403,
+          error: "Cet événement est terminé et ne peut plus être rejoué.",
+        };
+      }
+      if (fresh.status === "ARCHIVED") {
+        return {
+          ok: false,
+          status: 400,
+          error: "Impossible d'ouvrir un sondage archivé.",
+        };
+      }
+
+      await tx.poll.updateMany({
+        where: {
+          eventId: fresh.eventId,
+          status: "ACTIVE",
+          NOT: { id: fresh.id },
+        },
+        data: { status: "CLOSED" },
+      });
+
+      await tx.poll.update({
+        where: { id: fresh.id },
+        data: {
+          status: "ACTIVE",
+          quizRevealed:
+            String(fresh.type || "").toUpperCase() === "QUIZ" ? false : undefined,
+        },
+      });
+
+      const screenAfterOpen = screenDisplayStateForLiveTransition(
+        fresh.event?.screenDisplayState,
+        "open",
+      );
+      const event = await tx.event.update({
+        where: { id: fresh.eventId },
+        data: {
+          activePollId: fresh.id,
+          voteState: "OPEN",
+          displayState: "QUESTION",
+          liveState: "VOTING",
+          autoRevealShowResultsAt: null,
+          ...(screenAfterOpen !== undefined
+            ? { screenDisplayState: screenAfterOpen }
+            : {}),
+        },
+      });
+      return { ok: true, event, eventId: fresh.eventId };
     });
 
-    await prisma.poll.update({
-      where: { id: poll.id },
-      data: {
-        status: "ACTIVE",
-        quizRevealed:
-          String(poll.type || "").toUpperCase() === "QUIZ" ? false : undefined,
-      },
-    });
+    if (!opened.ok) {
+      return res.status(opened.status).json({ error: opened.error });
+    }
 
-    const screenAfterOpen = screenDisplayStateForLiveTransition(
-      poll.event?.screenDisplayState,
-      "open",
-    );
-    const event = await prisma.event.update({
-      where: { id: poll.eventId },
-      data: {
-        activePollId: poll.id,
-        voteState: "OPEN",
-        displayState: "QUESTION",
-        liveState: "VOTING",
-        autoRevealShowResultsAt: null,
-        ...(screenAfterOpen !== undefined
-          ? { screenDisplayState: screenAfterOpen }
-          : {}),
-        // LOT-4 : TEST = RÉEL — pas de forçage questionTimerTotalSec: 30 à l’ouverture.
-        // Le chrono se lance uniquement via question-timer (durée configurée régie).
-      },
-    });
-
-    await emitEventLiveUpdated(io, poll.eventId);
+    await emitEventLiveUpdated(io, opened.eventId);
 
     const full = await loadPollFull(poll.id);
     return res.json({
-      event,
+      event: opened.event,
       poll: full ? pollToJson(full) : null,
     });
   } catch (e) {
@@ -13861,48 +14045,68 @@ app.post("/polls/:pollId/close", requireAuth, async (req, res) => {
  * >}
  */
 async function appliquerAffichageResultats(io, pollId) {
-  let poll = await prisma.poll.findUnique({
+  const initial = await prisma.poll.findUnique({
     where: { id: pollId },
-    include: { event: true },
+    select: { id: true, eventId: true },
   });
-  if (!poll) {
+  if (!initial) {
     return { ok: false, status: 404, error: "Sondage introuvable." };
   }
 
-  await annulationAutoRevealProgrammee(poll.eventId);
+  await annulationAutoRevealProgrammee(initial.eventId);
 
-  const voteClosed =
-    String(poll.event.voteState || "").toUpperCase() === "CLOSED";
-  const isQuiz = String(poll.type || "").toUpperCase() === "QUIZ";
-  const revealQuizNow = isQuiz && voteClosed && !poll.quizRevealed;
-  if (revealQuizNow) {
-    poll = await prisma.poll.update({
-      where: { id: poll.id },
-      data: { quizRevealed: true },
+  const applied = await prisma.$transaction(async (tx) => {
+    await lockEventForAntenna(tx, initial.eventId);
+    const locked = await lockPollForAntenna(tx, initial.id, initial.eventId);
+    if (!locked) {
+      return { ok: false, status: 404, error: "Sondage introuvable." };
+    }
+    let poll = await tx.poll.findUnique({
+      where: { id: initial.id },
       include: { event: true },
     });
-  }
+    if (!poll) {
+      return { ok: false, status: 404, error: "Sondage introuvable." };
+    }
 
-  const event = await prisma.event.update({
-    where: { id: poll.eventId },
-    data: {
-      activePollId: poll.id,
-      displayState: "RESULTS",
-      screenDisplayState: screenDisplayStateForLiveTransition(
-        poll.event.screenDisplayState,
-        "show-results",
-      ),
-      liveState: computeLiveState(poll.event.voteState, "RESULTS"),
-      autoRevealShowResultsAt: null,
-    },
+    const voteClosed =
+      String(poll.event.voteState || "").toUpperCase() === "CLOSED";
+    const isQuiz = String(poll.type || "").toUpperCase() === "QUIZ";
+    const revealQuizNow = isQuiz && voteClosed && !poll.quizRevealed;
+    if (revealQuizNow) {
+      poll = await tx.poll.update({
+        where: { id: poll.id },
+        data: { quizRevealed: true },
+        include: { event: true },
+      });
+    }
+
+    const event = await tx.event.update({
+      where: { id: poll.eventId },
+      data: {
+        activePollId: poll.id,
+        displayState: "RESULTS",
+        screenDisplayState: screenDisplayStateForLiveTransition(
+          poll.event.screenDisplayState,
+          "show-results",
+        ),
+        liveState: computeLiveState(poll.event.voteState, "RESULTS"),
+        autoRevealShowResultsAt: null,
+      },
+    });
+    return { ok: true, event, pollId: poll.id, revealQuizNow };
   });
 
-  if (revealQuizNow) {
-    await emitPollUpdated(io, poll.id);
+  if (!applied.ok) {
+    return applied;
   }
-  await emitEventLiveUpdated(io, poll.eventId);
 
-  return { ok: true, event, pollId: poll.id };
+  if (applied.revealQuizNow) {
+    await emitPollUpdated(io, applied.pollId);
+  }
+  await emitEventLiveUpdated(io, applied.event.id);
+
+  return { ok: true, event: applied.event, pollId: applied.pollId };
 }
 
 /**
@@ -13986,14 +14190,55 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
       }
 
       const deletionPlan = getReplayTestPollDeletionPlan(poll);
-      const eventPatch = buildReplayTestPollEventPatch({
-        pollId: poll.id,
-        screenDisplayState: event.screenDisplayState,
-      });
 
       await annulationAutoRevealProgrammee(poll.eventId);
 
       const counts = await prisma.$transaction(async (tx) => {
+        await lockEventForAntenna(tx, poll.eventId);
+        const locked = await lockPollForAntenna(tx, poll.id, poll.eventId);
+        if (!locked) {
+          const err = new Error("Sondage introuvable.");
+          err.status = 404;
+          throw err;
+        }
+        const freshPoll = await tx.poll.findUnique({
+          where: { id: poll.id },
+          include: {
+            event: true,
+            _count: {
+              select: { votes: true, leads: true, contestDraws: true },
+            },
+          },
+        });
+        if (!freshPoll?.event) {
+          const err = new Error("Sondage introuvable.");
+          err.status = 404;
+          throw err;
+        }
+        const freshGate = canReplayTestPollOnServer({
+          isTestMode: freshPoll.event.isLiveConsumed === false,
+          voteState: freshPoll.event.voteState,
+          eventLocked: Boolean(freshPoll.event.isLocked),
+          eventFinished:
+            String(freshPoll.event.liveState || "").toUpperCase() === "FINISHED",
+          poll: {
+            status: freshPoll.status,
+            type: freshPoll.type,
+            leadEnabled: freshPoll.leadEnabled,
+          },
+          voteCount: freshPoll._count?.votes ?? 0,
+          leadCount: freshPoll._count?.leads ?? 0,
+          contestDrawCount: freshPoll._count?.contestDraws ?? 0,
+        });
+        if (!freshGate.ok) {
+          const err = new Error(freshGate.error);
+          err.status = freshGate.status;
+          throw err;
+        }
+        const eventPatch = buildReplayTestPollEventPatch({
+          pollId: freshPoll.id,
+          screenDisplayState: freshPoll.event.screenDisplayState,
+        });
         const deletedWinners = deletionPlan.deleteContestDrawsAndWinners
           ? (
               await tx.contestDrawWinner.deleteMany({
@@ -14079,6 +14324,9 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
     }
     return res.json(result);
   } catch (e) {
+    if (e?.status) {
+      return res.status(e.status).json({ error: e.message || "Sondage introuvable." });
+    }
     console.error("polls/:pollId/replay-test", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
@@ -14094,7 +14342,7 @@ app.post("/polls/:pollId/display-question", requireAuth, async (req, res) => {
     }
     const poll = await prisma.poll.findUnique({
       where: { id: pollId },
-      include: { event: true },
+      select: { id: true, eventId: true },
     });
     if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable." });
@@ -14102,15 +14350,33 @@ app.post("/polls/:pollId/display-question", requireAuth, async (req, res) => {
 
     await annulationAutoRevealProgrammee(poll.eventId);
 
-    const ev = poll.event;
-    const event = await prisma.event.update({
-      where: { id: poll.eventId },
-      data: {
-        activePollId: poll.id,
-        displayState: "QUESTION",
-        liveState: computeLiveState(ev.voteState, "QUESTION"),
-      },
+    const displayed = await prisma.$transaction(async (tx) => {
+      await lockEventForAntenna(tx, poll.eventId);
+      const locked = await lockPollForAntenna(tx, poll.id, poll.eventId);
+      if (!locked) {
+        return { ok: false };
+      }
+      const fresh = await tx.poll.findUnique({
+        where: { id: poll.id },
+        include: { event: true },
+      });
+      if (!fresh?.event) {
+        return { ok: false };
+      }
+      const event = await tx.event.update({
+        where: { id: poll.eventId },
+        data: {
+          activePollId: fresh.id,
+          displayState: "QUESTION",
+          liveState: computeLiveState(fresh.event.voteState, "QUESTION"),
+        },
+      });
+      return { ok: true, event };
     });
+    if (!displayed.ok) {
+      return res.status(404).json({ error: "Sondage introuvable." });
+    }
+    const event = displayed.event;
 
     await emitEventLiveUpdated(io, poll.eventId);
 
@@ -14924,32 +15190,10 @@ app.patch("/events/:eventId/polls/reorder", requireAuth, async (req, res) => {
     }
 
     const body = req.body ?? {};
-    const existing = await prisma.poll.findMany({
-      where: { eventId },
-      orderBy: { order: "asc" },
-      select: { id: true },
-    });
-    const currentIds = existing.map((p) => p.id);
-
-    /** @type {string[]} */
-    let nextIds;
-    if (Array.isArray(body.pollIds)) {
-      const validated = validateFullPollOrder(currentIds, body.pollIds);
-      if (!validated.ok) {
-        return res.status(400).json({ error: validated.error });
-      }
-      nextIds = validated.pollIds;
-    } else if (typeof body.pollId === "string" && body.direction != null) {
-      const moved = computeReorderByDirection(
-        currentIds,
-        body.pollId,
-        body.direction,
-      );
-      if (!moved.ok) {
-        return res.status(400).json({ error: moved.error });
-      }
-      nextIds = moved.pollIds;
-    } else {
+    if (
+      !Array.isArray(body.pollIds) &&
+      !(typeof body.pollId === "string" && body.direction != null)
+    ) {
       return res.status(400).json({
         error:
           'Fournis "pollIds" (tableau) ou "pollId" + "direction" ("up"|"down").',
@@ -14958,30 +15202,18 @@ app.patch("/events/:eventId/polls/reorder", requireAuth, async (req, res) => {
 
     const applied = await applyEventPollsReorder(prisma, {
       eventId,
-      pollIdsOrdered: nextIds,
+      pollIdsOrdered: Array.isArray(body.pollIds) ? body.pollIds : undefined,
+      pollId: typeof body.pollId === "string" ? body.pollId : undefined,
+      direction: body.direction,
     });
     if (!applied.ok) {
       return res.status(applied.status).json({ error: applied.error });
     }
 
-    // Garantie : activePollId inchangé (réordonnancement pur).
-    const after = await prisma.event.findUnique({
-      where: { id: eventId },
-      select: { activePollId: true },
-    });
-    if (
-      String(after?.activePollId || "") !== String(event.activePollId || "")
-    ) {
-      await prisma.event.update({
-        where: { id: eventId },
-        data: { activePollId: event.activePollId },
-      });
-    }
-
     await emitEventLiveUpdated(io, eventId);
     return res.json({
       ok: true,
-      activePollId: event.activePollId,
+      activePollId: applied.activePollId,
       polls: applied.polls,
     });
   } catch (e) {
@@ -14992,8 +15224,8 @@ app.patch("/events/:eventId/polls/reorder", requireAuth, async (req, res) => {
 
 /**
  * DELETE /polls/:pollId
- * Body optionnel : { confirmWipeTestData: true } (TEST + votes).
- * Refuse antenne / verrouillé / RÉEL avec votes ou historique.
+ * Body optionnel : { confirmWipeTestData: true } (TEST + données associées).
+ * Les gardes sont réévaluées dans la transaction de suppression.
  */
 app.delete("/polls/:pollId", requireAuth, async (req, res) => {
   const { pollId } = req.params;
@@ -15004,30 +15236,9 @@ app.delete("/polls/:pollId", requireAuth, async (req, res) => {
     }
     const poll = await prisma.poll.findUnique({
       where: { id: pollId },
-      select: {
-        id: true,
-        eventId: true,
-        status: true,
-        quizRevealed: true,
-        event: {
-          select: {
-            id: true,
-            isLocked: true,
-            isLiveConsumed: true,
-            activePollId: true,
-          },
-        },
-        _count: {
-          select: {
-            votes: true,
-            leads: true,
-            contestDraws: true,
-            contestWinners: true,
-          },
-        },
-      },
+      select: { id: true, eventId: true },
     });
-    if (!poll || !poll.event) {
+    if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable." });
     }
 
@@ -15039,42 +15250,17 @@ app.delete("/polls/:pollId", requireAuth, async (req, res) => {
       body.confirmWipeTestData === true ||
       wipeQuery === "1" ||
       wipeQuery === "true";
-    const deleteGuard = evaluatePlaylistDeleteGuards({
-      isLocked: poll.event.isLocked,
-      isLiveConsumed: poll.event.isLiveConsumed,
-      isActivePoll: String(poll.event.activePollId || "") === String(poll.id),
-      voteCount: poll._count?.votes ?? 0,
-      status: poll.status,
-      leadsCount: poll._count?.leads ?? 0,
-      contestDrawsCount: poll._count?.contestDraws ?? 0,
-      contestWinnersCount: poll._count?.contestWinners ?? 0,
-      quizRevealed: poll.quizRevealed,
-      confirmWipeTestData,
-    });
-    if (!deleteGuard.ok) {
-      return res.status(deleteGuard.status).json({
-        error: deleteGuard.error,
-        requiresWipeConfirm: deleteGuard.requiresWipeConfirm,
-      });
-    }
 
-    const activeBefore = poll.event.activePollId;
     const applied = await applyEventPollDelete(prisma, {
       eventId: poll.eventId,
       pollId: poll.id,
+      confirmWipeTestData,
     });
     if (!applied.ok) {
-      return res.status(applied.status).json({ error: applied.error });
-    }
-
-    const after = await prisma.event.findUnique({
-      where: { id: poll.eventId },
-      select: { activePollId: true },
-    });
-    if (String(after?.activePollId || "") !== String(activeBefore || "")) {
-      await prisma.event.update({
-        where: { id: poll.eventId },
-        data: { activePollId: activeBefore },
+      return res.status(applied.status).json({
+        error: applied.error,
+        code: applied.code || undefined,
+        requiresWipeConfirm: Boolean(applied.requiresWipeConfirm),
       });
     }
 
@@ -15082,7 +15268,7 @@ app.delete("/polls/:pollId", requireAuth, async (req, res) => {
     return res.json({
       ok: true,
       deletedPollId: applied.deletedPollId,
-      activePollId: activeBefore,
+      activePollId: applied.activePollId,
       polls: applied.polls,
     });
   } catch (e) {
@@ -16054,18 +16240,23 @@ app.post("/polls/:pollId/draw", requireAuth, async (req, res) => {
 
       // LOT-2 — le tirage déclenche l’affichage public (TIRAGE ≡ RESULTS métier).
       await annulationAutoRevealProgrammee(poll.eventId);
-      await prisma.event.update({
-        where: { id: poll.eventId },
-        data: {
-          activePollId: poll.id,
-          displayState: "RESULTS",
-          screenDisplayState: screenDisplayStateForLiveTransition(
-            poll.event?.screenDisplayState,
-            "show-results",
-          ),
-          liveState: computeLiveState("CLOSED", "RESULTS"),
-          autoRevealShowResultsAt: null,
-        },
+      await prisma.$transaction(async (tx) => {
+        await lockEventForAntenna(tx, poll.eventId);
+        const locked = await lockPollForAntenna(tx, poll.id, poll.eventId);
+        if (!locked) return;
+        await tx.event.update({
+          where: { id: poll.eventId },
+          data: {
+            activePollId: poll.id,
+            displayState: "RESULTS",
+            screenDisplayState: screenDisplayStateForLiveTransition(
+              poll.event?.screenDisplayState,
+              "show-results",
+            ),
+            liveState: computeLiveState("CLOSED", "RESULTS"),
+            autoRevealShowResultsAt: null,
+          },
+        });
       });
 
       await emitPollUpdated(io, pollId);
@@ -16326,18 +16517,23 @@ app.post(
 
         // Garder l’affichage public RESULTS synchronisé (Screen /join).
         await annulationAutoRevealProgrammee(poll.eventId);
-        await prisma.event.update({
-          where: { id: poll.eventId },
-          data: {
-            activePollId: poll.id,
-            displayState: "RESULTS",
-            screenDisplayState: screenDisplayStateForLiveTransition(
-              poll.event?.screenDisplayState,
-              "show-results",
-            ),
-            liveState: computeLiveState("CLOSED", "RESULTS"),
-            autoRevealShowResultsAt: null,
-          },
+        await prisma.$transaction(async (tx) => {
+          await lockEventForAntenna(tx, poll.eventId);
+          const locked = await lockPollForAntenna(tx, poll.id, poll.eventId);
+          if (!locked) return;
+          await tx.event.update({
+            where: { id: poll.eventId },
+            data: {
+              activePollId: poll.id,
+              displayState: "RESULTS",
+              screenDisplayState: screenDisplayStateForLiveTransition(
+                poll.event?.screenDisplayState,
+                "show-results",
+              ),
+              liveState: computeLiveState("CLOSED", "RESULTS"),
+              autoRevealShowResultsAt: null,
+            },
+          });
         });
 
         await emitPollUpdated(io, pollId);
