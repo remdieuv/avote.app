@@ -3,11 +3,19 @@
  * Navigation interne via ?section= — pas de routes indépendantes.
  */
 
-/** @typedef {"general"|"accueil"|"participer"|"resultats"|"journal"|"galerie"|"a-propos"|"confidentialite"|"partage"|"echanges"} LandingAdminSectionId */
+/** @typedef {"general"|"questions"|"accueil"|"participer"|"resultats"|"journal"|"galerie"|"a-propos"|"confidentialite"|"partage"|"echanges"} LandingAdminSectionId */
+
+/** @typedef {"event"|"minisite"} LandingAdminNavGroupId */
 
 /** @typedef {"articles"|"actualites"|"moments"} LandingJournalTabId */
 
-/** @type {{ id: LandingAdminSectionId; label: string; description: string; icon: string }[]} */
+/** @type {{ id: LandingAdminNavGroupId; label: string }[]} */
+export const LANDING_ADMIN_NAV_GROUPS = [
+  { id: "event", label: "Administration de l’événement" },
+  { id: "minisite", label: "Administration du mini-site" },
+];
+
+/** @type {{ id: LandingAdminSectionId; label: string; description: string; icon: string; group: LandingAdminNavGroupId }[]} */
 export const LANDING_ADMIN_SECTIONS = [
   {
     id: "general",
@@ -15,6 +23,15 @@ export const LANDING_ADMIN_SECTIONS = [
     description:
       "Informations de l’événement, activation du mini-site, navigation et identité partagée.",
     icon: "⚙",
+    group: "event",
+  },
+  {
+    id: "questions",
+    label: "Gestion des questions",
+    description:
+      "Préparez, organisez et gérez les questions de votre événement.",
+    icon: "❓",
+    group: "event",
   },
   {
     id: "accueil",
@@ -22,6 +39,7 @@ export const LANDING_ADMIN_SECTIONS = [
     description:
       "Couverture, textes, chiffres clés, programme et messages de l’accueil.",
     icon: "⌂",
+    group: "minisite",
   },
   {
     id: "participer",
@@ -29,6 +47,7 @@ export const LANDING_ADMIN_SECTIONS = [
     description:
       "Fonctionnement de la participation (lecture seule) et raccourcis utiles.",
     icon: "▣",
+    group: "minisite",
   },
   {
     id: "resultats",
@@ -36,6 +55,7 @@ export const LANDING_ADMIN_SECTIONS = [
     description:
       "Visibilité des résultats sur le mini-site et conservation après l’événement.",
     icon: "▤",
+    group: "minisite",
   },
   {
     id: "journal",
@@ -43,6 +63,7 @@ export const LANDING_ADMIN_SECTIONS = [
     description:
       "Gérez et publiez les contenus de votre événement : articles, actualités et Moments.",
     icon: "☰",
+    group: "minisite",
   },
   {
     id: "echanges",
@@ -50,30 +71,35 @@ export const LANDING_ADMIN_SECTIONS = [
     description:
       "Modes de discussion, prémodération et teaser Accueil des commentaires.",
     icon: "💬",
+    group: "minisite",
   },
   {
     id: "galerie",
     label: "Galerie",
     description: "Photos showcase de l’onglet Galerie (distinctes des Moments).",
     icon: "▦",
+    group: "minisite",
   },
   {
     id: "a-propos",
     label: "À propos",
     description: "Organisateur, coordonnées, réseaux et partenaires.",
     icon: "ℹ",
+    group: "minisite",
   },
   {
     id: "confidentialite",
     label: "Confidentialité",
     description: "Protection sur invitation, codes et accès invités.",
     icon: "⬡",
+    group: "minisite",
   },
   {
     id: "partage",
     label: "Partage et QR codes",
     description: "Liens et QR du mini-site et de la participation directe.",
     icon: "⤢",
+    group: "minisite",
   },
 ];
 
@@ -114,6 +140,20 @@ export function parseLandingAdminSection(raw, opts = {}) {
 export function landingAdminSectionsForOrga(exchangesAvailable) {
   if (exchangesAvailable) return LANDING_ADMIN_SECTIONS;
   return LANDING_ADMIN_SECTIONS.filter((s) => s.id !== "echanges");
+}
+
+/**
+ * Regroupe le catalogue visible sans changer les ids ni l’ordre interne.
+ * @param {typeof LANDING_ADMIN_SECTIONS} [sections]
+ */
+export function groupLandingAdminSections(sections = LANDING_ADMIN_SECTIONS) {
+  const catalog = Array.isArray(sections) ? sections : LANDING_ADMIN_SECTIONS;
+  return LANDING_ADMIN_NAV_GROUPS.map((group) => ({
+    ...group,
+    sections: catalog.filter(
+      (section) => (section.group || "minisite") === group.id,
+    ),
+  })).filter((group) => group.sections.length > 0);
 }
 
 /**

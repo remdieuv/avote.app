@@ -72,6 +72,7 @@ import {
   EVENT_PAGE_NAV_SHORT_EMOJI,
   EVENT_PAGE_VIEW_CTA,
 } from "@/lib/eventPageLabels";
+import { landingAdminHref as buildLandingAdminHref } from "@/lib/landingAdminSections";
 import {
   REGIE_NO_ACTIVATION_HINT,
   REGIE_NO_ACTIVATION_STATUS,
@@ -7794,8 +7795,25 @@ export default function RegieEventPage() {
           color: "#64748b",
         }}
       >
-        {isSelfServiceRegie ? "Gestion des questions" : "Questions"}
+        File de questions
       </p>
+      {eventId ? (
+        <Link
+          href={buildLandingAdminHref(eventId, "questions")}
+          data-testid="regie-questions-admin-link"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            margin: "0 0 0.55rem 0",
+            fontSize: "0.74rem",
+            fontWeight: 700,
+            color: "#6d28d9",
+            textDecoration: "none",
+          }}
+        >
+          Gestion des questions
+        </Link>
+      ) : null}
       <button
         type="button"
         onClick={() => setAddQuestionModalOpen(true)}

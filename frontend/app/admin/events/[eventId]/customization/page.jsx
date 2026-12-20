@@ -13,6 +13,7 @@ import { LandingAdminShell } from "@/components/admin/LandingAdminShell";
 import { LiveAdminShell } from "@/components/admin/LiveAdminShell";
 import { LandingGalleryAdminPanel } from "@/components/admin/LandingGalleryAdminPanel";
 import { LandingJournalWorkspace } from "@/components/admin/LandingJournalWorkspace";
+import { LandingQuestionsWorkspace } from "@/components/admin/LandingQuestionsWorkspace";
 import { LandingParticiperPanel } from "@/components/admin/LandingParticiperPanel";
 import { LandingProgramAdminPanel } from "@/components/admin/LandingProgramAdminPanel";
 import { LandingShareQrPanel } from "@/components/admin/LandingShareQrPanel";
@@ -25,6 +26,7 @@ import {
   normalizeLandingAdminHash,
   parseLandingAdminSection,
 } from "@/lib/landingAdminSections";
+import { closedLandingPollsFromEventPolls } from "@/lib/landingQuestions";
 import { fetchExchangesOrgaSettings } from "@/lib/exchangesOrgaApi";
 import {
   LIVE_ADMIN_DEFAULT_SECTION,
@@ -396,6 +398,10 @@ export function EventCustomizationEditor({ mode = "live" }) {
      *   voteState: string | null;
      *   participantsUsed: number | null;
      *   participantsLimit: number | null;
+     *   activePollId: string | null;
+     *   isLocked: boolean;
+     *   isLiveConsumed: boolean;
+     *   selfServiceSelectedPollIds: string[];
      * }} */ ({
       id: "",
       title: "",
@@ -411,8 +417,18 @@ export function EventCustomizationEditor({ mode = "live" }) {
       voteState: null,
       participantsUsed: null,
       participantsLimit: null,
+      activePollId: null,
+      isLocked: false,
+      isLiveConsumed: false,
+      selfServiceSelectedPollIds: [],
     }),
   );
+  const [landingPolls, setLandingPolls] = useState(
+    /** @type {Array<Record<string, unknown>>} */ ([]),
+  );
+  const [questionsRefreshing, setQuestionsRefreshing] = useState(false);
+  const questionsSectionSeenRef = useRef(false);
+  const initialLandingLoadDoneRef = useRef(false);
 
   const [description, setDescription] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
@@ -820,6 +836,17 @@ export function EventCustomizationEditor({ mode = "live" }) {
           typeof data.participantsLimit === "number"
             ? data.participantsLimit
             : null,
+        activePollId:
+          typeof data.activePollId === "string" && data.activePollId.trim()
+            ? data.activePollId
+            : null,
+        isLocked: Boolean(data.isLocked),
+        isLiveConsumed: Boolean(data.isLiveConsumed),
+        selfServiceSelectedPollIds: Array.isArray(data.selfServiceSelectedPollIds)
+          ? data.selfServiceSelectedPollIds
+              .map((id) => String(id || "").trim())
+              .filter(Boolean)
+          : [],
       });
       const d = data.description;
       const desc = typeof d === "string" ? d : "";
@@ -1063,19 +1090,8 @@ export function EventCustomizationEditor({ mode = "live" }) {
         setProgramItems([]);
       }
       const pollsRaw = Array.isArray(data.polls) ? data.polls : [];
-      setClosedLandingPolls(
-        pollsRaw
-          .filter((p) => String(p?.status || "").toUpperCase() === "CLOSED")
-          .map((p) => ({
-            id: String(p.id),
-            question: typeof p.question === "string" ? p.question : "",
-            title: typeof p.title === "string" ? p.title : "",
-            status: String(p.status || ""),
-            type: typeof p.type === "string" ? p.type : "",
-            leadEnabled: Boolean(p.leadEnabled),
-            landingResultHidden: Boolean(p.landingResultHidden),
-          })),
-      );
+      setLandingPolls(pollsRaw);
+      setClosedLandingPolls(closedLandingPollsFromEventPolls(pollsRaw));
 
       setBaseline({
         description: desc,
@@ -1140,12 +1156,72 @@ export function EventCustomizationEditor({ mode = "live" }) {
       setLoadError(e.message || "Chargement impossible.");
     } finally {
       setLoading(false);
+      initialLandingLoadDoneRef.current = true;
     }
   }, [eventId]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const refreshLandingQuestions = useCallback(async () => {
+    if (!eventId) return;
+    setQuestionsRefreshing(true);
+    try {
+      const res = await adminFetch(`${apiBaseBrowser()}/events/${eventId}`, {
+        cache: "no-store",
+      });
+      if (res.status === 404) {
+        setLoadError("Événement introuvable.");
+        return;
+      }
+      if (!res.ok) throw new Error(`Erreur ${res.status}`);
+      const data = await res.json();
+      const pollsRaw = Array.isArray(data.polls) ? data.polls : [];
+      setLandingPolls(pollsRaw);
+      setClosedLandingPolls(closedLandingPollsFromEventPolls(pollsRaw));
+      setEventRecord((prev) => ({
+        ...prev,
+        consultationMode:
+          typeof data.consultationMode === "string"
+            ? data.consultationMode
+            : prev.consultationMode,
+        selfServiceOpen: Boolean(data.selfServiceOpen),
+        liveState: typeof data.liveState === "string" ? data.liveState : null,
+        voteState: typeof data.voteState === "string" ? data.voteState : null,
+        activePollId:
+          typeof data.activePollId === "string" && data.activePollId.trim()
+            ? data.activePollId
+            : null,
+        isLocked: Boolean(data.isLocked),
+        isLiveConsumed: Boolean(data.isLiveConsumed),
+        selfServiceSelectedPollIds: Array.isArray(data.selfServiceSelectedPollIds)
+          ? data.selfServiceSelectedPollIds
+              .map((id) => String(id || "").trim())
+              .filter(Boolean)
+          : [],
+      }));
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(e.message || "Chargement impossible.");
+    } finally {
+      setQuestionsRefreshing(false);
+    }
+  }, [eventId]);
+
+  useEffect(() => {
+    if (!isLandingPage) return;
+    if (landingSection !== "questions") {
+      questionsSectionSeenRef.current = true;
+      return;
+    }
+    if (!initialLandingLoadDoneRef.current) return;
+    if (!questionsSectionSeenRef.current) {
+      questionsSectionSeenRef.current = true;
+      return;
+    }
+    void refreshLandingQuestions();
+  }, [isLandingPage, landingSection, refreshLandingQuestions]);
 
   async function handleUpload(kind, file) {
     if (!eventId || !file) return;
@@ -2156,6 +2232,15 @@ export function EventCustomizationEditor({ mode = "live" }) {
               <EditorModeSwitch eventId={eventId} current="landing" />
             }
           >
+
+                  {landingSection === "questions" ? (
+                    <LandingQuestionsWorkspace
+                      polls={landingPolls}
+                      event={eventRecord}
+                      loadError={loadError}
+                      refreshing={questionsRefreshing}
+                    />
+                  ) : null}
 
                   {landingSection === "general" ? (
                     <>
@@ -5196,7 +5281,8 @@ export function EventCustomizationEditor({ mode = "live" }) {
       {!loading &&
       !(
         isLandingPage &&
-        (landingSection === "participer" ||
+        (landingSection === "questions" ||
+          landingSection === "participer" ||
           landingSection === "partage" ||
           (landingSection === "confidentialite" &&
             String(eventRecord.visibility || "").toLowerCase() === "public"))

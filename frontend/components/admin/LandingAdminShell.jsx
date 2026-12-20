@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   LANDING_ADMIN_SECTIONS,
+  groupLandingAdminSections,
   parseLandingAdminSection,
 } from "@/lib/landingAdminSections";
 import {
@@ -51,6 +52,7 @@ export function LandingAdminShell({
   const catalog = Array.isArray(sections) && sections.length
     ? sections
     : LANDING_ADMIN_SECTIONS;
+  const navGroups = groupLandingAdminSections(catalog);
   const active = parseLandingAdminSection(section, { sections: catalog });
   const meta =
     catalog.find((s) => s.id === active) ||
@@ -111,10 +113,14 @@ export function LandingAdminShell({
             value={active}
             onChange={(e) => onSectionChange(e.target.value)}
           >
-            {catalog.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.icon} {s.label}
-              </option>
+            {navGroups.map((group) => (
+              <optgroup key={group.id} label={group.label}>
+                {group.sections.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.icon} {s.label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>
@@ -122,7 +128,7 @@ export function LandingAdminShell({
         <div className="landing-admin-layout">
           <aside
             className="landing-admin-sidebar"
-            aria-label="Rubriques du mini-site"
+            aria-label="Rubriques d’administration"
             data-testid="landing-admin-sidebar"
           >
             <div className="landing-admin-event-card">
@@ -160,35 +166,41 @@ export function LandingAdminShell({
               </div>
             </div>
 
-            <p className="landing-admin-nav-eyebrow">
-              Administration du mini-site
-            </p>
-            <nav>
-              <ul className="landing-admin-nav-list">
-                {catalog.map((s) => {
-                  const isActive = s.id === active;
-                  return (
-                    <li key={s.id}>
-                      <button
-                        type="button"
-                        data-testid={`landing-admin-nav-${s.id}`}
-                        aria-current={isActive ? "page" : undefined}
-                        onClick={() => onSectionChange(s.id)}
-                        className={
-                          isActive
-                            ? "landing-admin-nav-item landing-admin-nav-item--active"
-                            : "landing-admin-nav-item"
-                        }
-                      >
-                        <span className="landing-admin-nav-icon" aria-hidden>
-                          {s.icon}
-                        </span>
-                        <span className="landing-admin-nav-label">{s.label}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+            <nav aria-label="Rubriques d’administration">
+              {navGroups.map((group) => (
+                <div
+                  key={group.id}
+                  className="landing-admin-nav-group"
+                  data-testid={`landing-admin-nav-group-${group.id}`}
+                >
+                  <p className="landing-admin-nav-eyebrow">{group.label}</p>
+                  <ul className="landing-admin-nav-list">
+                    {group.sections.map((s) => {
+                      const isActive = s.id === active;
+                      return (
+                        <li key={s.id}>
+                          <button
+                            type="button"
+                            data-testid={`landing-admin-nav-${s.id}`}
+                            aria-current={isActive ? "page" : undefined}
+                            onClick={() => onSectionChange(s.id)}
+                            className={
+                              isActive
+                                ? "landing-admin-nav-item landing-admin-nav-item--active"
+                                : "landing-admin-nav-item"
+                            }
+                          >
+                            <span className="landing-admin-nav-icon" aria-hidden>
+                              {s.icon}
+                            </span>
+                            <span className="landing-admin-nav-label">{s.label}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
             </nav>
           </aside>
 
@@ -355,6 +367,9 @@ export function LandingAdminShell({
           padding: 0 0.1rem;
           font-family: inherit;
         }
+        .landing-admin-nav-group + .landing-admin-nav-group {
+          margin-top: 1rem;
+        }
         .landing-admin-nav-eyebrow {
           margin: 0 0 0.45rem;
           padding: 0 0.35rem;
@@ -503,6 +518,7 @@ export function LandingAdminShell({
         .landing-admin-mobile-nav select {
           width: 100%;
           box-sizing: border-box;
+          min-height: 44px;
           padding: 0.7rem 0.8rem;
           border-radius: 10px;
           border: 1px solid #d8d0eb;
