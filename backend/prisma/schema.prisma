@@ -269,6 +269,13 @@ model User {
    * Les nouveaux comptes sont créés avec PARTICIPANT (voir POST /auth/register).
    */
   preferredSpace PreferredSpace @default(ORGANIZER)
+  /** V1C.3.01B — secret TOTP administrateur, chiffré. Jamais renvoyé après enrôlement. */
+  adminTotpSecretEnc     String?
+  adminTotpPendingEnc    String?
+  adminTotpEnabledAt     DateTime?
+  adminTotpLastStep      Int?
+  adminMfaFailedCount    Int       @default(0)
+  adminMfaLockedUntil    DateTime?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   events       Event[]
@@ -304,6 +311,7 @@ model User {
   illicitReportsDecided        EventIllicitContentReport[] @relation("IllicitReportDecider")
   exchangesAdminRestrictions   Event[]              @relation("EventExchangesAdminRestrictor")
   moderationCommunications     ModerationCommunicationLog[] @relation("ModerationCommRecipient")
+  adminMfaRecoveryCodes        AdminMfaRecoveryCode[]
 }
 
 /**
@@ -361,6 +369,11 @@ model AuthSession {
 
   @@index([userId, revokedAt])
   @@index([userId, lastActiveAt])
+
+  /** V1C.3.01B — second facteur validé pour cette session administrative. */
+  adminMfaVerifiedAt DateTime?
+  /** Réauthentification récente pour une intervention critique. */
+  adminReauthAt      DateTime?
 }
 
 /** Scopes distincts : vérification initiale vs confirmation de changement d’e-mail. */
@@ -1609,4 +1622,18 @@ model AdminJournalEntry {
   @@index([action, createdAt])
   @@index([targetType, targetId])
   @@index([result, createdAt])
+}
+
+/**
+ * V1C.3.01B — code de récupération MFA administrateur, hashé, usage unique.
+ */
+model AdminMfaRecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, usedAt])
 }

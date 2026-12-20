@@ -59,12 +59,11 @@ test("chaque lien a une page", () => {
     "/admin-internal/moderation": "app/admin-internal/moderation/page.jsx",
     "/admin-internal/configuration": "app/admin-internal/configuration/page.jsx",
     "/admin-internal/journal": "app/admin-internal/journal/page.jsx",
-    "/admin-internal/leads": "app/admin-internal/leads/page.jsx",
   };
   for (const item of internalAdminNavItems(true)) {
     assert.equal(existsSync(join(root, pages[item.href])), true, item.href);
   }
-  assert.equal(existsSync(join(root, pages["/admin-internal/leads"])), true);
+  assert.equal(existsSync(join(root, "app/admin-internal/leads/page.jsx")), false);
 });
 
 test("rubrique active, y compris sous-pages", () => {
@@ -75,7 +74,7 @@ test("rubrique active, y compris sous-pages", () => {
     internalAdminActiveHref("/admin-internal/moderation/comments", items),
     "/admin-internal/moderation",
   );
-  assert.equal(internalAdminActiveHref("/admin-internal/leads", items), null);
+  assert.equal(internalAdminActiveHref("/admin-internal/journal", items), "/admin-internal/journal");
 });
 
 test("pages transitoires et journal en lecture seule", () => {

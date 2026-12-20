@@ -393,6 +393,7 @@ async function lockUserRowForPublicIdentity(tx, userId) {
  *   publicDisplayName: unknown;
  *   bypassAdmin?: boolean;
  *   now?: Date;
+ *   afterUpdate?: (tx: any, change: { previous: string | null; next: string | null }) => Promise<void>;
  * }} opts
  */
 async function updatePublicDisplayName(prisma, opts) {
@@ -475,6 +476,15 @@ async function updatePublicDisplayName(prisma, opts) {
           publicDisplayNameUpdatedAt: true,
         },
       });
+      if (typeof opts.afterUpdate === "function") {
+        await opts.afterUpdate(tx, {
+          previous: current,
+          next:
+            typeof updated.publicDisplayName === "string" && updated.publicDisplayName.trim()
+              ? updated.publicDisplayName.trim()
+              : null,
+        });
+      }
       return { ok: true, unchanged: false, user: updated };
     });
 
@@ -529,6 +539,7 @@ async function adminRectifyPublicDisplayName(prisma, opts) {
     userId: targetUserId,
     publicDisplayName: opts.publicDisplayName,
     bypassAdmin: true,
+    afterUpdate: opts.afterUpdate,
   });
 }
 
