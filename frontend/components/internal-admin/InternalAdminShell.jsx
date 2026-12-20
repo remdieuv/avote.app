@@ -57,6 +57,11 @@ export function InternalAdminShell({ children }) {
         const mfaRes = await adminFetch(`${apiBaseBrowser()}/internal/mfa/status`);
         const mfaBody = await mfaRes.json().catch(() => ({}));
         if (cancelled) return;
+        if (!mfaRes.ok) {
+          setMfa({ enrolled: false, verified: false, unavailable: true });
+          setReady(true);
+          return;
+        }
         const nextMfa = {
           enrolled: mfaBody?.enrolled === true,
           verified: mfaBody?.verified === true,
@@ -235,6 +240,10 @@ export function InternalAdminShell({ children }) {
           <main style={{ padding: "1rem clamp(16px, 3vw, 24px)", overflowX: "hidden" }}>
             {mfaReady ? (
               children
+            ) : mfa?.unavailable ? (
+              <p style={{ margin: 0, color: "#475569" }}>
+                La double authentification administrative n’est pas encore disponible sur ce serveur.
+              </p>
             ) : (
               <InternalAdminMfaPanel
                 enrolled={Boolean(mfa?.enrolled)}

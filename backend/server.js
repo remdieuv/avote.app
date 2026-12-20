@@ -2884,6 +2884,7 @@ app.post("/internal/mfa/verify", requireAuth, requireAdminRole, async (req, res)
     const user = await prisma.user.findUnique({
       where: { id: req.userId },
       select: {
+        id: true,
         adminTotpSecretEnc: true,
         adminTotpEnabledAt: true,
         adminTotpLastStep: true,
@@ -2905,11 +2906,11 @@ app.post("/internal/mfa/verify", requireAuth, requireAdminRole, async (req, res)
         where: { userId: req.userId, codeHash: hash, usedAt: null },
       });
       if (row) {
-        await prisma.adminMfaRecoveryCode.update({
-          where: { id: row.id },
+        const consumed = await prisma.adminMfaRecoveryCode.updateMany({
+          where: { id: row.id, userId: req.userId, usedAt: null },
           data: { usedAt: new Date() },
         });
-        accepted = true;
+        accepted = consumed.count === 1;
       }
     } else {
       const checked = verifyTotp(decryptSecret(user.adminTotpSecretEnc), code, {
@@ -7014,8 +7015,21 @@ app.patch(
         if (previousRole === nextRole) return current;
         const saved = await tx.user.update({
           where: { id: userId },
-          data: { role: nextRole },
+          data: {
+            role: nextRole,
+            adminTotpSecretEnc: null,
+            adminTotpPendingEnc: null,
+            adminTotpEnabledAt: null,
+            adminTotpLastStep: null,
+            adminMfaFailedCount: 0,
+            adminMfaLockedUntil: null,
+          },
           select: { id: true, email: true, role: true, createdAt: true },
+        });
+        await tx.adminMfaRecoveryCode.deleteMany({ where: { userId } });
+        await tx.authSession.updateMany({
+          where: { userId, revokedAt: null },
+          data: { adminMfaVerifiedAt: null, adminReauthAt: null },
         });
         await recordAdminJournal(tx, {
           actorUserId: req.userId,
@@ -7374,6 +7388,80 @@ app.get(
       });
     } catch (e) {
       console.error("internal/events/:eventId", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+app.post(
+  "/internal/users/:userId/mfa-reset",
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    const { userId } = req.params;
+    if (req.userId === userId) {
+      return res.status(400).json({
+        error: "La réinitialisation MFA doit être faite par un autre administrateur.",
+        code: "MFA_RESET_OTHER_ADMIN",
+      });
+    }
+    const gate = parseCriticalIntervention(req.body);
+    if (!gate.ok) {
+      await recordAdminFailure(req, {
+        action: "ADMIN_MFA_RESET",
+        targetType: "USER",
+        targetId: userId,
+        reason: gate.code,
+      });
+      return res.status(gate.status).json({ error: gate.error, code: gate.code });
+    }
+    const reauth = await confirmCriticalReauth(req, gate);
+    if (!reauth.ok) {
+      await recordAdminFailure(req, {
+        action: "ADMIN_MFA_RESET",
+        targetType: "USER",
+        targetId: userId,
+        reason: reauth.code,
+      });
+      return res.status(reauth.status).json({ error: reauth.error, code: reauth.code });
+    }
+    try {
+      const target = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, role: true },
+      });
+      if (!target || String(target.role || "").toUpperCase() !== "ADMIN") {
+        return res.status(404).json({ error: "Administrateur introuvable." });
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            adminTotpSecretEnc: null,
+            adminTotpPendingEnc: null,
+            adminTotpEnabledAt: null,
+            adminTotpLastStep: null,
+            adminMfaFailedCount: 0,
+            adminMfaLockedUntil: null,
+          },
+        });
+        await tx.adminMfaRecoveryCode.deleteMany({ where: { userId } });
+        await tx.authSession.updateMany({
+          where: { userId, revokedAt: null },
+          data: { adminMfaVerifiedAt: null, adminReauthAt: null },
+        });
+        await recordAdminJournal(tx, {
+          actorUserId: req.userId,
+          action: "ADMIN_MFA_RESET",
+          targetType: "USER",
+          targetId: userId,
+          reason: gate.reason,
+          result: "SUCCESS",
+        });
+      });
+      return res.json({ ok: true });
+    } catch (e) {
+      console.error("internal/users/:userId/mfa-reset", e);
       return res.status(500).json({ error: "Erreur serveur." });
     }
   },

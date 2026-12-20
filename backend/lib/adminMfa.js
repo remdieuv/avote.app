@@ -15,9 +15,15 @@ const MAX_FAILURES = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const REAUTH_MAX_MS = 10 * 60 * 1000;
 
+function mfaKeyMaterial() {
+  const dedicated = process.env.ADMIN_MFA_KEY;
+  if (dedicated && dedicated.length >= 16) return dedicated;
+  return getJwtSecret();
+}
+
 function mfaKey() {
   return Buffer.from(
-    crypto.hkdfSync("sha256", Buffer.from(getJwtSecret()), Buffer.from("avote-admin-mfa"), Buffer.from("totp"), 32),
+    crypto.hkdfSync("sha256", Buffer.from(mfaKeyMaterial()), Buffer.from("avote-admin-mfa"), Buffer.from("totp"), 32),
   );
 }
 
