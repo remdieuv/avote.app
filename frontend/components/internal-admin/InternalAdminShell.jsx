@@ -121,7 +121,7 @@ export function InternalAdminShell({ children }) {
 
   const mfaReady = Boolean(mfa?.enrolled && mfa?.verified);
 
-  const nav = (
+  const navTree = (
     <nav aria-label="Navigation administration générale" style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
       {INTERNAL_ADMIN_NAV_GROUPS.map((group) => {
         const items = group.items.filter((item) => {
@@ -192,7 +192,7 @@ export function InternalAdminShell({ children }) {
           <Link href="/" style={{ display: "inline-flex", marginBottom: "0.8rem" }}>
             <img src="/avote-wordmark.png" alt="AVOTE" style={{ height: "1.7rem", width: "auto", display: "block" }} />
           </Link>
-          {mfaReady ? nav : null}
+          {mfaReady ? navTree : null}
         </aside>
         <div className="avote-admin-main">
           <header
