@@ -102,6 +102,7 @@ export function EventDashboardCard({
   const isPublicIncomplete = publication.key === "public-incomplete";
   const visibilityLabel = publication.label;
   const generalConfigHref = landingAdminHref(ev.id, "general");
+  const questionsAdminHref = landingAdminHref(ev.id, "questions");
   /** Aligné backend create-topup-session : réel + non terminé (avant/après saturation). */
   const canTopupCapacity =
     !ev._localOnly &&
@@ -1181,6 +1182,31 @@ export function EventDashboardCard({
               {EVENT_PAGE_NAV_SHORT_EMOJI}
             </Link>
           </div>
+        ) : null}
+
+        {!ev._localOnly ? (
+          <Link
+            href={questionsAdminHref}
+            data-testid="event-card-questions"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              minHeight: "40px",
+              padding: "0.5rem 0.9rem",
+              fontSize: "0.82rem",
+              fontWeight: 700,
+              borderRadius: "10px",
+              textDecoration: "none",
+              border: "1px solid rgba(109, 40, 217, 0.22)",
+              background: "#fff",
+              color: "#6d28d9",
+              textAlign: "center",
+              boxSizing: "border-box",
+            }}
+          >
+            Gestion des questions
+          </Link>
         ) : null}
 
         {canShowTelecommandeQr ? (

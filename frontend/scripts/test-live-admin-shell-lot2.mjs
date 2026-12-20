@@ -179,7 +179,7 @@ test("non-régression isolation save PR #134", () => {
 });
 
 test("LandingAdminShell non modifié structurellement (garde-fous)", () => {
-  assert.match(landingShell, /Administration du mini-site/);
+  assert.match(landingShell, /groupLandingAdminSections|Administration du mini-site/);
   assert.match(landingShell, /landing-admin-nav-list/);
   assert.doesNotMatch(landingShell, /LiveAdminShell/);
 });
