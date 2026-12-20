@@ -38,6 +38,12 @@ const { registerEventCommentRoutes } = require("./lib/eventCommentsRoutes");
 const { recordAdminJournal, listAdminJournal } = require("./lib/adminJournal");
 const { parseSensitiveIntervention, parseCriticalIntervention } = require("./lib/adminIntervention");
 const {
+  parseClassificationFilter,
+  parseDataClassification,
+  parseClassificationIds,
+  applyDataClassification,
+} = require("./lib/dataClassification");
+const {
   encryptSecret,
   decryptSecret,
   generateTotpSecret,
@@ -6887,9 +6893,14 @@ app.get("/internal/stats", requireAuth, requireAdmin, async (_req, res) => {
   }
 });
 
-app.get("/internal/users", requireAuth, requireAdmin, async (_req, res) => {
+app.get("/internal/users", requireAuth, requireAdmin, async (req, res) => {
   try {
+    const filter = parseClassificationFilter(req.query?.classification);
+    if (!filter.ok) {
+      return res.status(filter.status).json({ error: filter.error, code: filter.code });
+    }
     const users = await prisma.user.findMany({
+      where: filter.classification ? { dataClassification: filter.classification } : undefined,
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -6898,6 +6909,7 @@ app.get("/internal/users", requireAuth, requireAdmin, async (_req, res) => {
         role: true,
         createdAt: true,
         publicDisplayName: true,
+        dataClassification: true,
         _count: { select: { events: true } },
       },
     });
@@ -6909,12 +6921,82 @@ app.get("/internal/users", requireAuth, requireAdmin, async (_req, res) => {
         eventCredits: Math.max(0, Number(u.eventCredits || 0)),
         createdAt: u.createdAt,
         eventCount: u._count?.events ?? 0,
+        classification: u.dataClassification,
         /** EE.0.5 — lecture seule ; rectification via PATCH dédié (pas d’UI complexe). */
         publicDisplayName: u.publicDisplayName ?? null,
       })),
     });
   } catch (e) {
     console.error("internal/users", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * V1C.3.02 — classification groupée. Uniquement les identifiants fournis.
+ */
+app.post("/internal/users/classification", requireAuth, requireAdmin, async (req, res) => {
+  const gate = parseSensitiveIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: "USER_CLASSIFICATION",
+      targetType: "USER",
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  const parsed = parseDataClassification(req.body?.classification);
+  if (!parsed.ok) {
+    return res.status(parsed.status).json({ error: parsed.error, code: parsed.code });
+  }
+  const ids = parseClassificationIds(req.body?.ids);
+  try {
+    const result = await applyDataClassification(prisma, {
+      kind: "user",
+      ids,
+      classification: parsed.classification,
+      actorUserId: req.userId,
+      reason: gate.reason,
+    });
+    return res.json(result);
+  } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message, code: e.code });
+    console.error("internal/users/classification", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * V1C.3.02 — classification individuelle. Ne modifie pas les événements du compte.
+ */
+app.patch("/internal/users/:userId/classification", requireAuth, requireAdmin, async (req, res) => {
+  const { userId } = req.params;
+  const gate = parseSensitiveIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: "USER_CLASSIFICATION",
+      targetType: "USER",
+      targetId: userId,
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  const parsed = parseDataClassification(req.body?.classification);
+  if (!parsed.ok) {
+    return res.status(parsed.status).json({ error: parsed.error, code: parsed.code });
+  }
+  try {
+    const result = await applyDataClassification(prisma, {
+      kind: "user",
+      ids: [userId],
+      classification: parsed.classification,
+      actorUserId: req.userId,
+      reason: gate.reason,
+    });
+    return res.json(result);
+  } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message, code: e.code });
+    console.error("internal/users/:userId/classification", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
@@ -7245,9 +7327,14 @@ app.patch(
   },
 );
 
-app.get("/internal/events", requireAuth, requireAdmin, async (_req, res) => {
+app.get("/internal/events", requireAuth, requireAdmin, async (req, res) => {
   try {
+    const filter = parseClassificationFilter(req.query?.classification);
+    if (!filter.ok) {
+      return res.status(filter.status).json({ error: filter.error, code: filter.code });
+    }
     const events = await prisma.event.findMany({
+      where: filter.classification ? { dataClassification: filter.classification } : undefined,
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -7255,6 +7342,7 @@ app.get("/internal/events", requireAuth, requireAdmin, async (_req, res) => {
         status: true,
         liveState: true,
         createdAt: true,
+        dataClassification: true,
         user: { select: { email: true } },
         _count: { select: { polls: true, leads: true } },
       },
@@ -7266,6 +7354,7 @@ app.get("/internal/events", requireAuth, requireAdmin, async (_req, res) => {
         status: e.status,
         liveState: e.liveState,
         createdAt: e.createdAt,
+        classification: e.dataClassification,
         ownerEmail: e.user?.email ?? "N/A",
         pollCount: e._count?.polls ?? 0,
         leadCount: e._count?.leads ?? 0,
@@ -7273,6 +7362,75 @@ app.get("/internal/events", requireAuth, requireAdmin, async (_req, res) => {
     });
   } catch (e) {
     console.error("internal/events", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * V1C.3.02 — classification groupée des événements. N’altère pas le compte propriétaire.
+ */
+app.post("/internal/events/classification", requireAuth, requireAdmin, async (req, res) => {
+  const gate = parseSensitiveIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: "EVENT_CLASSIFICATION",
+      targetType: "EVENT",
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  const parsed = parseDataClassification(req.body?.classification);
+  if (!parsed.ok) {
+    return res.status(parsed.status).json({ error: parsed.error, code: parsed.code });
+  }
+  const ids = parseClassificationIds(req.body?.ids);
+  try {
+    const result = await applyDataClassification(prisma, {
+      kind: "event",
+      ids,
+      classification: parsed.classification,
+      actorUserId: req.userId,
+      reason: gate.reason,
+    });
+    return res.json(result);
+  } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message, code: e.code });
+    console.error("internal/events/classification", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * V1C.3.02 — classification individuelle d’un événement.
+ */
+app.patch("/internal/events/:eventId/classification", requireAuth, requireAdmin, async (req, res) => {
+  const { eventId } = req.params;
+  const gate = parseSensitiveIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: "EVENT_CLASSIFICATION",
+      targetType: "EVENT",
+      targetId: eventId,
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  const parsed = parseDataClassification(req.body?.classification);
+  if (!parsed.ok) {
+    return res.status(parsed.status).json({ error: parsed.error, code: parsed.code });
+  }
+  try {
+    const result = await applyDataClassification(prisma, {
+      kind: "event",
+      ids: [eventId],
+      classification: parsed.classification,
+      actorUserId: req.userId,
+      reason: gate.reason,
+    });
+    return res.json(result);
+  } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message, code: e.code });
+    console.error("internal/events/:eventId/classification", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });

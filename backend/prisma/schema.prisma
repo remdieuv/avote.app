@@ -66,6 +66,18 @@ enum VoteState {
 }
 
 /**
+ * V1C.3.02 — classification administrative des comptes et événements.
+ * Indépendante du mode TEST / LIVE, de la visibilité et du cycle de vie.
+ * Les lignes historiques sont UNCLASSIFIED (migration). Les créations nouvelles sont REAL.
+ */
+enum DataClassification {
+  REAL
+  INTERNAL_TEST
+  DEMO
+  UNCLASSIFIED
+}
+
+/**
  * Mode de consultation d’un événement (étape Libre-service).
  * LIVE = régie anime (comportement historique) ;
  * SELF_SERVICE = participants répondent à leur rythme (UI/vote multi à l’étape 2).
@@ -276,6 +288,11 @@ model User {
   adminTotpLastStep      Int?
   adminMfaFailedCount    Int       @default(0)
   adminMfaLockedUntil    DateTime?
+  /**
+   * V1C.3.02 — classification administrative.
+   * Défaut REAL pour les nouvelles créations. Indépendante des événements du compte.
+   */
+  dataClassification DataClassification @default(REAL)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   events       Event[]
@@ -312,6 +329,8 @@ model User {
   exchangesAdminRestrictions   Event[]              @relation("EventExchangesAdminRestrictor")
   moderationCommunications     ModerationCommunicationLog[] @relation("ModerationCommRecipient")
   adminMfaRecoveryCodes        AdminMfaRecoveryCode[]
+
+  @@index([dataClassification])
 }
 
 /**
@@ -497,6 +516,12 @@ model Event {
   questionTimerIsPaused        Boolean   @default(true)
   /** Mode test / réel : l'événement n'est consommable qu'une seule fois pour un usage réel. */
   isLiveConsumed Boolean @default(false)
+  /**
+   * V1C.3.02 — classification administrative.
+   * Indépendante de isLiveConsumed, du statut, de la visibilité et du compte propriétaire.
+   * Défaut REAL pour les nouvelles créations.
+   */
+  dataClassification DataClassification @default(REAL)
   /** Date du démarrage réel (mode réel en premier lancement). */
   consumedAt DateTime?
   /** Verrou après fin réelle : empêche tout rejouage / relance en usage réel. */
@@ -646,6 +671,7 @@ model Event {
   @@index([exchangesGeneralMode])
   @@index([exchangesJournalMode])
   @@index([exchangesAdminRestrictedAt])
+  @@index([dataClassification])
 
   favorites EventFavorite[]
   participations EventParticipation[]
