@@ -137,6 +137,54 @@ test("Delete : TEST + tirage + confirm → OK", () => {
   assert.equal(g.ok, true);
 });
 
+test("Delete : TEST + tirage sans confirm → refus", () => {
+  const g = evaluatePlaylistDeleteGuards({
+    isLocked: false,
+    isLiveConsumed: false,
+    isActivePoll: false,
+    contestDrawsCount: 1,
+    status: "CLOSED",
+  });
+  assert.equal(g.ok, false);
+  assert.equal(g.requiresWipeConfirm, true);
+});
+
+test("Delete : TEST + gagnants sans confirm → refus", () => {
+  const g = evaluatePlaylistDeleteGuards({
+    isLocked: false,
+    isLiveConsumed: false,
+    isActivePoll: false,
+    contestWinnersCount: 1,
+    status: "CLOSED",
+  });
+  assert.equal(g.ok, false);
+  assert.equal(g.requiresWipeConfirm, true);
+});
+
+test("Delete : TEST + gagnants + confirm → OK", () => {
+  const g = evaluatePlaylistDeleteGuards({
+    isLocked: false,
+    isLiveConsumed: false,
+    isActivePoll: false,
+    contestWinnersCount: 1,
+    status: "CLOSED",
+    confirmWipeTestData: true,
+  });
+  assert.equal(g.ok, true);
+});
+
+test("Delete : TEST + contacts + confirm → OK", () => {
+  const g = evaluatePlaylistDeleteGuards({
+    isLocked: false,
+    isLiveConsumed: false,
+    isActivePoll: false,
+    leadsCount: 2,
+    status: "DRAFT",
+    confirmWipeTestData: true,
+  });
+  assert.equal(g.ok, true);
+});
+
 test("Delete : TEST + quiz révélé sans confirm → refus", () => {
   const g = evaluatePlaylistDeleteGuards({
     isLocked: false,
@@ -236,6 +284,51 @@ test("Delete : RÉEL + CLOSED (historique) → 409", () => {
   });
   assert.equal(g.ok, false);
   assert.match(String(g.error), /diffus/i);
+});
+
+test("Delete : RÉEL + contacts → 409", () => {
+  const g = evaluatePlaylistDeleteGuards({
+    isLocked: false,
+    isLiveConsumed: true,
+    isActivePoll: false,
+    leadsCount: 1,
+    status: "DRAFT",
+  });
+  assert.equal(g.ok, false);
+  assert.match(String(g.error), /diffus/i);
+});
+
+test("Delete : RÉEL + tirage → 409", () => {
+  const g = evaluatePlaylistDeleteGuards({
+    isLocked: false,
+    isLiveConsumed: true,
+    isActivePoll: false,
+    contestDrawsCount: 1,
+    status: "DRAFT",
+  });
+  assert.equal(g.ok, false);
+});
+
+test("Delete : RÉEL + gagnants → 409", () => {
+  const g = evaluatePlaylistDeleteGuards({
+    isLocked: false,
+    isLiveConsumed: true,
+    isActivePoll: false,
+    contestWinnersCount: 1,
+    status: "DRAFT",
+  });
+  assert.equal(g.ok, false);
+});
+
+test("Delete : RÉEL + quiz révélé → 409", () => {
+  const g = evaluatePlaylistDeleteGuards({
+    isLocked: false,
+    isLiveConsumed: true,
+    isActivePoll: false,
+    quizRevealed: true,
+    status: "DRAFT",
+  });
+  assert.equal(g.ok, false);
 });
 
 test("Delete : RÉEL + DRAFT vierge → OK", () => {

@@ -106,6 +106,42 @@ test("TEST + contacts : confirmation renforcée", () => {
   assert.match(String(g.deleteConfirmMessage), /contact/i);
 });
 
+test("TEST + gagnants : confirmation renforcée", () => {
+  const g = getRegiePlaylistActionState({
+    isLocked: false,
+    isLiveConsumed: false,
+    isActivePoll: false,
+    indexZeroBased: 0,
+    totalPolls: 2,
+    voteCount: 0,
+    contestWinnersCount: 2,
+    status: "CLOSED",
+  });
+  assert.equal(g.canDelete, true);
+  assert.equal(g.requiresWipeConfirm, true);
+  assert.match(String(g.deleteConfirmMessage), /gagnant/i);
+  assert.match(String(g.deleteConfirmMessage), /définitive/i);
+});
+
+test("Libre-service sélectionnée mais consultation fermée : autres gardes", () => {
+  const g = getRegiePlaylistActionState({
+    isLocked: false,
+    isLiveConsumed: true,
+    isActivePoll: false,
+    consultationMode: "self_service",
+    selfServiceOpen: false,
+    selectedPollIds: ["p-ss"],
+    pollId: "p-ss",
+    pollType: "SINGLE_CHOICE",
+    pollStatus: "DRAFT",
+    status: "DRAFT",
+    indexZeroBased: 0,
+    totalPolls: 2,
+    voteCount: 0,
+  });
+  assert.equal(g.canDelete, true);
+});
+
 test("Libre-service ouvert : suppression refusée", () => {
   const g = getRegiePlaylistActionState({
     isLocked: false,
@@ -189,6 +225,8 @@ test("page.jsx branche ↑↓ / Supprimer", () => {
   assert.ok(src.includes("handlePlaylistDelete"));
   assert.ok(src.includes('onMoveUp={(id) => handlePlaylistMove(id, "up")}'));
   assert.ok(src.includes("confirmWipeTestData"));
+  assert.ok(src.includes("window.confirm(confirmMsg)"));
+  assert.ok(src.includes("await fetchEvent({ silent: true })"));
   assert.ok(src.includes("Supprimer"));
 });
 

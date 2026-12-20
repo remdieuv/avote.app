@@ -14,6 +14,13 @@ const {
   collectArticleReferencedPollIds,
 } = require("../lib/eventArticles.js");
 const { mapRegieEventPollJson } = require("../lib/regieEventPollJson.js");
+const {
+  isPollPubliclyExposable,
+  PUBLIC_POLL_SURFACE,
+} = require("../lib/publicPollVisibility.js");
+const { isPollOpenForVotes } = require("../lib/pollDescription.js");
+const { canAcceptSelfServiceVote } = require("../lib/consultationMode.js");
+const { loadJournalAutoItems } = require("../lib/miniSiteJournal.js");
 
 const here = dirname(fileURLToPath(import.meta.url));
 let failed = 0;
@@ -107,19 +114,115 @@ test("projection organisateur expose contestDrawsCount et articleReferenced", ()
   assert.equal(json.articleReferenced, true);
 });
 
+test("DRAFT absente des résultats publics Live", () => {
+  assert.equal(
+    isPollPubliclyExposable({
+      event: { consultationMode: "LIVE" },
+      poll: { id: pollId, status: "DRAFT", type: "SINGLE_CHOICE" },
+      surface: PUBLIC_POLL_SURFACE.LANDING_FEED_RESULT,
+    }),
+    false,
+  );
+});
+
+test("ouverture Live : DRAFT hors antenne n’est pas ouverte au vote", () => {
+  assert.equal(
+    isPollOpenForVotes({
+      consultationMode: "LIVE",
+      voteState: "CLOSED",
+      activePollId: pollId,
+      pollId,
+      pollStatus: "DRAFT",
+      pollType: "SINGLE_CHOICE",
+      canAcceptSelfServiceVote,
+    }),
+    false,
+  );
+  assert.equal(
+    isPollOpenForVotes({
+      consultationMode: "LIVE",
+      voteState: "OPEN",
+      activePollId: pollId,
+      pollId,
+      pollStatus: "ACTIVE",
+      pollType: "SINGLE_CHOICE",
+      canAcceptSelfServiceVote,
+    }),
+    true,
+  );
+});
+
+test("Libre-service : DRAFT sélectionnée n’est pas ouverte au vote", () => {
+  assert.equal(
+    isPollOpenForVotes({
+      consultationMode: "SELF_SERVICE",
+      selfServiceOpen: true,
+      pollId,
+      pollStatus: "DRAFT",
+      pollType: "SINGLE_CHOICE",
+      selectedPollIds: [pollId],
+      canAcceptSelfServiceVote,
+    }),
+    false,
+  );
+});
+
+try {
+  const poll = {
+    id: pollId,
+    title: "T",
+    question: "Question jamais lancée ?",
+    type: "SINGLE_CHOICE",
+    status: "DRAFT",
+    leadEnabled: false,
+    landingResultHidden: false,
+    quizRevealed: false,
+    createdAt: new Date("2026-12-20T10:00:00Z"),
+    updatedAt: new Date("2026-12-20T10:00:00Z"),
+    options: [
+      { id: "o1", label: "A", order: 0, isCorrect: false },
+      { id: "o2", label: "B", order: 1, isCorrect: false },
+    ],
+    votes: [],
+  };
+  const items = await loadJournalAutoItems(
+    { poll: { findMany: async () => [poll] } },
+    {
+      id: "e1",
+      consultationMode: "LIVE",
+      isLiveConsumed: true,
+      liveState: "waiting",
+    },
+  );
+  assert.equal(items.length, 0);
+  console.log("ok — Journal : une DRAFT n’est pas publiée");
+} catch (e) {
+  failed += 1;
+  console.error("FAIL — Journal : une DRAFT n’est pas publiée");
+  console.error(e);
+}
+
 test("source : ajout live DRAFT, journal inchangé, delete transactionnel", () => {
   const server = readFileSync(join(here, "../server.js"), "utf8");
   assert.match(server, /const initialPollStatus = "DRAFT"/);
   assert.doesNotMatch(server, /eventIsSelfService \? "DRAFT" : "CLOSED"/);
+  assert.match(server, /if \(launchNow\)/);
+  assert.match(server, /data: \{ status: "ACTIVE" \}/);
   assert.match(server, /contestDraws: true/);
   assert.match(server, /collectArticleReferencedPollIds/);
+  const deleteHandler = server.slice(server.indexOf('app.delete("/polls/:pollId"'));
+  const refuseAt = deleteHandler.indexOf("if (!applied.ok)");
+  const emitAt = deleteHandler.indexOf("await emitEventLiveUpdated(io, poll.eventId)");
+  assert.ok(refuseAt > 0 && emitAt > refuseAt);
   const journal = readFileSync(join(here, "../lib/miniSiteJournal.js"), "utf8");
-  assert.match(journal, /JOURNAL_AUTO_RESULT/);
+  assert.match(journal, /status: \{ in: \["ACTIVE", "CLOSED"\] \}/);
   const visibility = readFileSync(
     join(here, "../lib/publicPollVisibility.js"),
     "utf8",
   );
   assert.match(visibility, /status: "CLOSED"/);
+  const nextPoll = readFileSync(join(here, "../server.js"), "utf8");
+  assert.match(nextPoll, /event\.polls\.filter\(\(p\) => p\.status !== "ARCHIVED"\)/);
 });
 
 if (failed > 0) {
