@@ -247,7 +247,7 @@ function buildDiscoverEventsQuery(query) {
     primaryThemeId: { not: null },
     startsAt: { not: null },
     organizerProfileId: { not: null },
-    organizerProfile: { isPublic: true },
+    organizerProfile: { isPublic: true, publicVisibilityRestrictedAt: null },
   };
 
   if (cityNorm) {
@@ -272,6 +272,7 @@ function buildDiscoverEventsQuery(query) {
       {
         organizerProfile: {
           isPublic: true,
+          publicVisibilityRestrictedAt: null,
           displayName: { contains: q, mode: "insensitive" },
         },
       },
@@ -459,7 +460,9 @@ function mapDiscoverEventCard(event, absolutize) {
     : null;
   const abs = typeof absolutize === "function" ? absolutize : (u) => u ?? null;
   const org =
-    event.organizerProfile && event.organizerProfile.isPublic
+    event.organizerProfile &&
+    event.organizerProfile.isPublic &&
+    !event.organizerProfile.publicVisibilityRestrictedAt
       ? {
           id: event.organizerProfile.id,
           slug: event.organizerProfile.slug,

@@ -192,9 +192,10 @@ async function resolveAccountToken(token) {
 
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, email: true, authTokenVersion: true },
+    select: { id: true, email: true, authTokenVersion: true, accountSuspendedAt: true },
   });
   if (!user) return { ok: false, reason: "user_missing" };
+  if (user.accountSuspendedAt) return { ok: false, reason: "account_suspended" };
 
   const currentVersion = Math.max(0, Number(user.authTokenVersion) || 0);
 

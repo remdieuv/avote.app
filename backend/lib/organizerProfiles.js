@@ -337,7 +337,7 @@ async function changeProfileSlugPreservingAlias(prisma, existing, nextSlug) {
  * @param {Record<string, any>} profile
  */
 function isProfilePubliclyVisible(profile) {
-  return Boolean(profile?.isPublic);
+  return Boolean(profile?.isPublic) && !profile?.publicVisibilityRestrictedAt;
 }
 
 /**

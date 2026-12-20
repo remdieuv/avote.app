@@ -293,6 +293,11 @@ model User {
    * Défaut REAL pour les nouvelles créations. Indépendante des événements du compte.
    */
   dataClassification DataClassification @default(REAL)
+  /**
+   * V1C.3.03 — suspension administrative du compte.
+   * Null = compte actif. Distincte de la restriction des contributions.
+   */
+  accountSuspendedAt DateTime?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   events       Event[]
@@ -331,6 +336,7 @@ model User {
   adminMfaRecoveryCodes        AdminMfaRecoveryCode[]
 
   @@index([dataClassification])
+  @@index([accountSuspendedAt])
 }
 
 /**
@@ -727,6 +733,11 @@ model OrganizerProfile {
   socialLinks Json?
   /** false = hors annuaire / API publique (typique profil perso). */
   isPublic    Boolean              @default(false)
+  /**
+   * V1C.3.03 — restriction administrative de visibilité publique.
+   * Distincte du choix isPublic du propriétaire. Null = aucune restriction.
+   */
+  publicVisibilityRestrictedAt DateTime?
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
 
@@ -739,6 +750,7 @@ model OrganizerProfile {
 
   @@index([ownerUserId, type])
   @@index([isPublic, type])
+  @@index([publicVisibilityRestrictedAt])
   @@index([organizationCategory])
 }
 
