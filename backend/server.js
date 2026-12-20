@@ -44,6 +44,22 @@ const {
   applyDataClassification,
 } = require("./lib/dataClassification");
 const {
+  listAdminUsers,
+  getAdminUser,
+  listUserOrganizers,
+  listUserEvents,
+  listUserPurchases,
+  listTargetJournal,
+  listAdminOrganizers,
+  getAdminOrganizer,
+  listOrganizerEvents,
+  getOrganizerActivity,
+  previewAccountDeletion,
+  setAccountSuspended,
+  setOrganizerVisibilityRestriction,
+} = require("./lib/adminDirectory");
+const { platformSetContributionsSuspended } = require("./lib/eventCommentsAdmin");
+const {
   encryptSecret,
   decryptSecret,
   generateTotpSecret,
@@ -3090,10 +3106,17 @@ app.post("/auth/login", authAttemptLimiter, async (req, res) => {
         authTokenVersion: true,
         emailVerifiedAt: true,
         preferredSpace: true,
+        accountSuspendedAt: true,
       },
     });
     if (!user || !(await verifyPassword(pass, user.passwordHash))) {
       return res.status(401).json({ error: "E-mail ou mot de passe incorrect." });
+    }
+    if (user.accountSuspendedAt) {
+      return res.status(403).json({
+        error: "Ce compte est suspendu. La connexion est refusée.",
+        code: "ACCOUNT_SUSPENDED",
+      });
     }
     // lastLoginAt uniquement au succès d’auth — jamais via /auth/me.
     await prisma.user.update({
@@ -5144,6 +5167,7 @@ app.get("/discover/events", optionalAuth, async (req, res) => {
             type: true,
             imageUrl: true,
             isPublic: true,
+            publicVisibilityRestrictedAt: true,
           },
         },
       },
@@ -6109,6 +6133,7 @@ app.get("/me/favorites", requireAuth, async (req, res) => {
                 type: true,
                 imageUrl: true,
                 isPublic: true,
+                publicVisibilityRestrictedAt: true,
               },
             },
           },
@@ -6150,7 +6175,7 @@ app.get("/me/following", requireAuth, async (req, res) => {
     const rows = await prisma.organizerFollow.findMany({
       where: {
         userId: req.userId,
-        organizerProfile: { isPublic: true },
+        organizerProfile: { isPublic: true, publicVisibilityRestrictedAt: null },
       },
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -6207,6 +6232,7 @@ app.get("/me/participations", requireAuth, async (req, res) => {
                 slug: true,
                 displayName: true,
                 isPublic: true,
+                publicVisibilityRestrictedAt: true,
               },
             },
           },
@@ -6895,37 +6921,15 @@ app.get("/internal/stats", requireAuth, requireAdmin, async (_req, res) => {
 
 app.get("/internal/users", requireAuth, requireAdmin, async (req, res) => {
   try {
-    const filter = parseClassificationFilter(req.query?.classification);
-    if (!filter.ok) {
-      return res.status(filter.status).json({ error: filter.error, code: filter.code });
+    const classification = req.query?.classification;
+    if (classification && classification !== "ALL") {
+      const filter = parseClassificationFilter(classification);
+      if (!filter.ok) {
+        return res.status(filter.status).json({ error: filter.error, code: filter.code });
+      }
     }
-    const users = await prisma.user.findMany({
-      where: filter.classification ? { dataClassification: filter.classification } : undefined,
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        email: true,
-        eventCredits: true,
-        role: true,
-        createdAt: true,
-        publicDisplayName: true,
-        dataClassification: true,
-        _count: { select: { events: true } },
-      },
-    });
-    return res.json({
-      users: users.map((u) => ({
-        id: u.id,
-        email: u.email,
-        role: u.role ?? "USER",
-        eventCredits: Math.max(0, Number(u.eventCredits || 0)),
-        createdAt: u.createdAt,
-        eventCount: u._count?.events ?? 0,
-        classification: u.dataClassification,
-        /** EE.0.5 — lecture seule ; rectification via PATCH dédié (pas d’UI complexe). */
-        publicDisplayName: u.publicDisplayName ?? null,
-      })),
-    });
+    const payload = await listAdminUsers(prisma, req.query || {});
+    return res.json(payload);
   } catch (e) {
     console.error("internal/users", e);
     return res.status(500).json({ error: "Erreur serveur." });
@@ -7000,6 +7004,229 @@ app.patch("/internal/users/:userId/classification", requireAuth, requireAdmin, a
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
+
+app.get("/internal/users/:userId", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const user = await getAdminUser(prisma, req.params.userId);
+    if (!user) return res.status(404).json({ error: "Utilisateur introuvable." });
+    return res.json({ user });
+  } catch (e) {
+    console.error("internal/users/:userId", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/users/:userId/organizers", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const organizers = await listUserOrganizers(prisma, req.params.userId);
+    return res.json({ organizers });
+  } catch (e) {
+    console.error("internal/users/:userId/organizers", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/users/:userId/events", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const events = await listUserEvents(prisma, req.params.userId);
+    return res.json({ events });
+  } catch (e) {
+    console.error("internal/users/:userId/events", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/users/:userId/purchases", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const purchases = await listUserPurchases(prisma, req.params.userId);
+    return res.json(purchases);
+  } catch (e) {
+    console.error("internal/users/:userId/purchases", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/users/:userId/journal", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const entries = await listTargetJournal(prisma, "USER", req.params.userId);
+    return res.json({ entries });
+  } catch (e) {
+    console.error("internal/users/:userId/journal", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/users/:userId/deletion-preview", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const preview = await previewAccountDeletion(prisma, req.params.userId);
+    if (!preview) return res.status(404).json({ error: "Utilisateur introuvable." });
+    return res.json(preview);
+  } catch (e) {
+    console.error("internal/users/:userId/deletion-preview", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/internal/users/:userId/email-verification", requireAuth, requireAdmin, async (req, res) => {
+  const { userId } = req.params;
+  const gate = parseSensitiveIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: "USER_EMAIL_VERIFICATION_RESEND",
+      targetType: "USER",
+      targetId: userId,
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  try {
+    const result = await requestEmailVerification(userId);
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error, code: result.code });
+    }
+    await recordAdminJournal(prisma, {
+      actorUserId: req.userId,
+      action: "USER_EMAIL_VERIFICATION_RESEND",
+      targetType: "USER",
+      targetId: userId,
+      reason: gate.reason,
+      result: "SUCCESS",
+    });
+    return res.json({ ok: true, message: result.message || "E-mail de vérification envoyé." });
+  } catch (e) {
+    console.error("internal/users/:userId/email-verification", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/internal/users/:userId/password-reset", requireAuth, requireAdmin, async (req, res) => {
+  const { userId } = req.params;
+  const gate = parseSensitiveIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: "USER_PASSWORD_RESET_REQUEST",
+      targetType: "USER",
+      targetId: userId,
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true },
+    });
+    if (!user) return res.status(404).json({ error: "Utilisateur introuvable." });
+    await requestPasswordReset(user.email);
+    await recordAdminJournal(prisma, {
+      actorUserId: req.userId,
+      action: "USER_PASSWORD_RESET_REQUEST",
+      targetType: "USER",
+      targetId: userId,
+      reason: gate.reason,
+      result: "SUCCESS",
+    });
+    return res.json({
+      ok: true,
+      message: "Si ce compte peut recevoir un e-mail, la procédure de réinitialisation a été déclenchée.",
+    });
+  } catch (e) {
+    console.error("internal/users/:userId/password-reset", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/internal/users/:userId/contributions", requireAuth, requireAdmin, async (req, res) => {
+  const { userId } = req.params;
+  const suspend = req.body?.suspend === true;
+  const gate = parseSensitiveIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: suspend ? "USER_CONTRIBUTIONS_SUSPEND" : "USER_CONTRIBUTIONS_RESTORE",
+      targetType: "USER",
+      targetId: userId,
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  try {
+    const result = await platformSetContributionsSuspended(prisma, {
+      userId,
+      actorUserId: req.userId,
+      suspend,
+      reason: gate.reason,
+      notify: true,
+    });
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error, code: result.code });
+    }
+    await recordAdminJournal(prisma, {
+      actorUserId: req.userId,
+      action: suspend ? "USER_CONTRIBUTIONS_SUSPEND" : "USER_CONTRIBUTIONS_RESTORE",
+      targetType: "USER",
+      targetId: userId,
+      reason: gate.reason,
+      result: "SUCCESS",
+    });
+    return res.json({
+      ok: true,
+      contributionsSuspendedAt: result.contributionsSuspendedAt ?? null,
+    });
+  } catch (e) {
+    console.error("internal/users/:userId/contributions", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+async function handleAccountSuspension(req, res, suspend) {
+  const { userId } = req.params;
+  const gate = parseCriticalIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: suspend ? "USER_ACCOUNT_SUSPEND" : "USER_ACCOUNT_REACTIVATE",
+      targetType: "USER",
+      targetId: userId,
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  const reauth = await confirmCriticalReauth(req, gate);
+  if (!reauth.ok) {
+    await recordAdminFailure(req, {
+      action: suspend ? "USER_ACCOUNT_SUSPEND" : "USER_ACCOUNT_REACTIVATE",
+      targetType: "USER",
+      targetId: userId,
+      reason: reauth.code,
+    });
+    return res.status(reauth.status).json({ error: reauth.error, code: reauth.code });
+  }
+  try {
+    const result = await setAccountSuspended(prisma, {
+      userId,
+      actorUserId: req.userId,
+      suspend,
+      reason: gate.reason,
+    });
+    return res.json(result);
+  } catch (e) {
+    if (e?.status) {
+      return res.status(e.status).json({
+        error: e.message,
+        code: e.code,
+        activeEvents: e.activeEvents,
+      });
+    }
+    console.error("internal/users account suspension", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+}
+
+app.post("/internal/users/:userId/suspend", requireAuth, requireAdmin, (req, res) =>
+  handleAccountSuspension(req, res, true),
+);
+app.post("/internal/users/:userId/reactivate", requireAuth, requireAdmin, (req, res) =>
+  handleAccountSuspension(req, res, false),
+);
 
 /**
  * EE.0.5 — rectification exceptionnelle du pseudo public (ADMIN / RGPD manuel).
@@ -7431,6 +7658,85 @@ app.patch("/internal/events/:eventId/classification", requireAuth, requireAdmin,
   } catch (e) {
     if (e?.status) return res.status(e.status).json({ error: e.message, code: e.code });
     console.error("internal/events/:eventId/classification", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/organizers", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const payload = await listAdminOrganizers(prisma, req.query || {});
+    return res.json(payload);
+  } catch (e) {
+    console.error("internal/organizers", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/organizers/:profileId", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const organizer = await getAdminOrganizer(prisma, req.params.profileId);
+    if (!organizer) return res.status(404).json({ error: "Profil organisateur introuvable." });
+    return res.json({ organizer });
+  } catch (e) {
+    console.error("internal/organizers/:profileId", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/organizers/:profileId/events", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const events = await listOrganizerEvents(prisma, req.params.profileId);
+    return res.json({ events });
+  } catch (e) {
+    console.error("internal/organizers/:profileId/events", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/organizers/:profileId/activity", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const activity = await getOrganizerActivity(prisma, req.params.profileId);
+    return res.json({ activity });
+  } catch (e) {
+    console.error("internal/organizers/:profileId/activity", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/organizers/:profileId/journal", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const entries = await listTargetJournal(prisma, "ORGANIZER_PROFILE", req.params.profileId);
+    return res.json({ entries });
+  } catch (e) {
+    console.error("internal/organizers/:profileId/journal", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/internal/organizers/:profileId/visibility-restriction", requireAuth, requireAdmin, async (req, res) => {
+  const { profileId } = req.params;
+  const restrict = req.body?.restrict === true;
+  const gate = parseSensitiveIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: restrict ? "ORGANIZER_VISIBILITY_RESTRICT" : "ORGANIZER_VISIBILITY_RESTORE",
+      targetType: "ORGANIZER_PROFILE",
+      targetId: profileId,
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  try {
+    const result = await setOrganizerVisibilityRestriction(prisma, {
+      profileId,
+      actorUserId: req.userId,
+      restrict,
+      reason: gate.reason,
+    });
+    return res.json(result);
+  } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message, code: e.code });
+    console.error("internal/organizers/:profileId/visibility-restriction", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });

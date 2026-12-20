@@ -69,6 +69,8 @@ assert.equal(server.slice(statsStart, statsEnd).includes("dataClassification"), 
 assert.equal(live.includes("dataClassification"), false);
 assert.equal(discover.includes("dataClassification"), false);
 assert.equal(profile.includes("dataClassification"), false);
-assert.equal(server.includes("classification: u.dataClassification"), true);
+const directory = readFileSync(join(root, "lib/adminDirectory.js"), "utf8");
+assert.equal(directory.includes("classification: user.dataClassification"), true);
+assert.match(server, /listAdminUsers/);
 
 console.log("ok — classification, migration et non-exposition");

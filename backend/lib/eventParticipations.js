@@ -109,7 +109,9 @@ function mapParticipationEventCard(event, absolutize) {
   const resultsAllowed =
     landingEnabled && Boolean(event.miniSiteTabResults) && Boolean(slug);
   const org =
-    event.organizerProfile && event.organizerProfile.isPublic
+    event.organizerProfile &&
+    event.organizerProfile.isPublic &&
+    !event.organizerProfile.publicVisibilityRestrictedAt
       ? {
           displayName: event.organizerProfile.displayName || null,
           slug: event.organizerProfile.slug || null,
