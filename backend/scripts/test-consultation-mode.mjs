@@ -232,7 +232,7 @@ test("Routes API branchées dans server.js (auth orga)", () => {
   assert.match(src, /isSelfServicePublicPollStatus/);
   assert.match(src, /isSelfServicePubliclyVisiblePoll/);
   assert.match(src, /selfServiceSelectedPollIds/);
-  assert.match(src, /initialPollStatus = eventIsSelfService \? "DRAFT"/);
+  assert.match(src, /const initialPollStatus = "DRAFT"/);
   assert.match(src, /ssLive/);
   assert.match(src, /votesPreserved:\s*true/);
   assert.match(src, /CONSULTATION_CLOSED/);

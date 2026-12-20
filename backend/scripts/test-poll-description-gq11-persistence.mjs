@@ -160,8 +160,8 @@ test("server.js : GET /events/:eventId utilise mapRegieEventPollJson", () => {
   assert.match(serverSrc, /mapRegieEventPollJson/);
   const getIdx = serverSrc.indexOf('app.get("/events/:eventId"');
   assert.ok(getIdx > 0, "route GET /events/:eventId introuvable");
-  const slice = serverSrc.slice(getIdx, getIdx + 4500);
-  assert.match(slice, /mapRegieEventPollJson\(p,\s*optionVoteCounts\)/);
+  const slice = serverSrc.slice(getIdx, getIdx + 7000);
+  assert.match(slice, /mapRegieEventPollJson\(/);
   assert.doesNotMatch(
     slice,
     /polls:\s*event\.polls\.map\(\(p\)\s*=>\s*\(\{[\s\S]*?question:\s*p\.question,\s*contestPrize/,

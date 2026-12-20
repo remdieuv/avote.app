@@ -277,6 +277,7 @@ const {
   mapArticleAdminJson,
   resolvePublicArticleResults,
   collectArticleResultPollIds,
+  collectArticleReferencedPollIds,
   ARTICLE_RESULT_NODE,
   normalizeArticleQuestionPollId,
 } = require("./lib/eventArticles");
@@ -397,7 +398,6 @@ const {
 } = require("./lib/applyPollOptionsPatch");
 const {
   evaluatePlaylistReorderGuards,
-  evaluatePlaylistDeleteGuards,
   computeReorderByDirection,
   validateFullPollOrder,
 } = require("./lib/playlistPollGuards");
@@ -8797,7 +8797,14 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
         orderBy: { order: "asc" },
         include: {
           options: { orderBy: { order: "asc" } },
-          _count: { select: { votes: true, contestWinners: true, leads: true } },
+          _count: {
+            select: {
+              votes: true,
+              contestWinners: true,
+              contestDraws: true,
+              leads: true,
+            },
+          },
         },
       },
       ...(scopeLive
@@ -8842,6 +8849,16 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       }
     }
     await repairStaleVotingLiveState(event);
+    const articleDocs = await prisma.eventArticle.findMany({
+      where: { eventId: event.id },
+      select: { bodyDoc: true },
+    });
+    const articleReferencedPollIds = new Set();
+    for (const article of articleDocs) {
+      for (const referencedId of collectArticleReferencedPollIds(article.bodyDoc)) {
+        articleReferencedPollIds.add(referencedId);
+      }
+    }
     /** Régie : totaux option + participants en parallèle. */
     const [participantsUsed, optionVoteCounts] = await Promise.all([
       countDistinctParticipantsForEvent(prisma, event.id),
@@ -8888,7 +8905,13 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       questionTimer: questionTimerSnapshot(event),
       // GQ.1.1 — mapRegieEventPollJson inclut description (sinon formulaire régie vide).
       polls: event.polls.map((p) =>
-        mapRegieEventPollJson(p, optionVoteCounts),
+        mapRegieEventPollJson(
+          {
+            ...p,
+            articleReferenced: articleReferencedPollIds.has(String(p.id)),
+          },
+          optionVoteCounts,
+        ),
       ),
       landingPhotos: scopeLive
         ? []
@@ -12633,9 +12656,9 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
         ? `${questionBrute.slice(0, 117)}…`
         : questionBrute;
 
-    // Libre-service : DRAFT = jamais publié (hors catalogue / URL publique).
-    // Live : CLOSED (historique) jusqu’à activation antenne.
-    const initialPollStatus = eventIsSelfService ? "DRAFT" : "CLOSED";
+    // Sans lancement : DRAFT en Live animé et en Libre-service.
+    // Le lancement immédiat conserve le passage en ACTIVE ci-dessous.
+    const initialPollStatus = "DRAFT";
 
     let created = await prisma.poll.create({
       data: {
@@ -14992,8 +15015,8 @@ app.patch("/events/:eventId/polls/reorder", requireAuth, async (req, res) => {
 
 /**
  * DELETE /polls/:pollId
- * Body optionnel : { confirmWipeTestData: true } (TEST + votes).
- * Refuse antenne / verrouillé / RÉEL avec votes ou historique.
+ * Body optionnel : { confirmWipeTestData: true } (TEST + données associées).
+ * Les gardes sont réévaluées dans la transaction de suppression.
  */
 app.delete("/polls/:pollId", requireAuth, async (req, res) => {
   const { pollId } = req.params;
@@ -15004,30 +15027,9 @@ app.delete("/polls/:pollId", requireAuth, async (req, res) => {
     }
     const poll = await prisma.poll.findUnique({
       where: { id: pollId },
-      select: {
-        id: true,
-        eventId: true,
-        status: true,
-        quizRevealed: true,
-        event: {
-          select: {
-            id: true,
-            isLocked: true,
-            isLiveConsumed: true,
-            activePollId: true,
-          },
-        },
-        _count: {
-          select: {
-            votes: true,
-            leads: true,
-            contestDraws: true,
-            contestWinners: true,
-          },
-        },
-      },
+      select: { id: true, eventId: true },
     });
-    if (!poll || !poll.event) {
+    if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable." });
     }
 
@@ -15039,34 +15041,21 @@ app.delete("/polls/:pollId", requireAuth, async (req, res) => {
       body.confirmWipeTestData === true ||
       wipeQuery === "1" ||
       wipeQuery === "true";
-    const deleteGuard = evaluatePlaylistDeleteGuards({
-      isLocked: poll.event.isLocked,
-      isLiveConsumed: poll.event.isLiveConsumed,
-      isActivePoll: String(poll.event.activePollId || "") === String(poll.id),
-      voteCount: poll._count?.votes ?? 0,
-      status: poll.status,
-      leadsCount: poll._count?.leads ?? 0,
-      contestDrawsCount: poll._count?.contestDraws ?? 0,
-      contestWinnersCount: poll._count?.contestWinners ?? 0,
-      quizRevealed: poll.quizRevealed,
-      confirmWipeTestData,
-    });
-    if (!deleteGuard.ok) {
-      return res.status(deleteGuard.status).json({
-        error: deleteGuard.error,
-        requiresWipeConfirm: deleteGuard.requiresWipeConfirm,
-      });
-    }
 
-    const activeBefore = poll.event.activePollId;
     const applied = await applyEventPollDelete(prisma, {
       eventId: poll.eventId,
       pollId: poll.id,
+      confirmWipeTestData,
     });
     if (!applied.ok) {
-      return res.status(applied.status).json({ error: applied.error });
+      return res.status(applied.status).json({
+        error: applied.error,
+        code: applied.code || undefined,
+        requiresWipeConfirm: Boolean(applied.requiresWipeConfirm),
+      });
     }
 
+    const activeBefore = applied.activePollId;
     const after = await prisma.event.findUnique({
       where: { id: poll.eventId },
       select: { activePollId: true },

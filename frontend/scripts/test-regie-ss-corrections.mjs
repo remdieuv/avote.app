@@ -108,7 +108,7 @@ test("vote SS/Live émet event_live_updated (sync régie) sans poll antenne SS",
     /schedulePollUpdatedAfterVote\(io, pollId\);\s*\n\s*\/\/ Live \+ Libre-service[\s\S]{0,280}emitEventLiveUpdated\(io, pollEvt\.eventId\)/,
   );
   assert.match(src, /ssLive/);
-  assert.match(src, /initialPollStatus = eventIsSelfService \? "DRAFT"/);
+  assert.match(src, /const initialPollStatus = "DRAFT"/);
   assert.match(src, /isSelfServicePublicPollStatus/);
 });
 

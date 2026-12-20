@@ -214,6 +214,56 @@ function collectArticleResultPollIds(doc) {
 }
 
 /**
+ * Références éditoriales réelles (blocs question et résultat), structures imbriquées comprises.
+ * Une occurrence uniquement textuelle n’est pas une référence.
+ * @param {unknown} doc
+ * @returns {string[]}
+ */
+function collectArticleReferencedPollIds(doc) {
+  /** @type {Set<string>} */
+  const ids = new Set();
+  /** @param {unknown} node */
+  function walk(node) {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child);
+      return;
+    }
+    const raw = /** @type {Record<string, unknown>} */ (node);
+    if (
+      raw.type === ARTICLE_QUESTION_NODE ||
+      raw.type === ARTICLE_RESULT_NODE
+    ) {
+      const attrs =
+        raw.attrs && typeof raw.attrs === "object"
+          ? /** @type {Record<string, unknown>} */ (raw.attrs)
+          : {};
+      const id = normalizeArticleQuestionPollId(attrs.pollId);
+      if (id) ids.add(id);
+    }
+    if (Array.isArray(raw.content)) {
+      for (const child of raw.content) walk(child);
+    }
+    if (Array.isArray(raw.marks)) {
+      for (const mark of raw.marks) walk(mark);
+    }
+  }
+  walk(doc);
+  return [...ids];
+}
+
+/**
+ * @param {unknown} doc
+ * @param {unknown} pollId
+ * @returns {boolean}
+ */
+function articleDocReferencesPollId(doc, pollId) {
+  const id = normalizeArticleQuestionPollId(pollId);
+  if (!id) return false;
+  return collectArticleReferencedPollIds(doc).includes(id);
+}
+
+/**
  * Retire tous les nœuds articleQuestion (Lot 1 : pas de fuite publique).
  * @param {unknown} doc
  * @returns {object}
@@ -1496,6 +1546,8 @@ module.exports = {
   isArticleResultSelectablePoll,
   collectArticleQuestionPollIds,
   collectArticleResultPollIds,
+  collectArticleReferencedPollIds,
+  articleDocReferencesPollId,
   stripArticleQuestionNodes,
   filterArticleQuestionNodesByPollIds,
   isArticleQuestionPubliclyExposable,

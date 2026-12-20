@@ -86,7 +86,59 @@ test("TEST + votes : wipe confirm", () => {
   });
   assert.equal(g.canDelete, true);
   assert.equal(g.requiresWipeConfirm, true);
-  assert.match(String(g.deleteConfirmMessage), /remise à zéro/i);
+  assert.match(String(g.deleteConfirmMessage), /définitive/i);
+  assert.match(String(g.deleteConfirmMessage), /4 votes/);
+});
+
+test("TEST + contacts : confirmation renforcée", () => {
+  const g = getRegiePlaylistActionState({
+    isLocked: false,
+    isLiveConsumed: false,
+    isActivePoll: false,
+    indexZeroBased: 1,
+    totalPolls: 2,
+    voteCount: 0,
+    leadsCount: 1,
+    status: "DRAFT",
+  });
+  assert.equal(g.canDelete, true);
+  assert.equal(g.requiresWipeConfirm, true);
+  assert.match(String(g.deleteConfirmMessage), /contact/i);
+});
+
+test("Libre-service ouvert : suppression refusée", () => {
+  const g = getRegiePlaylistActionState({
+    isLocked: false,
+    isLiveConsumed: true,
+    isActivePoll: false,
+    consultationMode: "SELF_SERVICE",
+    selfServiceOpen: true,
+    selectedPollIds: ["p-ss"],
+    pollId: "p-ss",
+    pollType: "SINGLE_CHOICE",
+    pollStatus: "ACTIVE",
+    status: "ACTIVE",
+    indexZeroBased: 0,
+    totalPolls: 2,
+    voteCount: 0,
+  });
+  assert.equal(g.canDelete, false);
+  assert.match(String(g.deleteBlockedReason), /ouverte au vote/i);
+});
+
+test("Article référencé : suppression refusée", () => {
+  const g = getRegiePlaylistActionState({
+    isLocked: false,
+    isLiveConsumed: true,
+    isActivePoll: false,
+    articleReferenced: true,
+    indexZeroBased: 1,
+    totalPolls: 2,
+    voteCount: 0,
+    status: "DRAFT",
+  });
+  assert.equal(g.canDelete, false);
+  assert.match(String(g.deleteBlockedReason), /article/i);
 });
 
 test("RÉEL + historique CLOSED : delete bloqué", () => {

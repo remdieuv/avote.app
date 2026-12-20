@@ -38,7 +38,8 @@ function pollDescriptionForApi(description) {
  *     order?: number | null;
  *     isCorrect?: boolean | null;
  *   }>;
- *   _count?: { votes?: number; contestWinners?: number; leads?: number };
+ *   articleReferenced?: boolean | null;
+ *   _count?: { votes?: number; contestWinners?: number; contestDraws?: number; leads?: number };
  * }} p
  * @param {Record<string, number>} [optionVoteCounts]
  */
@@ -54,6 +55,8 @@ function mapRegieEventPollJson(p, optionVoteCounts = {}) {
     contestPrize: p.contestPrize ?? null,
     contestWinnerCount: Number(p.contestWinnerCount || 1),
     contestWinnersCount: Number(p._count?.contestWinners || 0),
+    contestDrawsCount: Number(p._count?.contestDraws || 0),
+    articleReferenced: Boolean(p.articleReferenced),
     quizRevealed: Boolean(p.quizRevealed),
     order: p.order,
     status: p.status,
