@@ -38,13 +38,17 @@ export default function AdminInternalUsersPage() {
   }, []);
 
   async function updateRole(userId, role) {
+    const reason = window.prompt("Motif du changement de rôle");
+    if (!reason || !reason.trim()) return;
+    const password = window.prompt("Mot de passe administrateur pour confirmer");
+    if (!password) return;
     setBusyUserId(userId);
     setError(null);
     try {
       const res = await adminFetch(`${apiBaseBrowser()}/internal/users/${encodeURIComponent(userId)}/role`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({ role, confirm: true, reason: reason.trim(), password }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);

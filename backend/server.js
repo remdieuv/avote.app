@@ -36,6 +36,18 @@ const {
 } = require("./lib/publicIdentity");
 const { registerEventCommentRoutes } = require("./lib/eventCommentsRoutes");
 const { recordAdminJournal, listAdminJournal } = require("./lib/adminJournal");
+const { parseSensitiveIntervention, parseCriticalIntervention } = require("./lib/adminIntervention");
+const {
+  encryptSecret,
+  decryptSecret,
+  generateTotpSecret,
+  verifyTotp,
+  generateRecoveryCodes,
+  hashRecoveryCode,
+  otpauthUrl,
+  MAX_FAILURES,
+  LOCK_MS,
+} = require("./lib/adminMfa");
 const {
   generateInviteCode,
   hashInviteCode,
@@ -109,7 +121,6 @@ const {
 } = require("./lib/questionWriteLimits");
 const {
   assertEventOwnedBy,
-  assertEventOwnedByOrPlatformAdmin,
   assertPollOwnedBy,
 } = require("./lib/eventAccess");
 const {
@@ -2601,11 +2612,11 @@ function resolvePublicTestParticipationGate(event, req) {
   });
 }
 
-async function requireAdmin(req, res, next) {
+async function requireAdminRole(req, res, next) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.userId },
-      select: { id: true, role: true },
+      select: { id: true, role: true, adminTotpEnabledAt: true },
     });
     if (!user) {
       clearAuthCookie(res);
@@ -2615,11 +2626,114 @@ async function requireAdmin(req, res, next) {
       return res.status(403).json({ error: "Accès réservé aux administrateurs." });
     }
     req.userRole = "ADMIN";
+    req.adminTotpEnabled = Boolean(user.adminTotpEnabledAt);
     next();
   } catch (e) {
-    console.error("requireAdmin", e);
+    console.error("requireAdminRole", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
+}
+
+async function requireAdmin(req, res, next) {
+  return requireAdminRole(req, res, async () => {
+    try {
+      if (!req.adminTotpEnabled) {
+        return res.status(403).json({
+          error: "Double authentification à configurer.",
+          code: "MFA_ENROLLMENT_REQUIRED",
+        });
+      }
+      if (!req.authSessionId) {
+        return res.status(403).json({
+          error: "Session administrative à revérifier.",
+          code: "MFA_REQUIRED",
+        });
+      }
+      const session = await prisma.authSession.findUnique({
+        where: { id: req.authSessionId },
+        select: { adminMfaVerifiedAt: true, revokedAt: true, userId: true },
+      });
+      if (!session || session.revokedAt || session.userId !== req.userId || !session.adminMfaVerifiedAt) {
+        return res.status(403).json({
+          error: "Second facteur requis.",
+          code: "MFA_REQUIRED",
+        });
+      }
+      next();
+    } catch (e) {
+      console.error("requireAdmin", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+}
+
+async function recordAdminFailure(req, entry) {
+  if (!req.userId) return;
+  try {
+    await recordAdminJournal(prisma, {
+      actorUserId: req.userId,
+      result: "FAILURE",
+      ...entry,
+    });
+  } catch (e) {
+    console.error("admin-journal failure", e?.code || e?.message || e);
+  }
+}
+
+async function confirmCriticalReauth(req, parsed) {
+  const user = await prisma.user.findUnique({
+    where: { id: req.userId },
+    select: {
+      id: true,
+      passwordHash: true,
+      adminTotpSecretEnc: true,
+      adminTotpLastStep: true,
+      adminMfaLockedUntil: true,
+      adminMfaFailedCount: true,
+    },
+  });
+  if (!user?.adminTotpSecretEnc) {
+    return { ok: false, status: 403, error: "Double authentification requise.", code: "MFA_REQUIRED" };
+  }
+  if (user.adminMfaLockedUntil && user.adminMfaLockedUntil.getTime() > Date.now()) {
+    return { ok: false, status: 429, error: "Trop de tentatives. Réessayez plus tard.", code: "MFA_LOCKED" };
+  }
+  let accepted = false;
+  let step = null;
+  if (parsed.password) {
+    accepted = await verifyPassword(parsed.password, user.passwordHash);
+  } else if (parsed.totp) {
+    const secret = decryptSecret(user.adminTotpSecretEnc);
+    const checked = verifyTotp(secret, parsed.totp, { lastStep: user.adminTotpLastStep });
+    accepted = checked.ok;
+    step = checked.step ?? null;
+  }
+  if (!accepted) {
+    const failed = (user.adminMfaFailedCount || 0) + 1;
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        adminMfaFailedCount: failed,
+        adminMfaLockedUntil: failed >= MAX_FAILURES ? new Date(Date.now() + LOCK_MS) : null,
+      },
+    });
+    return { ok: false, status: 401, error: "Réauthentification refusée.", code: "REAUTH_FAILED" };
+  }
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      adminMfaFailedCount: 0,
+      adminMfaLockedUntil: null,
+      ...(step != null ? { adminTotpLastStep: step } : {}),
+    },
+  });
+  if (req.authSessionId) {
+    await prisma.authSession.update({
+      where: { id: req.authSessionId },
+      data: { adminReauthAt: new Date() },
+    });
+  }
+  return { ok: true };
 }
 
 /** EE.1 — moteur commentaires (API uniquement ; pas d’UI). */
@@ -2635,6 +2749,205 @@ app.use("/uploads", express.static(UPLOAD_ROOT));
 
 app.get("/", (_req, res) => {
   res.type("text/plain").send("API Avote OK");
+});
+
+app.get("/internal/mfa/status", requireAuth, requireAdminRole, async (req, res) => {
+  try {
+    const session = req.authSessionId
+      ? await prisma.authSession.findUnique({
+          where: { id: req.authSessionId },
+          select: { adminMfaVerifiedAt: true },
+        })
+      : null;
+    return res.json({
+      enrolled: Boolean(req.adminTotpEnabled),
+      verified: Boolean(session?.adminMfaVerifiedAt),
+    });
+  } catch (e) {
+    console.error("internal/mfa/status", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/internal/mfa/reauth", requireAuth, requireAdminRole, async (req, res) => {
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  if (!password) return res.status(400).json({ error: "Mot de passe requis." });
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: { passwordHash: true },
+    });
+    if (!user || !(await verifyPassword(password, user.passwordHash))) {
+      return res.status(401).json({ error: "Mot de passe incorrect." });
+    }
+    if (req.authSessionId) {
+      await prisma.authSession.update({
+        where: { id: req.authSessionId },
+        data: { adminReauthAt: new Date() },
+      });
+    }
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error("internal/mfa/reauth", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/internal/mfa/enroll/start", requireAuth, requireAdminRole, async (req, res) => {
+  try {
+    if (req.adminTotpEnabled) {
+      return res.status(409).json({ error: "Double authentification déjà active.", code: "MFA_ALREADY_ENABLED" });
+    }
+    const session = req.authSessionId
+      ? await prisma.authSession.findUnique({
+          where: { id: req.authSessionId },
+          select: { adminReauthAt: true },
+        })
+      : null;
+    const fresh = session?.adminReauthAt && Date.now() - session.adminReauthAt.getTime() < 10 * 60 * 1000;
+    if (!fresh) {
+      return res.status(401).json({ error: "Réauthentification requise.", code: "REAUTH_REQUIRED" });
+    }
+    const secret = generateTotpSecret();
+    await prisma.user.update({
+      where: { id: req.userId },
+      data: { adminTotpPendingEnc: encryptSecret(secret) },
+    });
+    return res.json({
+      otpauthUrl: otpauthUrl(req.userEmail || "admin", secret),
+      secret,
+    });
+  } catch (e) {
+    console.error("internal/mfa/enroll/start", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/internal/mfa/enroll/confirm", requireAuth, requireAdminRole, async (req, res) => {
+  const code = typeof req.body?.code === "string" ? req.body.code : "";
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: { adminTotpPendingEnc: true, adminTotpEnabledAt: true },
+    });
+    if (!user?.adminTotpPendingEnc || user.adminTotpEnabledAt) {
+      return res.status(400).json({ error: "Enrôlement non démarré." });
+    }
+    const secret = decryptSecret(user.adminTotpPendingEnc);
+    const checked = verifyTotp(secret, code);
+    if (!checked.ok) {
+      return res.status(401).json({ error: "Code invalide." });
+    }
+    const codes = generateRecoveryCodes();
+    await prisma.$transaction(async (tx) => {
+      await tx.adminMfaRecoveryCode.deleteMany({ where: { userId: req.userId } });
+      await tx.adminMfaRecoveryCode.createMany({
+        data: codes.map((item) => ({ userId: req.userId, codeHash: hashRecoveryCode(item) })),
+      });
+      await tx.user.update({
+        where: { id: req.userId },
+        data: {
+          adminTotpSecretEnc: user.adminTotpPendingEnc,
+          adminTotpPendingEnc: null,
+          adminTotpEnabledAt: new Date(),
+          adminTotpLastStep: checked.step,
+          adminMfaFailedCount: 0,
+          adminMfaLockedUntil: null,
+        },
+      });
+      if (req.authSessionId) {
+        await tx.authSession.update({
+          where: { id: req.authSessionId },
+          data: { adminMfaVerifiedAt: new Date(), adminReauthAt: new Date() },
+        });
+      }
+      await recordAdminJournal(tx, {
+        actorUserId: req.userId,
+        action: "ADMIN_MFA_ENROLL",
+        targetType: "USER",
+        targetId: req.userId,
+        result: "SUCCESS",
+        reason: "Enrôlement de la double authentification",
+      });
+    });
+    return res.json({ ok: true, recoveryCodes: codes });
+  } catch (e) {
+    console.error("internal/mfa/enroll/confirm", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/internal/mfa/verify", requireAuth, requireAdminRole, async (req, res) => {
+  const code = typeof req.body?.code === "string" ? req.body.code : "";
+  const recovery = typeof req.body?.recoveryCode === "string" ? req.body.recoveryCode : "";
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: {
+        adminTotpSecretEnc: true,
+        adminTotpEnabledAt: true,
+        adminTotpLastStep: true,
+        adminMfaFailedCount: true,
+        adminMfaLockedUntil: true,
+      },
+    });
+    if (!user?.adminTotpEnabledAt || !user.adminTotpSecretEnc) {
+      return res.status(403).json({ error: "Double authentification à configurer.", code: "MFA_ENROLLMENT_REQUIRED" });
+    }
+    if (user.adminMfaLockedUntil && user.adminMfaLockedUntil.getTime() > Date.now()) {
+      return res.status(429).json({ error: "Trop de tentatives. Réessayez plus tard.", code: "MFA_LOCKED" });
+    }
+    let accepted = false;
+    let step = null;
+    if (recovery) {
+      const hash = hashRecoveryCode(recovery);
+      const row = await prisma.adminMfaRecoveryCode.findFirst({
+        where: { userId: req.userId, codeHash: hash, usedAt: null },
+      });
+      if (row) {
+        await prisma.adminMfaRecoveryCode.update({
+          where: { id: row.id },
+          data: { usedAt: new Date() },
+        });
+        accepted = true;
+      }
+    } else {
+      const checked = verifyTotp(decryptSecret(user.adminTotpSecretEnc), code, {
+        lastStep: user.adminTotpLastStep,
+      });
+      accepted = checked.ok;
+      step = checked.step ?? null;
+    }
+    if (!accepted) {
+      const failed = (user.adminMfaFailedCount || 0) + 1;
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          adminMfaFailedCount: failed,
+          adminMfaLockedUntil: failed >= MAX_FAILURES ? new Date(Date.now() + LOCK_MS) : null,
+        },
+      });
+      return res.status(401).json({ error: "Code invalide." });
+    }
+    await prisma.user.update({
+      where: { id: req.userId },
+      data: {
+        adminMfaFailedCount: 0,
+        adminMfaLockedUntil: null,
+        ...(step != null ? { adminTotpLastStep: step } : {}),
+      },
+    });
+    if (req.authSessionId) {
+      await prisma.authSession.update({
+        where: { id: req.authSessionId },
+        data: { adminMfaVerifiedAt: new Date(), adminReauthAt: new Date() },
+      });
+    }
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error("internal/mfa/verify", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
 });
 
 /**
@@ -6584,37 +6897,45 @@ app.patch(
   requireAdmin,
   async (req, res) => {
     const { userId } = req.params;
-    try {
-      const before = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { publicDisplayName: true },
+    const gate = parseSensitiveIntervention(req.body);
+    if (!gate.ok) {
+      await recordAdminFailure(req, {
+        action: "USER_PUBLIC_IDENTITY_RECTIFY",
+        targetType: "USER",
+        targetId: userId,
+        reason: gate.code,
       });
+      return res.status(gate.status).json({ error: gate.error, code: gate.code });
+    }
+    try {
       const result = await adminRectifyPublicDisplayName(prisma, {
         actorUserId: req.userId,
         targetUserId: userId,
         publicDisplayName: req.body?.publicDisplayName,
-      });
-      if (!result.ok) {
-        return res.status(result.status || 400).json({
-          error: result.error,
-          code: result.code,
-        });
-      }
-      if (!result.unchanged) {
-        try {
-          await recordAdminJournal(prisma, {
+        afterUpdate: async (tx, change) => {
+          await recordAdminJournal(tx, {
             actorUserId: req.userId,
             action: "USER_PUBLIC_IDENTITY_RECTIFY",
             targetType: "USER",
             targetId: userId,
-            previousValue: before?.publicDisplayName || null,
-            newValue: result.identity?.publicDisplayName || null,
-            reason: "Rectification administrative du nom d’affichage public",
+            previousValue: change.previous,
+            newValue: change.next,
+            reason: gate.reason,
             result: "SUCCESS",
           });
-        } catch (journalError) {
-          console.error("admin-journal public-identity", journalError);
-        }
+        },
+      });
+      if (!result.ok) {
+        await recordAdminFailure(req, {
+          action: "USER_PUBLIC_IDENTITY_RECTIFY",
+          targetType: "USER",
+          targetId: userId,
+          reason: result.code || "REFUSED",
+        });
+        return res.status(result.status || 400).json({
+          error: result.error,
+          code: result.code,
+        });
       }
       return res.json({
         ok: true,
@@ -6641,10 +6962,37 @@ app.patch(
       return res.status(400).json({ error: 'Rôle invalide. Utilisez "USER" ou "ADMIN".' });
     }
     if (req.userId === userId && nextRole !== "ADMIN") {
+      await recordAdminFailure(req, {
+        action: "USER_ROLE_CHANGE",
+        targetType: "USER",
+        targetId: userId,
+        reason: "SELF_DEMOTION_FORBIDDEN",
+      });
       return res.status(400).json({ error: "Vous ne pouvez pas retirer votre propre rôle ADMIN." });
+    }
+    const gate = parseCriticalIntervention(req.body);
+    if (!gate.ok) {
+      await recordAdminFailure(req, {
+        action: "USER_ROLE_CHANGE",
+        targetType: "USER",
+        targetId: userId,
+        reason: gate.code,
+      });
+      return res.status(gate.status).json({ error: gate.error, code: gate.code });
+    }
+    const reauth = await confirmCriticalReauth(req, gate);
+    if (!reauth.ok) {
+      await recordAdminFailure(req, {
+        action: "USER_ROLE_CHANGE",
+        targetType: "USER",
+        targetId: userId,
+        reason: reauth.code,
+      });
+      return res.status(reauth.status).json({ error: reauth.error, code: reauth.code });
     }
     try {
       const updated = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE UPPER(role) = 'ADMIN' FOR UPDATE`;
         const current = await tx.user.findUnique({
           where: { id: userId },
           select: { id: true, email: true, role: true, createdAt: true },
@@ -6655,6 +7003,14 @@ app.patch(
           throw err;
         }
         const previousRole = current.role || "USER";
+        if (previousRole === "ADMIN" && nextRole !== "ADMIN") {
+          const adminCount = await tx.user.count({ where: { role: "ADMIN" } });
+          if (adminCount <= 1) {
+            const err = new Error("LAST_ADMIN");
+            err.code = "LAST_ADMIN";
+            throw err;
+          }
+        }
         if (previousRole === nextRole) return current;
         const saved = await tx.user.update({
           where: { id: userId },
@@ -6668,12 +7024,22 @@ app.patch(
           targetId: userId,
           previousValue: previousRole,
           newValue: nextRole,
+          reason: gate.reason,
           result: "SUCCESS",
         });
         return saved;
       });
       return res.json({ user: updated });
     } catch (e) {
+      if (e && typeof e === "object" && "code" in e && e.code === "LAST_ADMIN") {
+        await recordAdminFailure(req, {
+          action: "USER_ROLE_CHANGE",
+          targetType: "USER",
+          targetId: userId,
+          reason: "LAST_ADMIN",
+        });
+        return res.status(409).json({ error: "Le dernier administrateur ne peut pas être rétrogradé.", code: "LAST_ADMIN" });
+      }
       if (e && typeof e === "object" && "code" in e && e.code === "USER_NOT_FOUND") {
         return res.status(404).json({ error: "Utilisateur introuvable." });
       }
@@ -6700,7 +7066,37 @@ app.patch(
         error: "Delta invalide. Fournissez un entier non nul (positif ou négatif).",
       });
     }
-    const note = body.note != null ? String(body.note).slice(0, 500) : null;
+    const creditGate = parseCriticalIntervention(body);
+    if (!creditGate.ok) {
+      await recordAdminFailure(req, {
+        action: "USER_EVENT_CREDITS",
+        targetType: "USER",
+        targetId: userId,
+        reason: creditGate.code,
+      });
+      return res.status(creditGate.status).json({ error: creditGate.error, code: creditGate.code });
+    }
+    const creditReauth = await confirmCriticalReauth(req, creditGate);
+    if (!creditReauth.ok) {
+      await recordAdminFailure(req, {
+        action: "USER_EVENT_CREDITS",
+        targetType: "USER",
+        targetId: userId,
+        reason: creditReauth.code,
+      });
+      return res.status(creditReauth.status).json({ error: creditReauth.error, code: creditReauth.code });
+    }
+    const activeEvents = await prisma.event.count({
+      where: { userId, status: "LIVE" },
+    });
+    if (activeEvents > 0 && !creditGate.acknowledgeActiveEvents) {
+      return res.status(409).json({
+        error: "Cet organisateur a un événement actif. Confirmez la conséquence.",
+        code: "ACTIVE_EVENT_CONFIRM_REQUIRED",
+        activeEvents,
+      });
+    }
+    const note = creditGate.reason;
     const capacity =
       body.capacity != null || body.packSize != null
         ? parseTypedCapacity(body.capacity ?? body.packSize)
@@ -6850,6 +7246,16 @@ app.patch(
     if (!parsed.ok) {
       return res.status(400).json({ error: parsed.error, code: "ARTICLE_LIMIT_INVALID" });
     }
+    const articleGate = parseSensitiveIntervention(req.body);
+    if (!articleGate.ok) {
+      await recordAdminFailure(req, {
+        action: "EVENT_ARTICLE_LIMIT",
+        targetType: "EVENT",
+        targetId: eventId,
+        reason: articleGate.code,
+      });
+      return res.status(articleGate.status).json({ error: articleGate.error, code: articleGate.code });
+    }
     try {
       const previous = await prisma.event.findUnique({
         where: { id: eventId },
@@ -6874,7 +7280,7 @@ app.patch(
             targetId: eventId,
             previousValue: previous ? String(previous.articleLimit ?? "") : null,
             newValue: String(saved.articleLimit ?? ""),
-            reason: "Ajustement administratif du quota d’articles",
+            reason: articleGate.reason,
             result: "SUCCESS",
           });
         }
@@ -6983,55 +7389,8 @@ app.get("/internal/admin-journal", requireAuth, requireAdmin, async (req, res) =
   }
 });
 
-app.get("/internal/leads", requireAuth, requireAdmin, async (req, res) => {
-  const takeRaw = Number(req.query?.take ?? 300);
-  const take = Number.isFinite(takeRaw)
-    ? Math.min(1000, Math.max(1, Math.floor(takeRaw)))
-    : 300;
-  try {
-    const leads = await prisma.leadCapture.findMany({
-      orderBy: { createdAt: "desc" },
-      take,
-      select: {
-        id: true,
-        firstName: true,
-        phone: true,
-        email: true,
-        createdAt: true,
-        event: {
-          select: {
-            id: true,
-            title: true,
-            user: { select: { email: true } },
-          },
-        },
-        poll: {
-          select: {
-            id: true,
-            question: true,
-            title: true,
-          },
-        },
-      },
-    });
-    return res.json({
-      leads: leads.map((l) => ({
-        id: l.id,
-        firstName: l.firstName,
-        phone: l.phone,
-        email: l.email,
-        createdAt: l.createdAt,
-        eventId: l.event?.id ?? null,
-        eventTitle: l.event?.title ?? "Événement",
-        ownerEmail: l.event?.user?.email ?? "N/A",
-        pollId: l.poll?.id ?? null,
-        pollQuestion: l.poll?.question || l.poll?.title || "Question",
-      })),
-    });
-  } catch (e) {
-    console.error("internal/leads", e);
-    return res.status(500).json({ error: "Erreur serveur." });
-  }
+app.get("/internal/leads", requireAuth, requireAdmin, (_req, res) => {
+  return res.status(404).json({ error: "Accès administratif global aux leads nominatifs retiré." });
 });
 
 app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
@@ -9384,7 +9743,7 @@ app.post("/events/:eventId/customization/upload", requireAuth, async (req, res) 
 app.post("/events/:eventId/landing/photos", requireAuth, async (req, res) => {
   try {
     const { eventId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -9449,7 +9808,7 @@ app.patch(
   async (req, res) => {
     try {
       const { eventId, photoId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -9495,7 +9854,7 @@ app.delete(
   async (req, res) => {
     try {
       const { eventId, photoId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -9547,7 +9906,7 @@ function mapLandingMessageAdminJson(m, mediaEvent) {
 app.get("/events/:eventId/landing/messages", requireAuth, async (req, res) => {
   try {
     const { eventId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -9576,7 +9935,7 @@ app.post(
   async (req, res) => {
     try {
       const { eventId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -9625,7 +9984,7 @@ app.post(
 app.post("/events/:eventId/landing/messages", requireAuth, async (req, res) => {
   try {
     const { eventId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -9679,7 +10038,7 @@ app.patch(
   async (req, res) => {
     try {
       const { eventId, messageId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -9748,7 +10107,7 @@ app.delete(
   async (req, res) => {
     try {
       const { eventId, messageId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -9797,7 +10156,7 @@ function mapEventArticleAdminResponse(row, evMedia, opts = {}) {
 app.get("/events/:eventId/articles", requireAuth, async (req, res) => {
   try {
     const { eventId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -9836,7 +10195,7 @@ app.get("/events/:eventId/articles", requireAuth, async (req, res) => {
 app.get("/events/:eventId/articles/:articleId", requireAuth, async (req, res) => {
   try {
     const { eventId, articleId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -9882,7 +10241,7 @@ app.get("/events/:eventId/articles/:articleId", requireAuth, async (req, res) =>
 async function handleAdminArticleResults(req, res, opts = {}) {
   try {
     const { eventId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -9969,7 +10328,7 @@ app.get("/events/:eventId/article-results", requireAuth, (req, res) =>
 app.post("/events/:eventId/articles", requireAuth, async (req, res) => {
   try {
     const { eventId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -10123,7 +10482,7 @@ app.patch(
   async (req, res) => {
     try {
       const { eventId, articleId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -10276,7 +10635,7 @@ app.post(
   async (req, res) => {
     try {
       const { eventId, articleId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -10342,7 +10701,7 @@ app.post(
   async (req, res) => {
     try {
       const { eventId, articleId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -10399,7 +10758,7 @@ app.delete(
   async (req, res) => {
     try {
       const { eventId, articleId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -10448,7 +10807,7 @@ app.post(
   async (req, res) => {
     try {
       const { eventId, articleId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -10541,7 +10900,7 @@ app.delete(
   async (req, res) => {
     try {
       const { eventId, articleId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -10590,7 +10949,7 @@ app.patch(
   async (req, res) => {
     try {
       const { eventId, pollId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -10759,7 +11118,7 @@ app.delete(
 app.post("/events/:eventId/landing/showcase-photos", requireAuth, async (req, res) => {
   try {
     const { eventId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -10853,7 +11212,7 @@ app.post("/events/:eventId/landing/showcase-photos", requireAuth, async (req, re
 app.post("/events/:eventId/landing/message-photos", requireAuth, async (req, res) => {
   try {
     const { eventId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -10949,7 +11308,7 @@ app.patch(
   async (req, res) => {
     try {
       const { eventId, photoId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -10998,7 +11357,7 @@ app.delete(
   async (req, res) => {
     try {
       const { eventId, photoId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -11032,7 +11391,7 @@ app.put(
   async (req, res) => {
     try {
       const { eventId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -11095,7 +11454,7 @@ app.put(
 app.get("/events/:eventId/landing/program", requireAuth, async (req, res) => {
   try {
     const { eventId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -11122,7 +11481,7 @@ app.get("/events/:eventId/landing/program", requireAuth, async (req, res) => {
 app.post("/events/:eventId/landing/program", requireAuth, async (req, res) => {
   try {
     const { eventId } = req.params;
-    const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+    const owned = await assertEventOwnedBy(eventId, req.userId);
     if (!owned.ok) {
       return res.status(owned.status).json({ error: "Événement introuvable." });
     }
@@ -11181,7 +11540,7 @@ app.post(
   async (req, res) => {
     try {
       const { eventId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -11282,7 +11641,7 @@ app.put(
   async (req, res) => {
     try {
       const { eventId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -11343,7 +11702,7 @@ app.patch(
   async (req, res) => {
     try {
       const { eventId, itemId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -11409,7 +11768,7 @@ app.delete(
   async (req, res) => {
     try {
       const { eventId, itemId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -11462,7 +11821,7 @@ app.get(
   async (req, res) => {
     try {
       const { eventId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -11495,7 +11854,7 @@ app.post(
   async (req, res) => {
     try {
       const { eventId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -11552,7 +11911,7 @@ app.patch(
   async (req, res) => {
     try {
       const { eventId, partnerId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -11620,7 +11979,7 @@ app.delete(
   async (req, res) => {
     try {
       const { eventId, partnerId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -11652,7 +12011,7 @@ app.post(
   async (req, res) => {
     try {
       const { eventId, partnerId } = req.params;
-      const owned = await assertEventOwnedByOrPlatformAdmin(eventId, req.userId);
+      const owned = await assertEventOwnedBy(eventId, req.userId);
       if (!owned.ok) {
         return res.status(owned.status).json({ error: "Événement introuvable." });
       }
@@ -15475,7 +15834,7 @@ app.get("/polls/:pollId/contest-eligible", requireAuth, async (req, res) => {
     return res.json({
       pollId,
       eligibleCount: participants.length,
-      participants,
+      participants: participants.map(({ voterSessionId, ...row }) => row),
     });
   } catch (e) {
     console.error("polls/:pollId/contest-eligible", e);

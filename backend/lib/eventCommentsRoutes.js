@@ -111,7 +111,7 @@ function registerEventCommentRoutes(app, deps) {
     return { ok: true, event, access };
   }
 
-  async function loadOwnedEvent(req, eventId, { allowPlatformAdmin = true } = {}) {
+  async function loadOwnedEvent(req, eventId, { allowPlatformAdmin = false } = {}) {
     const id = String(eventId || "").trim();
     if (!id) {
       return { ok: false, status: 400, error: "Événement invalide." };
