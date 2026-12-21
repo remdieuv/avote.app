@@ -130,7 +130,7 @@ test("écarts Discover : privé peut être incomplet ; public explique les manqu
 test("création : champs structurés sous Privé/Public + PATCH discover-meta", () => {
   const src = read("app/admin/page.js");
   assert.match(src, /EventStructuredInfoFields/);
-  assert.match(src, /Informations structurées/);
+  assert.match(src, /Date, lieu et thèmes/);
   assert.match(src, /discover-meta/);
   assert.match(src, /buildDiscoverMetaPatchBody|hasAnyStructuredInfo/);
   assert.match(src, /datetime-local|startsAtLocal|primaryThemeId/);
