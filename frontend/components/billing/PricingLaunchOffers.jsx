@@ -13,9 +13,7 @@ import {
   FREE_OFFER_PRICE_LABEL,
   FREE_PARTICIPANTS_LIMIT,
 } from "@/lib/freeOffer";
-import { buildCreateEventLoginHref } from "@/lib/createEventAuth";
-
-const CREATE_EVENT_AUTH_HREF = buildCreateEventLoginHref("/admin");
+import { CreateEventCta } from "@/components/auth/CreateEventCta";
 
 const btnPrimary = {
   display: "inline-flex",
@@ -116,9 +114,9 @@ export function PricingLaunchOffers() {
               <li>Recharge possible à tout moment</li>
             </ul>
             <div className="pricing-card-cta">
-              <Link href={CREATE_EVENT_AUTH_HREF} style={btnPrimary}>
+              <CreateEventCta style={btnPrimary}>
                 Démarrer gratuitement
-              </Link>
+              </CreateEventCta>
             </div>
           </article>
         </div>

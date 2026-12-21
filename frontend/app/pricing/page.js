@@ -2,11 +2,9 @@ import Link from "next/link";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import { PublicSiteFooter } from "@/components/landing/PublicSiteFooter";
 import { PricingLaunchOffers } from "@/components/billing/PricingLaunchOffers";
-import { buildCreateEventLoginHref } from "@/lib/createEventAuth";
+import { CreateEventCta } from "@/components/auth/CreateEventCta";
 import { marketingContentShellStyle } from "@/lib/marketingLayout";
 import { canonicalUrl } from "@/lib/siteSeo";
-
-const CREATE_EVENT_AUTH_HREF = buildCreateEventLoginHref("/admin");
 
 const PRICING_TITLE = "Tarifs Avote | Vote interactif en direct";
 const PRICING_DESCRIPTION =
@@ -92,9 +90,9 @@ export default function PricingPage() {
             </p>
             <div className="pricing-hero-cta">
               <div style={{ display: "grid", gap: "0.55rem", justifyItems: "center" }}>
-                <Link href={CREATE_EVENT_AUTH_HREF} style={btnPrimary}>
+                <CreateEventCta style={btnPrimary}>
                   Démarrer gratuitement
-                </Link>
+                </CreateEventCta>
                 <Link href="#pricing-packs" style={btnSecondary}>
                   Voir toutes les offres
                 </Link>

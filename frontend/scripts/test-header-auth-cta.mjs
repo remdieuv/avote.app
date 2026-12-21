@@ -40,7 +40,9 @@ test("HeaderAuthCta : libellés et cibles", () => {
   assert.match(src, /ACCOUNT_NAV_ICON_MAP/);
   assert.match(src, /\/login\?next=/);
   assert.doesNotMatch(src, /useAuthMe/);
-  assert.doesNotMatch(src, /Créer un événement/);
+  assert.match(src, /\+ Créer un événement/);
+  assert.match(src, /menu-create/);
+  assert.match(src, /href="\/admin"/);
   const nav = read("lib/accountNav.js");
   assert.match(nav, /href:\s*"\/admin\/account"/);
   assert.match(nav, /label:\s*"Aide et assistance"/);

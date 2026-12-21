@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { buildCreateEventLoginHref } from "@/lib/createEventAuth";
+import { CreateEventCta } from "@/components/auth/CreateEventCta";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -12,8 +12,6 @@ import {
   resolveJoinRoomIsDark,
 } from "@/lib/joinRoomVisual";
 import { ExperienceHeader } from "@/components/navigation/ExperienceHeader";
-
-const CREATE_EVENT_AUTH_HREF = buildCreateEventLoginHref("/admin");
 
 const QUESTION = "Quelle fonctionnalité préférez-vous ?";
 
@@ -484,8 +482,7 @@ export function JoinDemoExperience({ variant = "hub" } = {}) {
               justifyContent: "center",
             }}
           >
-            <Link
-              href={CREATE_EVENT_AUTH_HREF}
+            <CreateEventCta
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -501,7 +498,7 @@ export function JoinDemoExperience({ variant = "hub" } = {}) {
               }}
             >
               Créer mon événement
-            </Link>
+            </CreateEventCta>
             <Link
               href="/"
               style={{

@@ -244,9 +244,14 @@ export default function ParticipantOverviewPage() {
               Votre espace participant AVOTE.
             </p>
           </div>
-          <Link href="/discover" style={primaryBtn}>
-            Découvrir les événements
-          </Link>
+          <div className="participant-welcome-actions">
+            <Link href="/admin" style={createBtn}>
+              + Créer un événement
+            </Link>
+            <Link href="/discover" style={secondaryBtn}>
+              Découvrir les événements
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -451,21 +456,54 @@ const muted = {
 
 const inlineLink = { color: "#6d28d9", fontWeight: 800 };
 
-const primaryBtn = {
+const createBtn = {
   display: "inline-flex",
   alignItems: "center",
+  justifyContent: "center",
   minHeight: 40,
   padding: "0.5rem 0.9rem",
   borderRadius: 10,
-  border: "1px solid #1d4ed8",
-  background: "linear-gradient(180deg, #2563eb, #1d4ed8)",
+  border: "1px solid #7c3aed",
+  background: "linear-gradient(180deg, #8b5cf6, #7c3aed)",
   color: "#fff",
   fontWeight: 800,
   fontSize: "0.84rem",
   textDecoration: "none",
 };
 
+const secondaryBtn = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  minHeight: 40,
+  padding: "0.5rem 0.9rem",
+  borderRadius: 10,
+  border: "1px solid #ddd6fe",
+  background: "#fff",
+  color: "#5b21b6",
+  fontWeight: 800,
+  fontSize: "0.84rem",
+  textDecoration: "none",
+};
+
 const overviewStatsCss = `
+  .participant-welcome-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .participant-welcome-actions a:focus-visible {
+    outline: 2px solid #c4b5fd;
+    outline-offset: 2px;
+  }
+  @media (max-width: 640px) {
+    .participant-welcome-actions {
+      width: 100%;
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
   .account-overview-stats {
     margin-top: 0.85rem;
     display: grid;

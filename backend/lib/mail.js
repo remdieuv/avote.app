@@ -364,6 +364,14 @@ ${avoteFooterHtml()}`;
   return { to: email, subject, text, html };
 }
 
+function publicOriginFromUrl(url) {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "https://www.avote.app";
+  }
+}
+
 /**
  * @param {{ email: string; confirmUrl: string; expiresMinutes: number }} opts
  */
@@ -373,23 +381,58 @@ function buildEmailVerifyEmail(opts) {
   const minutes = Math.max(1, Number(opts.expiresMinutes) || 1440);
   const validity = formatMailValidityLabel(minutes);
   const subject = "Vérifiez votre adresse e-mail AVOTE";
+  const safeUrl = confirmUrl.replace(/"/g, "&quot;");
+  const logoUrl = `${publicOriginFromUrl(confirmUrl)}/avote-logo.png`;
   const text = [
     "Bonjour,",
     "",
-    "Confirmez votre adresse e-mail pour votre compte AVOTE.",
+    "Bienvenue sur AVOTE. Confirmez votre adresse e-mail pour sécuriser votre compte.",
+    "",
+    "Vérifier mon adresse e-mail :",
+    confirmUrl,
+    "",
     `Ce lien est valable ${validity}.`,
     SINGLE_USE_SENTENCE,
-    confirmUrl,
+    "",
+    "Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur.",
     "",
     "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.",
     "",
-    "— L’équipe AVOTE",
+    "L’équipe AVOTE",
   ].join("\n");
-  const html = `<p>Bonjour,</p>
-<p>Confirmez votre adresse e-mail pour votre compte AVOTE.</p>
-<p><a href="${confirmUrl.replace(/"/g, "&quot;")}">Vérifier mon e-mail</a></p>
-<p style="color:#64748b;font-size:14px">Lien valable ${validity}. ${SINGLE_USE_SENTENCE}</p>
-${avoteFooterHtml()}`;
+  const html = `<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f8fafc;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:24px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #ede9fe;border-radius:16px;padding:28px 24px;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+        <tr><td align="center" style="padding-bottom:18px;">
+          <img src="${logoUrl.replace(/"/g, "&quot;")}" alt="AVOTE" width="132" style="display:block;width:132px;height:auto;border:0;">
+        </td></tr>
+        <tr><td style="font-size:22px;font-weight:700;line-height:1.3;padding-bottom:10px;">Bienvenue sur AVOTE</td></tr>
+        <tr><td style="font-size:15px;line-height:1.55;color:#334155;padding-bottom:20px;">
+          Confirmez votre adresse e-mail pour sécuriser votre compte et profiter de votre espace.
+        </td></tr>
+        <tr><td align="center" style="padding-bottom:18px;">
+          <a href="${safeUrl}" style="display:inline-block;background:#7c3aed;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 22px;border-radius:10px;">Vérifier mon adresse e-mail</a>
+        </td></tr>
+        <tr><td style="font-size:13px;line-height:1.5;color:#64748b;padding-bottom:12px;">
+          Ce lien est valable ${validity}. ${SINGLE_USE_SENTENCE}
+        </td></tr>
+        <tr><td style="font-size:13px;line-height:1.5;color:#64748b;padding-bottom:8px;">
+          Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br>
+          <a href="${safeUrl}" style="color:#6d28d9;word-break:break-all;">${safeUrl}</a>
+        </td></tr>
+        <tr><td style="font-size:13px;line-height:1.5;color:#64748b;">
+          Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.
+        </td></tr>
+        <tr><td style="padding-top:18px;font-size:13px;color:#64748b;">L’équipe AVOTE</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
   return { to: email, subject, text, html };
 }
 

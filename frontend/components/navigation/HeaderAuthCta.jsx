@@ -206,6 +206,17 @@ export function HeaderAuthCta({
               Organisateur
             </button>
           </div>
+          {participant ? (
+            <Link
+              role="menuitem"
+              href="/admin"
+              className={`${className}-menu-create`}
+              onClick={() => setOpen(false)}
+            >
+              <span aria-hidden className={`${className}-menu-create-icon`}>+</span>
+              + Créer un événement
+            </Link>
+          ) : null}
           {participant ? null : (
             <>
               <div className={`${className}-menu-credits`}>
@@ -404,6 +415,29 @@ function AuthCtaStyles({ className }) {
         font-size: 0.72rem;
         font-weight: 800;
         width: fit-content;
+      }
+      .${className}-menu-create {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        margin: 0.15rem 0.65rem 0.45rem;
+        padding: 0.5rem 0.7rem;
+        border-radius: 10px;
+        border: 1px solid #7c3aed;
+        background: linear-gradient(180deg, #8b5cf6, #7c3aed);
+        color: #fff;
+        font-size: 0.8rem;
+        font-weight: 800;
+        text-decoration: none;
+        text-align: center;
+      }
+      .${className}-menu-create:focus-visible {
+        outline: 2px solid #c4b5fd;
+        outline-offset: 2px;
+      }
+      .${className}-menu-create-icon {
+        display: none;
       }
       .${className}-menu-buy {
         display: block;

@@ -112,6 +112,10 @@ test("templates mail transactionnels AVOTE", () => {
   assert.match(v.subject, /AVOTE/);
   assert.match(v.text, /24 heures/);
   assert.match(v.text, /seule fois/i);
+  assert.match(v.html, /Vérifier mon adresse e-mail/);
+  assert.match(v.html, /avote-logo\.png/);
+  assert.match(v.html, /L’équipe AVOTE/);
+  assert.match(v.text, /L’équipe AVOTE/);
   const c = buildEmailChangeConfirmEmail({
     email: "n@y.z",
     confirmUrl: "http://localhost:3000/confirm-email?token=t2",

@@ -1,9 +1,7 @@
 import Link from "next/link";
 import { EventLandingNav } from "@/components/event/EventLandingNav";
-import { buildCreateEventLoginHref } from "@/lib/createEventAuth";
+import { CreateEventCta } from "@/components/auth/CreateEventCta";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
-
-const CREATE_EVENT_AUTH_HREF = buildCreateEventLoginHref("/admin");
 
 const DEMO_ACCENT = "#7c3aed";
 
@@ -363,9 +361,9 @@ export function EventLandingDemoPage() {
             Configurez votre événement Avote, personnalisez votre page publique
             et partagez un lien unique avec vos participants.
           </p>
-          <Link href={CREATE_EVENT_AUTH_HREF} className="ev-demo-final-btn">
+          <CreateEventCta className="ev-demo-final-btn">
             Créer un événement
-          </Link>
+          </CreateEventCta>
         </section>
 
         <Link href="/" className="ev-demo-home-link">
