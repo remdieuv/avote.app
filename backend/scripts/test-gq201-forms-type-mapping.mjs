@@ -210,9 +210,12 @@ test("exécuté — soft lock : retirer un champ déjà utilisé est refusé", (
 test("source — GET /events/:id compte les leads et passe le poll complet au mapper", () => {
   assert.match(
     serverSrc,
-    /_count:\s*\{\s*select:\s*\{\s*votes:\s*true,\s*contestWinners:\s*true,\s*leads:\s*true\s*\}/,
+    /_count:\s*\{\s*select:\s*\{\s*votes:\s*true,\s*contestWinners:\s*true,\s*contestDraws:\s*true,\s*leads:\s*true,?\s*\}/,
   );
-  assert.match(serverSrc, /mapRegieEventPollJson\(p,\s*optionVoteCounts\)/);
+  assert.match(
+    serverSrc,
+    /mapRegieEventPollJson\(\s*\{[\s\S]*?\.\.\.p,[\s\S]*?optionVoteCounts,/,
+  );
 });
 
 test("source — régie recharge formDefinition depuis le poll GET", () => {

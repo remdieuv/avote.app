@@ -221,8 +221,14 @@ test("source : ajout live DRAFT, journal inchangé, delete transactionnel", () =
     "utf8",
   );
   assert.match(visibility, /status: "CLOSED"/);
+  const antennaLock = readFileSync(join(here, "../lib/liveAntennaLock.js"), "utf8");
+  assert.match(antennaLock, /function resolveNextAntennaPoll/);
+  assert.match(
+    antennaLock,
+    /\.filter\(\(poll\) => poll && poll\.status !== "ARCHIVED"\)/,
+  );
   const nextPoll = readFileSync(join(here, "../server.js"), "utf8");
-  assert.match(nextPoll, /event\.polls\.filter\(\(p\) => p\.status !== "ARCHIVED"\)/);
+  assert.match(nextPoll, /resolveNextAntennaPoll\(event\.polls, event\.activePollId\)/);
 });
 
 if (failed > 0) {

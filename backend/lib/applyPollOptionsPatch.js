@@ -3,10 +3,12 @@
  */
 
 const {
+  evaluatePollPatchGuards,
   pollPatchRequestsOptionsChange,
   validatePollOptionLabels,
 } = require("./pollPatchGuards");
 const { replacePollOptions } = require("./replacePollOptions");
+const { lockPollRowForMutation } = require("./pollVoteCoordination");
 
 /**
  * @param {unknown} raw
@@ -67,6 +69,8 @@ function resolvePatchOptionsRequest(body, pollType) {
  *   leadEnabled?: boolean;
  *   leadTriggerOrder?: number;
  *   maxOptions?: number;
+ *   wantsTypeChange?: boolean;
+ *   pollData?: Record<string, unknown> | null;
  * }} input
  * @returns {Promise<{
  *   ok: boolean;
@@ -91,16 +95,81 @@ async function applyPollOptionsPatch(prisma, input) {
   }
   const labels = validated.labels;
 
-  await prisma.$transaction(async (tx) =>
-    replacePollOptions(tx, {
+  /** @type {{ ok: boolean; status: number; error: string | null } | null} */
+  let refusal = null;
+  let missing = false;
+
+  await prisma.$transaction(async (tx) => {
+    const locked = await lockPollRowForMutation(tx, input.pollId);
+    if (!locked) {
+      missing = true;
+      return;
+    }
+    const current = await tx.poll.findUnique({
+      where: { id: input.pollId },
+      select: {
+        quizRevealed: true,
+        event: { select: { isLocked: true, isLiveConsumed: true } },
+        _count: { select: { votes: true, leads: true } },
+      },
+    });
+    if (!current) {
+      missing = true;
+      return;
+    }
+    const guard = evaluatePollPatchGuards({
+      isLocked: current.event?.isLocked,
+      isLiveConsumed: current.event?.isLiveConsumed,
+      voteCount: current._count?.votes ?? 0,
+      leadsCount: current._count?.leads ?? 0,
+      quizRevealed: current.quizRevealed,
+      wantsOptionsChange: true,
+      wantsTypeChange: Boolean(input.wantsTypeChange),
+    });
+    if (!guard.ok) {
+      refusal = {
+        ok: false,
+        status: guard.status,
+        error: guard.error,
+      };
+      return;
+    }
+    await replacePollOptions(tx, {
       pollId: input.pollId,
       labels,
       isQuiz: Boolean(input.isQuiz),
       quizCorrectOrder: input.quizCorrectOrder,
       leadEnabled: Boolean(input.leadEnabled),
       leadTriggerOrder: input.leadTriggerOrder,
-    }),
-  );
+    });
+    const pollData =
+      input.pollData && typeof input.pollData === "object" ? input.pollData : null;
+    if (pollData && Object.keys(pollData).length > 0) {
+      await tx.poll.update({
+        where: { id: input.pollId },
+        data: pollData,
+      });
+    }
+  });
+
+  if (missing) {
+    return {
+      ok: false,
+      status: 404,
+      error: "Sondage introuvable.",
+      labels,
+      options: [],
+    };
+  }
+  if (refusal) {
+    return {
+      ok: false,
+      status: refusal.status,
+      error: refusal.error,
+      labels,
+      options: [],
+    };
+  }
 
   // Relecture indépendante de la TX — détecte tout rollback / décalage.
   const persisted = await prisma.pollOption.findMany({

@@ -8,11 +8,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, "../server.js"), "utf8");
+const serverSrc = readFileSync(join(here, "../server.js"), "utf8");
+assert.match(serverSrc, /submitVoteRecord\(prisma, input\)/);
+const src = readFileSync(join(here, "../lib/submitVote.js"), "utf8");
 const fnStart = src.indexOf("async function submitVote");
-const fnEnd = src.indexOf("async function emitPollUpdated");
-assert.ok(fnStart > 0 && fnEnd > fnStart);
-const body = src.slice(fnStart, fnEnd);
+assert.ok(fnStart > 0);
+const body = src.slice(fnStart);
 
 let failed = 0;
 function test(name, fn) {
@@ -42,8 +43,9 @@ test("capacité atomique + isLocked (plus de COUNT sous FOR UPDATE)", () => {
   assert.match(body, /claimParticipantSlot/);
   assert.match(body, /lockParticipantSession/);
   assert.match(body, /limitReached:\s*true/);
-  assert.match(body, /isLocked:\s*true/);
-  assert.match(body, /participantsLimit/);
+  assert.match(src, /isLocked:\s*true/);
+  assert.match(src, /Boolean\(event\.isLocked\)/);
+  assert.match(src, /participantsLimit/);
   assert.doesNotMatch(body, /countDistinctParticipantsForEvent/);
   assert.doesNotMatch(body, /FOR UPDATE/);
 });
