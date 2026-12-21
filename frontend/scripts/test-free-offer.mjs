@@ -84,11 +84,11 @@ test("Pricing : carte gratuite + six offres, démo n’est plus l’unique gratu
   assert.match(pricing, /Démarrer gratuitement/);
   assert.match(launch, /FREE_OFFER_LABEL/);
   assert.match(launch, /Six offres/);
-  assert.match(launch, /href=\"\/admin\"/);
+  assert.match(launch, /CreateEventCta/);
   assert.match(launch, /Recharge possible à tout moment/);
   // Hero launch ne pousse plus uniquement /join/demo comme gratuit
   const heroSlice = pricing.slice(pricing.indexOf("pricing-hero-cta"));
-  assert.match(heroSlice, /\/admin/);
+  assert.match(heroSlice, /CreateEventCta/);
   assert.doesNotMatch(heroSlice, /href=\"\/join\/demo\"/);
 });
 

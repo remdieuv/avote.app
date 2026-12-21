@@ -89,7 +89,7 @@ test("page.js branche le Hero sur landingHero + bandeau", () => {
   assert.match(src, /hero-feature-strip/);
   assert.match(src, /HeroFeatureStrip/);
   assert.match(src, /href="\/join\/demo"/);
-  assert.match(src, /href="\/admin"/);
+  assert.match(src, /CreateEventCta/);
   assert.match(src, /ma-ville-de-demain-demo/);
   assert.doesNotMatch(
     src,

@@ -10,7 +10,7 @@ import {
   HERO_TITLE_LINE_2,
 } from "@/lib/landingHero";
 import { marketingContentShellStyle } from "@/lib/marketingLayout";
-import { buildCreateEventLoginHref } from "@/lib/createEventAuth";
+import { CreateEventCta } from "@/components/auth/CreateEventCta";
 import {
   canonicalUrl,
   DEFAULT_SITE_DESCRIPTION,
@@ -19,7 +19,6 @@ import {
 
 const HOME_TITLE = DEFAULT_SITE_TITLE;
 const HOME_DESCRIPTION = DEFAULT_SITE_DESCRIPTION;
-const CREATE_EVENT_AUTH_HREF = buildCreateEventLoginHref("/admin");
 const HOME_CANONICAL = canonicalUrl("/");
 
 /** Canonical www explicite — GSC exige une URL déclarée (pas seulement sitemap). */
@@ -772,9 +771,9 @@ export default function HomePage() {
             <HeroFeatureStrip />
             <p className="hero-subtitle">{HERO_SUPPORT_TEXT}</p>
             <div className="hero-cta-row">
-              <Link href={CREATE_EVENT_AUTH_HREF} style={btnPrimary} className="hero-cta-primary">
+              <CreateEventCta style={btnPrimary} className="hero-cta-primary">
                 Créer un événement gratuit
-              </Link>
+              </CreateEventCta>
               <Link href="/join/demo" style={btnSecondary} className="hero-cta-secondary">
                 Tester en live
               </Link>
@@ -1137,9 +1136,9 @@ export default function HomePage() {
               </article>
             </div>
             <div className="usecase-scenarios-cta">
-              <Link href={CREATE_EVENT_AUTH_HREF} style={btnPrimary} className="hero-cta-primary">
+              <CreateEventCta style={btnPrimary} className="hero-cta-primary">
                 Créer un événement gratuit
-              </Link>
+              </CreateEventCta>
               <Link href="/join/demo" style={btnSecondary} className="hero-cta-secondary">
                 Tester en live
               </Link>
@@ -1292,9 +1291,9 @@ export default function HomePage() {
               marginBottom: "1rem",
             }}
           >
-            <Link href={CREATE_EVENT_AUTH_HREF} style={{ ...btnPrimary, padding: "0.9rem 1.75rem", fontSize: "1.05rem" }}>
+            <CreateEventCta style={{ ...btnPrimary, padding: "0.9rem 1.75rem", fontSize: "1.05rem" }}>
               Créer mon événement
-            </Link>
+            </CreateEventCta>
             <Link
               href="/join/demo"
               style={{ ...btnSecondary, padding: "0.9rem 1.75rem", fontSize: "1.05rem" }}

@@ -52,10 +52,19 @@ test("login page : mode=register depuis query", () => {
   assert.match(src, /mode === "register"/);
 });
 
-test("CTA marketing : plus de lien direct /admin sur l’accueil", () => {
+test("CTA marketing : composant session-aware sur l’accueil", () => {
   const home = readFileSync(join(root, "app/page.js"), "utf8");
-  assert.match(home, /buildCreateEventLoginHref/);
+  const cta = readFileSync(join(root, "components/auth/CreateEventCta.jsx"), "utf8");
+  assert.match(home, /CreateEventCta/);
   assert.doesNotMatch(home, /href="\/admin"/);
+  assert.match(cta, /isAuthed \? next : buildCreateEventLoginHref/);
+});
+
+test("login : session active redirigée via /auth/me", () => {
+  const src = readFileSync(join(root, "app/login/page.jsx"), "utf8");
+  assert.match(src, /\/auth\/me/);
+  assert.match(src, /resolvePostAuthPath/);
+  assert.match(src, /router\.replace\(nextPath\)/);
 });
 
 test("SEO : titre et description V1G.3", () => {
