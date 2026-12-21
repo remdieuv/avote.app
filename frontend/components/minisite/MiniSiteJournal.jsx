@@ -761,19 +761,7 @@ function JournalItemCard({
           padding: compact ? "0.85rem 1rem" : "0.95rem 1.1rem",
         }}
       >
-        <p
-          style={{
-            margin: 0,
-            fontSize: "0.68rem",
-            fontWeight: 800,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            color: accent,
-          }}
-        >
-          {item.auto.label || "Nouvelle question"}
-          {at ? ` · ${at}` : ""}
-        </p>
+        <JournalCardTypeHeader type="auto_question" dateLabel={at} />
         <p
           style={{
             margin: "0.4rem 0 0",

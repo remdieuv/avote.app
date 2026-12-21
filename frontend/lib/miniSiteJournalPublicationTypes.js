@@ -1,17 +1,16 @@
 /**
  * Identification visuelle des publications du Journal public (V1F.2).
  * Correspondance type API → icône, couleurs et libellé.
- * Les types hors charte (ex. auto_question) n’ont pas de traitement dédié.
  */
 
-/** @typedef {"article" | "news" | "photo" | "auto_result"} JournalPublicationTypeId */
+/** @typedef {"article" | "news" | "photo" | "auto_result" | "auto_question"} JournalPublicationTypeId */
 
 /**
  * @typedef {{
  *   id: JournalPublicationTypeId;
  *   itemType: JournalPublicationTypeId;
  *   label: string;
- *   icon: "Newspaper" | "Megaphone" | "Camera" | "Chart";
+ *   icon: "Newspaper" | "Megaphone" | "Camera" | "Chart" | "CircleHelp";
  *   color: string;
  *   background: string;
  *   labelColor: string;
@@ -58,6 +57,15 @@ export const JOURNAL_PUBLICATION_TYPES = Object.freeze({
     background: "#D1FAE5",
     // Libellé assombri : #059669 sur #D1FAE5 reste sous 4,5:1.
     labelColor: "#047857",
+  }),
+  auto_question: Object.freeze({
+    id: "auto_question",
+    itemType: "auto_question",
+    label: "Nouvelle question",
+    icon: "CircleHelp",
+    color: "#0E7490",
+    background: "#CFFAFE",
+    labelColor: "#0E7490",
   }),
 });
 

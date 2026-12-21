@@ -38,9 +38,10 @@ const journal = read("components/minisite/MiniSiteJournal.jsx");
 const badge = read("components/minisite/JournalPublicationTypeBadge.jsx");
 const home = read("app/e/[slug]/EventLandingPageClient.jsx");
 
-test("charte : quatre types, icônes, couleurs et libellés", () => {
+test("charte : cinq types, icônes, couleurs et libellés", () => {
   assert.deepEqual([...JOURNAL_PUBLICATION_TYPE_IDS].sort(), [
     "article",
+    "auto_question",
     "auto_result",
     "news",
     "photo",
@@ -61,13 +62,18 @@ test("charte : quatre types, icônes, couleurs et libellés", () => {
   assert.equal(JOURNAL_PUBLICATION_TYPES.auto_result.icon, "Chart");
   assert.equal(JOURNAL_PUBLICATION_TYPES.auto_result.color, "#059669");
   assert.equal(JOURNAL_PUBLICATION_TYPES.auto_result.background, "#D1FAE5");
+  assert.equal(JOURNAL_PUBLICATION_TYPES.auto_question.label, "Nouvelle question");
+  assert.equal(JOURNAL_PUBLICATION_TYPES.auto_question.icon, "CircleHelp");
+  assert.equal(JOURNAL_PUBLICATION_TYPES.auto_question.color, "#0E7490");
+  assert.equal(JOURNAL_PUBLICATION_TYPES.auto_question.background, "#CFFAFE");
+  assert.equal(JOURNAL_PUBLICATION_TYPES.auto_question.labelColor, "#0E7490");
 });
 
-test("auto_question hors charte : pas de métadonnée visuelle dédiée", () => {
-  assert.equal(journalPublicationTypeMeta("auto_question"), null);
+test("types inconnus : pas de métadonnée visuelle", () => {
   assert.equal(journalPublicationTypeMeta("unknown"), null);
   assert.equal(journalPublicationTypeMeta(""), null);
   assert.equal(journalPublicationTypeMeta("article")?.label, "Article");
+  assert.equal(journalPublicationTypeMeta("auto_question")?.label, "Nouvelle question");
 });
 
 test("badge : icône + libellé, Camera réutilisée, pas uniquement la couleur", () => {
@@ -76,25 +82,26 @@ test("badge : icône + libellé, Camera réutilisée, pas uniquement la couleur"
   assert.match(badge, /NewspaperIcon/);
   assert.match(badge, /MegaphoneIcon/);
   assert.match(badge, /ChartIcon/);
+  assert.match(badge, /CircleHelpIcon/);
   assert.match(badge, /CameraIcon/);
   assert.match(badge, /from "@\/components\/event\/LandingHybridFeed"/);
   assert.match(badge, /journal-publication-type-\$\{meta\.id\}/);
   assert.match(badge, /aria-hidden="true"/);
 });
 
-test("cartes Journal : type en tête pour article, news, photo, auto_result", () => {
+test("cartes Journal : type en tête pour les cinq types", () => {
   assert.match(journal, /JournalCardTypeHeader type="news"/);
   assert.match(journal, /JournalCardTypeHeader type="article"/);
   assert.match(journal, /JournalCardTypeHeader type="photo"/);
   assert.match(journal, /JournalCardTypeHeader type="auto_result"/);
+  assert.match(journal, /JournalCardTypeHeader type="auto_question"/);
   assert.match(journal, /from "@\/components\/minisite\/JournalPublicationTypeBadge"/);
 });
 
-test("auto_question conserve son affichage actuel, sans nouvelle catégorie", () => {
+test("auto_question : carte conservée, badge mutualisé", () => {
   assert.match(journal, /type === "auto_question"/);
-  assert.match(journal, /Nouvelle question/);
-  assert.doesNotMatch(journal, /JournalCardTypeHeader type="auto_question"/);
-  assert.equal(Object.hasOwn(JOURNAL_PUBLICATION_TYPES, "auto_question"), false);
+  assert.match(journal, /JournalCardTypeHeader type="auto_question"/);
+  assert.equal(JOURNAL_PUBLICATION_TYPES.auto_question.label, "Nouvelle question");
 });
 
 test("aperçu Accueil et filtres existants inchangés", () => {
@@ -111,6 +118,7 @@ test("dates restent affichées via l’en-tête de type", () => {
   assert.match(badge, /dateLabel/);
   assert.match(journal, /dateLabel=\{dateLabel\}/);
   assert.match(journal, /dateLabel=\{at\}/);
+  assert.match(journal, /JournalCardTypeHeader type="auto_question" dateLabel=\{at\}/);
   assert.match(journal, /formatJournalDate/);
 });
 

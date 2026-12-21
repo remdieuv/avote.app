@@ -72,11 +72,23 @@ function ChartIcon({ size = 14 }) {
   );
 }
 
+/** Point d’interrogation dans un cercle — CircleHelp. */
+function CircleHelpIcon({ size = 14 }) {
+  return (
+    <JournalTypeSvg size={size}>
+      <circle cx="12" cy="12" r="8.2" {...stroke} />
+      <path d="M9.6 9.4a2.4 2.4 0 0 1 4.5.9c0 1.4-1.4 2-2.1 2.5" {...stroke} />
+      <circle cx="12" cy="16.2" r="0.85" fill="currentColor" stroke="none" />
+    </JournalTypeSvg>
+  );
+}
+
 const JOURNAL_TYPE_ICONS = Object.freeze({
   Newspaper: NewspaperIcon,
   Megaphone: MegaphoneIcon,
   Camera: CameraIcon,
   Chart: ChartIcon,
+  CircleHelp: CircleHelpIcon,
 });
 
 /**
