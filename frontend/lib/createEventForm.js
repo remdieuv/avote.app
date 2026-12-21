@@ -826,7 +826,7 @@ export function buildCreateEventPrepChecklist(args = {}) {
     {
       id: "after",
       label:
-        "Après création : MODE TEST, puis live réel gratuit (10) dans la régie",
+        "Après création : MODE TEST pour répéter, puis utilisation réelle gratuite jusqu’à 10 participants",
       done: false,
       optional: true,
     },

@@ -127,7 +127,7 @@ test("libellés Mini-site (plus de Landing UI clé)", () => {
   assert.match(createPage, /buildCreateEventPrepChecklist/);
   assert.match(createPage, /CreateEventPrepChecklist/);
   assert.match(createPage, /create-event-questions/);
-  assert.match(createPage, /Essentiel pour le live/);
+  assert.match(createPage, /Essentiel pour la participation/);
   assert.match(createPage, /EVENT_PAGE_ROLE_HINT/);
 
   const fields = read("components/admin/EventStructuredInfoFields.jsx");

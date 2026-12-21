@@ -109,16 +109,18 @@ function LoginForm() {
   return (
     <main style={pageStyle}>
       <div style={cardStyle}>
-        <Link href="/" style={{ display: "inline-flex", marginBottom: "1rem" }}>
-          <Image
-            src="/avote-logo.png"
-            alt="AVOTE"
-            width={132}
-            height={40}
-            priority
-            style={{ width: "132px", height: "auto" }}
-          />
-        </Link>
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: "1.1rem" }}>
+          <Link href="/" aria-label="AVOTE, retour à l’accueil">
+            <Image
+              src="/avote-logo.png"
+              alt="AVOTE"
+              width={168}
+              height={50}
+              priority
+              style={{ width: "168px", height: "auto" }}
+            />
+          </Link>
+        </div>
         <h1
           style={{
             margin: "0 0 0.4rem",
@@ -158,7 +160,7 @@ function LoginForm() {
                 onChange={(ev) => setPassword(ev.target.value)}
                 required
                 minLength={mode === "register" ? 8 : undefined}
-                style={{ ...field, paddingRight: "4.6rem" }}
+                style={{ ...field, paddingRight: "2.8rem" }}
               />
               <button
                 type="button"
@@ -167,7 +169,7 @@ function LoginForm() {
                 aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
                 style={toggleStyle}
               >
-                {showPassword ? "Masquer" : "Afficher"}
+                {showPassword ? <EyeOffIcon /> : <EyeIcon />}
               </button>
             </span>
           </label>
@@ -287,18 +289,38 @@ const textButton = {
 
 const toggleStyle = {
   position: "absolute",
-  right: "0.45rem",
+  right: "0.4rem",
   top: "50%",
   transform: "translateY(-50%)",
   border: "none",
   background: "none",
   color: "#6d28d9",
-  fontWeight: 700,
-  fontSize: "0.78rem",
   cursor: "pointer",
-  fontFamily: "inherit",
-  padding: "0.25rem 0.3rem",
+  padding: "0.25rem",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
 };
+
+function EyeIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function EyeOffIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 3l18 18" />
+      <path d="M10.6 10.6A3 3 0 0 0 12 15a3 3 0 0 0 2.4-4.4" />
+      <path d="M9.9 5.1A11 11 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-3.2 4.1" />
+      <path d="M6.1 6.1C3.8 7.8 2 12 2 12s3.5 7 10 7a10.8 10.8 0 0 0 4.2-.8" />
+    </svg>
+  );
+}
 
 const submitStyle = {
   marginTop: "0.15rem",

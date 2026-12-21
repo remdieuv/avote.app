@@ -25,19 +25,22 @@ function read(rel) {
   return fs.readFileSync(path.join(root, rel), "utf8");
 }
 
-test("création : bloc Organisateur et modèle avant infos événement", () => {
+test("création : infos événement avant visibilité et organisateur", () => {
   const page = read("app/admin/page.js");
   assert.match(page, /create-event-organizer-template/);
-  assert.match(page, /Organisateur et modèle d’événement|Organisateur et modèle d'événement/);
+  assert.match(page, /Visibilité et organisateur/);
   assert.match(page, /EventOrganizerTemplateFields/);
   assert.match(page, /includeOrganizerTemplate=\{false\}/);
 
-  const orgIdx = page.indexOf("create-event-organizer-template");
   const infoIdx = page.indexOf('data-testid="create-event-info"');
-  assert.ok(orgIdx > 0 && infoIdx > orgIdx, "bloc orga/modèle avant infos événement");
+  const visIdx = page.indexOf('data-testid="create-event-visibility"');
+  const orgIdx = page.indexOf("create-event-organizer-template");
+  assert.ok(infoIdx > 0 && visIdx > infoIdx && orgIdx > visIdx, "infos, puis visibilité, puis organisateur");
 
   const fields = read("components/admin/EventOrganizerTemplateFields.jsx");
-  assert.match(fields, /salle et mini-site/i);
+  assert.match(fields, /profil organisateur/i);
+  assert.match(fields, /Créer un profil organisateur/);
+  assert.match(fields, /compatibleTemplates\.length > 0/);
   assert.match(fields, /isDefault/);
   assert.match(fields, /onEventTemplateChange/);
   assert.match(fields, /create-organizer-profile-select/);

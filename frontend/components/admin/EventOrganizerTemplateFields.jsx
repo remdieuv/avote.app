@@ -84,12 +84,9 @@ export function EventOrganizerTemplateFields({
           lineHeight: 1.45,
         }}
       >
-        Choisissez un profil et, si besoin, un modèle. La configuration{" "}
-        <strong style={{ fontWeight: 750, color: "#334155" }}>
-          salle et mini-site
-        </strong>{" "}
-        du modèle sera réutilisée à la création ; vous pourrez tout
-        personnaliser ensuite.
+        Le profil organisateur identifie publiquement qui organise l’événement
+        et permet de réutiliser nom, logo, présentation et coordonnées. Il
+        n’est pas obligatoire pour un événement privé.
       </p>
 
       <div>
@@ -104,7 +101,7 @@ export function EventOrganizerTemplateFields({
           style={inputStyle}
           data-testid="create-organizer-profile-select"
         >
-          <option value="">— Aucun (OK pour live privé) —</option>
+          <option value="">— Aucun profil —</option>
           {profiles.map((p) => (
             <option key={p.id} value={p.id}>
               {p.displayName || p.id}
@@ -121,13 +118,48 @@ export function EventOrganizerTemplateFields({
             lineHeight: 1.4,
           }}
         >
-          Facultatif. Affiché sur la page de l’événement et dans « Les
-          événements » si le profil est public. Le préremplissage mini-site
-          (nom, logo, présentation, site, coordonnées, réseaux) n’a lieu qu’à
-          la création.
+          Facultatif pour un événement privé. Pour apparaître dans « Les
+          événements », le profil doit être public, avec une date de début et
+          un thème principal. Le préremplissage du mini-site n’a lieu qu’à la
+          création.
         </p>
+        {profiles.length === 0 ? (
+          <div
+            style={{
+              marginTop: "0.55rem",
+              padding: "0.7rem 0.75rem",
+              borderRadius: "10px",
+              border: "1px solid #ddd6fe",
+              background: "#f5f3ff",
+            }}
+          >
+            <p style={{ margin: "0 0 0.5rem", fontSize: "0.8rem", color: "#334155", lineHeight: 1.45 }}>
+              Vous n’avez pas encore de profil organisateur. Créez-en un pour
+              identifier votre organisation et réutiliser ces informations sur
+              vos prochains événements. Les informations déjà saisies ici sont
+              conservées.
+            </p>
+            <a
+              href="/admin/account/profiles"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                padding: "0.45rem 0.75rem",
+                borderRadius: "10px",
+                background: "linear-gradient(180deg, #8b5cf6, #7c3aed)",
+                color: "#fff",
+                fontWeight: 800,
+                fontSize: "0.8rem",
+                textDecoration: "none",
+              }}
+            >
+              Créer un profil organisateur
+            </a>
+          </div>
+        ) : null}
       </div>
 
+      {compatibleTemplates.length > 0 ? (
       <div>
         <label style={labelStyle} htmlFor={`${idPrefix}-template`}>
           Modèle d’événement
@@ -156,10 +188,17 @@ export function EventOrganizerTemplateFields({
             lineHeight: 1.4,
           }}
         >
-          Instantané salle / mini-site à la création. Le modèle par défaut du
-          profil est sélectionné automatiquement.
+          Un modèle réutilise une configuration déjà préparée : salle,
+          mini-site et réglages associés. Le modèle par défaut du profil est
+          sélectionné automatiquement. Vous pourrez tout personnaliser ensuite.
         </p>
       </div>
+      ) : (
+        <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", lineHeight: 1.45 }}>
+          Aucun modèle n’est encore disponible. Vous pourrez en enregistrer un
+          après avoir configuré un événement, puis le réutiliser plus tard.
+        </p>
+      )}
     </div>
   );
 }

@@ -18,7 +18,7 @@ export const EVENT_PAGE_ENABLE_HINT =
   "Activez le mini-site dans sa configuration";
 
 export const EVENT_PAGE_STRUCTURED_HINT =
-  "Infos structurées pour « Les événements » (annuaire). Distinctes des textes libres du mini-site.";
+  "Date, lieu et thèmes servent à présenter l’événement et, s’il est public, à le retrouver dans « Les événements ». Ils sont distincts des textes libres du mini-site.";
 
 export const EVENT_PAGE_ROLE_HINT =
   "Mini-site public (Accueil / Participer) : présentation de l’événement, accès à la participation et souvenirs. Activé automatiquement pour chaque événement.";

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AdminUserContext } from "@/components/admin/AdminUserContext";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { CreateEventPrepChecklist } from "@/components/admin/CreateEventPrepChecklist";
 import { EventLivePreview } from "@/components/admin/EventLivePreview";
@@ -111,6 +112,7 @@ export default function AdminPage() {
   const [fieldErrors, setFieldErrors] = useState({ questions: {} });
   const [draftBanner, setDraftBanner] = useState(false);
   const [draftHydrated, setDraftHydrated] = useState(false);
+  const adminUserCtx = useContext(AdminUserContext);
   const [mobilePanel, setMobilePanel] = useState(
     /** @type {"form" | "preview"} */ ("form"),
   );
@@ -200,6 +202,39 @@ export default function AdminPage() {
       cancelled = true;
     };
   }, []);
+
+  const organizerSpaceRequestedRef = useRef(false);
+  useEffect(() => {
+    const space = String(adminUserCtx?.user?.preferredSpace || "").toUpperCase();
+    if (
+      organizerSpaceRequestedRef.current ||
+      space !== "PARTICIPANT" ||
+      typeof adminUserCtx?.replaceUser !== "function"
+    ) {
+      return undefined;
+    }
+    organizerSpaceRequestedRef.current = true;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await adminFetch(`${apiBaseBrowser()}/me/preferred-space`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ preferredSpace: "ORGANIZER" }),
+        });
+        if (!res.ok || cancelled) {
+          organizerSpaceRequestedRef.current = false;
+          return;
+        }
+        adminUserCtx.replaceUser({ preferredSpace: "ORGANIZER" });
+      } catch {
+        organizerSpaceRequestedRef.current = false;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [adminUserCtx]);
 
   useEffect(() => {
     if (!draftHydrated || typeof window === "undefined") return;
@@ -680,7 +715,7 @@ export default function AdminPage() {
       <div className="admin-create-shell">
         <AdminPageHeader
           title="Créer un événement"
-          subtitle="Préparez vos questions, structurez le vote et lancez votre régie en quelques secondes."
+          subtitle="Préparez votre événement, vos questions et le mode de participation. Vous pourrez tout répéter avant le jour J."
           breadcrumbs={
             <Link
               href="/admin/events"
@@ -747,33 +782,6 @@ export default function AdminPage() {
             onSubmit={handleCreatePoll}
           >
             <section
-              className="admin-section-card admin-section-card--organizer-template"
-              data-testid="create-event-organizer-template"
-            >
-              <h2
-                className="admin-section-title"
-                style={{ marginBottom: "0.35rem" }}
-              >
-                Organisateur et modèle d’événement
-              </h2>
-              <EventOrganizerTemplateFields
-                organizerProfileId={structuredInfo?.organizerProfileId || ""}
-                onOrganizerProfileChange={(nextOrg) => {
-                  setStructuredInfo((prev) => ({
-                    ...(prev || {}),
-                    organizerProfileId: nextOrg,
-                  }));
-                }}
-                profiles={organizerProfiles}
-                templates={eventTemplates}
-                eventTemplateId={eventTemplateId}
-                onEventTemplateChange={setEventTemplateId}
-                disabled={creating}
-                idPrefix="create-org-tpl"
-              />
-            </section>
-
-            <section
               className={`admin-section-card admin-section-card--event-info ${eventInfoOpen ? "is-open" : "is-collapsed"}`}
               data-testid="create-event-info"
             >
@@ -788,7 +796,7 @@ export default function AdminPage() {
                 >
                   <span className="admin-event-info-toggle-row">
                     <span className="admin-section-title admin-event-info-title">
-                      Informations événement
+                      Informations de l’événement
                     </span>
                     <span className="admin-event-info-chevron" aria-hidden>
                       {eventInfoOpen ? "▾" : "▸"}
@@ -858,6 +866,58 @@ export default function AdminPage() {
                 }}
               />
 
+              <div
+                style={{
+                  marginTop: "1.1rem",
+                  paddingTop: "0.95rem",
+                  borderTop: "1px solid #e2e8f0",
+                }}
+              >
+                <h3
+                  className="admin-section-title"
+                  style={{ fontSize: "0.95rem", marginBottom: "0.35rem" }}
+                >
+                  Date, lieu et thèmes
+                </h3>
+                <p
+                  style={{
+                    margin: "0 0 0.65rem",
+                    fontSize: "0.78rem",
+                    color: "#64748b",
+                    lineHeight: 1.4,
+                  }}
+                >
+                  Facultatives pour un événement privé. Pour apparaître dans
+                  « Les événements » : date de début, thème principal et profil
+                  organisateur public. Exemple : 12 juin 2027 à 19:30, Lyon,
+                  thème Culture.
+                </p>
+                <EventStructuredInfoFields
+                  value={structuredInfo}
+                  onChange={setStructuredInfo}
+                  themes={discoverThemes}
+                  profiles={organizerProfiles}
+                  includeOrganizerTemplate={false}
+                  disabled={creating}
+                  idPrefix="create-ev-meta"
+                />
+              </div>
+              </div>
+            </section>
+            <section
+              className="admin-section-card"
+              data-testid="create-event-visibility"
+            >
+              <h2 className="admin-section-title" style={{ marginBottom: "0.45rem" }}>
+                Visibilité et organisateur
+              </h2>
+              <p style={{ margin: "0 0 0.75rem", fontSize: "0.82rem", color: "#475569", lineHeight: 1.45 }}>
+                Un événement public peut être trouvé dans « Les événements » et
+                par les moteurs de recherche, s’il remplit les conditions de
+                publication. Un événement privé n’apparaît pas dans l’annuaire :
+                seules les personnes qui ont le lien, le QR code ou une
+                invitation peuvent y accéder.
+              </p>
               <fieldset
                 className="admin-visibility-fieldset"
                 disabled={creating}
@@ -1212,42 +1272,30 @@ export default function AdminPage() {
               </fieldset>
 
               <div
-                style={{
-                  marginTop: "1.1rem",
-                  paddingTop: "0.95rem",
-                  borderTop: "1px solid #e2e8f0",
-                }}
+                style={{ marginTop: "1rem", paddingTop: "0.9rem", borderTop: "1px solid #e2e8f0" }}
+                data-testid="create-event-organizer-template"
               >
-                <h3
-                  className="admin-section-title"
-                  style={{ fontSize: "0.95rem", marginBottom: "0.35rem" }}
-                >
-                  Informations structurées
+                <h3 className="admin-section-title" style={{ fontSize: "0.95rem", marginBottom: "0.35rem" }}>
+                  Profil organisateur et modèle
                 </h3>
-                <p
-                  style={{
-                    margin: "0 0 0.65rem",
-                    fontSize: "0.78rem",
-                    color: "#64748b",
-                    lineHeight: 1.4,
-                  }}
-                >
-                  Facultatives si l’événement reste privé. Pour un événement
-                  public dans « Les événements » : date de début, thème
-                  principal et profil organisateur public.
-                </p>
-                <EventStructuredInfoFields
-                  value={structuredInfo}
-                  onChange={setStructuredInfo}
-                  themes={discoverThemes}
-                  profiles={organizerProfiles}
-                  includeOrganizerTemplate={false}
-                  disabled={creating}
-                  idPrefix="create-ev-meta"
-                />
-              </div>
+              <EventOrganizerTemplateFields
+                organizerProfileId={structuredInfo?.organizerProfileId || ""}
+                onOrganizerProfileChange={(nextOrg) => {
+                  setStructuredInfo((prev) => ({
+                    ...(prev || {}),
+                    organizerProfileId: nextOrg,
+                  }));
+                }}
+                profiles={organizerProfiles}
+                templates={eventTemplates}
+                eventTemplateId={eventTemplateId}
+                onEventTemplateChange={setEventTemplateId}
+                disabled={creating}
+                idPrefix="create-org-tpl"
+              />
               </div>
             </section>
+
 
             <section
               className="admin-section-card admin-section-card--questions"
@@ -1256,14 +1304,18 @@ export default function AdminPage() {
               <div className="admin-questions-head">
                 <div>
                   <p className="admin-questions-essential">
-                    Essentiel pour le live
+                    Essentiel pour la participation
                   </p>
                   <h2 className="admin-section-title">Questions</h2>
                   <p className="admin-section-sub">
-                    Préparez au moins une question (2 réponses min.). Une
-                    question ouverte à la fois ; l’ordre = ordre du vote. Le
-                    MODE TEST permet de tout répéter gratuitement après
-                    création.
+                    Préparez au moins une question avec au moins deux réponses.
+                    En Live animé, vous pilotez les questions, les votes et les
+                    résultats depuis la régie, une question à la fois, dans
+                    l’ordre choisi. En Libre-service, les participants répondent
+                    aux questions disponibles à leur rythme, selon la
+                    configuration de l’événement. Le MODE TEST permet de
+                    préparer et de répéter gratuitement avant l’utilisation
+                    réelle.
                   </p>
                 </div>
                 <button
@@ -1527,9 +1579,12 @@ export default function AdminPage() {
               <section className="admin-side-card">
                 <p className="admin-side-kicker">Ce qui sera créé</p>
                 <p className="admin-side-text">
-                  Un événement en MODE TEST, des questions prêtes pour la régie,
-                  et un accès salle / écran. {NEW_USER_FREE_LIVE_LINE} La page de
-                  l’événement reste optionnelle.
+                  Un événement en MODE TEST, pour préparer et répéter
+                  gratuitement, avec les questions, la salle et l’écran. Le
+                  MODE RÉEL correspond à l’utilisation réelle.{" "}
+                  {NEW_USER_FREE_LIVE_LINE} En Live animé, la régie pilote le
+                  direct. En Libre-service, les participants répondent de façon
+                  autonome. La page de l’événement reste optionnelle.
                 </p>
               </section>
 
@@ -1562,7 +1617,7 @@ export default function AdminPage() {
           min-height: 100vh;
           width: 100%;
           max-width: 100%;
-          overflow-x: hidden;
+          overflow-x: visible;
           box-sizing: border-box;
           background:
             radial-gradient(1200px 480px at 8% -10%, rgba(124, 58, 237, 0.10), transparent 60%),
@@ -2200,7 +2255,10 @@ export default function AdminPage() {
             gap: 1rem;
           }
           .admin-side-sticky {
-            position: static;
+            position: sticky;
+            top: 5rem;
+            max-height: calc(100vh - 6rem);
+            overflow: auto;
           }
           .admin-create-cta.desktop { display: inline-flex; justify-content: center; align-items: center; }
           .admin-create-cta.mobile { display: none; }
@@ -2224,6 +2282,8 @@ export default function AdminPage() {
           .admin-side-sticky {
             position: sticky;
             top: 5rem;
+            max-height: calc(100vh - 6rem);
+            overflow: auto;
           }
         }
         @media (min-width: 1440px) {
