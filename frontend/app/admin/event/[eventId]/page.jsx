@@ -146,6 +146,7 @@ import {
   getRegieToolGlossary,
 } from "@/lib/regieLiveFlowSteps";
 import { RegieLiveFlowStepper } from "@/components/admin/RegieLiveFlowStepper";
+import { RegieModeSelector } from "@/components/admin/RegieModeSelector";
 import { RegieTopBar } from "@/components/admin/RegieTopBar";
 import {
   getProjectionAdvancedScreensLabel,
@@ -9402,14 +9403,26 @@ export default function RegieEventPage() {
               </>
             ) : null}
 
+            <div
+              data-testid="regie-center-mode-and-bar"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: desktop ? "0.7rem" : "0.65rem",
+                minWidth: 0,
+                width: "100%",
+              }}
+            >
+            <RegieModeSelector
+              consultationMode={eventData?.consultationMode}
+              disabled={busy || eventLocked || eventFinished}
+              onSelect={(mode) => {
+                void setConsultationModeUi(mode);
+              }}
+            />
             <RegieTopBar
               title={eventData.title}
               desktop={desktop}
-              consultationMode={eventData?.consultationMode}
-              modeDisabled={busy || eventLocked || eventFinished}
-              onSelectMode={(mode) => {
-                void setConsultationModeUi(mode);
-              }}
               modeStatus={
                 eventFinished || eventLocked
                   ? {
@@ -9703,6 +9716,7 @@ export default function RegieEventPage() {
                 </>
               }
             />
+            </div>
 
             {isSelfServiceRegie ? (
               <SelfServiceRegieWorkspace

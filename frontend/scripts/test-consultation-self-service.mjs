@@ -85,13 +85,20 @@ test("composants / pages branchés", () => {
     "utf8",
   );
   assert.match(regieSrc, /RegieTopBar/);
+  assert.match(regieSrc, /RegieModeSelector/);
   assert.match(regieSrc, /SelfServiceRegieWorkspace/);
   assert.doesNotMatch(regieSrc, /ConsultationModePanel/);
   const topBar = readFileSync(
     join(root, "components/admin/RegieTopBar.jsx"),
     "utf8",
   );
-  assert.match(topBar, /RegieModeSelector/);
+  assert.doesNotMatch(topBar, /RegieModeSelector/);
+  const selector = readFileSync(
+    join(root, "components/admin/RegieModeSelector.jsx"),
+    "utf8",
+  );
+  assert.match(selector, /setConsultationModeUi|onSelect/);
+  assert.match(regieSrc, /setConsultationModeUi/);
 });
 
 if (failed > 0) {

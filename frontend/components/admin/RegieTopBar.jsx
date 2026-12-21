@@ -1,17 +1,13 @@
 "use client";
 
-import { RegieModeSelector } from "@/components/admin/RegieModeSelector";
-
 /**
  * Bandeau supérieur commun régie — structure Grid stable (Live + Libre-service).
  * Pas de chrono / antenne / télécommande ici : réservés au pilotage Live.
+ * Le sélecteur de mode est un bloc indépendant, au-dessus de ce bandeau.
  *
  * @param {{
  *   title?: string | null;
  *   desktop?: boolean;
- *   consultationMode?: string | null;
- *   modeDisabled?: boolean;
- *   onSelectMode?: (mode: "live" | "self_service") => void;
  *   modeStatus?: { label: string; color: string; bg: string; border: string } | null;
  *   statusPills?: Array<{ label: string; color: string; bg: string; border: string }>;
  *   actions?: import("react").ReactNode;
@@ -21,9 +17,6 @@ import { RegieModeSelector } from "@/components/admin/RegieModeSelector";
 export function RegieTopBar({
   title = "",
   desktop = true,
-  consultationMode = null,
-  modeDisabled = false,
-  onSelectMode,
   modeStatus = null,
   statusPills = [],
   actions = null,
@@ -54,10 +47,10 @@ export function RegieTopBar({
           style={{
             display: "grid",
             gridTemplateColumns: desktop
-              ? "minmax(0, 1.1fr) minmax(16rem, 1.2fr) minmax(0, 1fr)"
+              ? "minmax(0, 1fr) minmax(0, 1.15fr)"
               : "1fr",
             gap: "0.65rem 0.85rem",
-            alignItems: "end",
+            alignItems: "center",
           }}
         >
           <div style={{ display: "grid", gap: "0.18rem", minWidth: 0 }}>
@@ -87,13 +80,6 @@ export function RegieTopBar({
               {title || "Événement"}
             </h2>
           </div>
-
-          <RegieModeSelector
-            consultationMode={consultationMode}
-            disabled={modeDisabled}
-            onSelect={onSelectMode}
-            compact={!desktop}
-          />
 
           <div
             data-testid="regie-top-bar-actions"
