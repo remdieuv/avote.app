@@ -18,6 +18,7 @@ import {
   parseJournalSortOrder,
 } from "@/lib/miniSiteJournalFilters";
 import { ResultBarsChart } from "@/components/minisite/MiniSiteResultsCharts";
+import { JournalCardTypeHeader } from "@/components/minisite/JournalPublicationTypeBadge";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import { ExchangesDiscussion } from "@/components/minisite/exchanges/ExchangesDiscussion";
@@ -502,18 +503,7 @@ function JournalItemCard({
             />
           ) : null}
           <div style={{ minWidth: 0 }}>
-            <p
-              style={{
-                margin: 0,
-                fontSize: "0.68rem",
-                fontWeight: 800,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: "#94a3b8",
-              }}
-            >
-              Actualité{dateLabel ? ` · ${dateLabel}` : ""}
-            </p>
+            <JournalCardTypeHeader type="news" dateLabel={dateLabel} />
             <h3
               style={{
                 margin: "0.35rem 0 0",
@@ -680,18 +670,7 @@ function JournalItemCard({
             />
           ) : null}
           <div style={{ minWidth: 0 }}>
-            <p
-              style={{
-                margin: 0,
-                fontSize: "0.68rem",
-                fontWeight: 800,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: accent,
-              }}
-            >
-              Article{dateLabel ? ` · ${dateLabel}` : ""}
-            </p>
+            <JournalCardTypeHeader type="article" dateLabel={dateLabel} />
             <h3
               style={{
                 margin: "0.35rem 0 0",
@@ -782,19 +761,7 @@ function JournalItemCard({
           padding: compact ? "0.85rem 1rem" : "0.95rem 1.1rem",
         }}
       >
-        <p
-          style={{
-            margin: 0,
-            fontSize: "0.68rem",
-            fontWeight: 800,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            color: accent,
-          }}
-        >
-          {item.auto.label || "Nouvelle question"}
-          {at ? ` · ${at}` : ""}
-        </p>
+        <JournalCardTypeHeader type="auto_question" dateLabel={at} />
         <p
           style={{
             margin: "0.4rem 0 0",
@@ -835,19 +802,7 @@ function JournalItemCard({
           padding: compact ? "0.85rem 1rem" : "0.95rem 1.1rem 1.1rem",
         }}
       >
-        <p
-          style={{
-            margin: 0,
-            fontSize: "0.68rem",
-            fontWeight: 800,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            color: accent,
-          }}
-        >
-          {item.auto.label || "Résultat publié"}
-          {at ? ` · ${at}` : ""}
-        </p>
+        <JournalCardTypeHeader type="auto_result" dateLabel={at} />
         <h3
           style={{
             margin: "0.4rem 0 0",
@@ -1003,18 +958,7 @@ function JournalMomentCard({
           />
         ) : null}
         <div style={{ minWidth: 0 }}>
-          <p
-            style={{
-              margin: 0,
-              fontSize: "0.68rem",
-              fontWeight: 800,
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
-              color: accent,
-            }}
-          >
-            Moment{dateLabel ? ` · ${dateLabel}` : ""}
-          </p>
+          <JournalCardTypeHeader type="photo" dateLabel={dateLabel} />
           {captionText ? (
             <p
               style={{

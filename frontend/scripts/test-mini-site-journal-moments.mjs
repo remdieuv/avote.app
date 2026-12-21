@@ -57,8 +57,9 @@ test("image résolue via resolveApiAssetUrlNullable, carte ignorée sans image",
 });
 
 test("libellé « Moment » + date", () => {
-  assert.match(photoBranch, /Moment\{dateLabel \? ` · \$\{dateLabel\}` : ""\}/);
+  assert.match(photoBranch, /JournalCardTypeHeader type="photo"/);
   assert.match(photoBranch, /formatJournalDate\(photo\.createdAt\)/);
+  assert.match(journal, /JournalCardTypeHeader/);
 });
 
 test("légende facultative, extrait en compact", () => {
@@ -77,7 +78,7 @@ test("version complète responsive + version compacte 72px", () => {
 test("cohérence graphique avec les cartes existantes", () => {
   assert.match(photoBranch, /borderRadius: "16px"/);
   assert.match(photoBranch, /boxShadow: "0 8px 24px rgba\(15,23,42,0\.05\)"/);
-  assert.match(photoBranch, /textTransform: "uppercase"/);
+  assert.match(photoBranch, /JournalCardTypeHeader/);
   assert.match(photoBranch, /alt=\{caption \|\| "Moment de l’événement"\}/);
 });
 
