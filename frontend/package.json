@@ -13,6 +13,7 @@
     "test:consultation-self-service": "node scripts/test-consultation-self-service.mjs",
     "test:regie-ux-modes": "node scripts/test-regie-ux-modes-separation.mjs",
     "test:regie-mode-selector": "node scripts/test-regie-mode-selector-v1f4.mjs",
+    "test:regie-mode-toast": "node scripts/test-regie-mode-toast-v1f41.mjs",
     "test:regie-ss-corrections": "node scripts/test-regie-ss-corrections.mjs",
     "test:normalize-live": "node scripts/test-normalize-live-payload.mjs",
     "test:backend-proxy": "node scripts/test-backend-proxy-upstream.mjs",

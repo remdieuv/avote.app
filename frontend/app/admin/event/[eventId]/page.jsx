@@ -4827,6 +4827,7 @@ export default function RegieEventPage() {
   /** LOT-3 QA — sélection playlist (consultation) ; jamais liée aux sockets / antenne. */
   const [selectedPollId, setSelectedPollId] = useState(/** @type {string | null} */ (null));
   const [toastNotif, setToastNotif] = useState(/** @type {string | null} */ (null));
+  const modeToastTimerRef = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
   const [newLeadCount, setNewLeadCount] = useState(0);
   const [exchangesAdminAvailable, setExchangesAdminAvailable] = useState(false);
   const [contestEligibleCount, setContestEligibleCount] = useState(0);
@@ -4909,6 +4910,15 @@ export default function RegieEventPage() {
   /** Rooms poll actuellement jointes (socket stable — pas de reconnect). */
   const joinedPollRoomsRef = useRef(/** @type {string[]} */ ([]));
   const liveRefetchTimerRef = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
+
+  useEffect(() => {
+    return () => {
+      if (modeToastTimerRef.current) {
+        window.clearTimeout(modeToastTimerRef.current);
+        modeToastTimerRef.current = null;
+      }
+    };
+  }, []);
   const fetchEventRef = useRef(
     /** @type {(opts?: { silent?: boolean; liveScope?: boolean }) => Promise<void>} */ (
       async () => {}
@@ -7772,11 +7782,18 @@ export default function RegieEventPage() {
           throw new Error(body.error || `Erreur ${res.status}`);
         }
         await fetchEvent({ silent: true });
-        setToastNotif(
+        const modeToast =
           nextMode === "self_service"
             ? "Mode Libre-service activé"
-            : "Mode Live animé activé",
-        );
+            : "Mode Live animé activé";
+        if (modeToastTimerRef.current) {
+          window.clearTimeout(modeToastTimerRef.current);
+        }
+        setToastNotif(modeToast);
+        modeToastTimerRef.current = window.setTimeout(() => {
+          setToastNotif((current) => (current === modeToast ? null : current));
+          modeToastTimerRef.current = null;
+        }, 3000);
       } catch (e) {
         setError(e?.message || "Changement de mode impossible.");
       } finally {
