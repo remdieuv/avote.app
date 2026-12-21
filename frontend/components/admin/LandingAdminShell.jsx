@@ -20,6 +20,34 @@ import {
   landingAdminShellInnerStyle,
 } from "@/lib/landingAdminTheme";
 
+function LandingQuestionsNavIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect
+        x="2.2"
+        y="2.2"
+        width="11.6"
+        height="11.6"
+        rx="2"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M5 5.4h6M5 8h6M5 10.6h4"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 /**
  * Shell admin mini-site Lot 2 — pleine largeur, sidebar maquette, en-tête compact.
  * @param {{
@@ -191,7 +219,7 @@ export function LandingAdminShell({
                             }
                           >
                             <span className="landing-admin-nav-icon" aria-hidden>
-                              {s.icon}
+                              {s.id === "questions" ? <LandingQuestionsNavIcon /> : s.icon}
                             </span>
                             <span className="landing-admin-nav-label">{s.label}</span>
                           </button>
@@ -209,7 +237,7 @@ export function LandingAdminShell({
               <div className="landing-admin-section-intro">
                 <div className="landing-admin-section-intro-text">
                   <div className="landing-admin-section-icon" aria-hidden>
-                    {meta.icon}
+                    {meta.id === "questions" ? <LandingQuestionsNavIcon /> : meta.icon}
                   </div>
                   <div>
                     <h2>{meta.label}</h2>
@@ -431,6 +459,11 @@ export function LandingAdminShell({
           font-size: 0.95rem;
           line-height: 1;
           opacity: 0.9;
+        }
+        .landing-admin-nav-icon svg {
+          display: block;
+          margin: 0 auto;
+          color: ${LANDING_ADMIN_PURPLE};
         }
         .landing-admin-main { min-width: 0; }
         .landing-admin-section-intro {

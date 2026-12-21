@@ -39,6 +39,10 @@ export function RegieEditQuestionModal({
   onContestWinnerCountChange,
   onFormChange,
   saveLabel = "Enregistrer",
+  notice = null,
+  saveBlocked = false,
+  noticeActionLabel = null,
+  onNoticeAction,
 }) {
   const baselineRef = useRef(/** @type {ReturnType<typeof snapshotQuestionEditorDraft> | null} */ (null));
   const [confirmClose, setConfirmClose] = useState(false);
@@ -89,7 +93,7 @@ export function RegieEditQuestionModal({
             <button
               type="button"
               className="qe-btn qe-btn-primary"
-              disabled={busy}
+              disabled={busy || saveBlocked}
               onClick={() => void onSave()}
             >
               {busy ? "Enregistrement…" : saveLabel}
@@ -141,6 +145,21 @@ export function RegieEditQuestionModal({
               <p className="qe-warn" role="status">
                 {guard.softWarning}
               </p>
+            ) : null}
+            {notice ? (
+              <p className="qe-warn" role="status" data-testid="landing-question-edit-notice">
+                {notice}
+              </p>
+            ) : null}
+            {notice && noticeActionLabel ? (
+              <button
+                type="button"
+                className="qe-btn qe-btn-secondary"
+                data-testid="landing-question-edit-notice-ack"
+                onClick={() => onNoticeAction?.()}
+              >
+                {noticeActionLabel}
+              </button>
             ) : null}
             {error ? (
               <p className="qe-error" role="alert">

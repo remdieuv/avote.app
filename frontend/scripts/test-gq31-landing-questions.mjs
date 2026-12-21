@@ -306,7 +306,7 @@ await test("source — page, shell, accès, mini-site désactivé, pas de mutati
   assert.match(workspace, /Aucune question pour cet événement/);
   assert.match(workspace, /loadError/);
   assert.doesNotMatch(workspace, /Visibles|Masquées|landingResultHidden/);
-  assert.doesNotMatch(workspace, /Ajouter et lancer|Réorganiser/);
+  assert.doesNotMatch(workspace, /Ajouter et lancer/);
   assert.doesNotMatch(workspace, /\/open|\/close|show-results|display-question/);
 
   assert.match(card, /event-card-questions/);
