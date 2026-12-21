@@ -1363,23 +1363,21 @@ const discoverPageCss = `
   .av-discover-participation-wrap {
     margin: 0 0 0.7rem;
     min-width: 0;
+    max-width: 100%;
   }
   .av-discover-participation {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 0.4rem;
     min-width: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
+    max-width: 100%;
+    overflow: visible;
   }
-  .av-discover-participation::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+  @media (max-width: 799px) {
+    .av-discover-participation {
+      gap: 0.28rem;
+    }
   }
   @media (min-width: 800px) {
     .av-discover-participation {
@@ -1402,6 +1400,14 @@ const discoverPageCss = `
     font-size: 0.8rem;
     cursor: pointer;
     white-space: nowrap;
+    max-width: 100%;
+  }
+  @media (max-width: 799px) {
+    .av-discover-participation-btn {
+      padding: 0.36rem 0.5rem;
+      font-size: 0.78rem;
+      gap: 0.24rem;
+    }
   }
   .av-discover-participation-icon {
     display: inline-flex;

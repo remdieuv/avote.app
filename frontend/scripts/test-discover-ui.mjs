@@ -179,6 +179,60 @@ test("page discover + bandeau Lot A", () => {
   assert.match(header, /MARKETING_CONTENT_MAX/);
 });
 
+test("V1F.3.1 — participation mobile : 4 libellés, wrap, pas de scroll H", () => {
+  const client = readFileSync(
+    join(root, "components/discover/DiscoverPageClient.jsx"),
+    "utf8",
+  );
+  assert.deepEqual(
+    DISCOVER_PARTICIPATION_TABS.map((t) => t.label),
+    ["Tous", "Sondages", "Quiz", "Concours"],
+  );
+  assert.match(client, /DiscoverParticipationIcon/);
+  assert.match(
+    client,
+    /\.av-discover-participation\s*\{[\s\S]*?flex-wrap:\s*wrap/,
+  );
+  assert.match(
+    client,
+    /\.av-discover-participation\s*\{[\s\S]*?overflow:\s*visible/,
+  );
+  assert.doesNotMatch(
+    client,
+    /\.av-discover-participation\s*\{[\s\S]*?overflow-x:\s*auto/,
+  );
+  assert.match(
+    client,
+    /@media \(max-width: 799px\)\s*\{[\s\S]*?\.av-discover-participation\s*\{[\s\S]*?gap:\s*0\.28rem/,
+  );
+  assert.match(
+    client,
+    /@media \(max-width: 799px\)\s*\{[\s\S]*?\.av-discover-participation-btn\s*\{[\s\S]*?padding:\s*0\.36rem 0\.5rem/,
+  );
+  assert.match(
+    client,
+    /\.av-discover-participation-btn\s*\{[\s\S]*?white-space:\s*nowrap/,
+  );
+  assert.doesNotMatch(
+    client,
+    /\.av-discover-participation-btn\s*\{[\s\S]*?text-overflow:\s*ellipsis/,
+  );
+  // Rendu ordinateur inchangé : paddings bureau + wrap desktop.
+  assert.match(
+    client,
+    /\.av-discover-participation-btn\s*\{[\s\S]*?padding:\s*0\.38rem 0\.72rem/,
+  );
+  assert.match(
+    client,
+    /@media \(min-width: 800px\)\s*\{[\s\S]*?\.av-discover-participation\s*\{[\s\S]*?flex-wrap:\s*wrap/,
+  );
+  // Thèmes : scroll H mobile conservé.
+  assert.match(
+    client,
+    /\.av-discover-themes\s*\{[\s\S]*?flex-wrap:\s*nowrap[\s\S]*?overflow-x:\s*auto/,
+  );
+});
+
 test("Lot A bis — barre 50/25/25, thèmes wrap desktop, scrollbar mobile masquée", () => {
   const client = readFileSync(
     join(root, "components/discover/DiscoverPageClient.jsx"),
