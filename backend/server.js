@@ -2866,6 +2866,18 @@ app.post("/auth/register", authAttemptLimiter, async (req, res) => {
     await recordSecurityActivity(user.id, ACTIVITY_TYPES.LOGIN, {
       via: "register",
     });
+    // V1G.2 — envoi automatique de l’e-mail de vérification (échec non bloquant).
+    try {
+      const verifyResult = await requestEmailVerification(user.id);
+      if (!verifyResult.ok && verifyResult.status !== 429) {
+        console.warn(
+          "register:auto-verify-email",
+          verifyResult.error || verifyResult.code || "unknown",
+        );
+      }
+    } catch (verifyErr) {
+      console.error("register:auto-verify-email", verifyErr);
+    }
     return res.status(201).json({
       user: {
         id: user.id,

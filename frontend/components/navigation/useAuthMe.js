@@ -19,6 +19,7 @@ import { AdminUserContext } from "@/components/admin/AdminUserContext";
  *   eventCredits?: number | null;
  *   activationsAvailable?: Record<string, number> | null;
  *   preferredSpace?: "PARTICIPANT" | "ORGANIZER" | string | null;
+ *   emailVerified?: boolean;
  * }} AuthUser
  */
 
@@ -99,6 +100,10 @@ function parseAuthUser(data) {
       String(u.preferredSpace || "").toUpperCase() === "PARTICIPANT"
         ? "PARTICIPANT"
         : "ORGANIZER",
+    emailVerified:
+      u.emailVerified === true ||
+      Boolean(u.emailVerifiedAt) ||
+      false,
   };
 }
 

@@ -106,8 +106,8 @@ test("Régie desktop — bouton bandeau + modal accès", () => {
   assert.match(pageSrc, /desktop \? \([\s\S]*?regie-telecommande-qr-btn/);
 });
 
-test("Auth existante réutilisée (AdminAuthShell → login?next=)", () => {
-  assert.match(authSrc, /\/login\?next=/);
+test("Auth existante réutilisée (AdminAuthShell → login protégé)", () => {
+  assert.match(authSrc, /buildProtectedRouteLoginHref/);
   assert.match(authSrc, /auth\/me/);
   // QR cible la route déjà protégée
   assert.equal(

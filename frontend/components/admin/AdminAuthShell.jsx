@@ -7,6 +7,7 @@ import {
   clearAuthSession,
   seedAuthSession,
 } from "@/components/navigation/useAuthMe";
+import { buildProtectedRouteLoginHref } from "@/lib/createEventAuth";
 import { AdminAccountBar } from "./AdminAccountBar";
 import { AdminUserContext } from "./AdminUserContext";
 
@@ -30,6 +31,7 @@ export function AdminAuthShell({ children }) {
      *   eventCredits?: number | null;
      *   activationsAvailable?: Record<string, number> | { FUN: number; EVENT: number } | null;
      *   preferredSpace?: string | null;
+     *   emailVerified?: boolean;
      * } | null} */ (null),
   );
 
@@ -46,7 +48,7 @@ export function AdminAuthShell({ children }) {
         if (cancelled) return;
         if (!res.ok) {
           clearAuthSession();
-          router.replace(`/login?next=${encodeURIComponent(path)}`);
+          router.replace(buildProtectedRouteLoginHref(path));
           return;
         }
         const data = await res.json().catch(() => ({}));
@@ -89,6 +91,7 @@ export function AdminAuthShell({ children }) {
               String(u.preferredSpace || "").toUpperCase() === "PARTICIPANT"
                 ? "PARTICIPANT"
                 : "ORGANIZER",
+            emailVerified: u.emailVerified === true,
           };
           setUser(nextUser);
           seedAuthSession(nextUser);
@@ -96,11 +99,11 @@ export function AdminAuthShell({ children }) {
           return;
         }
         clearAuthSession();
-        router.replace(`/login?next=${encodeURIComponent(path)}`);
+        router.replace(buildProtectedRouteLoginHref(path));
       } catch {
         if (!cancelled) {
           clearAuthSession();
-          router.replace(`/login?next=${encodeURIComponent(path)}`);
+          router.replace(buildProtectedRouteLoginHref(path));
         }
       }
     })();
