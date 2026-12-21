@@ -78,10 +78,7 @@ export function IconAccountSecurity({ size = 18 }) {
 export function IconAccountFavorites({ size = 18 }) {
   return (
     <Svg size={size}>
-      <path
-        d="M12 4.4 13.9 9l4.9.4-3.7 3.2 1.1 4.8L12 15.3 7.8 17.4l1.1-4.8L5.2 9.4 10.1 9 12 4.4Z"
-        {...stroke}
-      />
+      <path d="M12 19.2 5.8 13.4a4.1 4.1 0 0 1 5.8-5.8L12 8l.4-.4a4.1 4.1 0 0 1 5.8 5.8L12 19.2Z" {...stroke} />
     </Svg>
   );
 }
@@ -116,7 +113,10 @@ export function IconAccountContributions({ size = 18 }) {
 export function IconAccountFollowing({ size = 18 }) {
   return (
     <Svg size={size}>
-      <path d="M12 19.2 5.8 13.4a4.1 4.1 0 0 1 5.8-5.8L12 8l.4-.4a4.1 4.1 0 0 1 5.8 5.8L12 19.2Z" {...stroke} />
+      <path
+        d="M12 4.4 13.9 9l4.9.4-3.7 3.2 1.1 4.8L12 15.3 7.8 17.4l1.1-4.8L5.2 9.4 10.1 9 12 4.4Z"
+        {...stroke}
+      />
     </Svg>
   );
 }

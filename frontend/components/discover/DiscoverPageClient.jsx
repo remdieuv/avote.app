@@ -35,6 +35,27 @@ import { marketingContentShellStyle } from "@/lib/marketingLayout";
 
 const PAGE_SIZE = 12;
 const THEMES_MOBILE_MQ = "(max-width: 799px)";
+const SEARCH_PLACEHOLDER_DESKTOP = "Rechercher un événement, un lieu, un mot-clé…";
+const SEARCH_PLACEHOLDER_MOBILE = "Rechercher un événement…";
+
+/**
+ * Conserve un favori modifié localement si le rechargement SSR→client
+ * est arrivé après un clic (course réseau).
+ * @param {Array<Record<string, any>>} fetched
+ * @param {Array<Record<string, any>>} previous
+ */
+function mergeDiscoverFavoriteFlags(fetched, previous) {
+  const prevById = new Map(
+    (Array.isArray(previous) ? previous : []).map((row) => [
+      row.id,
+      Boolean(row?.isFavorite || row?.favorited),
+    ]),
+  );
+  return (Array.isArray(fetched) ? fetched : []).map((row) => {
+    if (!prevById.has(row.id)) return row;
+    return { ...row, isFavorite: prevById.get(row.id) };
+  });
+}
 
 /**
  * Lot A socle + Lot B parcours/filtres (URL, reset, favoris, thèmes chevrons, retour).
@@ -104,6 +125,10 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
   const allOffsetsRef = useRef(allOffsets);
   allOffsetsRef.current = allOffsets;
   const skipSsrFetchRef = useRef(canUseSsr);
+  const favoriteMutationGenRef = useRef(0);
+  const [searchPlaceholder, setSearchPlaceholder] = useState(
+    SEARCH_PLACEHOLDER_DESKTOP,
+  );
   const [isAuthed, setIsAuthed] = useState(false);
   const [favoriteBusyId, setFavoriteBusyId] = useState(
     /** @type {string|null} */ (null),
@@ -156,6 +181,19 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const mq = window.matchMedia(THEMES_MOBILE_MQ);
+    const apply = () => {
+      setSearchPlaceholder(
+        mq.matches ? SEARCH_PLACEHOLDER_MOBILE : SEARCH_PLACEHOLDER_DESKTOP,
+      );
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
   }, []);
 
   useEffect(() => {
@@ -300,9 +338,10 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
   );
 
   const fetchPage = useCallback(
-    async ({ offset = 0, append = false } = {}) => {
+    async ({ offset = 0, append = false, silent = false } = {}) => {
+      const mutationGenAtStart = favoriteMutationGenRef.current;
       if (append) setLoadingMore(true);
-      else {
+      else if (!silent) {
         setLoading(true);
         setError(null);
       }
@@ -314,10 +353,21 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
               fetchCategoryPage("upcoming", 0),
               fetchCategoryPage("finished", 0),
             ]);
-            setLiveNow(liveRes.events);
-            setEvents(
-              sortDiscoverEventsForAll([...upRes.events, ...finRes.events]),
-            );
+            const preferLocalFavorites =
+              silent && favoriteMutationGenRef.current !== mutationGenAtStart;
+            const nextGrid = sortDiscoverEventsForAll([
+              ...upRes.events,
+              ...finRes.events,
+            ]);
+            if (preferLocalFavorites) {
+              setLiveNow((prev) =>
+                mergeDiscoverFavoriteFlags(liveRes.events, prev),
+              );
+              setEvents((prev) => mergeDiscoverFavoriteFlags(nextGrid, prev));
+            } else {
+              setLiveNow(liveRes.events);
+              setEvents(nextGrid);
+            }
             setAllOffsets({
               upcoming: upRes.nextOffset,
               finished: finRes.nextOffset,
@@ -363,22 +413,32 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
         } else {
           setLiveNow([]);
           const page = await fetchCategoryPage(category, offset);
-          setEvents((prev) =>
-            append ? [...prev, ...page.events] : page.events,
-          );
+          const preferLocalFavorites =
+            silent &&
+            !append &&
+            favoriteMutationGenRef.current !== mutationGenAtStart;
+          setEvents((prev) => {
+            if (append) return [...prev, ...page.events];
+            if (preferLocalFavorites) {
+              return mergeDiscoverFavoriteFlags(page.events, prev);
+            }
+            return page.events;
+          });
           setHasMore(page.hasMore);
           setNextOffset(page.nextOffset);
         }
       } catch (e) {
-        if (!append) {
+        if (!append && !silent) {
           setEvents([]);
           setLiveNow([]);
           setHasMore(false);
           setNextOffset(null);
         }
-        setError(e?.message || "Impossible de charger les événements.");
+        if (!silent) {
+          setError(e?.message || "Impossible de charger les événements.");
+        }
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
         setLoadingMore(false);
       }
     },
@@ -388,6 +448,9 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
   useEffect(() => {
     if (skipSsrFetchRef.current) {
       skipSsrFetchRef.current = false;
+      // Hub SSR anonyme (sans cookie) : recharger /discover/events avec la session
+      // pour rétablir isFavorite après F5, sans masquer la liste déjà affichée.
+      void fetchPage({ offset: 0, append: false, silent: true });
       return;
     }
     void fetchPage({ offset: 0, append: false });
@@ -464,6 +527,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
         return;
       }
       const currently = Boolean(event?.isFavorite || event?.favorited);
+      favoriteMutationGenRef.current += 1;
       setFavoriteBusyId(eventId);
       setEvents((prev) => patchFavoriteInList(prev, eventId, !currently));
       setLiveNow((prev) => patchFavoriteInList(prev, eventId, !currently));
@@ -606,7 +670,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Rechercher un événement, un lieu, un mot-clé…"
+                placeholder={searchPlaceholder}
                 aria-label="Rechercher un événement, un lieu, un mot-clé"
               />
             </label>
@@ -780,7 +844,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
                 <DiscoverEventCard
                   key={`live-${ev.id}`}
                   event={ev}
-                  isFavorite={Boolean(ev.isFavorite)}
+                  isFavorite={Boolean(ev.isFavorite || ev.favorited)}
                   favoriteBusy={favoriteBusyId === ev.id}
                   onToggleFavorite={toggleFavorite}
                   onNavigateToMiniSite={persistReturnHrefNow}
@@ -812,7 +876,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
               <DiscoverEventCard
                 key={ev.id}
                 event={ev}
-                isFavorite={Boolean(ev.isFavorite)}
+                isFavorite={Boolean(ev.isFavorite || ev.favorited)}
                 favoriteBusy={favoriteBusyId === ev.id}
                 onToggleFavorite={toggleFavorite}
                 onNavigateToMiniSite={persistReturnHrefNow}

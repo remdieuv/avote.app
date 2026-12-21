@@ -147,7 +147,11 @@ export function HeaderAuthCta({
   }
 
   return (
-    <div ref={wrapRef} className={`${className}-wrap`} style={{ position: "relative" }}>
+    <div
+      ref={wrapRef}
+      className={`${className}-wrap`}
+      style={{ position: "relative", flexShrink: 0 }}
+    >
       <button
         type="button"
         className={`${className} ${className}--${variant} ${className}--account`}
@@ -318,9 +322,11 @@ function AuthCtaStyles({ className }) {
         outline-offset: 1px;
       }
       .${className}-label {
-        max-width: 6.5rem;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .${className}--account {
+        flex-shrink: 0;
       }
       .${className}-menu {
         position: absolute;
@@ -457,9 +463,6 @@ function AuthCtaStyles({ className }) {
           font-size: 0.78rem;
           padding: 0.35rem 0.5rem;
           gap: 0.3rem;
-        }
-        .${className}-label {
-          max-width: 4.8rem;
         }
         .${className}-menu {
           width: min(17rem, calc(100vw - 0.75rem));

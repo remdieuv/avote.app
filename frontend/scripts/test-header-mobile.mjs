@@ -46,6 +46,14 @@ test("SiteHeader : mobileMore = navItems, pas de quick isolé", () => {
   assert.match(src, /mobileMoreItems=\{navItems\}/);
 });
 
+test("HeaderAuthCta : libellé Mon compte entier sur mobile", () => {
+  const src = read("components/navigation/HeaderAuthCta.jsx");
+  assert.match(src, /Mon compte/);
+  assert.doesNotMatch(src, /max-width:\s*4\.8rem/);
+  assert.doesNotMatch(src, /max-width:\s*6\.5rem/);
+  assert.match(src, /flexShrink:\s*0/);
+});
+
 test("Landing / Event / Admin via SiteHeader", () => {
   assert.match(read("components/landing/LandingHeader.jsx"), /SiteHeader/);
   assert.match(read("components/event/EventLandingNav.jsx"), /SiteHeader/);

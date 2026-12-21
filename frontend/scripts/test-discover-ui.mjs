@@ -174,6 +174,9 @@ test("Lot A bis — barre 50/25/25, thèmes wrap desktop, scrollbar mobile masqu
     client,
     /Rechercher un événement, un lieu, un mot-clé…/,
   );
+  assert.match(client, /Rechercher un événement…/);
+  assert.match(client, /SEARCH_PLACEHOLDER_MOBILE/);
+  assert.match(client, /placeholder=\{searchPlaceholder\}/);
   assert.match(client, /text-overflow:\s*clip/);
   assert.match(client, /\.av-discover-themes\s*\{[\s\S]*?scrollbar-width:\s*none/);
   assert.match(client, /\.av-discover-themes::-webkit-scrollbar/);

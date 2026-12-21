@@ -33,6 +33,9 @@ test("HeaderAuthCta : libellés et cibles", () => {
   assert.match(src, /Se connecter/);
   assert.match(src, /Mon compte/);
   assert.match(src, /Se déconnecter/);
+  assert.doesNotMatch(src, /max-width:\s*4\.8rem/);
+  assert.doesNotMatch(src, /max-width:\s*6\.5rem/);
+  assert.match(src, /\$\{className\}-label[\s\S]*white-space:\s*nowrap/);
   assert.match(src, /accountHeaderMenuItemsForSpace/);
   assert.match(src, /ACCOUNT_NAV_ICON_MAP/);
   assert.match(src, /\/login\?next=/);

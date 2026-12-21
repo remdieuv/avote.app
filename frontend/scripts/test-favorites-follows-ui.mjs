@@ -23,6 +23,27 @@ function test(name, fn) {
   }
 }
 
+test("icônes : cœur Mes favoris, étoile Organisateurs suivis", () => {
+  const icons = readFileSync(
+    join(root, "components/account/AccountNavIcons.jsx"),
+    "utf8",
+  );
+  const favStart = icons.indexOf("export function IconAccountFavorites");
+  const favEnd = icons.indexOf("export function IconAccountParticipations");
+  const followStart = icons.indexOf("export function IconAccountFollowing");
+  const followEnd = icons.indexOf("export function IconAccountTemplates");
+  assert.ok(favStart >= 0 && favEnd > favStart);
+  assert.ok(followStart >= 0 && followEnd > followStart);
+  const favFn = icons.slice(favStart, favEnd);
+  const followFn = icons.slice(followStart, followEnd);
+  assert.match(favFn, /M12 19\.2 5\.8 13\.4/);
+  assert.doesNotMatch(favFn, /M12 4\.4 13\.9 9/);
+  assert.match(followFn, /M12 4\.4 13\.9 9/);
+  assert.doesNotMatch(followFn, /M12 19\.2 5\.8 13\.4/);
+  assert.match(icons, /favorites:\s*IconAccountFavorites/);
+  assert.match(icons, /following:\s*IconAccountFollowing/);
+});
+
 test("DiscoverEventCard : bouton cœur favori", () => {
   const src = readFileSync(
     join(root, "components/discover/DiscoverEventCard.jsx"),
@@ -46,6 +67,21 @@ test("DiscoverPageClient : login au moment de l’ajout uniquement", () => {
   assert.match(src, /encodeURIComponent\(loginNext\)/);
   assert.doesNotMatch(src, /LOGIN_NEXT = "\/discover"/);
   assert.doesNotMatch(src, /router\.push\("\/login"\);\s*\n\s*return;\s*\n\s*\}/);
+});
+
+test("DiscoverPageClient : après SSR, recharger les favoris avec la session", () => {
+  const src = readFileSync(
+    join(root, "components/discover/DiscoverPageClient.jsx"),
+    "utf8",
+  );
+  assert.match(src, /skipSsrFetchRef/);
+  assert.match(src, /silent:\s*true/);
+  assert.match(src, /adminFetch/);
+  assert.match(src, /\/discover\/events\?/);
+  assert.match(src, /isFavorite=\{Boolean\(ev\.isFavorite \|\| ev\.favorited\)\}/);
+  const seo = readFileSync(join(root, "lib/discoverSeoFetch.js"), "utf8");
+  assert.doesNotMatch(seo, /credentials/);
+  assert.match(seo, /serverBackendOrigin/);
 });
 
 test("page organisateur : Suivre / Ne plus suivre", () => {
