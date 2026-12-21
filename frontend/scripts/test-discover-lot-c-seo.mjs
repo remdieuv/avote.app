@@ -105,6 +105,10 @@ test("filtres Discover → hasActiveDiscoverFilters", () => {
   assert.equal(hasActiveDiscoverFilters({ category: "live" }), true);
   assert.equal(hasActiveDiscoverFilters({ category: "all", q: "x" }), true);
   assert.equal(
+    hasActiveDiscoverFilters({ category: "all", participation: "quiz" }),
+    true,
+  );
+  assert.equal(
     hasActiveDiscoverFilters({ category: "all", favorites: true }),
     true,
   );

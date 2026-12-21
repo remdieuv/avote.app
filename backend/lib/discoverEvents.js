@@ -22,6 +22,29 @@ const DISCOVER_LIMIT_DEFAULT = 20;
 const DISCOVER_LIMIT_MAX = 50;
 
 /**
+ * Types de participation Discover (V1F.3).
+ * Correspondance automatique aux PollType existants — pas de config organisateur.
+ * Consultations n’est pas listé : aucun type technique fiable.
+ */
+const DISCOVER_PARTICIPATION = Object.freeze({
+  ALL: "all",
+  POLLS: "polls",
+  QUIZ: "quiz",
+  CONTEST: "contest",
+});
+
+/** Types historiques / actuels classés « Sondages » (hors Quiz, Concours, formulaires contact). */
+const DISCOVER_POLL_SURVEY_TYPES = Object.freeze([
+  "SINGLE_CHOICE",
+  "MULTIPLE_CHOICE",
+  "YES_NO",
+  "RATING",
+  "RANKING",
+  "OPEN_TEXT",
+  "WORD_CLOUD",
+]);
+
+/**
  * Éligible à l’annuaire : PUBLIC + thème + startsAt + profil orga public.
  * @param {{
  *   visibility?: unknown;
@@ -159,6 +182,73 @@ function parseDiscoverFavoritesFlag(raw) {
 }
 
 /**
+ * @param {unknown} raw
+ * @returns {"all"|"polls"|"quiz"|"contest"|null|undefined}
+ *   undefined = absent / Tous ; null = invalide
+ */
+function parseDiscoverParticipation(raw) {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  if (typeof raw !== "string") return null;
+  const v = raw.trim().toLowerCase();
+  if (v === DISCOVER_PARTICIPATION.ALL || v === "tous") return undefined;
+  if (
+    v === DISCOVER_PARTICIPATION.POLLS ||
+    v === DISCOVER_PARTICIPATION.QUIZ ||
+    v === DISCOVER_PARTICIPATION.CONTEST
+  ) {
+    return v;
+  }
+  if (v === "sondages" || v === "sondage" || v === "poll") {
+    return DISCOVER_PARTICIPATION.POLLS;
+  }
+  if (v === "concours" || v === "contest_entry") {
+    return DISCOVER_PARTICIPATION.CONTEST;
+  }
+  return null;
+}
+
+/**
+ * Clause Prisma : au moins une question jouable (hors ARCHIVED) du type demandé.
+ * N’utilise ni le titre ni la description de l’événement.
+ * @param {"polls"|"quiz"|"contest"|null|undefined} participation
+ * @returns {Record<string, unknown> | null}
+ */
+function discoverParticipationPollsWhere(participation) {
+  if (participation === DISCOVER_PARTICIPATION.QUIZ) {
+    return {
+      polls: {
+        some: {
+          status: { not: "ARCHIVED" },
+          type: "QUIZ",
+        },
+      },
+    };
+  }
+  if (participation === DISCOVER_PARTICIPATION.CONTEST) {
+    return {
+      polls: {
+        some: {
+          status: { not: "ARCHIVED" },
+          type: "CONTEST_ENTRY",
+        },
+      },
+    };
+  }
+  if (participation === DISCOVER_PARTICIPATION.POLLS) {
+    return {
+      polls: {
+        some: {
+          status: { not: "ARCHIVED" },
+          leadEnabled: false,
+          type: { in: [...DISCOVER_POLL_SURVEY_TYPES] },
+        },
+      },
+    };
+  }
+  return null;
+}
+
+/**
  * Construit le filtre Prisma + post-filtre catégorie pour Discover.
  * Les privés ne sont jamais inclus (visibility PUBLIC obligatoire).
  * Favoris : intersection optionnelle via `favoriteUserId` (Lot B parcours).
@@ -170,6 +260,7 @@ function parseDiscoverFavoritesFlag(raw) {
  *   theme?: unknown;
  *   favorites?: unknown;
  *   favoriteUserId?: unknown;
+ *   participation?: unknown;
  *   now?: Date;
  * }} query
  * @returns {{
@@ -181,6 +272,7 @@ function parseDiscoverFavoritesFlag(raw) {
  *   city: string | null;
  *   themeRef: string | null;
  *   favorites: boolean;
+ *   participation: "polls"|"quiz"|"contest"|null;
  *   now: Date;
  * } | {
  *   ok: false;
@@ -226,6 +318,16 @@ function buildDiscoverEventsQuery(query) {
 
   const q =
     typeof query?.q === "string" ? query.q.trim().slice(0, 120) : "";
+  const participationParsed = parseDiscoverParticipation(query?.participation);
+  if (participationParsed === null) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        "participation invalide (polls|quiz|contest, ou alias FR). Consultations non pris en charge.",
+      code: "INVALID_PARTICIPATION",
+    };
+  }
   const favorites = parseDiscoverFavoritesFlag(query?.favorites);
   const favoriteUserId =
     typeof query?.favoriteUserId === "string"
@@ -340,6 +442,23 @@ function buildDiscoverEventsQuery(query) {
     }
   }
 
+  // V1F.3 — type de participation : filtre Prisma avant skip/take (pas post-page).
+  const participationWhere = discoverParticipationPollsWhere(
+    participationParsed,
+  );
+  if (participationWhere) {
+    if (prismaWhere.AND) {
+      prismaWhere.AND = [
+        ...(Array.isArray(prismaWhere.AND)
+          ? prismaWhere.AND
+          : [prismaWhere.AND]),
+        participationWhere,
+      ];
+    } else {
+      prismaWhere.AND = [participationWhere];
+    }
+  }
+
   return {
     ok: true,
     category: categoryParsed ?? null,
@@ -349,6 +468,7 @@ function buildDiscoverEventsQuery(query) {
     city: cityNorm ?? null,
     themeRef: themeRef ?? null,
     favorites,
+    participation: participationParsed ?? null,
     now,
   };
 }
@@ -508,6 +628,8 @@ function mapDiscoverEventCard(event, absolutize) {
 
 module.exports = {
   DISCOVER_CATEGORIES,
+  DISCOVER_PARTICIPATION,
+  DISCOVER_POLL_SURVEY_TYPES,
   DISCOVER_LIMIT_DEFAULT,
   DISCOVER_LIMIT_MAX,
   isDiscoverEligible,
@@ -516,6 +638,8 @@ module.exports = {
   resolveDiscoverCategory,
   parseDiscoverCategory,
   parseDiscoverFavoritesFlag,
+  parseDiscoverParticipation,
+  discoverParticipationPollsWhere,
   parseDiscoverLimit,
   parseDiscoverOffset,
   buildDiscoverEventsQuery,
