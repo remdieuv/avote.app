@@ -309,6 +309,7 @@ test("DiscoverPageClient accepte ssrHub", () => {
   const client = read("components/discover/DiscoverPageClient.jsx");
   assert.match(client, /ssrHub/);
   assert.match(client, /skipSsrFetchRef/);
+  assert.match(client, /silent:\s*true/);
 });
 
 test("serverBackendOrigin préfère BACKEND_URL", () => {
