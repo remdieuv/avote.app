@@ -81,7 +81,7 @@ test("régie : bandeau commun + workspace SS + live masqué", () => {
   assert.doesNotMatch(regieSrc, /Console live/);
   // Plus de panneau mode dupliqué dans la colonne latérale
   assert.doesNotMatch(regieSrc, /ConsultationModePanel/);
-  // Sélecteur de mode : une seule instance via RegieTopBar
+  // Sélecteur de mode : une seule instance, hors bandeau, dans la zone centrale
   assert.equal(
     (regieSrc.match(/<RegieTopBar/g) || []).length,
     1,
@@ -89,12 +89,16 @@ test("régie : bandeau commun + workspace SS + live masqué", () => {
   );
   assert.equal(
     (regieSrc.match(/<RegieModeSelector/g) || []).length,
-    0,
-    "sélecteur hors page (dans RegieTopBar)",
+    1,
+    "un seul sélecteur de mode dans la régie",
   );
+  const modeIdx = regieSrc.indexOf("<RegieModeSelector");
+  const topIdx = regieSrc.indexOf("<RegieTopBar");
+  assert.ok(modeIdx > 0 && topIdx > modeIdx, "sélecteur au-dessus du bandeau");
+  assert.match(regieSrc, /regie-center-mode-and-bar/);
 });
 
-test("bandeau : libellé Régie stable + statut mode", () => {
+test("bandeau : libellé Régie stable + statut mode, sans sélecteur", () => {
   const top = readFileSync(
     join(root, "components/admin/RegieTopBar.jsx"),
     "utf8",
@@ -103,12 +107,12 @@ test("bandeau : libellé Régie stable + statut mode", () => {
   assert.match(top, /aria-label="Régie"/);
   assert.match(top, /^\s+Régie\s*$/m);
   assert.match(top, /gridTemplateColumns/);
-  assert.match(top, /RegieModeSelector/);
   assert.match(top, /modeStatus/);
+  assert.doesNotMatch(top, /RegieModeSelector/);
   assert.equal(
     (top.match(/<RegieModeSelector/g) || []).length,
-    1,
-    "un seul sélecteur dans le bandeau",
+    0,
+    "sélecteur hors du bandeau bleu",
   );
 });
 
@@ -121,6 +125,7 @@ test("sélecteur : explication du mode actif", () => {
   assert.match(src, /Libre-service/);
   assert.match(src, /regie-mode-explanation/);
   assert.match(src, /sans régisseur connecté/);
+  assert.match(src, /Le régisseur pilote les questions et les votes en direct/);
 });
 
 test("workspace SS : consultation + questions + salle", () => {
