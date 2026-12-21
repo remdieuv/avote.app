@@ -850,16 +850,11 @@ export function LandingQuestionsWorkspace({
                 <LandingQuestionCard
                   poll={poll}
                   event={event}
-                  reorder={
+                  reorderHandle={
                     reorder.enabled ? (
-                      <LandingQuestionReorderControls
+                      <LandingQuestionDragHandle
                         canDrag={reorder.canMove}
-                        canMove={reorder.canMove}
-                        canUp={reorder.canMove && up.allowed}
-                        canDown={reorder.canMove && down.allowed}
                         position={playlistIndex + 1}
-                        onUp={() => moveByDirection(String(poll.id), "up")}
-                        onDown={() => moveByDirection(String(poll.id), "down")}
                         onDragStart={(event) => {
                           if (!reorder.canMove) return;
                           dragReferenceRef.current = orderIds.slice();
@@ -877,6 +872,17 @@ export function LandingQuestionsWorkspace({
                           setDragFrom(null);
                           setDragOver(null);
                         }}
+                      />
+                    ) : null
+                  }
+                  reorderMoves={
+                    reorder.enabled ? (
+                      <LandingQuestionMoveButtons
+                        canMove={reorder.canMove}
+                        canUp={reorder.canMove && up.allowed}
+                        canDown={reorder.canMove && down.allowed}
+                        onUp={() => moveByDirection(String(poll.id), "up")}
+                        onDown={() => moveByDirection(String(poll.id), "down")}
                       />
                     ) : null
                   }
@@ -1097,6 +1103,82 @@ export function LandingQuestionsWorkspace({
   );
 }
 
+function LandingQuestionIcon({ children }) {
+  return (
+    <svg
+      className="landing-question-icon"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {children}
+    </svg>
+  );
+}
+
+function ArrowUpIcon() {
+  return (
+    <LandingQuestionIcon>
+      <path d="M12 19V5" />
+      <path d="M6 11l6-6 6 6" />
+    </LandingQuestionIcon>
+  );
+}
+
+function ArrowDownIcon() {
+  return (
+    <LandingQuestionIcon>
+      <path d="M12 5v14" />
+      <path d="M6 13l6 6 6-6" />
+    </LandingQuestionIcon>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <LandingQuestionIcon>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+    </LandingQuestionIcon>
+  );
+}
+
+function DuplicateIcon() {
+  return (
+    <LandingQuestionIcon>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M4 16V6a2 2 0 0 1 2-2h10" />
+    </LandingQuestionIcon>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <LandingQuestionIcon>
+      <path d="M4 7h16" />
+      <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+      <path d="M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </LandingQuestionIcon>
+  );
+}
+
+function LockIcon() {
+  return (
+    <LandingQuestionIcon>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </LandingQuestionIcon>
+  );
+}
+
 function LandingQuestionActions({
   locked,
   busy,
@@ -1107,43 +1189,56 @@ function LandingQuestionActions({
   onDelete,
 }) {
   const deleteBlocked = deleteState?.canDelete === false;
+  const deleteUnavailable = busy || deleteBlocked;
   return (
-    <div>
+    <div className="landing-question-actions-block">
       <div className="landing-question-actions" data-testid="landing-question-actions">
-        <button type="button" disabled={busy} onClick={onEdit}>
-          {locked ? "Consulter" : "Modifier"}
+        <button
+          type="button"
+          className="landing-question-action"
+          disabled={busy}
+          aria-label={locked ? "Consulter la question" : "Modifier la question"}
+          title={locked ? "Consulter la question" : "Modifier la question"}
+          onClick={onEdit}
+        >
+          <PencilIcon />
+          <span>{locked ? "Consulter" : "Modifier"}</span>
         </button>
         <button
           type="button"
+          className="landing-question-action"
           disabled={busy || !canDuplicate}
+          aria-label="Dupliquer la question"
+          title="Dupliquer la question"
           onClick={onDuplicate}
         >
-          Dupliquer
+          <DuplicateIcon />
+          <span>Dupliquer</span>
         </button>
         <button
           type="button"
           className={
-            busy || deleteBlocked
+            deleteUnavailable
               ? "landing-question-delete"
               : "landing-question-delete landing-question-delete--active"
           }
-          disabled={busy || deleteBlocked}
+          disabled={deleteUnavailable}
+          aria-label="Supprimer la question"
+          title="Supprimer la question"
           onClick={onDelete}
         >
-          Supprimer
+          <TrashIcon />
         </button>
       </div>
       {deleteBlocked && deleteState?.deleteBlockedReason ? (
         <p
+          className="landing-question-delete-reason"
           data-testid="landing-question-delete-reason"
-          style={{
-            margin: "0.45rem 0 0",
-            color: "#92400e",
-            fontSize: "0.8rem",
-            fontWeight: 650,
-          }}
         >
-          {deleteState.deleteBlockedReason}
+          <span className="landing-question-delete-lock" aria-hidden>
+            <LockIcon />
+          </span>
+          <span>{deleteState.deleteBlockedReason}</span>
         </p>
       ) : null}
     </div>
@@ -1155,14 +1250,16 @@ function LandingQuestionActions({
  *   poll: Record<string, unknown> & { landingPosition?: number };
  *   event?: Record<string, unknown> | null;
  *   actions?: import("react").ReactNode;
- *   reorder?: import("react").ReactNode;
+ *   reorderHandle?: import("react").ReactNode;
+ *   reorderMoves?: import("react").ReactNode;
  * }} props
  */
 export function LandingQuestionCard({
   poll,
   event = null,
   actions = null,
-  reorder = null,
+  reorderHandle = null,
+  reorderMoves = null,
 }) {
   const typeKey = resolveLandingQuestionTypeKey(poll);
   const typeLabel = getLandingQuestionTypeLabel(poll);
@@ -1180,26 +1277,18 @@ export function LandingQuestionCard({
 
   return (
     <article
+      className="landing-question-card"
       data-testid="landing-question-card"
       data-poll-id={String(poll.id || "")}
       data-position={position == null ? "" : String(position)}
       style={{
         ...landingAdminCardStyle,
         padding: "0.9rem 1rem",
-        display: "grid",
-        gap: "0.55rem",
         minWidth: 0,
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: "0.45rem 0.65rem",
-          minWidth: 0,
-        }}
-      >
+      <div className="landing-question-card-head">
+        {reorderHandle}
         {position != null ? (
           <span
             data-testid="landing-question-position"
@@ -1225,6 +1314,8 @@ export function LandingQuestionCard({
             display: "inline-flex",
             alignItems: "center",
             gap: "0.35rem",
+            minWidth: 0,
+            flex: "1 1 auto",
             color: LANDING_ADMIN_PURPLE,
             fontSize: "0.78rem",
             fontWeight: 750,
@@ -1247,21 +1338,16 @@ export function LandingQuestionCard({
           </span>
           {typeLabel}
         </span>
-        <span
-          data-testid="landing-question-state"
-          style={{
-            marginLeft: "auto",
-            display: "inline-flex",
-            flexWrap: "wrap",
-            gap: "0.3rem",
-            justifyContent: "flex-end",
-          }}
-        >
-          <StateChip label={state.primaryLabel} emphasis />
-          {state.badges.map((badge) => (
-            <StateChip key={badge} label={badge} />
-          ))}
-        </span>
+        {reorderMoves ? (
+          <div className="landing-question-card-moves">{reorderMoves}</div>
+        ) : null}
+      </div>
+
+      <div className="landing-question-card-states" data-testid="landing-question-state">
+        <StateChip label={state.primaryLabel} emphasis />
+        {state.badges.map((badge) => (
+          <StateChip key={badge} label={badge} />
+        ))}
       </div>
 
       {title ? (
@@ -1328,27 +1414,35 @@ export function LandingQuestionCard({
         ) : null}
       </div>
 
-      {reorder || actions ? (
-        <div className="landing-question-card-footer">
-          {reorder}
-          {actions ? <div>{actions}</div> : null}
-        </div>
-      ) : null}
+      {actions}
     </article>
   );
 }
 
-function LandingQuestionReorderControls({
+function LandingQuestionDragHandle({
   canDrag,
-  canMove,
-  canUp,
-  canDown,
   position,
-  onUp,
-  onDown,
   onDragStart,
   onDragEnd,
 }) {
+  return (
+    <button
+      type="button"
+      className="landing-question-drag-handle"
+      draggable={canDrag}
+      disabled={!canDrag}
+      aria-label={`Déplacer la question ${position}`}
+      title={`Déplacer la question ${position}`}
+      data-testid="landing-question-drag-handle"
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+    >
+      <span aria-hidden>⋮⋮</span>
+    </button>
+  );
+}
+
+function LandingQuestionMoveButtons({ canMove, canUp, canDown, onUp, onDown }) {
   return (
     <div
       className="landing-question-reorder"
@@ -1356,34 +1450,25 @@ function LandingQuestionReorderControls({
     >
       <button
         type="button"
-        className="landing-question-drag-handle"
-        draggable={canDrag}
-        disabled={!canDrag}
-        aria-label={`Déplacer la question ${position}`}
-        title={`Déplacer la question ${position}`}
-        data-testid="landing-question-drag-handle"
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
-      >
-        <span aria-hidden>⋮⋮</span>
-      </button>
-      <button
-        type="button"
+        className="landing-question-move"
         disabled={!canMove || !canUp}
-        aria-label={`Monter la question ${position}`}
+        aria-label="Monter la question"
+        title="Monter la question"
         data-testid="landing-question-move-up"
         onClick={onUp}
       >
-        Monter
+        <ArrowUpIcon />
       </button>
       <button
         type="button"
+        className="landing-question-move"
         disabled={!canMove || !canDown}
-        aria-label={`Descendre la question ${position}`}
+        aria-label="Descendre la question"
+        title="Descendre la question"
         data-testid="landing-question-move-down"
         onClick={onDown}
       >
-        Descendre
+        <ArrowDownIcon />
       </button>
     </div>
   );
