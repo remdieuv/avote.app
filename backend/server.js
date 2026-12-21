@@ -429,6 +429,8 @@ const {
   lockPollForAntenna,
   resolveNextAntennaPoll,
 } = require("./lib/liveAntennaLock");
+const { lockPollRowForMutation } = require("./lib/pollVoteCoordination");
+const { submitVote: submitVoteRecord } = require("./lib/submitVote");
 const {
   evaluateSkipPollGuards,
   resolveSkipPollPlaylist,
@@ -466,12 +468,7 @@ const { buildExcelWorkbook } = require("./lib/eventAnalyticsExportExcel");
 const {
   buildPdfReport,
 } = require("./lib/eventAnalyticsExportPdf");
-const {
-  lockParticipantSession,
-  claimParticipantSlot,
-  releaseParticipantSlot,
-  syncParticipantsUsedFromVotes,
-} = require("./lib/participantCapacity");
+const { syncParticipantsUsedFromVotes } = require("./lib/participantCapacity");
 const {
   createPollUpdatedCoalescer,
 } = require("./lib/pollUpdatedCoalesce");
@@ -1600,211 +1597,7 @@ async function loadPublicPollByIdForEventSlug(slug, pollId) {
 }
 
 async function submitVote(input) {
-  return prisma.$transaction(async (tx) => {
-    const poll = await tx.poll.findUnique({
-      where: { id: input.pollId },
-      include: {
-        options: true,
-        event: {
-          select: {
-            id: true,
-            isLocked: true,
-            participantsLimit: true,
-            participantsUsed: true,
-            voteState: true,
-            consultationMode: true,
-            selfServiceOpen: true,
-            selfServiceSelectedPollIds: true,
-          },
-        },
-      },
-    });
-
-    if (!poll) {
-      return { ok: false, message: "Sondage introuvable." };
-    }
-
-    const eventId = String(poll.eventId || "").trim();
-    if (!eventId) {
-      return { ok: false, message: "Événement introuvable." };
-    }
-
-    const event = poll.event;
-    if (!event) {
-      return { ok: false, message: "Événement introuvable." };
-    }
-    if (Boolean(event.isLocked)) {
-      return {
-        ok: false,
-        locked: true,
-        message: "Cet événement est terminé et ne peut plus accepter de votes.",
-      };
-    }
-
-    const consultationMode = normalizeConsultationMode(event.consultationMode);
-    if (consultationMode === CONSULTATION_MODE.SELF_SERVICE) {
-      const ss = canAcceptSelfServiceVote({
-        mode: event.consultationMode,
-        selfServiceOpen: event.selfServiceOpen,
-        isLocked: event.isLocked,
-        pollStatus: poll.status,
-        pollType: poll.type,
-        pollId: poll.id,
-        selectedPollIds: event.selfServiceSelectedPollIds,
-      });
-      if (!ss.ok) {
-        return {
-          ok: false,
-          consultationClosed: ss.code === "CONSULTATION_CLOSED",
-          message: ss.message,
-        };
-      }
-    } else {
-      if (String(event.voteState).toUpperCase() !== "OPEN") {
-        return {
-          ok: false,
-          message: "Le vote n'est pas ouvert pour cet événement.",
-        };
-      }
-
-      if (poll.status !== "ACTIVE") {
-        return { ok: false, message: "Ce sondage n'est pas ouvert au vote." };
-      }
-    }
-
-    const allowed = new Set(poll.options.map((option) => option.id));
-    const cleaned = [...new Set(input.optionIds)].filter((id) => allowed.has(id));
-
-    if (cleaned.length === 0) {
-      return {
-        ok: false,
-        message: "Aucune réponse valide sélectionnée.",
-      };
-    }
-
-    if (poll.type !== "MULTIPLE_CHOICE" && cleaned.length > 1) {
-      return {
-        ok: false,
-        message: "Une seule réponse est autorisée pour ce sondage.",
-      };
-    }
-
-    // Sérialise uniquement cette session (pas tout l’événement).
-    await lockParticipantSession(tx, eventId, input.voterSessionId);
-
-    const existingVotes = await tx.vote.findMany({
-      where: {
-        pollId: input.pollId,
-        voterSessionId: input.voterSessionId,
-      },
-      select: { id: true, optionId: true },
-    });
-    const hasExistingVote = existingVotes.length > 0;
-    /**
-     * Lead / Concours : permettre de remplacer un NON (ou autre) par OUI tant que
-     * le vote est OPEN — une seule réponse active par session, pas de doublon.
-     */
-    const canReplaceLeadContestVote =
-      hasExistingVote &&
-      poll.type !== "MULTIPLE_CHOICE" &&
-      (Boolean(poll.leadEnabled) || String(poll.type || "").toUpperCase() === "CONTEST_ENTRY");
-
-    if (hasExistingVote && !canReplaceLeadContestVote) {
-      return {
-        ok: false,
-        alreadyVoted: true,
-        message: "Vous avez déjà voté pour ce sondage.",
-      };
-    }
-
-    const sameAsExisting =
-      hasExistingVote &&
-      existingVotes.length === cleaned.length &&
-      cleaned.every((id) => existingVotes.some((v) => v.optionId === id));
-    if (sameAsExisting) {
-      return { ok: true, unchanged: true };
-    }
-
-    const participantExistsOnEvent = await tx.vote.findFirst({
-      where: {
-        voterSessionId: input.voterSessionId,
-        poll: { eventId },
-      },
-      select: { id: true },
-    });
-
-    let claimedSlot = false;
-    if (!participantExistsOnEvent) {
-      const claim = await claimParticipantSlot(tx, eventId);
-      if (!claim.ok) {
-        // Saturation ≠ clôture : ne pas poser isLocked (réservé à Terminer).
-        return {
-          ok: false,
-          limitReached: true,
-          message: "Limite de participants atteinte",
-        };
-      }
-      claimedSlot = true;
-    }
-
-    try {
-      if (canReplaceLeadContestVote) {
-        await tx.vote.deleteMany({
-          where: {
-            pollId: input.pollId,
-            voterSessionId: input.voterSessionId,
-          },
-        });
-      }
-      await tx.vote.createMany({
-        data: cleaned.map((optionId) => ({
-          pollId: input.pollId,
-          optionId,
-          voterSessionId: input.voterSessionId,
-        })),
-      });
-      // OUI → NON (ou hors déclencheur) : retirer le lead pour garder l’éligibilité cohérente.
-      if (
-        Boolean(poll.leadEnabled) &&
-        typeof poll.leadTriggerOptionId === "string" &&
-        poll.leadTriggerOptionId &&
-        !cleaned.includes(poll.leadTriggerOptionId)
-      ) {
-        await tx.leadCapture.deleteMany({
-          where: {
-            pollId: input.pollId,
-            voterSessionId: input.voterSessionId,
-          },
-        });
-      }
-    } catch (err) {
-      if (err?.code === "P2002") {
-        // Unique DB : la session a un vote — resync compteur si on avait claimé.
-        if (claimedSlot) {
-          try {
-            await syncParticipantsUsedFromVotes(tx, eventId);
-          } catch (syncErr) {
-            console.error("syncParticipantsUsedFromVotes", syncErr);
-          }
-        }
-        return {
-          ok: false,
-          alreadyVoted: true,
-          message: "Vous avez déjà voté pour ce sondage.",
-        };
-      }
-      if (claimedSlot) {
-        try {
-          await releaseParticipantSlot(tx, eventId);
-        } catch (releaseErr) {
-          console.error("releaseParticipantSlot", releaseErr);
-        }
-      }
-      throw err;
-    }
-
-    return { ok: true, replaced: canReplaceLeadContestVote };
-  });
+  return submitVoteRecord(prisma, input);
 }
 
 /** @param {import("socket.io").Server} io */
@@ -6838,6 +6631,10 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
               create: sp.options.map((o) => ({
                 label: o.label,
                 order: o.order,
+                isCorrect:
+                  String(sp.type || "").toUpperCase() === "QUIZ"
+                    ? Boolean(o.isCorrect)
+                    : false,
               })),
             },
           },
@@ -16132,12 +15929,15 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
           32,
           Array.isArray(poll.options) ? poll.options.length : 0,
         ),
+        wantsTypeChange,
+        pollData: data,
       });
       if (!applied.ok) {
         return res.status(applied.status).json({ error: applied.error });
       }
       optionsUpdated = true;
       if (isQuiz) quizCorrectUpdated = true;
+      for (const key of Object.keys(data)) delete data[key];
     } else if (isQuiz && wantsQuizCorrectChange) {
       const quizCorrectOrder = normalizeQuizCorrectOrder(
         body.quizCorrectOrder,
@@ -16209,10 +16009,65 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     }
 
     if (Object.keys(data).length > 0) {
-      await prisma.poll.update({
-        where: { id: pollId },
-        data,
-      });
+      if (wantsTypeChange) {
+        /** @type {{ ok: boolean; status: number; error: string | null }} */
+        let typeWrite = { ok: true, status: 200, error: null };
+        await prisma.$transaction(async (tx) => {
+          const locked = await lockPollRowForMutation(tx, pollId);
+          if (!locked) {
+            typeWrite = {
+              ok: false,
+              status: 404,
+              error: "Sondage introuvable.",
+            };
+            return;
+          }
+          const freshTypeWrite = await tx.poll.findUnique({
+            where: { id: pollId },
+            select: {
+              quizRevealed: true,
+              event: { select: { isLocked: true, isLiveConsumed: true } },
+              _count: { select: { votes: true, leads: true } },
+            },
+          });
+          if (!freshTypeWrite) {
+            typeWrite = {
+              ok: false,
+              status: 404,
+              error: "Sondage introuvable.",
+            };
+            return;
+          }
+          const freshTypeWriteGuard = evaluatePollPatchGuards({
+            isLocked: freshTypeWrite.event?.isLocked,
+            isLiveConsumed: freshTypeWrite.event?.isLiveConsumed,
+            voteCount: freshTypeWrite._count?.votes ?? 0,
+            leadsCount: freshTypeWrite._count?.leads ?? 0,
+            quizRevealed: freshTypeWrite.quizRevealed,
+            wantsTypeChange: true,
+          });
+          if (!freshTypeWriteGuard.ok) {
+            typeWrite = {
+              ok: false,
+              status: freshTypeWriteGuard.status,
+              error: freshTypeWriteGuard.error,
+            };
+            return;
+          }
+          await tx.poll.update({
+            where: { id: pollId },
+            data,
+          });
+        });
+        if (!typeWrite.ok) {
+          return res.status(typeWrite.status).json({ error: typeWrite.error });
+        }
+      } else {
+        await prisma.poll.update({
+          where: { id: pollId },
+          data,
+        });
+      }
     }
     const full = await loadPollFull(pollId);
     if (!full) {

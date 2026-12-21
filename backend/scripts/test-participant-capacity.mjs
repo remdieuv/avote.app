@@ -91,11 +91,12 @@ await test("lock / claim / release SQL attendus", async () => {
 });
 
 await test("submitVote : plus de FOR UPDATE Event/Poll ; claim atomique", () => {
-  const src = readFileSync(join(here, "../server.js"), "utf8");
+  const serverSrc = readFileSync(join(here, "../server.js"), "utf8");
+  assert.match(serverSrc, /submitVoteRecord\(prisma, input\)/);
+  const src = readFileSync(join(here, "../lib/submitVote.js"), "utf8");
   const fnStart = src.indexOf("async function submitVote");
-  const fnEnd = src.indexOf("async function emitPollUpdated");
-  assert.ok(fnStart > 0 && fnEnd > fnStart);
-  const body = src.slice(fnStart, fnEnd);
+  assert.ok(fnStart > 0);
+  const body = src.slice(fnStart);
   assert.doesNotMatch(body, /FOR UPDATE/);
   assert.match(body, /lockParticipantSession/);
   assert.match(body, /claimParticipantSlot/);

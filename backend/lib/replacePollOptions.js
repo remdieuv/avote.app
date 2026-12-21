@@ -1,5 +1,6 @@
 /**
- * Remplace les options d’un sondage (uniquement si 0 vote — appelé après guards).
+ * Remplace les options d’un sondage.
+ * L’appelant doit détenir le verrou Poll et avoir recompté les votes dans la même transaction.
  * Utilise create (pas createMany) + relecture pour garantir la persistance.
  */
 
