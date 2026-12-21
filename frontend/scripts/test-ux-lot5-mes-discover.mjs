@@ -63,6 +63,7 @@ test("Discover URL : parse / build / href", () => {
     q: "soirée",
     city: "Lyon",
     theme: "sport",
+    participation: "all",
     favorites: false,
   });
   const built = buildDiscoverSearchParams(parsed);

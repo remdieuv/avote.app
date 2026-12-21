@@ -22,6 +22,8 @@ import {
   DISCOVER_ACCENT,
   DISCOVER_CATEGORY_TABS,
   DISCOVER_CREATE_HREF,
+  DISCOVER_PARTICIPATION_TABS,
+  normalizeDiscoverParticipation,
   normalizeDiscoverTab,
   sortDiscoverEventsForAll,
 } from "@/lib/discoverUi";
@@ -80,7 +82,10 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
   const initial = parseDiscoverSearchParams(searchParams);
   const filtersOnLoad = hasActiveDiscoverFilters(initial);
   const canUseSsr =
-    Boolean(ssrHub) && !filtersOnLoad && initial.category === "all";
+    Boolean(ssrHub) &&
+    !filtersOnLoad &&
+    initial.category === "all" &&
+    initial.participation === "all";
   const [category, setCategory] = useState(
     /** @type {"all"|"upcoming"|"live"|"finished"} */ (initial.category),
   );
@@ -89,6 +94,9 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
   const [city, setCity] = useState(initial.city);
   const [cityDebounced, setCityDebounced] = useState(initial.city);
   const [theme, setTheme] = useState(initial.theme);
+  const [participation, setParticipation] = useState(
+    /** @type {"all"|"polls"|"quiz"|"contest"} */ (initial.participation),
+  );
   const [favoritesOnly, setFavoritesOnly] = useState(initial.favorites);
   const [themes, setThemes] = useState(
     /** @type {Array<{id:string,slug:string,label:string}>} */ ([]),
@@ -144,6 +152,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
         q: initial.q,
         city: initial.city,
         theme: initial.theme,
+        participation: initial.participation,
         favorites: initial.favorites,
       }),
     ),
@@ -154,6 +163,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
       q: qDebounced,
       city: cityDebounced,
       theme,
+      participation,
       favorites: favoritesOnly,
     }),
   );
@@ -163,6 +173,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
     q: qDebounced,
     city: cityDebounced,
     theme,
+    participation,
     favorites: favoritesOnly,
   });
 
@@ -222,13 +233,14 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
         q: qDebounced,
         city: cityDebounced,
         theme,
+        participation,
         favorites: favoritesOnly,
       }),
     );
     if (href === lastWrittenHrefRef.current) return;
     lastWrittenHrefRef.current = href;
     router.replace(href, { scroll: false });
-  }, [category, qDebounced, cityDebounced, theme, favoritesOnly, router]);
+  }, [category, qDebounced, cityDebounced, theme, participation, favoritesOnly, router]);
 
   useEffect(() => {
     const next = parseDiscoverSearchParams(searchParams);
@@ -241,6 +253,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
     setCity(next.city);
     setCityDebounced(next.city);
     setTheme(next.theme);
+    setParticipation(next.participation);
     setFavoritesOnly(next.favorites);
   }, [searchParams]);
 
@@ -252,11 +265,12 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
         q: qDebounced,
         city: cityDebounced,
         theme,
+        participation,
         favorites: favoritesOnly,
       }),
     );
     rememberDiscoverReturnHref(href);
-  }, [category, qDebounced, cityDebounced, theme, favoritesOnly]);
+  }, [category, qDebounced, cityDebounced, theme, participation, favoritesOnly]);
 
   useEffect(() => {
     let cancelled = false;
@@ -287,10 +301,13 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
       if (qDebounced) params.set("q", qDebounced);
       if (cityDebounced) params.set("city", cityDebounced);
       if (theme) params.set("theme", theme);
+      if (participation && participation !== "all") {
+        params.set("participation", participation);
+      }
       if (favoritesOnly) params.set("favorites", "1");
       return params;
     },
-    [qDebounced, cityDebounced, theme, favoritesOnly],
+    [qDebounced, cityDebounced, theme, participation, favoritesOnly],
   );
 
   const fetchCategoryPage = useCallback(
@@ -308,6 +325,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
             q: qDebounced,
             city: cityDebounced,
             theme,
+            participation,
             favorites: true,
           }),
         );
@@ -331,6 +349,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
       category,
       cityDebounced,
       favoritesOnly,
+      participation,
       qDebounced,
       router,
       theme,
@@ -455,7 +474,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
     }
     void fetchPage({ offset: 0, append: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recharger sur filtres / onglet
-  }, [category, qDebounced, cityDebounced, theme, favoritesOnly]);
+  }, [category, qDebounced, cityDebounced, theme, participation, favoritesOnly]);
 
   const updateThemesScrollHints = useCallback(() => {
     const el = themesScrollRef.current;
@@ -574,6 +593,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
     setCity("");
     setCityDebounced("");
     setTheme("");
+    setParticipation("all");
     setFavoritesOnly(false);
   }, []);
 
@@ -585,6 +605,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
           q: qDebounced,
           city: cityDebounced,
           theme,
+          participation,
           favorites: true,
         }),
       );
@@ -597,6 +618,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
     cityDebounced,
     favoritesOnly,
     isAuthed,
+    participation,
     qDebounced,
     router,
     theme,
@@ -606,14 +628,21 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
   const gridEvents = events;
 
   const emptyHint = (() => {
-    if (favoritesOnly && (qDebounced || cityDebounced || theme || category !== "all")) {
-      return "Aucun favori ne correspond à ces filtres. Élargissez la recherche, changez de thème ou d’onglet, ou désactivez « Uniquement favoris ».";
+    if (
+      favoritesOnly &&
+      (qDebounced ||
+        cityDebounced ||
+        theme ||
+        participation !== "all" ||
+        category !== "all")
+    ) {
+      return "Aucun favori ne correspond à ces filtres. Élargissez la recherche, changez de thème, de type de participation ou d’onglet, ou désactivez « Uniquement favoris ».";
     }
     if (favoritesOnly) {
       return "Vous n’avez pas encore de favoris publics. Parcourez l’annuaire et touchez le cœur sur une carte pour en ajouter.";
     }
-    if (qDebounced || cityDebounced || theme) {
-      return "Aucun événement ne correspond à votre recherche. Essayez un autre thème, une autre ville, ou élargissez les mots-clés.";
+    if (qDebounced || cityDebounced || theme || participation !== "all") {
+      return "Aucun événement ne correspond à votre recherche. Essayez un autre thème, un autre type de participation, une autre ville, ou élargissez les mots-clés.";
     }
     if (category === "live") {
       return "Aucun événement en direct pour le moment. Revenez bientôt, ou explorez les événements à venir.";
@@ -629,7 +658,7 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
 
   const emptyTitle = favoritesOnly
     ? "Aucun favori ici"
-    : qDebounced || cityDebounced || theme
+    : qDebounced || cityDebounced || theme || participation !== "all"
       ? "Aucun résultat"
       : "Rien à afficher ici";
 
@@ -766,6 +795,42 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
                 ›
               </button>
             ) : null}
+          </div>
+        </div>
+
+        <div className="av-discover-participation-wrap">
+          <p className="av-discover-themes-label" id="discover-participation-label">
+            Type de participation
+          </p>
+          <div
+            className="av-discover-participation"
+            role="list"
+            aria-labelledby="discover-participation-label"
+          >
+            {DISCOVER_PARTICIPATION_TABS.map((tab) => {
+              const active = participation === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="listitem"
+                  className={
+                    active
+                      ? "av-discover-participation-btn is-active"
+                      : "av-discover-participation-btn"
+                  }
+                  aria-pressed={active}
+                  onClick={() =>
+                    setParticipation(normalizeDiscoverParticipation(tab.id))
+                  }
+                >
+                  <span className="av-discover-participation-icon" aria-hidden>
+                    <DiscoverParticipationIcon name={tab.icon} />
+                  </span>
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -914,6 +979,72 @@ function DiscoverPageClientInner({ ssrHub = null } = {}) {
 
       <style>{discoverPageCss}</style>
     </div>
+  );
+}
+
+const participationIconStroke = {
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.75,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+};
+
+/**
+ * Icônes du filtre Type de participation (trait AVOTE, noms Lucide proposés).
+ * @param {{ name?: string }} props
+ */
+function DiscoverParticipationIcon({ name }) {
+  if (name === "Chart") {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path d="M4.5 19.2h15" {...participationIconStroke} />
+        <path d="M8 16.4v-5.2" {...participationIconStroke} />
+        <path d="M12 16.4V6.8" {...participationIconStroke} />
+        <path d="M16 16.4v-3.6" {...participationIconStroke} />
+      </svg>
+    );
+  }
+  if (name === "CircleHelp") {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
+        <circle cx="12" cy="12" r="8.2" {...participationIconStroke} />
+        <path
+          d="M9.6 9.4a2.4 2.4 0 0 1 4.5.9c0 1.4-1.4 2-2.1 2.5"
+          {...participationIconStroke}
+        />
+        <circle cx="12" cy="16.2" r="0.85" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  if (name === "Trophy") {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path
+          d="M8 4.5h8v4.2a4 4 0 0 1-8 0V4.5Z"
+          {...participationIconStroke}
+        />
+        <path
+          d="M8 6.2H5.8A1.8 1.8 0 0 0 4 8v.4A3.2 3.2 0 0 0 7.2 11.6"
+          {...participationIconStroke}
+        />
+        <path
+          d="M16 6.2h2.2A1.8 1.8 0 0 1 20 8v.4a3.2 3.2 0 0 1-3.2 3.2"
+          {...participationIconStroke}
+        />
+        <path d="M12 12.8v2.4" {...participationIconStroke} />
+        <path d="M9.2 19.5h5.6" {...participationIconStroke} />
+        <path d="M10 15.2h4v2.2a2 2 0 0 1-4 0v-2.2Z" {...participationIconStroke} />
+      </svg>
+    );
+  }
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <rect x="4.2" y="4.2" width="6.4" height="6.4" rx="1.2" {...participationIconStroke} />
+      <rect x="13.4" y="4.2" width="6.4" height="6.4" rx="1.2" {...participationIconStroke} />
+      <rect x="4.2" y="13.4" width="6.4" height="6.4" rx="1.2" {...participationIconStroke} />
+      <rect x="13.4" y="13.4" width="6.4" height="6.4" rx="1.2" {...participationIconStroke} />
+    </svg>
   );
 }
 
@@ -1227,6 +1358,61 @@ const discoverPageCss = `
   .av-discover-theme.is-active {
     border-color: color-mix(in srgb, ${DISCOVER_ACCENT} 40%, #e2e8f0);
     background: color-mix(in srgb, ${DISCOVER_ACCENT} 12%, #fff);
+    color: ${DISCOVER_ACCENT};
+  }
+  .av-discover-participation-wrap {
+    margin: 0 0 0.7rem;
+    min-width: 0;
+  }
+  .av-discover-participation {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .av-discover-participation::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  @media (min-width: 800px) {
+    .av-discover-participation {
+      flex-wrap: wrap;
+      overflow-x: visible;
+      overflow-y: visible;
+    }
+  }
+  .av-discover-participation-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.38rem 0.72rem;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    color: #334155;
+    font-weight: 750;
+    font-size: 0.8rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .av-discover-participation-icon {
+    display: inline-flex;
+    color: #64748b;
+  }
+  .av-discover-participation-btn.is-active {
+    border-color: color-mix(in srgb, ${DISCOVER_ACCENT} 40%, #e2e8f0);
+    background: color-mix(in srgb, ${DISCOVER_ACCENT} 12%, #fff);
+    color: ${DISCOVER_ACCENT};
+  }
+  .av-discover-participation-btn.is-active .av-discover-participation-icon {
     color: ${DISCOVER_ACCENT};
   }
   .av-discover-toolbar {

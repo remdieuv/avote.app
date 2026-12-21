@@ -21,6 +21,10 @@ const {
   mapDiscoverEventCard,
   parseDiscoverFavoritesFlag,
   parseDiscoverLimit,
+  parseDiscoverParticipation,
+  discoverParticipationPollsWhere,
+  DISCOVER_PARTICIPATION,
+  DISCOVER_POLL_SURVEY_TYPES,
 } = require("../lib/discoverEvents.js");
 const {
   isDiscoverEligible: isDiscoverEligibleVis,
@@ -207,7 +211,10 @@ test("buildDiscoverEventsQuery refuse les privés via visibility PUBLIC", () => 
   assert.equal(q.prismaWhere.visibility, "PUBLIC");
   assert.deepEqual(q.prismaWhere.primaryThemeId, { not: null });
   assert.deepEqual(q.prismaWhere.organizerProfileId, { not: null });
-  assert.deepEqual(q.prismaWhere.organizerProfile, { isPublic: true });
+  assert.deepEqual(q.prismaWhere.organizerProfile, {
+    isPublic: true,
+    publicVisibilityRestrictedAt: null,
+  });
 });
 
 test("buildDiscoverEventsQuery category live force isLiveConsumed", () => {
@@ -354,6 +361,81 @@ test("parseDiscoverFavoritesFlag", () => {
   assert.equal(parseDiscoverFavoritesFlag("true"), true);
   assert.equal(parseDiscoverFavoritesFlag("0"), false);
   assert.equal(parseDiscoverFavoritesFlag(""), false);
+});
+
+test("V1F.3 parseDiscoverParticipation", () => {
+  assert.equal(parseDiscoverParticipation(undefined), undefined);
+  assert.equal(parseDiscoverParticipation(""), undefined);
+  assert.equal(parseDiscoverParticipation("all"), undefined);
+  assert.equal(parseDiscoverParticipation("quiz"), "quiz");
+  assert.equal(parseDiscoverParticipation("sondages"), "polls");
+  assert.equal(parseDiscoverParticipation("concours"), "contest");
+  assert.equal(parseDiscoverParticipation("consultations"), null);
+  assert.equal(parseDiscoverParticipation("foo"), null);
+});
+
+test("V1F.3 filtre Quiz / Concours / Sondages via polls, hors ARCHIVED", () => {
+  const quiz = discoverParticipationPollsWhere("quiz");
+  assert.deepEqual(quiz, {
+    polls: { some: { status: { not: "ARCHIVED" }, type: "QUIZ" } },
+  });
+  const contest = discoverParticipationPollsWhere("contest");
+  assert.equal(contest.polls.some.type, "CONTEST_ENTRY");
+  const polls = discoverParticipationPollsWhere("polls");
+  assert.equal(polls.polls.some.leadEnabled, false);
+  assert.ok(polls.polls.some.type.in.includes("SINGLE_CHOICE"));
+  assert.ok(polls.polls.some.type.in.includes("MULTIPLE_CHOICE"));
+  assert.equal(polls.polls.some.type.in.includes("QUIZ"), false);
+  assert.equal(polls.polls.some.type.in.includes("CONTEST_ENTRY"), false);
+  assert.equal(DISCOVER_POLL_SURVEY_TYPES.includes("YES_NO"), true);
+  assert.equal(discoverParticipationPollsWhere("all"), null);
+  assert.equal(DISCOVER_PARTICIPATION.QUIZ, "quiz");
+});
+
+test("V1F.3 buildDiscoverEventsQuery participation + cumul filtres", () => {
+  const invalid = buildDiscoverEventsQuery({
+    participation: "consultations",
+    now: NOW,
+  });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.code, "INVALID_PARTICIPATION");
+
+  const q = buildDiscoverEventsQuery({
+    participation: "quiz",
+    category: "upcoming",
+    city: "Lyon",
+    theme: "sport",
+    q: "live",
+    now: NOW,
+  });
+  assert.equal(q.ok, true);
+  assert.equal(q.participation, "quiz");
+  const and = Array.isArray(q.prismaWhere.AND) ? q.prismaWhere.AND : [];
+  assert.ok(
+    and.some(
+      (clause) =>
+        clause &&
+        clause.polls &&
+        clause.polls.some &&
+        clause.polls.some.type === "QUIZ",
+    ),
+  );
+  assert.equal(q.prismaWhere.visibility, "PUBLIC");
+});
+
+test("mapDiscoverEventCard n’expose pas les questions", () => {
+  const card = mapDiscoverEventCard({
+    id: "e2",
+    title: "Quiz night",
+    slug: "e-quiz",
+    startsAt: new Date("2026-12-01T18:00:00.000Z"),
+    liveState: "WAITING",
+    isLiveConsumed: false,
+    landingEnabled: true,
+    polls: [{ id: "p1", type: "QUIZ", question: "Secret ?" }],
+  });
+  assert.equal(card.polls, undefined);
+  assert.equal(card.questions, undefined);
 });
 
 if (failed > 0) {

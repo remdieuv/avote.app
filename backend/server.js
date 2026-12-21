@@ -5113,7 +5113,7 @@ app.get("/seo/sitemap-events", async (_req, res) => {
 
 /**
  * Lot B — annuaire Discover (public).
- * Query: category, q, city, theme, limit, offset
+ * Query: category, q, city, theme, participation, favorites, limit, offset
  * Uniquement événements PUBLIC éligibles (thème + startsAt). Privés exclus.
  */
 app.get("/discover/events", optionalAuth, async (req, res) => {
@@ -5124,6 +5124,7 @@ app.get("/discover/events", optionalAuth, async (req, res) => {
       q: req.query.q,
       city: req.query.city,
       theme: req.query.theme,
+      participation: req.query.participation,
       favorites: favoritesFlag,
       favoriteUserId: favoritesFlag ? req.userId : null,
     });
@@ -5260,6 +5261,7 @@ app.get("/discover/events", optionalAuth, async (req, res) => {
         city: built.city,
         theme: built.themeRef,
         favorites: Boolean(built.favorites),
+        participation: built.participation,
       },
     });
   } catch (e) {

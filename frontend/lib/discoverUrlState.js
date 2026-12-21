@@ -1,11 +1,12 @@
 /**
- * Persistence URL des filtres Découvrir (Lot 5 + Lot A onglet Tous + Lot B favoris).
- * Params : category | q | city | theme | favorites — category omise = Tous ;
- * favorites=1 uniquement si actif.
+ * Persistence URL des filtres Découvrir (Lot 5 + Lot A onglet Tous + Lot B favoris + V1F.3).
+ * Params : category | q | city | theme | participation | favorites — category omise = Tous ;
+ * participation omise = Tous ; favorites=1 uniquement si actif.
  */
 
 import {
   normalizeDiscoverCategory,
+  normalizeDiscoverParticipation,
   normalizeDiscoverTab,
 } from "./discoverUi.js";
 
@@ -28,6 +29,7 @@ export function parseDiscoverFavoritesFlag(raw) {
  *   q: string;
  *   city: string;
  *   theme: string;
+ *   participation: "all"|"polls"|"quiz"|"contest";
  *   favorites: boolean;
  * }}
  */
@@ -44,6 +46,7 @@ export function parseDiscoverSearchParams(sp) {
     q: get("q").trim(),
     city: get("city").trim(),
     theme: get("theme").trim(),
+    participation: normalizeDiscoverParticipation(get("participation")),
     favorites: parseDiscoverFavoritesFlag(get("favorites")),
   };
 }
@@ -54,6 +57,7 @@ export function parseDiscoverSearchParams(sp) {
  *   q?: unknown;
  *   city?: unknown;
  *   theme?: unknown;
+ *   participation?: unknown;
  *   favorites?: unknown;
  * }} state
  * @returns {URLSearchParams}
@@ -69,9 +73,11 @@ export function buildDiscoverSearchParams(state = {}) {
   const q = String(state.q || "").trim();
   const city = String(state.city || "").trim();
   const theme = String(state.theme || "").trim();
+  const participation = normalizeDiscoverParticipation(state.participation);
   if (q) params.set("q", q);
   if (city) params.set("city", city);
   if (theme) params.set("theme", theme);
+  if (participation !== "all") params.set("participation", participation);
   if (parseDiscoverFavoritesFlag(state.favorites)) {
     params.set("favorites", "1");
   }
@@ -94,6 +100,7 @@ export function discoverHrefFromParams(params) {
  *   q?: unknown;
  *   city?: unknown;
  *   theme?: unknown;
+ *   participation?: unknown;
  *   favorites?: unknown;
  * }} state
  */
@@ -103,6 +110,7 @@ export function hasActiveDiscoverFilters(state = {}) {
   if (String(state.q || "").trim()) return true;
   if (String(state.city || "").trim()) return true;
   if (String(state.theme || "").trim()) return true;
+  if (normalizeDiscoverParticipation(state.participation) !== "all") return true;
   if (parseDiscoverFavoritesFlag(state.favorites)) return true;
   return false;
 }

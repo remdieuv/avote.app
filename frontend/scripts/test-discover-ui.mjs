@@ -8,9 +8,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   DISCOVER_CATEGORY_TABS,
+  DISCOVER_PARTICIPATION_TABS,
   discoverCategoryLabel,
   formatDiscoverStartsAt,
   normalizeDiscoverCategory,
+  normalizeDiscoverParticipation,
   normalizeDiscoverTab,
   resolveDiscoverPrimaryCta,
   resolveDiscoverSecondaryCta,
@@ -42,6 +44,22 @@ test("quatre onglets dont Tous", () => {
     DISCOVER_CATEGORY_TABS.map((t) => t.id),
     ["all", "upcoming", "live", "finished"],
   );
+});
+
+test("V1F.3 — types de participation pris en charge, Consultations omis", () => {
+  assert.deepEqual(
+    DISCOVER_PARTICIPATION_TABS.map((t) => t.id),
+    ["all", "polls", "quiz", "contest"],
+  );
+  assert.deepEqual(
+    DISCOVER_PARTICIPATION_TABS.map((t) => t.label),
+    ["Tous", "Sondages", "Quiz", "Concours"],
+  );
+  assert.equal(normalizeDiscoverParticipation(""), "all");
+  assert.equal(normalizeDiscoverParticipation("QUIZ"), "quiz");
+  assert.equal(normalizeDiscoverParticipation("sondages"), "polls");
+  assert.equal(normalizeDiscoverParticipation("concours"), "contest");
+  assert.equal(normalizeDiscoverParticipation("consultations"), "all");
 });
 
 test("normalizeDiscoverCategory / Tab", () => {
@@ -266,6 +284,10 @@ test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async (
     true,
   );
   assert.equal(
+    hasActiveDiscoverFilters({ participation: "quiz" }),
+    true,
+  );
+  assert.equal(
     discoverHrefFromParams(
       buildDiscoverSearchParams({
         category: "all",
@@ -276,6 +298,21 @@ test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async (
       }),
     ),
     "/discover?q=quiz&city=Lyon&theme=sport&favorites=1",
+  );
+  assert.equal(
+    discoverHrefFromParams(
+      buildDiscoverSearchParams({
+        participation: "quiz",
+        theme: "sport",
+      }),
+    ),
+    "/discover?theme=sport&participation=quiz",
+  );
+  assert.equal(
+    parseDiscoverSearchParams(
+      new URLSearchParams("participation=consultations"),
+    ).participation,
+    "all",
   );
   assert.equal(
     parseDiscoverSearchParams(
@@ -324,6 +361,12 @@ test("Lot B — favoris URL, reset, chevrons thèmes, retour mini-site", async (
   assert.match(client, /onNavigateToMiniSite/);
   assert.match(client, /favoritesOnly/);
   assert.match(client, /THEMES_MOBILE_MQ/);
+  assert.match(client, /Type de participation/);
+  assert.match(client, /DISCOVER_PARTICIPATION_TABS/);
+  assert.match(client, /av-discover-participation/);
+  assert.match(client, /skipSsrFetchRef/);
+  assert.match(client, /mergeDiscoverFavoriteFlags/);
+  assert.doesNotMatch(client, /Consultations/);
   // Desktop thèmes inchangés (wrap + pas de chevrons)
   assert.match(
     client,

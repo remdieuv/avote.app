@@ -273,3 +273,35 @@ export const DISCOVER_CATEGORY_TABS = Object.freeze([
   { id: "live", label: "En direct" },
   { id: "finished", label: "Terminés" },
 ]);
+
+/**
+ * Types de participation Discover (V1F.3).
+ * Consultations omis : aucun type technique fiable (voir classification backend).
+ * @typedef {"all"|"polls"|"quiz"|"contest"} DiscoverParticipation
+ */
+
+export const DISCOVER_PARTICIPATION_TABS = Object.freeze([
+  { id: "all", label: "Tous", icon: "LayoutGrid" },
+  { id: "polls", label: "Sondages", icon: "Chart" },
+  { id: "quiz", label: "Quiz", icon: "CircleHelp" },
+  { id: "contest", label: "Concours", icon: "Trophy" },
+]);
+
+/**
+ * @param {unknown} raw
+ * @returns {DiscoverParticipation}
+ */
+export function normalizeDiscoverParticipation(raw) {
+  const v = String(raw || "")
+    .trim()
+    .toLowerCase();
+  if (!v || v === "all" || v === "tous") return "all";
+  if (v === "polls" || v === "sondages" || v === "sondage" || v === "poll") {
+    return "polls";
+  }
+  if (v === "quiz") return "quiz";
+  if (v === "contest" || v === "concours" || v === "contest_entry") {
+    return "contest";
+  }
+  return "all";
+}
