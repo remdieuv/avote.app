@@ -30,7 +30,7 @@ export const LANDING_ADMIN_SECTIONS = [
     label: "Gestion des questions",
     description:
       "Préparez, organisez et gérez les questions de votre événement.",
-    icon: "❓",
+    icon: "≡",
     group: "event",
   },
   {

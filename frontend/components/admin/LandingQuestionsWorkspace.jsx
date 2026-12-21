@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AjouterQuestionLiveModal } from "@/components/AjouterQuestionLiveModal";
 import { RegieEditQuestionModal } from "@/components/question-editor/RegieEditQuestionModal";
 import { QuestionTypeIcon } from "@/components/question-editor/QuestionTypeIcon";
@@ -47,6 +47,15 @@ import {
 } from "@/lib/regiePollEditPayload";
 import { getRegiePollEditGuardState } from "@/lib/regiePollEditGuards";
 import { getRegiePlaylistActionState } from "@/lib/regiePlaylistGuards";
+import {
+  landingQuestionDirectionState,
+  landingQuestionOrderIds,
+  landingQuestionReorderAvailability,
+  moveLandingQuestionIds,
+  validateLandingQuestionPermutation,
+} from "@/lib/landingQuestionReorder";
+import { landingQuestionEditorialChanged } from "@/lib/landingQuestionsSync";
+import { useLandingQuestionsSync } from "@/components/admin/LandingQuestionsSync";
 import "./landing-questions.css";
 
 const KNOWN_ICON_TYPES = new Set([
@@ -81,8 +90,9 @@ function readApiError(body, status) {
  *   eventId?: string | null;
  *   loadError?: string | null;
  *   refreshing?: boolean;
- *   onRefresh?: () => Promise<void> | void;
+ *   onRefresh?: () => Promise<unknown> | unknown;
  *   onNotice?: (message: string) => void;
+ *   syncActive?: boolean;
  * }} props
  */
 export function LandingQuestionsWorkspace({
@@ -93,6 +103,7 @@ export function LandingQuestionsWorkspace({
   refreshing = false,
   onRefresh,
   onNotice,
+  syncActive = false,
 }) {
   const [query, setQuery] = useState("");
   const [actionError, setActionError] = useState(/** @type {string | null} */ (null));
@@ -105,6 +116,18 @@ export function LandingQuestionsWorkspace({
   const [editError, setEditError] = useState(null);
   const [usedFieldIds, setUsedFieldIds] = useState([]);
   const [usedOptionIdsByField, setUsedOptionIdsByField] = useState({});
+  const [reorderSaving, setReorderSaving] = useState(false);
+  const [previewIds, setPreviewIds] = useState(/** @type {string[] | null} */ (null));
+  const [dragFrom, setDragFrom] = useState(/** @type {number | null} */ (null));
+  const [dragOver, setDragOver] = useState(/** @type {number | null} */ (null));
+  const dragReferenceRef = useRef(/** @type {string[] | null} */ (null));
+  const reorderSavingRef = useRef(false);
+  const [editBaseline, setEditBaseline] = useState(null);
+  const [editRemoteNotice, setEditRemoteNotice] = useState(
+    /** @type {string | null} */ (null),
+  );
+  const [editMissing, setEditMissing] = useState(false);
+  const [editConflictAck, setEditConflictAck] = useState(false);
 
   const ordered = useMemo(() => orderedLandingQuestions(polls), [polls]);
   const counters = useMemo(() => countLandingQuestions(ordered), [ordered]);
@@ -114,12 +137,79 @@ export function LandingQuestionsWorkspace({
   );
   const eventLocked = Boolean(event?.isLocked);
   const hasQuery = query.trim().length > 0;
-  const canCreate = Boolean(eventId) && !eventLocked && !busy;
+  const canCreate = Boolean(eventId) && !eventLocked && !busy && !reorderSaving;
+  const orderIds = useMemo(() => landingQuestionOrderIds(ordered), [ordered]);
+  const reorder = landingQuestionReorderAvailability({
+    locked: eventLocked,
+    searchActive: hasQuery,
+    count: ordered.length,
+    busy: busy || reorderSaving,
+  });
+  const displayed = useMemo(() => {
+    if (!previewIds) return visible;
+    const byId = new Map(ordered.map((poll) => [String(poll.id), poll]));
+    return previewIds
+      .map((id, index) => {
+        const poll = byId.get(id);
+        return poll ? { ...poll, landingPosition: index + 1 } : null;
+      })
+      .filter(Boolean);
+  }, [previewIds, visible, ordered]);
 
   const refresh = useCallback(async () => {
     if (typeof onRefresh !== "function") return null;
     return onRefresh();
   }, [onRefresh]);
+
+  const syncStatus = useLandingQuestionsSync({
+    eventId,
+    active: Boolean(syncActive && eventId && !loadError),
+    onRemoteChange: () => {
+      void refresh();
+    },
+  });
+
+  useEffect(() => {
+    if (!editPoll?.id) return;
+    const pollId = String(editPoll.id);
+    const fresh = ordered.find((poll) => String(poll.id) === pollId);
+    if (!fresh) {
+      setEditMissing(true);
+      setEditRemoteNotice(
+        "Cette question n’existe plus. Le brouillon est conservé pour consultation, mais il ne peut plus être enregistré.",
+      );
+      return;
+    }
+    setEditMissing(false);
+    setEditPoll((prev) => (prev && String(prev.id) === pollId ? fresh : prev));
+    if (
+      editBaseline &&
+      landingQuestionEditorialChanged(editBaseline, fresh) &&
+      !editConflictAck
+    ) {
+      setEditRemoteNotice(
+        "Cette question a été modifiée ailleurs. Le brouillon est conservé. Consultez la situation avant d’enregistrer.",
+      );
+    }
+    if (eventLocked) {
+      setEditRemoteNotice(
+        "L’événement est maintenant verrouillé. Les modifications saisies sont conservées, mais elles ne peuvent plus être enregistrées.",
+      );
+    }
+  }, [ordered, editPoll?.id, editBaseline, editConflictAck, eventLocked]);
+
+  useEffect(() => {
+    const reference = dragReferenceRef.current;
+    if (!reference || reorderSaving) return;
+    if (reference.join("\n") === orderIds.join("\n")) return;
+    dragReferenceRef.current = null;
+    setPreviewIds(null);
+    setDragFrom(null);
+    setDragOver(null);
+    setActionError(
+      "L’ordre de la playlist a changé. Rechargez puis réessayez.",
+    );
+  }, [orderIds, reorderSaving]);
 
   const refreshOrWarn = useCallback(async () => {
     const nextPolls = await refresh();
@@ -152,6 +242,10 @@ export function LandingQuestionsWorkspace({
       const draft = pollToQuestionEditorDraft(poll);
       setEditPoll(poll);
       setEditDraft(draft);
+      setEditBaseline(poll);
+      setEditRemoteNotice(null);
+      setEditMissing(false);
+      setEditConflictAck(false);
       setEditError(null);
       setUsedFieldIds([]);
       setUsedOptionIdsByField({});
@@ -207,6 +301,18 @@ export function LandingQuestionsWorkspace({
 
   const saveEdit = useCallback(async () => {
     if (!editPoll?.id || !editDraft || busyRef.current) return;
+    if (editMissing) {
+      setEditError(
+        "Cette question n’existe plus. Le brouillon est conservé, mais il ne peut plus être enregistré.",
+      );
+      return;
+    }
+    if (editRemoteNotice && !editConflictAck && !eventLocked) {
+      setEditError(
+        "Une modification distante est intervenue. Consultez la situation avant d’enregistrer.",
+      );
+      return;
+    }
     const pollId = String(editPoll.id);
     const livePoll = ordered.find((poll) => String(poll.id) === pollId) || editPoll;
     const built = buildRegiePollEditPayload({
@@ -262,6 +368,10 @@ export function LandingQuestionsWorkspace({
       await refreshOrWarn();
       setEditPoll(null);
       setEditDraft(null);
+      setEditBaseline(null);
+      setEditRemoteNotice(null);
+      setEditMissing(false);
+      setEditConflictAck(false);
       notify("Question enregistrée");
     } catch (e) {
       setEditError(e?.message || "Échec de l’enregistrement.");
@@ -276,12 +386,58 @@ export function LandingQuestionsWorkspace({
       busyRef.current = false;
       setBusy(false);
     }
-  }, [editPoll, editDraft, ordered, event, refresh, refreshOrWarn, notify]);
+  }, [
+    editPoll,
+    editDraft,
+    editMissing,
+    editRemoteNotice,
+    editConflictAck,
+    eventLocked,
+    ordered,
+    event,
+    refresh,
+    refreshOrWarn,
+    notify,
+  ]);
 
   const deletePoll = useCallback(
-    async (poll, actions) => {
-      if (!poll?.id || busyRef.current || eventLocked) return;
-      if (actions && actions.canDelete === false) return;
+    async (poll) => {
+      if (!poll?.id || busyRef.current || reorderSaving || eventLocked) return;
+      const refreshed = await refresh();
+      const freshPoll = Array.isArray(refreshed)
+        ? refreshed.find((row) => String(row?.id || "") === String(poll.id))
+        : poll;
+      if (!freshPoll) {
+        setActionError("Cette question n’existe plus.");
+        return;
+      }
+      const freshActions = getRegiePlaylistActionState({
+        isLocked: event?.isLocked,
+        isLiveConsumed: event?.isLiveConsumed,
+        isActivePoll: String(event?.activePollId || "") === String(freshPoll.id),
+        consultationMode: event?.consultationMode,
+        voteState: event?.voteState,
+        activePollId: event?.activePollId,
+        pollId: freshPoll.id,
+        pollStatus: freshPoll.status,
+        pollType: freshPoll.type,
+        selfServiceOpen: event?.selfServiceOpen,
+        selectedPollIds: event?.selfServiceSelectedPollIds,
+        articleReferenced: freshPoll.articleReferenced === true,
+        voteCount: freshPoll.voteCount,
+        status: freshPoll.status,
+        leadsCount: freshPoll.leadsCount,
+        contestDrawsCount: freshPoll.contestDrawsCount,
+        contestWinnersCount: freshPoll.contestWinnersCount,
+        quizRevealed: freshPoll.quizRevealed,
+      });
+      if (freshActions && freshActions.canDelete === false) {
+        setActionError(
+          freshActions.deleteBlockedReason || "Suppression impossible.",
+        );
+        return;
+      }
+      const actions = freshActions;
       const confirmMsg =
         (actions && actions.deleteConfirmMessage) ||
         "Supprimer cette question de la playlist ?";
@@ -291,7 +447,7 @@ export function LandingQuestionsWorkspace({
       setActionError(null);
       try {
         const res = await adminFetch(
-          `${apiBaseBrowser()}/polls/${encodeURIComponent(String(poll.id))}`,
+          `${apiBaseBrowser()}/polls/${encodeURIComponent(String(freshPoll.id))}`,
           {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
@@ -314,7 +470,58 @@ export function LandingQuestionsWorkspace({
         setBusy(false);
       }
     },
-    [eventLocked, refresh, refreshOrWarn, notify],
+    [eventLocked, event, reorderSaving, refresh, refreshOrWarn, notify],
+  );
+
+  const persistOrder = useCallback(
+    async (body) => {
+      if (!eventId || busyRef.current || reorderSaving || !reorder.canMove) {
+        return;
+      }
+      const scrollY = typeof window !== "undefined" ? window.scrollY : 0;
+      busyRef.current = true;
+      reorderSavingRef.current = true;
+      setReorderSaving(true);
+      setActionError(null);
+      try {
+        const res = await adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/polls/reorder`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+        );
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(readApiError(payload, res.status));
+        setPreviewIds(null);
+        await refreshOrWarn();
+        if (typeof window !== "undefined") window.scrollTo(0, scrollY);
+      } catch (e) {
+        setPreviewIds(null);
+        setActionError(e?.message || "Réordonnancement échoué.");
+        await refresh();
+        if (typeof window !== "undefined") window.scrollTo(0, scrollY);
+      } finally {
+        busyRef.current = false;
+        reorderSavingRef.current = false;
+        setReorderSaving(false);
+        dragReferenceRef.current = null;
+        setDragFrom(null);
+        setDragOver(null);
+      }
+    },
+    [eventId, reorder.canMove, reorderSaving, refresh, refreshOrWarn],
+  );
+
+  const moveByDirection = useCallback(
+    (pollId, direction) => {
+      if (!reorder.canMove) return;
+      const state = landingQuestionDirectionState(orderIds, pollId, direction);
+      if (!state.allowed) return;
+      void persistOrder({ pollId, direction });
+    },
+    [reorder.canMove, orderIds, persistOrder],
   );
 
   const afterCreate = useCallback(
@@ -382,6 +589,37 @@ export function LandingQuestionsWorkspace({
           style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}
         >
           Actualisation des questions…
+        </p>
+      ) : null}
+
+      {syncStatus === "offline" || syncStatus === "reconnecting" ? (
+        <p
+          data-testid="landing-questions-sync-status"
+          role="status"
+          style={{ margin: 0, color: "#92400e", fontSize: "0.84rem", fontWeight: 650 }}
+        >
+          {syncStatus === "reconnecting"
+            ? "Reconnexion… Les questions affichées peuvent ne pas être à jour."
+            : "Connexion interrompue. Les questions affichées peuvent ne pas être à jour."}
+        </p>
+      ) : null}
+
+      {reorderSaving ? (
+        <p
+          data-testid="landing-questions-reorder-saving"
+          style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}
+        >
+          Enregistrement de l’ordre…
+        </p>
+      ) : null}
+
+      {reorder.reason ? (
+        <p
+          data-testid="landing-questions-reorder-hint"
+          role="status"
+          style={{ margin: 0, color: "#64748b", fontSize: "0.84rem" }}
+        >
+          {reorder.reason}
         </p>
       ) : null}
 
@@ -524,9 +762,9 @@ export function LandingQuestionsWorkspace({
             gap: "0.7rem",
           }}
         >
-          {visible.map((poll, index) => {
-            const playlistIndex = ordered.findIndex(
-              (row) => String(row.id) === String(poll.id),
+          {displayed.map((poll, index) => {
+            const playlistIndex = orderIds.findIndex(
+              (id) => id === String(poll.id),
             );
             const actions = getRegiePlaylistActionState({
               isLocked: event?.isLocked,
@@ -551,20 +789,106 @@ export function LandingQuestionsWorkspace({
               contestWinnersCount: poll.contestWinnersCount,
               quizRevealed: poll.quizRevealed,
             });
+            const up = landingQuestionDirectionState(
+              orderIds,
+              String(poll.id),
+              "up",
+            );
+            const down = landingQuestionDirectionState(
+              orderIds,
+              String(poll.id),
+              "down",
+            );
             return (
-              <li key={String(poll.id || poll.landingPosition)}>
+              <li
+                key={String(poll.id || poll.landingPosition)}
+                className={
+                  dragOver === playlistIndex && dragFrom !== playlistIndex
+                    ? "landing-question-drop"
+                    : undefined
+                }
+                onDragOver={(event) => {
+                  if (!reorder.canMove || dragFrom == null) return;
+                  event.preventDefault();
+                  setDragOver(playlistIndex);
+                }}
+                onDrop={(event) => {
+                  if (!reorder.canMove || dragFrom == null) return;
+                  event.preventDefault();
+                  const reference = dragReferenceRef.current || orderIds;
+                  const proposed = moveLandingQuestionIds(
+                    reference,
+                    dragFrom,
+                    playlistIndex,
+                  );
+                  const valid = validateLandingQuestionPermutation(
+                    reference,
+                    orderIds,
+                    proposed,
+                  );
+                  setDragFrom(null);
+                  setDragOver(null);
+                  if (!valid.ok || !proposed) {
+                    dragReferenceRef.current = null;
+                    setPreviewIds(null);
+                    setActionError(
+                      valid.error ||
+                        "L’ordre de la playlist a changé. Rechargez puis réessayez.",
+                    );
+                    void refresh();
+                    return;
+                  }
+                  if (proposed.join("\n") === orderIds.join("\n")) {
+                    dragReferenceRef.current = null;
+                    setPreviewIds(null);
+                    return;
+                  }
+                  setPreviewIds(proposed);
+                  void persistOrder({ pollIds: valid.pollIds });
+                }}
+              >
                 <LandingQuestionCard
                   poll={poll}
                   event={event}
+                  reorder={
+                    reorder.enabled ? (
+                      <LandingQuestionReorderControls
+                        canDrag={reorder.canMove}
+                        canMove={reorder.canMove}
+                        canUp={reorder.canMove && up.allowed}
+                        canDown={reorder.canMove && down.allowed}
+                        position={playlistIndex + 1}
+                        onUp={() => moveByDirection(String(poll.id), "up")}
+                        onDown={() => moveByDirection(String(poll.id), "down")}
+                        onDragStart={(event) => {
+                          if (!reorder.canMove) return;
+                          dragReferenceRef.current = orderIds.slice();
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData(
+                            "text/plain",
+                            String(playlistIndex),
+                          );
+                          setDragFrom(playlistIndex);
+                        }}
+                        onDragEnd={() => {
+                          if (reorderSavingRef.current) return;
+                          dragReferenceRef.current = null;
+                          setPreviewIds(null);
+                          setDragFrom(null);
+                          setDragOver(null);
+                        }}
+                      />
+                    ) : null
+                  }
                   actions={
                     <LandingQuestionActions
                       locked={eventLocked}
-                      busy={busy}
+                      busy={busy || reorderSaving}
                       canDuplicate={canCreate}
                       deleteState={actions}
                       onEdit={() => void openEdit(poll)}
                       onDuplicate={() => openDuplicate(poll)}
-                      onDelete={() => void deletePoll(poll, actions)}
+                      onDelete={() => void deletePoll(poll)}
                     />
                   }
                 />
@@ -618,6 +942,17 @@ export function LandingQuestionsWorkspace({
           draft={editDraft}
           guard={editGuard}
           error={editError}
+          notice={editRemoteNotice}
+          saveBlocked={
+            editMissing ||
+            Boolean(editRemoteNotice && !editConflictAck && !editMissing)
+          }
+          noticeActionLabel={
+            editRemoteNotice && !editMissing && !editConflictAck && !eventLocked
+              ? "J’ai consulté la situation"
+              : null
+          }
+          onNoticeAction={() => setEditConflictAck(true)}
           historicalOptionCount={editDraft.historicalOptionCount}
           canEditTrigger={
             !editGuard.eventLocked &&
@@ -633,6 +968,10 @@ export function LandingQuestionsWorkspace({
             if (busy) return;
             setEditPoll(null);
             setEditDraft(null);
+            setEditBaseline(null);
+            setEditRemoteNotice(null);
+            setEditMissing(false);
+            setEditConflictAck(false);
             setEditError(null);
           }}
           saveLabel="Enregistrer les modifications"
@@ -783,6 +1122,11 @@ function LandingQuestionActions({
         </button>
         <button
           type="button"
+          className={
+            busy || deleteBlocked
+              ? "landing-question-delete"
+              : "landing-question-delete landing-question-delete--active"
+          }
           disabled={busy || deleteBlocked}
           onClick={onDelete}
         >
@@ -811,9 +1155,15 @@ function LandingQuestionActions({
  *   poll: Record<string, unknown> & { landingPosition?: number };
  *   event?: Record<string, unknown> | null;
  *   actions?: import("react").ReactNode;
+ *   reorder?: import("react").ReactNode;
  * }} props
  */
-export function LandingQuestionCard({ poll, event = null, actions = null }) {
+export function LandingQuestionCard({
+  poll,
+  event = null,
+  actions = null,
+  reorder = null,
+}) {
   const typeKey = resolveLandingQuestionTypeKey(poll);
   const typeLabel = getLandingQuestionTypeLabel(poll);
   const state = describeLandingQuestionState(poll, event || {});
@@ -978,8 +1328,64 @@ export function LandingQuestionCard({ poll, event = null, actions = null }) {
         ) : null}
       </div>
 
-      {actions ? <div>{actions}</div> : null}
+      {reorder || actions ? (
+        <div className="landing-question-card-footer">
+          {reorder}
+          {actions ? <div>{actions}</div> : null}
+        </div>
+      ) : null}
     </article>
+  );
+}
+
+function LandingQuestionReorderControls({
+  canDrag,
+  canMove,
+  canUp,
+  canDown,
+  position,
+  onUp,
+  onDown,
+  onDragStart,
+  onDragEnd,
+}) {
+  return (
+    <div
+      className="landing-question-reorder"
+      data-testid="landing-question-reorder"
+    >
+      <button
+        type="button"
+        className="landing-question-drag-handle"
+        draggable={canDrag}
+        disabled={!canDrag}
+        aria-label={`Déplacer la question ${position}`}
+        title={`Déplacer la question ${position}`}
+        data-testid="landing-question-drag-handle"
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+      >
+        <span aria-hidden>⋮⋮</span>
+      </button>
+      <button
+        type="button"
+        disabled={!canMove || !canUp}
+        aria-label={`Monter la question ${position}`}
+        data-testid="landing-question-move-up"
+        onClick={onUp}
+      >
+        Monter
+      </button>
+      <button
+        type="button"
+        disabled={!canMove || !canDown}
+        aria-label={`Descendre la question ${position}`}
+        data-testid="landing-question-move-down"
+        onClick={onDown}
+      >
+        Descendre
+      </button>
+    </div>
   );
 }
 

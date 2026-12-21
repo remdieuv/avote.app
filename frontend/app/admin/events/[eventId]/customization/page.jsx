@@ -27,6 +27,7 @@ import {
   parseLandingAdminSection,
 } from "@/lib/landingAdminSections";
 import { closedLandingPollsFromEventPolls } from "@/lib/landingQuestions";
+import { createLandingQuestionsRefreshController } from "@/lib/landingQuestionsSync";
 import { fetchExchangesOrgaSettings } from "@/lib/exchangesOrgaApi";
 import {
   LIVE_ADMIN_DEFAULT_SECTION,
@@ -429,6 +430,11 @@ export function EventCustomizationEditor({ mode = "live" }) {
   const [questionsRefreshing, setQuestionsRefreshing] = useState(false);
   const questionsSectionSeenRef = useRef(false);
   const initialLandingLoadDoneRef = useRef(false);
+  const questionsRefreshRef = useRef(
+    /** @type {ReturnType<typeof createLandingQuestionsRefreshController> | null} */ (
+      null
+    ),
+  );
 
   const [description, setDescription] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
@@ -1164,50 +1170,69 @@ export function EventCustomizationEditor({ mode = "live" }) {
     void load();
   }, [load]);
 
+  const applyLandingQuestionsSnapshot = useCallback((data) => {
+    const pollsRaw = Array.isArray(data?.polls) ? data.polls : [];
+    setLandingPolls(pollsRaw);
+    setClosedLandingPolls(closedLandingPollsFromEventPolls(pollsRaw));
+    setEventRecord((prev) => ({
+      ...prev,
+      consultationMode:
+        typeof data?.consultationMode === "string"
+          ? data.consultationMode
+          : prev.consultationMode,
+      selfServiceOpen: Boolean(data?.selfServiceOpen),
+      liveState: typeof data?.liveState === "string" ? data.liveState : null,
+      voteState: typeof data?.voteState === "string" ? data.voteState : null,
+      activePollId:
+        typeof data?.activePollId === "string" && data.activePollId.trim()
+          ? data.activePollId
+          : null,
+      isLocked: Boolean(data?.isLocked),
+      isLiveConsumed: Boolean(data?.isLiveConsumed),
+      selfServiceSelectedPollIds: Array.isArray(data?.selfServiceSelectedPollIds)
+        ? data.selfServiceSelectedPollIds
+            .map((id) => String(id || "").trim())
+            .filter(Boolean)
+        : [],
+    }));
+    return pollsRaw;
+  }, []);
+
+  useEffect(() => {
+    questionsRefreshRef.current = null;
+  }, [eventId]);
+
   const refreshLandingQuestions = useCallback(async () => {
     if (!eventId) return null;
-    setQuestionsRefreshing(true);
-    try {
-      const res = await adminFetch(`${apiBaseBrowser()}/events/${eventId}`, {
-        cache: "no-store",
-      });
-      if (res.status === 404) {
-        setLoadError("Événement introuvable.");
-        return null;
-      }
-      if (!res.ok) throw new Error(`Erreur ${res.status}`);
-      const data = await res.json();
-      const pollsRaw = Array.isArray(data.polls) ? data.polls : [];
-      setLandingPolls(pollsRaw);
-      setClosedLandingPolls(closedLandingPollsFromEventPolls(pollsRaw));
-      setEventRecord((prev) => ({
-        ...prev,
-        consultationMode:
-          typeof data.consultationMode === "string"
-            ? data.consultationMode
-            : prev.consultationMode,
-        selfServiceOpen: Boolean(data.selfServiceOpen),
-        liveState: typeof data.liveState === "string" ? data.liveState : null,
-        voteState: typeof data.voteState === "string" ? data.voteState : null,
-        activePollId:
-          typeof data.activePollId === "string" && data.activePollId.trim()
-            ? data.activePollId
-            : null,
-        isLocked: Boolean(data.isLocked),
-        isLiveConsumed: Boolean(data.isLiveConsumed),
-        selfServiceSelectedPollIds: Array.isArray(data.selfServiceSelectedPollIds)
-          ? data.selfServiceSelectedPollIds
-              .map((id) => String(id || "").trim())
-              .filter(Boolean)
-          : [],
-      }));
-      return pollsRaw;
-    } catch {
-      return null;
-    } finally {
-      setQuestionsRefreshing(false);
+    if (!questionsRefreshRef.current) {
+      questionsRefreshRef.current = createLandingQuestionsRefreshController(
+        async (token) => {
+          setQuestionsRefreshing(true);
+          try {
+            const res = await adminFetch(
+              `${apiBaseBrowser()}/events/${eventId}?scope=live`,
+              { cache: "no-store" },
+            );
+            if (res.status === 404) {
+              setLoadError("Événement introuvable.");
+              return null;
+            }
+            if (!res.ok) throw new Error(`Erreur ${res.status}`);
+            const data = await res.json();
+            if (!questionsRefreshRef.current?.isCurrent(token)) return null;
+            return applyLandingQuestionsSnapshot(data);
+          } catch {
+            return null;
+          } finally {
+            if (questionsRefreshRef.current?.isCurrent(token)) {
+              setQuestionsRefreshing(false);
+            }
+          }
+        },
+      );
     }
-  }, [eventId]);
+    return questionsRefreshRef.current.refresh();
+  }, [eventId, applyLandingQuestionsSnapshot]);
 
   useEffect(() => {
     if (!isLandingPage) return;
@@ -2241,6 +2266,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                       loadError={loadError}
                       refreshing={questionsRefreshing}
                       onRefresh={refreshLandingQuestions}
+                      syncActive
                       onNotice={(message) => {
                         setToast(message);
                         window.setTimeout(() => setToast(null), 2800);
