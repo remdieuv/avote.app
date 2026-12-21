@@ -178,6 +178,17 @@ await test("source — commandes, API existante, socket, brouillon, finitions", 
   assert.match(workspace, /landing-question-drag-handle/);
   assert.match(workspace, /landing-question-move-up/);
   assert.match(workspace, /landing-question-move-down/);
+  assert.match(workspace, /aria-label="Monter la question"/);
+  assert.match(workspace, /title="Monter la question"/);
+  assert.match(workspace, /aria-label="Descendre la question"/);
+  assert.match(workspace, /title="Descendre la question"/);
+  assert.match(workspace, /aria-label="Supprimer la question"/);
+  assert.match(workspace, /title="Supprimer la question"/);
+  assert.match(workspace, /landing-question-card-head/);
+  assert.match(workspace, /landing-question-card-moves/);
+  assert.match(workspace, /landing-question-delete-lock/);
+  assert.match(workspace, /disabled=\{deleteUnavailable\}/);
+  assert.match(workspace, /Supprimer cette question de la playlist/);
   assert.match(workspace, /LANDING_QUESTIONS_SEARCH_REORDER_HINT|reorder\.reason/);
   assert.match(workspace, /validateLandingQuestionPermutation/);
   assert.match(workspace, /editDraft/);
@@ -194,6 +205,10 @@ await test("source — commandes, API existante, socket, brouillon, finitions", 
   assert.match(css, /grid-template-rows/);
   assert.match(css, /landing-question-drag-handle/);
   assert.match(css, /display: none/);
+  assert.match(css, /landing-question-card-moves/);
+  assert.match(css, /flex-wrap: nowrap/);
+  assert.match(css, /min-height: 44px/);
+  assert.match(css, /@media \(max-width: 720px\)/);
 
   assert.match(page, /scope=live/);
   assert.match(page, /createLandingQuestionsRefreshController/);
