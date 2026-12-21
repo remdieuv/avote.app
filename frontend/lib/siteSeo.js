@@ -5,6 +5,12 @@
 
 export const CANONICAL_SITE_ORIGIN = "https://www.avote.app";
 
+/** V1G.3 — métadonnées globales et page d’accueil. */
+export const DEFAULT_SITE_TITLE =
+  "AVOTE — Plateforme événementielle participative";
+export const DEFAULT_SITE_DESCRIPTION =
+  "Créez gratuitement vos événements participatifs avec AVOTE : votes, sondages, quiz, concours et mini-sites événementiels. Faites participer votre public.";
+
 /**
  * Origine API côté serveur (SSR, sitemap, métadonnées).
  * Aligné sur le proxy `/api/backend` : BACKEND_URL avant NEXT_PUBLIC_API_URL.

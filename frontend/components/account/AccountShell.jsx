@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AdminContentShell } from "@/components/admin/AdminContentShell";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { AccountEmailVerifyBanner } from "@/components/account/AccountEmailVerifyBanner";
 import { ACCOUNT_NAV_ICON_MAP } from "@/components/account/AccountNavIcons";
 import { useAuthMe } from "@/components/navigation/useAuthMe";
 import {
@@ -66,6 +67,10 @@ export function AccountShell({
       id="account-space"
       style={{ fontFamily: 'system-ui, "Segoe UI", sans-serif' }}
     >
+      {user && user.emailVerified !== true ? (
+        <AccountEmailVerifyBanner emailVerified={false} />
+      ) : null}
+
       <AdminPageHeader
         title={resolvedTitle}
         subtitle={resolvedSubtitle}

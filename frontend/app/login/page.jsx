@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { invalidateAuthSession } from "@/components/navigation/useAuthMe";
 import { resolvePostAuthPath } from "@/lib/accountSpace";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
@@ -20,12 +20,21 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextRaw = searchParams.get("next");
+  const modeParam = searchParams.get("mode");
 
-  const [mode, setMode] = useState("login");
+  const [mode, setMode] = useState(() =>
+    modeParam === "register" ? "register" : "login",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const m = searchParams.get("mode");
+    if (m === "register") setMode("register");
+    else if (m === "login") setMode("login");
+  }, [searchParams]);
 
   async function submit(e) {
     e.preventDefault();
