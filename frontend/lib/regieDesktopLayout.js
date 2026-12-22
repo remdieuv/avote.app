@@ -29,6 +29,8 @@ export function getRegiePollTypeLabel(poll = {}) {
   if (t === "QUIZ") return "Quiz";
   if (t === "MULTIPLE_CHOICE") return "Multiple";
   if (t === "SINGLE_CHOICE") return "Sondage";
+  if (t === "RATING") return "Échelle de notation";
+  if (t === "RANKING") return "Classement par préférence";
   return "Question";
 }
 

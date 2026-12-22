@@ -356,6 +356,17 @@ export function buildRegiePollEditPayload(input = {}) {
     }
   }
 
+  if (String(draftType || "").toUpperCase() === "RATING") {
+    const nextMin = input.ratingMinLabel || "";
+    const nextMax = input.ratingMaxLabel || "";
+    if (String(poll.ratingMinLabel || "") !== String(nextMin)) {
+      payload.ratingMinLabel = nextMin;
+    }
+    if (String(poll.ratingMaxLabel || "") !== String(nextMax)) {
+      payload.ratingMaxLabel = nextMax;
+    }
+  }
+
   return {
     ok: true,
     error: null,

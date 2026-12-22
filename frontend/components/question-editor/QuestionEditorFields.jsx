@@ -8,6 +8,12 @@ import { QuestionParticipantPreview } from "./QuestionParticipantPreview";
 import { QuestionTextField } from "./QuestionTextField";
 import { QuestionTypeParams } from "./QuestionTypeParams";
 import { QuestionTypeSelector } from "./QuestionTypeSelector";
+import {
+  RATING_LABEL_PRESETS,
+  RATING_SCALE_OPTIONS,
+  matchRatingLabelPreset,
+  ratingScaleLabels,
+} from "@/lib/ratingRanking";
 import "./question-editor.css";
 
 /**
@@ -178,42 +184,78 @@ export function QuestionEditorFields({
           )}
           {rating ? (
             <div className="qe-params">
-              <label className="qe-label" htmlFor={`${idPrefix}-rating-scale`}>
+              <p className="qe-label" id={`${idPrefix}-rating-scale`}>
                 Échelle
-              </label>
+              </p>
               {!draft.ratingScale ? (
                 <p className="qe-help">
                   Échelle historique conservée. Les propositions existantes ne sont pas converties.
                 </p>
               ) : null}
-              <select
-                id={`${idPrefix}-rating-scale`}
-                value={draft.ratingScale || ""}
-                disabled={disabled || !canEditOptions}
-                onChange={(event) =>
-                  onRatingChange?.({
-                    ratingScale: event.target.value,
-                    options:
-                      event.target.value === "1_5"
-                        ? ["1", "2", "3", "4", "5"]
-                        : event.target.value === "0_10"
-                          ? ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
-                          : ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
-                  })
-                }
+              <div
+                className="qe-scale-grid"
+                role="radiogroup"
+                aria-labelledby={`${idPrefix}-rating-scale`}
               >
-                {!draft.ratingScale ? (
-                  <option value="">Échelle historique</option>
-                ) : null}
-                <option value="1_5">1 à 5</option>
-                <option value="1_10">1 à 10</option>
-                <option value="0_10">0 à 10</option>
+                {RATING_SCALE_OPTIONS.map((scale) => {
+                  const selected = draft.ratingScale === scale.id;
+                  return (
+                    <button
+                      key={scale.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`qe-scale-card${selected ? " is-selected" : ""}`}
+                      disabled={disabled || !canEditOptions}
+                      onClick={() =>
+                        onRatingChange?.({
+                          ratingScale: scale.id,
+                          options: ratingScaleLabels(scale.id),
+                          ratingMinLabel: draft.ratingMinLabel || "",
+                          ratingMaxLabel: draft.ratingMaxLabel || "",
+                        })
+                      }
+                    >
+                      {scale.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <label className="qe-label" htmlFor={`${idPrefix}-rating-preset`}>
+                Modèle de libellés
+              </label>
+              <select
+                id={`${idPrefix}-rating-preset`}
+                className="qe-input"
+                disabled={disabled}
+                value={matchRatingLabelPreset(draft.ratingMinLabel, draft.ratingMaxLabel)}
+                onChange={(event) => {
+                  const preset = RATING_LABEL_PRESETS.find(
+                    (item) => item.id === event.target.value,
+                  );
+                  if (!preset || preset.id === "custom") return;
+                  onRatingChange?.({
+                    ratingMinLabel: preset.min,
+                    ratingMaxLabel: preset.max,
+                  });
+                }}
+              >
+                <option value="">Choisir un modèle facultatif</option>
+                {RATING_LABEL_PRESETS.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </option>
+                ))}
               </select>
+              <p className="qe-help">
+                Les modèles remplissent les deux libellés. Ils restent modifiables et facultatifs.
+              </p>
               <label className="qe-label" htmlFor={`${idPrefix}-rating-min`}>
                 Libellé de la note la plus basse
               </label>
               <input
                 id={`${idPrefix}-rating-min`}
+                className="qe-input"
                 value={draft.ratingMinLabel || ""}
                 disabled={disabled}
                 maxLength={80}
@@ -226,6 +268,7 @@ export function QuestionEditorFields({
               </label>
               <input
                 id={`${idPrefix}-rating-max`}
+                className="qe-input"
                 value={draft.ratingMaxLabel || ""}
                 disabled={disabled}
                 maxLength={80}
@@ -236,17 +279,23 @@ export function QuestionEditorFields({
             </div>
           ) : null}
           {ranking ? (
-            <label className="qe-label">
-              <input
-                type="checkbox"
-                checked={draft.rankingShuffle !== false}
-                disabled={disabled || !canEditOptions}
-                onChange={(event) =>
-                  onRatingChange?.({ rankingShuffle: event.target.checked })
-                }
-              />{" "}
-              Ordre initial aléatoire
-            </label>
+            <div className="qe-params">
+              <label className="qe-check">
+                <input
+                  type="checkbox"
+                  checked={draft.rankingShuffle !== false}
+                  disabled={disabled || !canEditOptions}
+                  onChange={(event) =>
+                    onRatingChange?.({ rankingShuffle: event.target.checked })
+                  }
+                />
+                <span>Ordre initial aléatoire</span>
+              </label>
+              <p className="qe-help">
+                Chaque participant voit les propositions dans un ordre mélangé, puis les réorganise.
+                Le classement enregistré reste personnel.
+              </p>
+            </div>
           ) : null}
           {optionsBlockedReason ? (
             <p className="qe-warn" role="status">

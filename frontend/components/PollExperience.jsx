@@ -12,6 +12,7 @@ import { flushSync } from "react-dom";
 import { io } from "socket.io-client";
 import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
 import { RankingBallot } from "@/components/participant/RankingBallot";
+import { RatingScaleBallot } from "@/components/participant/RatingScaleBallot";
 import {
   RankingResultsBlock,
   RatingResultsBlock,
@@ -3369,7 +3370,7 @@ export function PollExperience({
                     color: accent,
                   }}
                 >
-                  Ton choix
+                  {isRankingPoll ? "Ton classement" : "Ton choix"}
                 </h3>
               ) : null}
               {!votesBloques && formNotice ? (
@@ -3399,9 +3400,13 @@ export function PollExperience({
                     lineHeight: 1.45,
                   }}
                 >
-                  {isMultipleChoice
-                    ? "Coche une ou plusieurs réponses, puis valide."
-                    : "Choisis une réponse, puis valide."}
+                  {isRankingPoll
+                    ? "Réorganise les propositions, puis confirme ton classement."
+                    : isRatingPoll
+                      ? "Choisis une note, puis valide."
+                      : isMultipleChoice
+                        ? "Coche une ou plusieurs réponses, puis valide."
+                        : "Choisis une réponse, puis valide."}
                 </p>
               ) : null}
               {enModeDejaVote ? (
@@ -3426,7 +3431,7 @@ export function PollExperience({
                       : "1px solid rgba(22, 163, 74, 0.35)",
                   }}
                 >
-                  Choix valide
+                  {isRankingPoll ? "Classement enregistré" : "Choix valide"}
                 </p>
               ) : null}
               {isRankingPoll && !enModeDejaVote ? (
@@ -3443,33 +3448,15 @@ export function PollExperience({
                   }}
                 />
               ) : isRatingPoll && !enModeDejaVote ? (
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", marginBottom: "0.55rem", fontSize: "0.82rem", color: palette.muted }}>
-                    <span>{poll?.ratingMinLabel || poll?.options?.[0]?.label}</span>
-                    <span>{poll?.ratingMaxLabel || poll?.options?.[poll.options.length - 1]?.label}</span>
-                  </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-                    {(poll?.options || []).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={votesBloques}
-                        aria-pressed={selectedOptionId === opt.id}
-                        onClick={() => setSelectedOptionId(opt.id)}
-                        style={{
-                          minWidth: 42,
-                          minHeight: 42,
-                          borderRadius: 10,
-                          border: selectedOptionId === opt.id ? "2px solid #7c3aed" : "1px solid #e9e0ff",
-                          background: selectedOptionId === opt.id ? "#f5f3ff" : "#fff",
-                          fontWeight: 800,
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <RatingScaleBallot
+                  options={poll?.options || []}
+                  minLabel={poll?.ratingMinLabel}
+                  maxLabel={poll?.ratingMaxLabel}
+                  selectedOptionId={selectedOptionId}
+                  disabled={votesBloques}
+                  mutedColor={palette.muted}
+                  onSelect={setSelectedOptionId}
+                />
               ) : enModeDejaVote && optionsDejaVote.length === 0 ? (
                 <p
                   style={{
@@ -3715,9 +3702,13 @@ export function PollExperience({
                     color: palette.muted,
                   }}
                 >
-                  {isStandaloneResultsSheet && totalVotesResults > 0
-                    ? `${totalVotesResults} vote${totalVotesResults !== 1 ? "s" : ""} au total`
-                    : "Classement par nombre de votes."}
+                  {isRatingPoll
+                    ? "Répartition des notes, de la plus basse à la plus haute."
+                    : isRankingPoll
+                      ? "Position collective selon les points et le rang moyen."
+                      : isStandaloneResultsSheet && totalVotesResults > 0
+                        ? `${totalVotesResults} vote${totalVotesResults !== 1 ? "s" : ""} au total`
+                        : "Classement par nombre de votes."}
                 </p>
               )}
               {isContestEntry ? (
@@ -3883,7 +3874,7 @@ export function PollExperience({
                   </div>
                 </>
               ) : null}
-              {!isContestEntry ? (
+              {!isContestEntry && !isRatingPoll && !isRankingPoll ? (
                 <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {optionsPourResultatsTriees.map((opt) => {
                   const optVotes =
@@ -4102,6 +4093,10 @@ export function PollExperience({
                     </p>
                   ) : null}
                 </div>
+              ) : isRankingPoll ? (
+                <RankingResultsBlock results={poll?.rankingResults} />
+              ) : isRatingPoll ? (
+                <RatingResultsBlock results={poll?.ratingResults} />
               ) : (
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {optionsPourVote.map((opt) => {

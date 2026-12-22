@@ -10,6 +10,10 @@ import {
   VolumeHistoryChart,
 } from "@/components/minisite/MiniSiteResultsCharts";
 import {
+  RankingResultsBlock,
+  RatingResultsBlock,
+} from "@/components/results/LotAResults";
+import {
   ADMIN_CONTENT_PADDING,
   adminContentMaxWidth,
 } from "@/lib/adminLayout";
@@ -1294,7 +1298,11 @@ function ResultsTab({ eventId, questions, isMobile }) {
                 {detailOpen ? "Masquer le détail" : "Voir le détail"}
               </button>
             </div>
-            {hasOptions ? (
+            {String(q.type || "").toLowerCase() === "ranking" ? (
+              <RankingResultsBlock results={q.rankingResults} />
+            ) : String(q.type || "").toLowerCase() === "rating" ? (
+              <RatingResultsBlock results={q.ratingResults} />
+            ) : hasOptions ? (
               <ResultBarsChart
                 options={options}
                 accent={ACCENT}
@@ -1429,7 +1437,11 @@ function OrganizerQuestionDetail({
             <h3 className="av-analytics-section-title" style={{ fontSize: "0.95rem" }}>
               Résultats par réponse
             </h3>
-            {detailOptions.length ? (
+            {String(result?.type || "").toUpperCase() === "RANKING" ? (
+              <RankingResultsBlock results={result?.rankingResults} />
+            ) : String(result?.type || "").toUpperCase() === "RATING" ? (
+              <RatingResultsBlock results={result?.ratingResults} />
+            ) : detailOptions.length ? (
               <ResultBarsChart
                 options={detailOptions}
                 accent={ACCENT}

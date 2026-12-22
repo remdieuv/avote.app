@@ -4,6 +4,27 @@ export const RATING_SCALE_OPTIONS = [
   { id: "0_10", label: "0 à 10", min: 0, max: 10 },
 ];
 
+export const RATING_LABEL_PRESETS = [
+  { id: "satisfaction", label: "Satisfaction", min: "Pas du tout satisfait", max: "Très satisfait" },
+  { id: "accord", label: "Accord", min: "Pas du tout d'accord", max: "Tout à fait d'accord" },
+  { id: "qualite", label: "Qualité", min: "Très mauvaise", max: "Excellente" },
+  { id: "importance", label: "Importance", min: "Pas du tout important", max: "Très important" },
+  { id: "probabilite", label: "Probabilité", min: "Très improbable", max: "Très probable" },
+  { id: "difficulte", label: "Difficulté", min: "Très facile", max: "Très difficile" },
+  { id: "interet", label: "Intérêt", min: "Pas du tout intéressé", max: "Très intéressé" },
+  { id: "custom", label: "Personnalisé", min: "", max: "" },
+];
+
+export function matchRatingLabelPreset(minLabel, maxLabel) {
+  const min = String(minLabel || "").trim();
+  const max = String(maxLabel || "").trim();
+  if (!min && !max) return "";
+  const found = RATING_LABEL_PRESETS.find(
+    (preset) => preset.id !== "custom" && preset.min === min && preset.max === max,
+  );
+  return found ? found.id : "custom";
+}
+
 export function normalizeRatingScale(raw) {
   const key = String(raw || "")
     .trim()

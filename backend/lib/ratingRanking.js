@@ -156,6 +156,55 @@ async function fetchRankingRows(db, pollId) {
   });
 }
 
+/**
+ * Lignes de classement d’un événement, pour les agrégats régie.
+ * Les identifiants de session restent côté serveur.
+ * @param {{ $queryRaw: Function }} db
+ * @param {string} eventId
+ */
+async function fetchEventRankingRows(db, eventId) {
+  const id = String(eventId || "").trim();
+  if (!id) return [];
+  const rows = await db.$queryRaw`
+    SELECT r."pollId" AS "pollId",
+           r."optionId" AS "optionId",
+           r."voterSessionId" AS "voterSessionId",
+           r."position" AS "position"
+    FROM "PollRanking" r
+    INNER JOIN "Poll" p ON p."id" = r."pollId"
+    WHERE p."eventId" = ${id}
+  `;
+  return Array.isArray(rows) ? rows : [];
+}
+
+/**
+ * @param {Array<{ id: string; type?: string | null; options?: Array<{ id: string; label?: string | null }> }>} polls
+ * @param {Array<{ pollId?: string; optionId?: string; voterSessionId?: string; position?: number }>} rows
+ * @returns {Map<string, ReturnType<typeof rankingResultsFromRows>>}
+ */
+function rankingResultsByPollId(polls, rows) {
+  /** @type {Map<string, Array<{ optionId: string; voterSessionId: string; position: number }>>} */
+  const grouped = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const pollId = row?.pollId != null ? String(row.pollId) : "";
+    if (!pollId) continue;
+    if (!grouped.has(pollId)) grouped.set(pollId, []);
+    grouped.get(pollId).push({
+      optionId: String(row.optionId || ""),
+      voterSessionId: String(row.voterSessionId || ""),
+      position: Number(row.position) || 0,
+    });
+  }
+  /** @type {Map<string, ReturnType<typeof rankingResultsFromRows>>} */
+  const out = new Map();
+  for (const poll of Array.isArray(polls) ? polls : []) {
+    if (!isRankingPollType(poll?.type)) continue;
+    const pollId = String(poll.id || "");
+    out.set(pollId, rankingResultsFromRows(poll.options || [], grouped.get(pollId) || []));
+  }
+  return out;
+}
+
 async function countPollRankingParticipants(db, pollId) {
   const id = String(pollId || "").trim();
   if (!id) return 0;
@@ -376,6 +425,8 @@ module.exports = {
   ratingStatsFromCounts,
   ratingStatsFromPoll,
   rankingResultsFromRows,
+  fetchEventRankingRows,
+  rankingResultsByPollId,
   medianOfSorted,
   resolveLotACreateFields,
   fetchRankingRows,

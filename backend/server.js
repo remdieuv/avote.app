@@ -9207,10 +9207,12 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       }
     }
     /** Régie : totaux option + participants en parallèle. */
-    const [participantsUsed, optionVoteCounts] = await Promise.all([
+    const [participantsUsed, optionVoteCounts, rankingRows] = await Promise.all([
       countDistinctParticipantsForEvent(prisma, event.id),
       fetchEventOptionVoteCounts(prisma, event.id),
+      fetchEventRankingRows(prisma, event.id),
     ]);
+    const rankingByPoll = rankingResultsByPollId(event.polls, rankingRows);
     return res.json({
       id: event.id,
       title: event.title,
@@ -9256,6 +9258,7 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
           {
             ...p,
             articleReferenced: articleReferencedPollIds.has(String(p.id)),
+            _rankingResults: rankingByPoll.get(String(p.id)) || null,
           },
           optionVoteCounts,
         ),
@@ -14775,6 +14778,8 @@ const {
   resolveLotACreateFields,
   resolveRatingScale,
   fetchRankingRows,
+  fetchEventRankingRows,
+  rankingResultsByPollId,
   countPollRankingParticipants,
   rankingResultsFromRows,
   ratingStatsFromPoll,
@@ -17721,15 +17726,28 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
       if (t === "QUIZ") return "quiz";
       if (Boolean(poll?.leadEnabled)) return "lead";
       if (t === "MULTIPLE_CHOICE") return "multiple";
+      if (t === "RATING") return "rating";
+      if (t === "RANKING") return "ranking";
       return "single";
     };
 
     const pollIds = Array.isArray(event.polls) ? event.polls.map((p) => p.id) : [];
-    const { participantsUnique, byPoll: participantsByPollAgg } =
-      await fetchAnalyticsParticipantsByPoll(prisma, pollIds);
+    const [{ participantsUnique, byPoll: participantsByPollAgg }, rankingRows] =
+      await Promise.all([
+        fetchAnalyticsParticipantsByPoll(prisma, pollIds),
+        fetchEventRankingRows(prisma, event.id),
+      ]);
+    const rankingByPoll = rankingResultsByPollId(event.polls, rankingRows);
 
     const questions = event.polls.map((p, i) => {
-      const totalVotes = p._count?.votes ?? 0;
+      const ranking = String(p.type || "").toUpperCase() === "RANKING";
+      const rating = String(p.type || "").toUpperCase() === "RATING";
+      const rankingResults = ranking
+        ? rankingByPoll.get(String(p.id)) || { participantCount: 0, ranking: [] }
+        : null;
+      const totalVotes = ranking
+        ? rankingResults.participantCount
+        : p._count?.votes ?? 0;
       const participantsQuestion =
         participantsByPollAgg.get(p.id)?.participants ?? 0;
       const responseRatePct =
@@ -17754,6 +17772,12 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
             };
           })
         : [];
+      const ratingResults = rating
+        ? ratingStatsFromPoll({
+            ...p,
+            options: options.map((o) => ({ label: o.label, voteCount: o.voteCount })),
+          })
+        : null;
       return {
         id: p.id,
         order: typeof p.order === "number" ? p.order : i,
@@ -17763,6 +17787,8 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
         voteCount: totalVotes,
         participantsQuestion,
         responseRatePct,
+        ratingResults,
+        rankingResults,
         options,
       };
     });
@@ -17869,6 +17895,8 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
       if (t === "QUIZ") return "quiz";
       if (Boolean(poll?.leadEnabled)) return "lead";
       if (t === "MULTIPLE_CHOICE") return "multiple";
+      if (t === "RATING") return "rating";
+      if (t === "RANKING") return "ranking";
       return "single";
     };
 

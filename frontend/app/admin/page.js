@@ -20,6 +20,9 @@ import {
 import {
   QUESTION_TYPE_META,
   applyQuestionType,
+} from "@/lib/createEventForm";
+import { lotATypeChangeWarning } from "@/lib/questionTypeTransition";
+import {
   buildContestQuestion,
   buildCreateEventPrepChecklist,
   clearCreateEventDraft,
@@ -419,9 +422,12 @@ export default function AdminPage() {
 
   function majTypeQuestion(id, type) {
     setQuestions((q) =>
-      q.map((item) =>
-        item.id === id ? applyQuestionType(item, type) : item,
-      ),
+      q.map((item) => {
+        if (item.id !== id) return item;
+        const warning = lotATypeChangeWarning(item, type);
+        if (warning && !window.confirm(warning)) return item;
+        return applyQuestionType(item, type);
+      }),
     );
   }
 

@@ -319,6 +319,16 @@ export function resolveQuestionTextOnTypeChange(item, nextType) {
  */
 export function applyQuestionType(item, type) {
   const textPatch = resolveQuestionTextOnTypeChange(item, type);
+  const leavingRating =
+    String(item?.type || "").toUpperCase() === "RATING" && type !== "RATING";
+  if (leavingRating) {
+    const stash = item.stashedPropositionOptions;
+    item = {
+      ...item,
+      options:
+        Array.isArray(stash) && !optionsAreBlank(stash) ? [...stash] : ["", ""],
+    };
+  }
 
   if (type === "CONTEST_ENTRY") {
     const contestPrize = item.contestPrize ?? "";
@@ -375,12 +385,18 @@ export function applyQuestionType(item, type) {
     const min = scale === "0_10" ? 0 : 1;
     const max = scale === "1_5" ? 5 : 10;
     for (let n = min; n <= max; n += 1) labels.push(String(n));
+    const fromRating = String(item.type || "").toUpperCase() === "RATING";
+    const stash =
+      !fromRating && !optionsAreBlank(item.options) && String(item.type || "").toUpperCase() !== "CONTEST_ENTRY"
+        ? [...item.options]
+        : item.stashedPropositionOptions;
     return {
       ...item,
       type,
       question: textPatch.question,
       options: labels,
       ratingScale: scale,
+      stashedPropositionOptions: stash,
       leadTriggerOrder: 0,
       quizCorrectOrder: 0,
       formTemplateKey: null,
@@ -388,7 +404,14 @@ export function applyQuestionType(item, type) {
     };
   }
   if (type === "RANKING") {
-    const options = optionsAreBlank(item.options) ? ["", ""] : [...item.options];
+    const fromRating = String(item.type || "").toUpperCase() === "RATING";
+    const source = fromRating
+      ? Array.isArray(item.stashedPropositionOptions) &&
+        !optionsAreBlank(item.stashedPropositionOptions)
+        ? item.stashedPropositionOptions
+        : ["", ""]
+      : item.options;
+    const options = optionsAreBlank(source) ? ["", ""] : [...source];
     return {
       ...item,
       type,

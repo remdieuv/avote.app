@@ -1,6 +1,10 @@
 "use client";
 
 import { ResultBarsChart } from "@/components/minisite/MiniSiteResultsCharts";
+import {
+  RankingResultsBlock,
+  RatingResultsBlock,
+} from "@/components/results/LotAResults";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import {
   formatFrenchDisplayText,
@@ -221,7 +225,15 @@ export function ArticleResultBlock({
           </span>
         </div>
       </div>
-      {options.length > 0 ? (
+      {String(result?.type || "").toUpperCase() === "RANKING" ? (
+        <div style={{ marginTop: "0.75rem" }}>
+          <RankingResultsBlock results={result?.rankingResults} />
+        </div>
+      ) : String(result?.type || "").toUpperCase() === "RATING" ? (
+        <div style={{ marginTop: "0.75rem" }}>
+          <RatingResultsBlock results={result?.ratingResults} />
+        </div>
+      ) : options.length > 0 ? (
         <div style={{ marginTop: "0.75rem" }}>
           <ResultBarsChart
             options={options}

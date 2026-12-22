@@ -2,7 +2,10 @@
  * GQ.1.1 — sérialisation d’un Poll pour GET /events/:eventId (régie).
  * La régie recharge l’état depuis cet endpoint (pas pollToJson).
  * Omettre `description` ici produit un formulaire d’édition vide après create/PATCH/Ctrl+F5.
+ * Omettre les paramètres RATING produit des libellés vides à la réouverture de GQ.
  */
+
+const { ratingStatsFromPoll } = require("./ratingRanking");
 
 /**
  * @param {unknown} description
@@ -47,6 +50,27 @@ function mapRegieEventPollJson(p, optionVoteCounts = {}) {
   const counts = optionVoteCounts && typeof optionVoteCounts === "object"
     ? optionVoteCounts
     : {};
+  const type = String(p.type || "").toUpperCase();
+  const ranking = type === "RANKING";
+  const rating = type === "RATING";
+  const rankingResults = ranking
+    ? p._rankingResults || { participantCount: 0, ranking: [] }
+    : null;
+  const options = (p.options || []).map((option) => {
+    const n = counts[option.id] || 0;
+    /** Régie (auth propriétaire) : isCorrect pour Modifier / badge après révélation. */
+    const base = {
+      id: option.id,
+      label: option.label,
+      order: option.order,
+      votes: n,
+      voteCount: n,
+    };
+    if (type === "QUIZ") {
+      return { ...base, isCorrect: Boolean(option.isCorrect) };
+    }
+    return base;
+  });
   return {
     id: p.id,
     title: p.title,
@@ -75,24 +99,27 @@ function mapRegieEventPollJson(p, optionVoteCounts = {}) {
         : null,
     formSchemaVersion:
       p.formSchemaVersion != null ? Number(p.formSchemaVersion) : null,
-    voteCount: Number(p._count?.votes || 0),
+    ratingScale: p.ratingScale ?? null,
+    ratingMinLabel: p.ratingMinLabel ?? null,
+    ratingMaxLabel: p.ratingMaxLabel ?? null,
+    rankingShuffle: p.rankingShuffle !== false,
+    ratingResults: rating
+      ? ratingStatsFromPoll({
+          ...p,
+          options,
+        })
+      : null,
+    rankingResults,
+    /**
+     * RANKING : une session = un participant, jamais une ligne PollRanking.
+     * Les autres types conservent le compteur de votes.
+     */
+    voteCount: ranking
+      ? Math.max(0, Number(rankingResults?.participantCount) || 0)
+      : Number(p._count?.votes || 0),
     /** Compteur uniquement — aucune donnée personnelle de contact. */
     leadsCount: Number(p._count?.leads || 0),
-    options: (p.options || []).map((option) => {
-      const n = counts[option.id] || 0;
-      /** Régie (auth propriétaire) : isCorrect pour Modifier / badge après révélation. */
-      const base = {
-        id: option.id,
-        label: option.label,
-        order: option.order,
-        votes: n,
-        voteCount: n,
-      };
-      if (String(p.type || "").toUpperCase() === "QUIZ") {
-        return { ...base, isCorrect: Boolean(option.isCorrect) };
-      }
-      return base;
-    }),
+    options,
   };
 }
 

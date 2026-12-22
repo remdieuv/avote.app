@@ -3,12 +3,25 @@
 import { useMemo, useState } from "react";
 import { stableShuffle } from "@/lib/ratingRanking";
 
+const moveButtonStyle = {
+  minWidth: 44,
+  minHeight: 44,
+  borderRadius: 10,
+  border: "1px solid #ddd6fe",
+  background: "#faf5ff",
+  color: "#5b21b6",
+  fontWeight: 800,
+  fontSize: "1rem",
+  cursor: "pointer",
+};
+
 export function RankingBallot({
   pollId,
   options,
   sessionId,
   shuffle,
   disabled,
+  preview = false,
   onConfirm,
 }) {
   const initial = useMemo(() => {
@@ -49,8 +62,8 @@ export function RankingBallot({
   return (
     <div>
       <p style={{ margin: "0 0 0.65rem", fontSize: "0.86rem", color: "#475569" }}>
-        Classez toutes les propositions, de la première à la dernière. Les flèches
-        permettent de déplacer chaque ligne.
+        Réorganise les propositions, de ta préférence principale à la dernière.
+        Utilise les flèches ou le glisser-déposer.
       </p>
       <ol style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.45rem" }}>
         {order.map((id, index) => {
@@ -75,11 +88,23 @@ export function RankingBallot({
             >
               <strong>{index + 1}</strong>
               <span>{opt?.label || id}</span>
-              <span style={{ display: "flex", gap: "0.3rem" }}>
-                <button type="button" disabled={disabled || index === 0} onClick={() => move(index, -1)} aria-label={`Monter ${opt?.label || "la proposition"}`}>
+              <span style={{ display: "flex", gap: "0.35rem" }}>
+                <button
+                  type="button"
+                  disabled={disabled || index === 0}
+                  onClick={() => move(index, -1)}
+                  aria-label={`Monter ${opt?.label || "la proposition"}`}
+                  style={moveButtonStyle}
+                >
                   ↑
                 </button>
-                <button type="button" disabled={disabled || index === order.length - 1} onClick={() => move(index, 1)} aria-label={`Descendre ${opt?.label || "la proposition"}`}>
+                <button
+                  type="button"
+                  disabled={disabled || index === order.length - 1}
+                  onClick={() => move(index, 1)}
+                  aria-label={`Descendre ${opt?.label || "la proposition"}`}
+                  style={moveButtonStyle}
+                >
                   ↓
                 </button>
               </span>
@@ -87,23 +112,25 @@ export function RankingBallot({
           );
         })}
       </ol>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => onConfirm(order)}
-        style={{
-          marginTop: "0.85rem",
-          width: "100%",
-          minHeight: 44,
-          border: 0,
-          borderRadius: 10,
-          background: "#7c3aed",
-          color: "#fff",
-          fontWeight: 800,
-        }}
-      >
-        Confirmer mon classement
-      </button>
+      {preview ? null : (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onConfirm?.(order)}
+          style={{
+            marginTop: "0.85rem",
+            width: "100%",
+            minHeight: 44,
+            border: 0,
+            borderRadius: 10,
+            background: "#7c3aed",
+            color: "#fff",
+            fontWeight: 800,
+          }}
+        >
+          Confirmer mon classement
+        </button>
+      )}
     </div>
   );
 }

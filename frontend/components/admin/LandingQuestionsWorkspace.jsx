@@ -10,6 +10,13 @@ import {
   LEAD_DEFAULT_OPTIONS,
   normalizeContestWinnerCount,
 } from "@/lib/createEventForm";
+import {
+  draftOptionsForTypeChange,
+  lotATypeChangeWarning,
+  lotATypeTransitionInvolved,
+  stashPropositionsForTypeChange,
+} from "@/lib/questionTypeTransition";
+import { ratingScaleLabels } from "@/lib/ratingRanking";
 import { defaultFormStateForPollKind } from "@/lib/forms/formBuilder";
 import {
   collectUsedFormIdsFromLeadRows,
@@ -999,10 +1006,53 @@ export function LandingQuestionsWorkspace({
             setEditDraft((prev) => {
               if (!prev) return prev;
               const type = String(next || "").toUpperCase();
+              const involved = lotATypeTransitionInvolved(prev.type, type);
+              if (involved) {
+                const warning = lotATypeChangeWarning(prev, type);
+                if (warning && !window.confirm(warning)) return prev;
+              }
+              const stash = involved
+                ? stashPropositionsForTypeChange(prev, type)
+                : prev.stashedPropositionOptions;
+              const preparedOptions = involved
+                ? draftOptionsForTypeChange(
+                    { ...prev, stashedPropositionOptions: stash },
+                    type,
+                  )
+                : prev.options;
+              if (type === "RATING") {
+                const scale = prev.ratingScale || "1_5";
+                return {
+                  ...prev,
+                  type,
+                  ratingScale: scale,
+                  options: ratingScaleLabels(scale),
+                  stashedPropositionOptions: stash,
+                  formDefinition: null,
+                  formTemplateKey: null,
+                };
+              }
+              if (type === "RANKING") {
+                return {
+                  ...prev,
+                  type,
+                  options:
+                    Array.isArray(preparedOptions) && preparedOptions.length >= 2
+                      ? preparedOptions
+                      : ["", ""],
+                  rankingShuffle: prev.rankingShuffle !== false,
+                  stashedPropositionOptions: stash,
+                  formDefinition: null,
+                  formTemplateKey: null,
+                };
+              }
+              const working = involved
+                ? { ...prev, options: preparedOptions, stashedPropositionOptions: stash }
+                : prev;
               if (type === "LEAD") {
                 const defaults = defaultFormStateForPollKind("LEAD");
                 return {
-                  ...prev,
+                  ...working,
                   type,
                   options: [...LEAD_DEFAULT_OPTIONS],
                   leadTriggerOrder: 0,
@@ -1013,29 +1063,29 @@ export function LandingQuestionsWorkspace({
               if (type === "CONTEST_ENTRY") {
                 const defaults = defaultFormStateForPollKind("CONTEST_ENTRY");
                 return {
-                  ...prev,
+                  ...working,
                   type,
                   options: [...CONTEST_DEFAULT_OPTIONS],
                   leadTriggerOrder: 0,
-                  contestPrize: prev.contestPrize || "",
+                  contestPrize: working.contestPrize || "",
                   contestWinnerCount: normalizeContestWinnerCount(
-                    prev.contestWinnerCount,
+                    working.contestWinnerCount,
                   ),
                   formDefinition: defaults.formDefinition,
                   formTemplateKey: defaults.formTemplateKey,
                 };
               }
               return {
-                ...prev,
+                ...working,
                 type,
                 formDefinition: null,
                 formTemplateKey: null,
                 options:
-                  Array.isArray(prev.options) && prev.options.length >= 2
-                    ? prev.options
+                  Array.isArray(working.options) && working.options.length >= 2
+                    ? working.options
                     : ["", ""],
                 quizCorrectOrder:
-                  type === "QUIZ" ? 0 : prev.quizCorrectOrder,
+                  type === "QUIZ" ? 0 : working.quizCorrectOrder,
               };
             })
           }

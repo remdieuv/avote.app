@@ -18,6 +18,16 @@ import {
   syncQuestionTimerClockOffset,
 } from "@/lib/chronoFormat";
 import { AjouterQuestionLiveModal } from "@/components/AjouterQuestionLiveModal";
+import {
+  RankingResultsBlock,
+  RatingResultsBlock,
+} from "@/components/results/LotAResults";
+import {
+  draftOptionsForTypeChange,
+  lotATypeChangeWarning,
+  lotATypeTransitionInvolved,
+  stashPropositionsForTypeChange,
+} from "@/lib/questionTypeTransition";
 import { RegieEditQuestionModal } from "@/components/question-editor/RegieEditQuestionModal";
 import { LiveMicroLabel } from "@/components/admin/LiveMicroIcon";
 import { RegieFinishEventModal } from "@/components/admin/RegieFinishEventModal";
@@ -4864,6 +4874,7 @@ export default function RegieEventPage() {
   const [editRatingMinLabel, setEditRatingMinLabel] = useState("");
   const [editRatingMaxLabel, setEditRatingMaxLabel] = useState("");
   const [editRankingShuffle, setEditRankingShuffle] = useState(true);
+  const [editPropositionStash, setEditPropositionStash] = useState(null);
   const [editQuestionText, setEditQuestionText] = useState("");
   const [editDescriptionText, setEditDescriptionText] = useState("");
   const [editContestPrize, setEditContestPrize] = useState("");
@@ -5640,6 +5651,8 @@ export default function RegieEventPage() {
           polls: prev.polls.map((p) => {
             if (String(p.id) !== String(data.id)) return p;
             const opts = normalizePollOptions(data.options);
+            const ranking =
+              String(data.type || p.type || "").toUpperCase() === "RANKING";
             return {
               ...p,
               options: opts,
@@ -5647,7 +5660,25 @@ export default function RegieEventPage() {
                 typeof data.quizRevealed === "boolean"
                   ? data.quizRevealed
                   : p.quizRevealed,
-              voteCount: opts.reduce((a, o) => a + optionVoteCount(o), 0),
+              ratingScale: data.ratingScale ?? p.ratingScale,
+              ratingMinLabel: data.ratingMinLabel ?? p.ratingMinLabel,
+              ratingMaxLabel: data.ratingMaxLabel ?? p.ratingMaxLabel,
+              rankingShuffle:
+                typeof data.rankingShuffle === "boolean"
+                  ? data.rankingShuffle
+                  : p.rankingShuffle,
+              ratingResults: data.ratingResults ?? p.ratingResults,
+              rankingResults: data.rankingResults ?? p.rankingResults,
+              voteCount: ranking
+                ? Math.max(
+                    0,
+                    Number(
+                      data.votersCount ??
+                        data.rankingResults?.participantCount ??
+                        0,
+                    ) || 0,
+                  )
+                : opts.reduce((a, o) => a + optionVoteCount(o), 0),
               contestWinnersCount:
                 data.contestWinnersCount != null
                   ? Math.max(0, Number(data.contestWinnersCount) || 0)
@@ -5846,6 +5877,7 @@ export default function RegieEventPage() {
       setEditRatingMinLabel(src?.ratingMinLabel || "");
       setEditRatingMaxLabel(src?.ratingMaxLabel || "");
       setEditRankingShuffle(src?.rankingShuffle !== false);
+      setEditPropositionStash(null);
       setEditUsedFieldIds([]);
       setEditUsedOptionIdsByField({});
       if (formKind) {
@@ -8420,10 +8452,37 @@ export default function RegieEventPage() {
           }}
           onTypeChange={(next) => {
             const type = String(next || "").toUpperCase();
+            const currentDraft = {
+              type: editDraftType,
+              options: editOptionLabels,
+              stashedPropositionOptions: editPropositionStash,
+            };
+            const involved = lotATypeTransitionInvolved(editDraftType, type);
+            if (involved) {
+              const warning = lotATypeChangeWarning(currentDraft, type);
+              if (warning && !window.confirm(warning)) return;
+            }
+            const stash = involved
+              ? stashPropositionsForTypeChange(currentDraft, type)
+              : editPropositionStash;
+            if (involved) setEditPropositionStash(stash || null);
+            const nextOptions = involved
+              ? draftOptionsForTypeChange(
+                  { ...currentDraft, stashedPropositionOptions: stash },
+                  type,
+                )
+              : editOptionLabels;
             setEditDraftType(type);
             if (type === "RATING") {
-              setEditRatingScale("1_5");
-              setEditOptionLabels(["1", "2", "3", "4", "5"]);
+              const scale = editRatingScale || "1_5";
+              setEditRatingScale(scale);
+              setEditOptionLabels(
+                scale === "0_10"
+                  ? ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+                  : scale === "1_10"
+                    ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+                    : ["1", "2", "3", "4", "5"],
+              );
             }
             if (type === "LEAD") {
               setEditOptionLabels([...LEAD_DEFAULT_OPTIONS]);
@@ -8439,11 +8498,13 @@ export default function RegieEventPage() {
               const defaults = defaultFormStateForPollKind("CONTEST_ENTRY");
               setEditFormDefinition(defaults.formDefinition);
               setEditFormTemplateKey(defaults.formTemplateKey);
-            } else {
+            } else if (type !== "RATING") {
               setEditFormDefinition(null);
               setEditFormTemplateKey(null);
-              setEditOptionLabels((prev) =>
-                Array.isArray(prev) && prev.length >= 2 ? prev : ["", ""],
+              setEditOptionLabels(
+                Array.isArray(nextOptions) && nextOptions.length >= 2
+                  ? nextOptions
+                  : ["", ""],
               );
               if (type === "QUIZ") setEditQuizCorrectOrder(0);
             }
@@ -10208,7 +10269,11 @@ export default function RegieEventPage() {
                         {selectedPoll?.voteCount ?? 0} vote
                         {(selectedPoll?.voteCount ?? 0) !== 1 ? "s" : ""}
                       </p>
-                      {selectedConsultOptions.length > 0 ? (
+                      {String(selectedPoll?.type || "").toUpperCase() === "RANKING" ? (
+                        <RankingResultsBlock results={selectedPoll?.rankingResults} />
+                      ) : String(selectedPoll?.type || "").toUpperCase() === "RATING" ? (
+                        <RatingResultsBlock results={selectedPoll?.ratingResults} />
+                      ) : selectedConsultOptions.length > 0 ? (
                         <RegieOptionStatsList
                           options={selectedConsultOptions}
                           keyPrefix="consult-stat"
@@ -10299,7 +10364,11 @@ export default function RegieEventPage() {
                           ? `${activeParticipationCount} ${activeParticipationUnit}`
                           : "Aucune question à l’antenne"}
                       </p>
-                      {activePilotageStatsOptions.length > 0 ? (
+                      {String(activePoll?.type || "").toUpperCase() === "RANKING" ? (
+                        <RankingResultsBlock results={activePoll?.rankingResults} />
+                      ) : String(activePoll?.type || "").toUpperCase() === "RATING" ? (
+                        <RatingResultsBlock results={activePoll?.ratingResults} />
+                      ) : activePilotageStatsOptions.length > 0 ? (
                         <RegieOptionStatsList
                           options={activePilotageStatsOptions}
                           keyPrefix="pilotage-stat"
@@ -10824,7 +10893,11 @@ export default function RegieEventPage() {
                       Mise à jour live
                     </span>
                   </div>
-                  {liveResponsesOptions.length === 0 ? (
+                  {String(activePoll?.type || "").toUpperCase() === "RANKING" ? (
+                    <RankingResultsBlock results={activePoll?.rankingResults} />
+                  ) : String(activePoll?.type || "").toUpperCase() === "RATING" ? (
+                    <RatingResultsBlock results={activePoll?.ratingResults} />
+                  ) : liveResponsesOptions.length === 0 ? (
                     <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
                       Aucune réponse à afficher pour le moment.
                     </p>
@@ -10994,7 +11067,11 @@ export default function RegieEventPage() {
                       Fermer
                     </button>
                   </div>
-                  {liveResponsesOptions.length === 0 ? (
+                  {String(activePoll?.type || "").toUpperCase() === "RANKING" ? (
+                    <RankingResultsBlock results={activePoll?.rankingResults} />
+                  ) : String(activePoll?.type || "").toUpperCase() === "RATING" ? (
+                    <RatingResultsBlock results={activePoll?.ratingResults} />
+                  ) : liveResponsesOptions.length === 0 ? (
                     <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
                       Aucune réponse à afficher pour le moment.
                     </p>
