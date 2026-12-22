@@ -1658,6 +1658,10 @@ export default function AdminPage() {
       </div>
 
       <style>{`
+        html:has(.admin-create-page),
+        body:has(.admin-create-page) {
+          overflow-x: clip;
+        }
         .admin-create-page {
           min-height: 100vh;
           width: 100%;
