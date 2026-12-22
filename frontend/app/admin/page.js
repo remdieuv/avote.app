@@ -122,6 +122,21 @@ export default function AdminPage() {
   const questionCardRefs = useRef(/** @type {Record<string, HTMLElement|null>} */ ({}));
   const titleInputRef = useRef(/** @type {HTMLInputElement|null} */ (null));
   const skipNextDraftSaveRef = useRef(false);
+  const allowSavedProfileNavigationRef = useRef(false);
+  const draftSnapshotRef = useRef({
+    eventTitle: "",
+    eventDescription: "",
+    visibilityIntent: DEFAULT_CREATE_VISIBILITY_INTENT,
+    structuredInfo: blankEventStructuredInfo(),
+    questions: [{ ...QUESTION_INITIALE }],
+  });
+  draftSnapshotRef.current = {
+    eventTitle,
+    eventDescription,
+    visibilityIntent,
+    structuredInfo,
+    questions,
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -270,12 +285,39 @@ export default function AdminPage() {
     });
     if (!dirty) return undefined;
     const onBeforeUnload = (e) => {
+      if (allowSavedProfileNavigationRef.current) return;
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [eventTitle, eventDescription, questions]);
+
+  function persistCreateEventDraftNow() {
+    if (typeof window === "undefined") return false;
+    return saveCreateEventDraft(window.localStorage, draftSnapshotRef.current);
+  }
+
+  function handleCreateOrganizerProfileClick(event) {
+    const saved = persistCreateEventDraftNow();
+    if (!saved) {
+      allowSavedProfileNavigationRef.current = false;
+      return;
+    }
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    allowSavedProfileNavigationRef.current = true;
+    event.preventDefault();
+    window.location.assign("/admin/account/profiles");
+  }
 
   function resetFormToBlank() {
     const blank = createBlankQuestion("q-1");
@@ -1292,6 +1334,7 @@ export default function AdminPage() {
                 onEventTemplateChange={setEventTemplateId}
                 disabled={creating}
                 idPrefix="create-org-tpl"
+                onCreateProfileClick={handleCreateOrganizerProfileClick}
               />
               </div>
             </section>
@@ -1545,6 +1588,7 @@ export default function AdminPage() {
 
           <aside className="admin-side-panel">
             <div className="admin-side-sticky">
+              <div className="admin-side-scroll">
               <CreateEventPrepChecklist items={prepChecklist} />
 
               <section className="admin-side-card">
@@ -1587,6 +1631,7 @@ export default function AdminPage() {
                   autonome. La page de l’événement reste optionnelle.
                 </p>
               </section>
+              </div>
 
               {formError ? (
                 <p
@@ -2187,6 +2232,12 @@ export default function AdminPage() {
           flex-direction: column;
           gap: 0.75rem;
         }
+        .admin-side-scroll {
+          display: flex;
+          flex-direction: column;
+          gap: 0.75rem;
+          min-width: 0;
+        }
         .admin-side-card {
           border-radius: 16px;
           border: 1px solid #e9e0ff;
@@ -2254,13 +2305,21 @@ export default function AdminPage() {
           .admin-create-form {
             gap: 1rem;
           }
+          .admin-side-panel {
+            align-self: stretch;
+          }
           .admin-side-sticky {
             position: sticky;
             top: 5rem;
             max-height: calc(100vh - 6rem);
+            overflow: hidden;
+          }
+          .admin-side-scroll {
+            flex: 1 1 auto;
+            min-height: 0;
             overflow: auto;
           }
-          .admin-create-cta.desktop { display: inline-flex; justify-content: center; align-items: center; }
+          .admin-create-cta.desktop { display: inline-flex; justify-content: center; align-items: center; flex: 0 0 auto; }
           .admin-create-cta.mobile { display: none; }
           .admin-question-card {
             padding: 1rem;
@@ -2283,7 +2342,7 @@ export default function AdminPage() {
             position: sticky;
             top: 5rem;
             max-height: calc(100vh - 6rem);
-            overflow: auto;
+            overflow: hidden;
           }
         }
         @media (min-width: 1440px) {

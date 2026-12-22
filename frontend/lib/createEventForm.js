@@ -698,11 +698,14 @@ export function loadCreateEventDraft(storage) {
  * }} draft
  */
 export function saveCreateEventDraft(storage, draft) {
-  if (!storage || typeof storage.setItem !== "function") return;
+  if (!storage || typeof storage.setItem !== "function") return false;
   try {
-    storage.setItem(CREATE_EVENT_DRAFT_KEY, serializeCreateEventDraft(draft));
+    const payload = serializeCreateEventDraft(draft);
+    storage.setItem(CREATE_EVENT_DRAFT_KEY, payload);
+    return storage.getItem(CREATE_EVENT_DRAFT_KEY) === payload;
   } catch {
     /* quota / private mode */
+    return false;
   }
 }
 

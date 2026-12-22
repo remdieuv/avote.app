@@ -40,6 +40,7 @@ const inputStyle = {
  *   onEventTemplateChange?: (templateId: string) => void;
  *   disabled?: boolean;
  *   idPrefix?: string;
+ *   onCreateProfileClick?: (event: import("react").MouseEvent<HTMLAnchorElement>) => void;
  * }} props
  */
 export function EventOrganizerTemplateFields({
@@ -51,6 +52,7 @@ export function EventOrganizerTemplateFields({
   onEventTemplateChange,
   disabled = false,
   idPrefix = "create-org-tpl",
+  onCreateProfileClick,
 }) {
   const orgId = organizerProfileId || "";
 
@@ -141,6 +143,7 @@ export function EventOrganizerTemplateFields({
             </p>
             <a
               href="/admin/account/profiles"
+              onClick={onCreateProfileClick}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
