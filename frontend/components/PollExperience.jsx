@@ -755,6 +755,32 @@ export function PollExperience({
         const marqueur = window.localStorage.getItem(cleVotePourPoll(pollId));
         const aVote = marqueur === "true" || marqueur === "1";
         setADejaVoteEnStockage(aVote);
+        if (!aVote) {
+          const sessionId = getOrCreateVoterSessionId();
+          if (sessionId) {
+            const rehSlug =
+              (typeof slugPublic === "string" && slugPublic.trim()) || null;
+            const reh =
+              rehSlug
+                ? resolveRehearsalTokenForSlug(rehSlug, window.location.search)
+                : null;
+            void fetch(
+              `${API_POLLS}/${encodeURIComponent(pollId)}/participation-status?voterSessionId=${encodeURIComponent(sessionId)}`,
+              participantFetchInit(reh, { cache: "no-store" }),
+            )
+              .then((res) => (res.ok ? res.json() : null))
+              .then((body) => {
+                if (!body?.participated) return;
+                try {
+                  window.localStorage.setItem(cleVotePourPoll(pollId), "true");
+                } catch {
+                  // ignore
+                }
+                setADejaVoteEnStockage(true);
+              })
+              .catch(() => {});
+          }
+        }
         const rawOpts = window.localStorage.getItem(cleOptionsVotePourPoll(pollId));
         const parsed = rawOpts ? JSON.parse(rawOpts) : [];
         /** @type {string[]} */
@@ -1961,6 +1987,13 @@ export function PollExperience({
         const errBody = await res.json().catch(() => ({}));
         setVoteError(errBody.error || errBody.message || "Classement refusé.");
         return;
+      }
+      try {
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(cleVotePourPoll(pollId), "true");
+        }
+      } catch {
+        // ignore
       }
       setMerciPourVote(true);
       setADejaVoteEnStockage(true);

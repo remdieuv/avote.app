@@ -11,6 +11,7 @@ import {
   RankingResultsBlock,
   RatingResultsBlock,
 } from "@/components/results/LotAResults";
+import { resolveRegiePollType } from "@/lib/regieDesktopLayout";
 
 /**
  * Popup résultats Libre-service (régie) — lecture seule, live via props parent.
@@ -37,6 +38,7 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  const pollType = resolveRegiePollType(poll || {});
   const question =
     (typeof poll?.question === "string" && poll.question.trim()) ||
     (typeof poll?.title === "string" && poll.title.trim()) ||
@@ -148,7 +150,7 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
                 color: "#334155",
               }}
             >
-              {String(poll?.type || "").toUpperCase() === "RANKING"
+              {pollType === "RANKING"
                 ? `${Number(poll?.rankingResults?.participantCount ?? poll?.voteCount ?? 0) || 0} participant${(Number(poll?.rankingResults?.participantCount ?? poll?.voteCount ?? 0) || 0) !== 1 ? "s" : ""}`
                 : `${options.total} vote${options.total !== 1 ? "s" : ""}`}
             </p>
@@ -176,9 +178,9 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
           </button>
         </div>
 
-        {String(poll?.type || "").toUpperCase() === "RANKING" ? (
+        {pollType === "RANKING" ? (
           <RankingResultsBlock results={poll?.rankingResults} />
-        ) : String(poll?.type || "").toUpperCase() === "RATING" ? (
+        ) : pollType === "RATING" ? (
           <RatingResultsBlock results={poll?.ratingResults} />
         ) : options.rows.length === 0 ? (
           <p style={{ margin: 0, color: "#64748b", fontSize: "0.9rem" }}>

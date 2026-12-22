@@ -5,7 +5,7 @@ import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
   isSelfServiceCatalogType,
 } from "@/lib/consultationMode";
-import { getRegiePollTypeLabel } from "@/lib/regieDesktopLayout";
+import { getRegiePollTypeLabel, resolveRegiePollType } from "@/lib/regieDesktopLayout";
 import { QuestionTypeIcon } from "@/components/question-editor/QuestionTypeIcon";
 import { SelfServiceResultsModal } from "@/components/admin/SelfServiceResultsModal";
 import { withRehearsalQuery } from "@/lib/publicTestParticipation";
@@ -356,6 +356,7 @@ export function SelfServiceRegieWorkspace({
                 (typeof p.title === "string" && p.title.trim()) ||
                 "Question";
               const typeLabel = getRegiePollTypeLabel(p);
+              const pollType = resolveRegiePollType(p);
               const optCount = Array.isArray(p.options) ? p.options.length : 0;
               const votes =
                 Number(p.voteCount ?? p._count?.votes ?? 0) || 0;
@@ -420,11 +421,11 @@ export function SelfServiceRegieWorkspace({
                           fontWeight: 600,
                         }}
                       >
-                        <QuestionTypeIcon type={p.type} /> {typeLabel}
+                        <QuestionTypeIcon type={pollType || p.type} /> {typeLabel}
                         {optCount > 0
-                          ? String(p.type || "").toUpperCase() === "RATING"
+                          ? pollType === "RATING"
                             ? ` · ${optCount} note${optCount > 1 ? "s" : ""}`
-                            : String(p.type || "").toUpperCase() === "RANKING"
+                            : pollType === "RANKING"
                               ? ` · ${optCount} proposition${optCount > 1 ? "s" : ""}`
                               : ` · Choix (${optCount} réponse${optCount > 1 ? "s" : ""})`
                           : ""}

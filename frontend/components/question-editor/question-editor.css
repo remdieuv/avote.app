@@ -555,7 +555,7 @@
   }
 
   .qe-dialog .qe-editor-main {
-    padding-top: 0.85rem;
+    padding: 0.85rem 4px 0.5rem;
   }
 
   .qe-dialog .qe-preview-desktop {
@@ -604,6 +604,8 @@
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-gutter: stable;
+    padding-left: 1.2rem;
+    padding-right: 1.2rem;
   }
 
   .qe-actions {

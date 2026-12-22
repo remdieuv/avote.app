@@ -15506,6 +15506,44 @@ app.post("/polls", requireAuth, async (req, res) => {
   }
 });
 
+/**
+ * Indique seulement si cette session a déjà participé.
+ * Aucun choix, aucun classement et aucun identifiant de session n’est renvoyé.
+ */
+app.get("/polls/:pollId/participation-status", optionalAuth, async (req, res) => {
+  try {
+    const pollId = String(req.params.pollId || "").trim();
+    const voterSessionId =
+      typeof req.query.voterSessionId === "string"
+        ? req.query.voterSessionId.trim()
+        : "";
+    if (!pollId || !voterSessionId) {
+      return res.status(400).json({ error: "Participation incomplète." });
+    }
+    const poll = await prisma.poll.findUnique({
+      where: { id: pollId },
+      select: { id: true },
+    });
+    if (!poll) {
+      return res.status(404).json({ error: "Sondage introuvable" });
+    }
+    const [vote, ranking] = await Promise.all([
+      prisma.vote.findFirst({
+        where: { pollId, voterSessionId },
+        select: { id: true },
+      }),
+      prisma.pollRanking.findFirst({
+        where: { pollId, voterSessionId },
+        select: { id: true },
+      }),
+    ]);
+    return res.json({ participated: Boolean(vote || ranking) });
+  } catch (e) {
+    console.error("GET /polls/:pollId/participation-status", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
 app.get("/polls/:pollId", optionalAuth, async (req, res) => {
   try {
     const poll = await loadPollFull(req.params.pollId);
