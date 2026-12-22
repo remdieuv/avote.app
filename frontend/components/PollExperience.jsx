@@ -11,6 +11,12 @@ import {
 import { flushSync } from "react-dom";
 import { io } from "socket.io-client";
 import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
+import { RankingBallot } from "@/components/participant/RankingBallot";
+import {
+  RankingResultsBlock,
+  RatingResultsBlock,
+} from "@/components/results/LotAResults";
+import { isRankingType, isRatingType } from "@/lib/ratingRanking";
 import {
   chronoRestantSecondes,
   formatCountdownVerbose,
@@ -1642,6 +1648,8 @@ export function PollExperience({
   }, [merciPourVote, showLeadForm]);
 
   const isMultipleChoice = poll?.type === "MULTIPLE_CHOICE";
+  const isRatingPoll = isRatingType(poll?.type);
+  const isRankingPoll = isRankingType(poll?.type);
   const isContestEntry = String(poll?.type || "").toUpperCase() === "CONTEST_ENTRY";
   /** Lead / Concours : autoriser un changement NON→OUI (ou inverse) tant que le vote est ouvert. */
   const canAmendLeadContestVote =
@@ -1923,6 +1931,41 @@ export function PollExperience({
           e.message || "Impossible d’enregistrer ton vote. Réessaie plus tard.",
         );
       }
+    } finally {
+      voteLockRef.current = false;
+      setVoteSubmitting(false);
+    }
+  }
+
+  async function submitRanking(orderedOptionIds) {
+    if (!pollId || voteLockRef.current) return;
+    const sessionId = getOrCreateVoterSessionId();
+    if (!sessionId) {
+      setVoteError("Session votant indisponible (navigateur).");
+      return;
+    }
+    voteLockRef.current = true;
+    setVoteSubmitting(true);
+    setVoteError(null);
+    try {
+      const res = await fetch(
+        `${API_POLLS}/${pollId}/ranking`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderedOptionIds, voterSessionId: sessionId }),
+        },
+      );
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        setVoteError(errBody.error || errBody.message || "Classement refusé.");
+        return;
+      }
+      setMerciPourVote(true);
+      setADejaVoteEnStockage(true);
+      await loadPoll({ silent: true });
+    } catch (e) {
+      setVoteError(e.message || "Impossible d’enregistrer ton classement.");
     } finally {
       voteLockRef.current = false;
       setVoteSubmitting(false);
@@ -3386,7 +3429,48 @@ export function PollExperience({
                   Choix valide
                 </p>
               ) : null}
-              {enModeDejaVote && optionsDejaVote.length === 0 ? (
+              {isRankingPoll && !enModeDejaVote ? (
+                <RankingBallot
+                  pollId={pollId}
+                  options={poll?.options || []}
+                  sessionId={
+                    typeof window !== "undefined" ? getOrCreateVoterSessionId() : ""
+                  }
+                  shuffle={poll?.rankingShuffle !== false}
+                  disabled={votesBloques}
+                  onConfirm={(orderedOptionIds) => {
+                    void submitRanking(orderedOptionIds);
+                  }}
+                />
+              ) : isRatingPoll && !enModeDejaVote ? (
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", marginBottom: "0.55rem", fontSize: "0.82rem", color: palette.muted }}>
+                    <span>{poll?.ratingMinLabel || poll?.options?.[0]?.label}</span>
+                    <span>{poll?.ratingMaxLabel || poll?.options?.[poll.options.length - 1]?.label}</span>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                    {(poll?.options || []).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={votesBloques}
+                        aria-pressed={selectedOptionId === opt.id}
+                        onClick={() => setSelectedOptionId(opt.id)}
+                        style={{
+                          minWidth: 42,
+                          minHeight: 42,
+                          borderRadius: 10,
+                          border: selectedOptionId === opt.id ? "2px solid #7c3aed" : "1px solid #e9e0ff",
+                          background: selectedOptionId === opt.id ? "#f5f3ff" : "#fff",
+                          fontWeight: 800,
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : enModeDejaVote && optionsDejaVote.length === 0 ? (
                 <p
                   style={{
                     margin: 0,
@@ -3493,7 +3577,7 @@ export function PollExperience({
                 ))}
               </ul>
               )}
-              {!enModeDejaVote ? (
+              {!enModeDejaVote && !isRankingPoll ? (
                 <div style={{ marginTop: isArticleVariant ? "0.75rem" : "1.15rem" }}>
                 {hasAlreadyVotedLeadContest ? (
                   <p
@@ -3727,6 +3811,10 @@ export function PollExperience({
                     </div>
                   ) : null}
                 </div>
+              ) : isRankingPoll ? (
+                <RankingResultsBlock results={poll?.rankingResults} />
+              ) : isRatingPoll ? (
+                <RatingResultsBlock results={poll?.ratingResults} />
               ) : pollEstNotation ? (
                 <>
                   <style>{`

@@ -79,6 +79,7 @@ export function QuestionEditorFields({
   onContestPrizeChange,
   onContestWinnerCountChange,
   onFormChange,
+  onRatingChange,
   disabled = false,
   typeLocked = false,
   typeLockedReason = null,
@@ -101,6 +102,8 @@ export function QuestionEditorFields({
 }) {
   const contest = isContestEntryQuestion(draft.type);
   const quiz = draft.type === "QUIZ";
+  const rating = draft.type === "RATING";
+  const ranking = draft.type === "RANKING";
   const previewQuestion = {
     id: idPrefix,
     question: draft.question,
@@ -111,6 +114,10 @@ export function QuestionEditorFields({
     quizCorrectOrder: draft.quizCorrectOrder,
     formDefinition: draft.formDefinition,
     formTemplateKey: draft.formTemplateKey,
+    ratingScale: draft.ratingScale,
+    ratingMinLabel: draft.ratingMinLabel,
+    ratingMaxLabel: draft.ratingMaxLabel,
+    rankingShuffle: draft.rankingShuffle,
   };
 
   return (
@@ -142,6 +149,7 @@ export function QuestionEditorFields({
             error={errors.description || null}
             blockedReason={descriptionBlockedReason}
           />
+          {rating ? null : (
           <QuestionOptionsEditor
             idPrefix={idPrefix}
             options={draft.options}
@@ -158,7 +166,7 @@ export function QuestionEditorFields({
             disabled={disabled}
             locked={!canEditOptions}
             error={errors.options || null}
-            maxOptions={maxOptions}
+            maxOptions={ranking ? 10 : maxOptions}
             fixedContest={contest}
             quizCorrect={quiz}
             quizCorrectOrder={draft.quizCorrectOrder}
@@ -167,6 +175,79 @@ export function QuestionEditorFields({
             onQuizCorrectOrderChange={onQuizCorrectOrderChange}
             onLeadTriggerOrderChange={onLeadTriggerOrderChange}
           />
+          )}
+          {rating ? (
+            <div className="qe-params">
+              <label className="qe-label" htmlFor={`${idPrefix}-rating-scale`}>
+                Échelle
+              </label>
+              {!draft.ratingScale ? (
+                <p className="qe-help">
+                  Échelle historique conservée. Les propositions existantes ne sont pas converties.
+                </p>
+              ) : null}
+              <select
+                id={`${idPrefix}-rating-scale`}
+                value={draft.ratingScale || ""}
+                disabled={disabled || !canEditOptions}
+                onChange={(event) =>
+                  onRatingChange?.({
+                    ratingScale: event.target.value,
+                    options:
+                      event.target.value === "1_5"
+                        ? ["1", "2", "3", "4", "5"]
+                        : event.target.value === "0_10"
+                          ? ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+                          : ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+                  })
+                }
+              >
+                {!draft.ratingScale ? (
+                  <option value="">Échelle historique</option>
+                ) : null}
+                <option value="1_5">1 à 5</option>
+                <option value="1_10">1 à 10</option>
+                <option value="0_10">0 à 10</option>
+              </select>
+              <label className="qe-label" htmlFor={`${idPrefix}-rating-min`}>
+                Libellé de la note la plus basse
+              </label>
+              <input
+                id={`${idPrefix}-rating-min`}
+                value={draft.ratingMinLabel || ""}
+                disabled={disabled}
+                maxLength={80}
+                onChange={(event) =>
+                  onRatingChange?.({ ratingMinLabel: event.target.value })
+                }
+              />
+              <label className="qe-label" htmlFor={`${idPrefix}-rating-max`}>
+                Libellé de la note la plus haute
+              </label>
+              <input
+                id={`${idPrefix}-rating-max`}
+                value={draft.ratingMaxLabel || ""}
+                disabled={disabled}
+                maxLength={80}
+                onChange={(event) =>
+                  onRatingChange?.({ ratingMaxLabel: event.target.value })
+                }
+              />
+            </div>
+          ) : null}
+          {ranking ? (
+            <label className="qe-label">
+              <input
+                type="checkbox"
+                checked={draft.rankingShuffle !== false}
+                disabled={disabled || !canEditOptions}
+                onChange={(event) =>
+                  onRatingChange?.({ rankingShuffle: event.target.checked })
+                }
+              />{" "}
+              Ordre initial aléatoire
+            </label>
+          ) : null}
           {optionsBlockedReason ? (
             <p className="qe-warn" role="status">
               {optionsBlockedReason}

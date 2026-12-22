@@ -51,6 +51,8 @@ test("libellés visibles harmonisés, sans identifiants techniques", () => {
     [
       "Choix unique",
       "Choix multiple",
+      "Classement par préférence",
+      "Échelle de notation",
       "Quiz",
       "Formulaire de contact",
       "Concours",

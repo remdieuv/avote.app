@@ -10,6 +10,7 @@ import {
 import { defaultFormStateForPollKind } from "./forms/formBuilder.js";
 import { regieFormPollKind } from "./forms/formUsage.js";
 import { QUESTION_TEXT_MAX_LENGTH } from "./questionEditor.js";
+import { inferRatingScaleFromLabels } from "./ratingRanking.js";
 
 /**
  * @param {unknown} poll
@@ -82,6 +83,13 @@ export function pollToQuestionEditorDraft(poll) {
     formTemplateKey,
     formDefinition,
     historicalOptionCount: labels.length,
+    ratingScale:
+      src.ratingScale ||
+      inferRatingScaleFromLabels(labels) ||
+      "",
+    ratingMinLabel: src.ratingMinLabel || "",
+    ratingMaxLabel: src.ratingMaxLabel || "",
+    rankingShuffle: src.rankingShuffle !== false,
   };
 }
 

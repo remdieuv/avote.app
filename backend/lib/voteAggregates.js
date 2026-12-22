@@ -11,10 +11,18 @@ async function countDistinctParticipantsForEvent(db, eventId) {
   const id = String(eventId || "").trim();
   if (!id) return 0;
   const rows = await db.$queryRaw`
-    SELECT COUNT(DISTINCT v."voterSessionId")::int AS "count"
-    FROM "Vote" v
-    INNER JOIN "Poll" p ON p."id" = v."pollId"
-    WHERE p."eventId" = ${id}
+    SELECT COUNT(*)::int AS "count"
+    FROM (
+      SELECT v."voterSessionId" AS "sid"
+      FROM "Vote" v
+      INNER JOIN "Poll" p ON p."id" = v."pollId"
+      WHERE p."eventId" = ${id}
+      UNION
+      SELECT r."voterSessionId" AS "sid"
+      FROM "PollRanking" r
+      INNER JOIN "Poll" p ON p."id" = r."pollId"
+      WHERE p."eventId" = ${id}
+    ) participants
   `;
   const n = Array.isArray(rows) ? Number(rows[0]?.count) : 0;
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -139,11 +147,20 @@ async function fetchAnalyticsParticipantsByPoll(db, pollIds, range = {}) {
       GROUP BY v."pollId"
     `,
     db.$queryRaw`
-      SELECT COUNT(DISTINCT v."voterSessionId")::int AS "participantsUnique"
-      FROM "Vote" v
-      WHERE v."pollId" IN (${Prisma.join(ids)})
-        AND (${from}::timestamptz IS NULL OR v."createdAt" >= ${from})
-        AND (${to}::timestamptz IS NULL OR v."createdAt" <= ${to})
+      SELECT COUNT(DISTINCT x."sid")::int AS "participantsUnique"
+      FROM (
+        SELECT v."voterSessionId" AS "sid"
+        FROM "Vote" v
+        WHERE v."pollId" IN (${Prisma.join(ids)})
+          AND (${from}::timestamptz IS NULL OR v."createdAt" >= ${from})
+          AND (${to}::timestamptz IS NULL OR v."createdAt" <= ${to})
+        UNION
+        SELECT r."voterSessionId" AS "sid"
+        FROM "PollRanking" r
+        WHERE r."pollId" IN (${Prisma.join(ids)})
+          AND (${from}::timestamptz IS NULL OR r."createdAt" >= ${from})
+          AND (${to}::timestamptz IS NULL OR r."createdAt" <= ${to})
+      ) x
     `,
   ]);
 
@@ -155,6 +172,23 @@ async function fetchAnalyticsParticipantsByPoll(db, pollIds, range = {}) {
         participants: Number(row.participants) || 0,
         voteCount: Number(row.voteCount) || 0,
       });
+    }
+  }
+  const rankingRows = await db.$queryRaw`
+    SELECT r."pollId" AS "pollId",
+           COUNT(DISTINCT r."voterSessionId")::int AS "participants"
+    FROM "PollRanking" r
+    WHERE r."pollId" IN (${Prisma.join(ids)})
+      AND (${from}::timestamptz IS NULL OR r."createdAt" >= ${from})
+      AND (${to}::timestamptz IS NULL OR r."createdAt" <= ${to})
+    GROUP BY r."pollId"
+  `;
+  if (Array.isArray(rankingRows)) {
+    for (const row of rankingRows) {
+      const pid = row?.pollId != null ? String(row.pollId) : "";
+      if (!pid || !byPoll.has(pid)) continue;
+      const participants = Number(row.participants) || 0;
+      byPoll.set(pid, { participants, voteCount: participants });
     }
   }
   const participantsUnique = Number(uniqueRows?.[0]?.participantsUnique) || 0;

@@ -34,6 +34,20 @@ export function QuestionTypeIcon({ type }) {
       </svg>
     );
   }
+  if (t === "RATING") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+        <path d="M4 16h3v4H4zm6-5h3v9h-3zm6-6h3v15h-3z" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (t === "RANKING") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+        <path d="M5 7h14M5 12h10M5 17h6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
   if (t === "LEAD") {
     return (
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>

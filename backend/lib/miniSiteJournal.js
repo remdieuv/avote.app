@@ -30,6 +30,7 @@ function isJournalSupportedPollType(type) {
     "MULTIPLE_CHOICE",
     "YES_NO",
     "RATING",
+    "RANKING",
     "QUIZ",
     "CONTEST_ENTRY",
   ].includes(t);

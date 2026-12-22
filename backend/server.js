@@ -1364,6 +1364,22 @@ function pollToJson(poll) {
     contestWinnerCount: Number(poll.contestWinnerCount || 1),
     quizRevealed: Boolean(poll.quizRevealed),
     type: poll.type,
+    ratingScale: poll.ratingScale ?? null,
+    ratingMinLabel: poll.ratingMinLabel ?? null,
+    ratingMaxLabel: poll.ratingMaxLabel ?? null,
+    rankingShuffle: poll.rankingShuffle !== false,
+    ratingResults: isRatingPollType(poll.type)
+      ? ratingStatsFromPoll({
+          ...poll,
+          options: poll.options.map((option) => ({
+            ...option,
+            voteCount: voteCounts[option.id] || 0,
+          })),
+        })
+      : null,
+    rankingResults: isRankingPollType(poll.type)
+      ? poll._rankingResults || { participantCount: 0, ranking: [] }
+      : null,
     leadEnabled: Boolean(poll.leadEnabled),
     leadTriggerOptionId: poll.leadTriggerOptionId ?? null,
     formDefinition: poll.formDefinition ?? null,
@@ -1431,7 +1447,12 @@ function pollToJson(poll) {
      * Nombre de participants ayant voté (distinct voterSessionId).
      * Screen VOTING : à préférer à la somme des options (MULTIPLE_CHOICE).
      */
-    votersCount: uniqueVotersCount,
+    votersCount: isRankingPollType(poll.type)
+      ? Math.max(
+          0,
+          Number(poll._rankingResults?.participantCount ?? uniqueVotersCount) || 0,
+        )
+      : uniqueVotersCount,
     /**
      * Compteur CRM Lead / inscriptions Concours (LeadCapture).
      * Screen Lead : compteur global sans répartition ni PII.
@@ -1473,6 +1494,22 @@ function shouldScheduleAutoRevealForPoll(poll) {
   return true;
 }
 
+async function pollParticipationCount(db, pollId, voteCount) {
+  return (
+    Math.max(0, Number(voteCount) || 0) +
+    (await countPollRankingParticipants(db, pollId))
+  );
+}
+
+async function attachLotAResults(poll) {
+  if (!poll) return poll;
+  if (!isRankingPollType(poll.type)) return poll;
+  const rows = await fetchRankingRows(prisma, poll.id);
+  poll._rankingResults = rankingResultsFromRows(poll.options || [], rows);
+  poll._votersCount = poll._rankingResults.participantCount;
+  return poll;
+}
+
 async function loadPollFull(pollId) {
   const poll = await prisma.poll.findUnique({
     where: { id: pollId },
@@ -1484,7 +1521,7 @@ async function loadPollFull(pollId) {
   });
   if (!poll) return null;
   const aggregates = await fetchPollVoteAggregates(prisma, pollId);
-  return attachVoteAggregatesToPoll(poll, aggregates);
+  return attachLotAResults(attachVoteAggregatesToPoll(poll, aggregates));
 }
 
 async function loadPublicPollPourSlug(slug) {
@@ -1531,7 +1568,7 @@ async function loadPublicPollPourSlug(slug) {
       return null;
     }
     const aggregates = await fetchPollVoteAggregates(prisma, poll.id);
-    return attachVoteAggregatesToPoll(poll, aggregates);
+    return attachLotAResults(attachVoteAggregatesToPoll(poll, aggregates));
   }
 
   /**
@@ -1543,7 +1580,7 @@ async function loadPublicPollPourSlug(slug) {
     return null;
   }
   const aggregates = await fetchPollVoteAggregates(prisma, poll.id);
-  return attachVoteAggregatesToPoll(poll, aggregates);
+  return attachLotAResults(attachVoteAggregatesToPoll(poll, aggregates));
 }
 
 /**
@@ -1593,7 +1630,7 @@ async function loadPublicPollByIdForEventSlug(slug, pollId) {
     }
   }
   const aggregates = await fetchPollVoteAggregates(prisma, poll.id);
-  return attachVoteAggregatesToPoll(poll, aggregates);
+  return attachLotAResults(attachVoteAggregatesToPoll(poll, aggregates));
 }
 
 async function submitVote(input) {
@@ -6635,6 +6672,10 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
             contestPrize: sp.contestPrize ?? null,
             contestWinnerCount: normalizeContestWinnerCount(sp.contestWinnerCount),
             type: sp.type,
+            ratingScale: sp.ratingScale ?? null,
+            ratingMinLabel: sp.ratingMinLabel ?? null,
+            ratingMaxLabel: sp.ratingMaxLabel ?? null,
+            rankingShuffle: sp.rankingShuffle !== false,
             leadEnabled: Boolean(sp.leadEnabled),
             ...formCopy,
             status: i === 0 ? "ACTIVE" : "DRAFT",
@@ -12975,9 +13016,14 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
   const pollTypeParsed = parseTypeSondage(typeBrut) ?? "SINGLE_CHOICE";
   const pollType = pollTypeParsed === "LEAD" ? "SINGLE_CHOICE" : pollTypeParsed;
 
-  const labels = optionsBrutes
+  let labels = optionsBrutes
     .map((x) => (typeof x === "string" ? x.trim() : ""))
     .filter(Boolean);
+  const lotALive = resolveLotACreateFields(pollTypeParsed, body, labels);
+  if (!lotALive.ok) {
+    return res.status(400).json({ error: lotALive.error });
+  }
+  labels = lotALive.labels;
   let leadTriggerOrder = normalizeLeadTriggerOrder(
     body.leadTriggerOrder,
     labels.length,
@@ -13046,6 +13092,7 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
         contestWinnerCount:
           pollTypeParsed === "CONTEST_ENTRY" ? contestWinnerCount : 1,
         type: pollType,
+        ...lotALive.data,
         leadEnabled: requiresFormOnPositiveAnswer(pollTypeParsed),
         // L6 — parité create-event : accepter formDefinition client (Lead/Concours).
         ...formCreateDataForPollType(pollTypeParsed, {
@@ -14501,7 +14548,9 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
             type: freshPoll.type,
             leadEnabled: freshPoll.leadEnabled,
           },
-          voteCount: freshPoll._count?.votes ?? 0,
+          voteCount:
+            (freshPoll._count?.votes ?? 0) +
+            (await countPollRankingParticipants(tx, freshPoll.id)),
           leadCount: freshPoll._count?.leads ?? 0,
           contestDrawCount: freshPoll._count?.contestDraws ?? 0,
         });
@@ -14540,6 +14589,12 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
             where: { pollId: poll.id },
           })
         ).count;
+        const deletedRankings = (
+          await tx.pollRanking.deleteMany({
+            where: { pollId: poll.id },
+          })
+        ).count;
+        void deletedRankings;
 
         await tx.poll.updateMany({
           where: {
@@ -14716,11 +14771,25 @@ function normaliserLibellesOptions(optionsInput) {
 }
 
 /** @returns {"SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "LEAD" | "CONTEST_ENTRY" | "QUIZ" | null} */
+const {
+  resolveLotACreateFields,
+  resolveRatingScale,
+  fetchRankingRows,
+  countPollRankingParticipants,
+  rankingResultsFromRows,
+  ratingStatsFromPoll,
+  isRatingPollType,
+  isRankingPollType,
+} = require("./lib/ratingRanking");
+const { submitRanking } = require("./lib/submitRanking");
+
 function parseTypeSondage(typeRaw) {
   if (typeRaw === "QUIZ") return "QUIZ";
   if (typeRaw === "CONTEST_ENTRY") return "CONTEST_ENTRY";
   if (typeRaw === "LEAD") return "LEAD";
   if (typeRaw === "MULTIPLE_CHOICE") return "MULTIPLE_CHOICE";
+  if (typeRaw === "RATING") return "RATING";
+  if (typeRaw === "RANKING") return "RANKING";
   if (
     typeRaw === "SINGLE_CHOICE" ||
     typeRaw === undefined ||
@@ -14973,8 +15042,21 @@ app.post("/polls", requireAuth, async (req, res) => {
             : typeof p?.title === "string"
               ? p.title.trim()
               : "";
-        const labels = normaliserLibellesOptions(p?.options);
+        let labels = normaliserLibellesOptions(p?.options);
         const typ = parseTypeSondage(p?.type);
+        const lotA = resolveLotACreateFields(typ, p || {}, labels);
+        if (typ === "RATING" || typ === "RANKING") {
+          if (!lotA.ok) {
+            return {
+              order: ordre,
+              question: qBrut,
+              labels: [],
+              type: null,
+              lotAError: lotA.error,
+            };
+          }
+          labels = lotA.labels;
+        }
         let leadTriggerOrder = normalizeLeadTriggerOrder(
           p?.leadTriggerOrder,
           labels.length,
@@ -15031,6 +15113,8 @@ app.post("/polls", requireAuth, async (req, res) => {
             p?.formDefinition && typeof p.formDefinition === "object"
               ? p.formDefinition
               : null,
+          lotAData: typ === "RATING" || typ === "RANKING" ? lotA.data : {},
+          lotAError: null,
         };
       });
 
@@ -15059,9 +15143,14 @@ app.post("/polls", requireAuth, async (req, res) => {
             error: `Question n°${i + 1} : remplacez le texte de démonstration par une vraie question.`,
           });
         }
+        if (p.lotAError) {
+          return res.status(400).json({
+            error: `Question n°${i + 1} : ${p.lotAError}`,
+          });
+        }
         if (!p.type) {
           return res.status(400).json({
-            error: `Question « ${p.question.slice(0, 48)}${p.question.length > 48 ? "…" : ""} » : type invalide (SINGLE_CHOICE, MULTIPLE_CHOICE, LEAD, CONTEST_ENTRY ou QUIZ).`,
+            error: `Question « ${p.question.slice(0, 48)}${p.question.length > 48 ? "…" : ""} » : type invalide (SINGLE_CHOICE, MULTIPLE_CHOICE, LEAD, CONTEST_ENTRY, QUIZ, RATING ou RANKING).`,
           });
         }
         if (p.labels.length < 2) {
@@ -15131,6 +15220,7 @@ app.post("/polls", requireAuth, async (req, res) => {
               contestWinnerCount:
                 e.type === "CONTEST_ENTRY" ? e.contestWinnerCount : 1,
               type: e.type === "LEAD" ? "SINGLE_CHOICE" : e.type,
+              ...(e.lotAData || {}),
               leadEnabled: requiresFormOnPositiveAnswer(e.type),
               ...formCreateDataForPollType(e.type, {
                 formTemplateKey: e.formTemplateKey,
@@ -15213,7 +15303,7 @@ app.post("/polls", requireAuth, async (req, res) => {
       });
     }
 
-    const labels = normaliserLibellesOptions(optionsInput);
+    let labels = normaliserLibellesOptions(optionsInput);
 
     if (labels.length < 2) {
       return res.status(400).json({
@@ -15236,6 +15326,13 @@ app.post("/polls", requireAuth, async (req, res) => {
     }
 
     const pollTypeParsed = parseTypeSondage(typeRaw);
+    const lotALegacy = resolveLotACreateFields(pollTypeParsed, body, labels);
+    if ((pollTypeParsed === "RATING" || pollTypeParsed === "RANKING") && !lotALegacy.ok) {
+      return res.status(400).json({ error: lotALegacy.error });
+    }
+    if (pollTypeParsed === "RATING" || pollTypeParsed === "RANKING") {
+      labels = lotALegacy.labels;
+    }
     const legacyPrize = validateContestPrizeInput(body.contestPrize, {
       required: pollTypeParsed === "CONTEST_ENTRY",
     });
@@ -15358,6 +15455,9 @@ app.post("/polls", requireAuth, async (req, res) => {
           contestWinnerCount:
             pollTypeParsed === "CONTEST_ENTRY" ? contestWinnerCount : 1,
           type: pollTypeParsed === "LEAD" ? "SINGLE_CHOICE" : pollTypeParsed,
+          ...((pollTypeParsed === "RATING" || pollTypeParsed === "RANKING")
+            ? lotALegacy.data
+            : {}),
           leadEnabled: requiresFormOnPositiveAnswer(pollTypeParsed),
           ...formCreateDataForPollType(pollTypeParsed),
           status: "ACTIVE",
@@ -15573,6 +15673,7 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
         status: true,
         leadEnabled: true,
         quizRevealed: true,
+        ratingScale: true,
         formDefinition: true,
         formTemplateKey: true,
         options: {
@@ -15620,7 +15721,11 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
         error: "options doit être un tableau de libellés.",
       });
     }
-    const wantsOptionsChange = optionsReq.requested;
+    const wantsOptionsChange =
+      optionsReq.requested ||
+      (nextType === "RATING" &&
+        Object.prototype.hasOwnProperty.call(body, "ratingScale") &&
+        String(body.ratingScale || "") !== String(poll.ratingScale || ""));
     const wantsFormDefinition =
       Object.prototype.hasOwnProperty.call(body, "formDefinition") ||
       Object.prototype.hasOwnProperty.call(body, "formTemplateKey");
@@ -15706,7 +15811,11 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     const guard = evaluatePollPatchGuards({
       isLocked: poll.event?.isLocked,
       isLiveConsumed: poll.event?.isLiveConsumed,
-      voteCount: poll._count?.votes ?? 0,
+      voteCount: await pollParticipationCount(
+        prisma,
+        poll.id,
+        poll._count?.votes ?? 0,
+      ),
       leadsCount: poll._count?.leads ?? 0,
       quizRevealed: poll.quizRevealed,
       wantsQuizCorrectChange,
@@ -15719,6 +15828,39 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
 
     /** @type {import("@prisma/client").Prisma.PollUpdateInput} */
     const data = {};
+    if (nextType === "RATING") {
+      if (Object.prototype.hasOwnProperty.call(body, "ratingMinLabel")) {
+        const ratingLabels = resolveLotACreateFields("RATING", body, []);
+        if (!ratingLabels.ok) {
+          return res.status(400).json({ error: ratingLabels.error });
+        }
+        data.ratingMinLabel = ratingLabels.data.ratingMinLabel;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, "ratingMaxLabel")) {
+        const ratingLabels = resolveLotACreateFields("RATING", body, []);
+        if (!ratingLabels.ok) {
+          return res.status(400).json({ error: ratingLabels.error });
+        }
+        data.ratingMaxLabel = ratingLabels.data.ratingMaxLabel;
+      }
+    }
+    if (
+      nextType === "RANKING" &&
+      Object.prototype.hasOwnProperty.call(body, "rankingShuffle")
+    ) {
+      const rankingCount = await pollParticipationCount(
+        prisma,
+        poll.id,
+        poll._count?.votes ?? 0,
+      );
+      if (rankingCount > 0) {
+        return res.status(409).json({
+          error:
+            "L’ordre du classement ne peut plus être modifié après la première participation.",
+        });
+      }
+      data.rankingShuffle = body.rankingShuffle !== false;
+    }
     if (typeof body.question === "string") {
       const q = body.question.trim();
       const previousQuestion = String(poll.question || "").trim();
@@ -15762,7 +15904,11 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       const freshTypeGuard = evaluatePollPatchGuards({
         isLocked: freshTypeState.event?.isLocked,
         isLiveConsumed: freshTypeState.event?.isLiveConsumed,
-        voteCount: freshTypeState._count?.votes ?? 0,
+        voteCount: await pollParticipationCount(
+          prisma,
+          pollId,
+          freshTypeState._count?.votes ?? 0,
+        ),
         leadsCount: freshTypeState._count?.leads ?? 0,
         wantsTypeChange: true,
       });
@@ -15868,18 +16014,58 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     // Concours : options Oui/Non fixes — forcer le remplacement si type → CONTEST.
     const forceContestOptions =
       wantsTypeChange && isContestEntry && (poll._count?.votes ?? 0) === 0;
-    if (wantsOptionsChange || forceContestOptions) {
+    const forceRatingOptions = wantsTypeChange && nextType === "RATING";
+    if (wantsOptionsChange || forceContestOptions || forceRatingOptions) {
       // Garde-fou : ne jamais supprimer des options si des votes existent
       // (onDelete Cascade sur Vote) — déjà bloqué par evaluatePollPatchGuards.
-      if ((poll._count?.votes ?? 0) > 0) {
+      if (
+        (await pollParticipationCount(
+          prisma,
+          poll.id,
+          poll._count?.votes ?? 0,
+        )) > 0
+      ) {
         return res.status(409).json({
           error:
             "Impossible de modifier les réponses : des votes existent déjà.",
         });
       }
-      const labelsForPatch = forceContestOptions
+      let labelsForPatch = forceContestOptions
         ? ["Oui", "Non"]
-        : optionsReq.options || [];
+        : forceRatingOptions && !optionsReq.options
+          ? []
+          : optionsReq.options || [];
+      if (nextType === "RATING") {
+        const historical =
+          !poll.ratingScale &&
+          !body.ratingScale &&
+          !resolveRatingScale({ ...poll, options: poll.options });
+        if (historical) {
+          labelsForPatch = (poll.options || []).map((opt) => String(opt.label || ""));
+        } else {
+          const ratingPatch = resolveLotACreateFields("RATING", body, labelsForPatch);
+          if (!ratingPatch.ok) {
+            return res.status(400).json({ error: ratingPatch.error });
+          }
+          labelsForPatch = ratingPatch.labels;
+          data.ratingScale = ratingPatch.data.ratingScale;
+          data.ratingMinLabel = ratingPatch.data.ratingMinLabel;
+          data.ratingMaxLabel = ratingPatch.data.ratingMaxLabel;
+        }
+      }
+      if (nextType === "RANKING") {
+        const rankingPatch = resolveLotACreateFields(
+          "RANKING",
+          body,
+          Array.isArray(labelsForPatch)
+            ? labelsForPatch.map((x) => String(x ?? "").trim()).filter(Boolean)
+            : [],
+        );
+        if (!rankingPatch.ok) {
+          return res.status(400).json({ error: rankingPatch.error });
+        }
+        data.rankingShuffle = rankingPatch.data.rankingShuffle;
+      }
       const filteredPatchLabels = Array.isArray(labelsForPatch)
         ? labelsForPatch
             .map((x) =>
@@ -16053,7 +16239,11 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
           const freshTypeWriteGuard = evaluatePollPatchGuards({
             isLocked: freshTypeWrite.event?.isLocked,
             isLiveConsumed: freshTypeWrite.event?.isLiveConsumed,
-            voteCount: freshTypeWrite._count?.votes ?? 0,
+            voteCount: await pollParticipationCount(
+              tx,
+              pollId,
+              freshTypeWrite._count?.votes ?? 0,
+            ),
             leadsCount: freshTypeWrite._count?.leads ?? 0,
             quizRevealed: freshTypeWrite.quizRevealed,
             wantsTypeChange: true,
@@ -16096,6 +16286,102 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
+
+app.post(
+  "/polls/:pollId/ranking",
+  optionalAuth,
+  voteIpBurstLimiter,
+  voteSessionLimiter,
+  async (req, res) => {
+    const pollId = req.params.pollId;
+    const body = req.body ?? {};
+    const voterSessionId =
+      typeof body.voterSessionId === "string" ? body.voterSessionId.trim() : "";
+    const orderedOptionIds = Array.isArray(body.orderedOptionIds)
+      ? body.orderedOptionIds
+      : [];
+    if (!voterSessionId) {
+      return res.status(400).json({
+        error: 'Le champ "voterSessionId" (chaîne non vide) est requis.',
+      });
+    }
+    try {
+      const pollEvt = await prisma.poll.findUnique({
+        where: { id: pollId },
+        select: {
+          eventId: true,
+          event: {
+            select: {
+              id: true,
+              consultationMode: true,
+              visibility: true,
+              isLiveConsumed: true,
+              userId: true,
+              startsAt: true,
+              slug: true,
+              title: true,
+            },
+          },
+        },
+      });
+      if (pollEvt?.event) {
+        const gate = resolvePublicTestParticipationGate(pollEvt.event, req);
+        if (gate.locked && !gate.allowed) {
+          return res.status(403).json({
+            error: gate.message,
+            code: PUBLIC_TEST_PARTICIPATION_LOCKED,
+            ...buildPublicTestWaitingPayload(pollEvt.event, {
+              message: gate.message,
+            }),
+          });
+        }
+      }
+      if (pollEvt?.eventId) {
+        await fermerVoteSiChronoEpuise(io, pollEvt.eventId);
+      }
+      const result = await submitRanking(prisma, {
+        pollId,
+        orderedOptionIds,
+        voterSessionId,
+      });
+      if (result.ok) {
+        if (req.userId && pollEvt?.eventId) {
+          void recordAccountEventParticipation(
+            prisma,
+            req.userId,
+            pollEvt.eventId,
+          ).catch((err) => {
+            console.error("recordAccountEventParticipation", err);
+          });
+        }
+        const poll = await loadPollFull(pollId);
+        res.json(pollToJson(poll));
+        schedulePollUpdatedAfterVote(io, pollId);
+        if (pollEvt?.eventId) {
+          void emitEventLiveUpdated(io, pollEvt.eventId);
+        }
+        return;
+      }
+      if (result.limitReached) {
+        return res.status(403).json({
+          error: "LIMIT_REACHED",
+          message: "Limite de participants atteinte",
+        });
+      }
+      if (result.alreadyVoted) {
+        return res.status(409).json({
+          error: result.message || "Vous avez déjà classé cette question.",
+        });
+      }
+      return res.status(400).json({
+        error: result.message || "Classement refusé.",
+      });
+    } catch (e) {
+      console.error("poll ranking", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
 
 app.post(
   "/polls/:pollId/vote",

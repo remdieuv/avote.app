@@ -1,6 +1,9 @@
 "use client";
 
-import { QUESTION_TYPE_META } from "@/lib/createEventForm";
+import {
+  QUESTION_TYPE_CATEGORIES,
+  QUESTION_TYPE_META,
+} from "@/lib/createEventForm";
 import { QuestionTypeIcon } from "./QuestionTypeIcon";
 
 /**
@@ -46,29 +49,38 @@ export function QuestionTypeSelector({
           </div>
         </div>
       ) : (
-        <div className="qe-type-grid" role="radiogroup" aria-label="Type de question">
-          {QUESTION_TYPE_META.map((meta) => {
-            const selected = value === meta.type;
-            return (
-              <label
-                key={meta.type}
-                className={`qe-type-card${selected ? " is-selected" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name={name}
-                  value={meta.type}
-                  checked={selected}
-                  disabled={blocked}
-                  onChange={() => onChange(meta.type)}
-                />
-                <span className="qe-type-card-icon" aria-hidden>
-                  <QuestionTypeIcon type={meta.type} />
-                </span>
-                <span className="qe-type-card-label">{meta.label}</span>
-              </label>
-            );
-          })}
+        <div role="radiogroup" aria-label="Type de question">
+          {QUESTION_TYPE_CATEGORIES.map((category) => (
+            <div key={category.id} className="qe-type-category">
+              <p className="qe-type-category-label">{category.label}</p>
+              <div className="qe-type-grid">
+                {QUESTION_TYPE_META.filter((meta) => meta.category === category.id).map(
+                  (meta) => {
+                    const selected = value === meta.type;
+                    return (
+                      <label
+                        key={meta.type}
+                        className={`qe-type-card${selected ? " is-selected" : ""}`}
+                      >
+                        <input
+                          type="radio"
+                          name={name}
+                          value={meta.type}
+                          checked={selected}
+                          disabled={blocked}
+                          onChange={() => onChange(meta.type)}
+                        />
+                        <span className="qe-type-card-icon" aria-hidden>
+                          <QuestionTypeIcon type={meta.type} />
+                        </span>
+                        <span className="qe-type-card-label">{meta.label}</span>
+                      </label>
+                    );
+                  },
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </fieldset>

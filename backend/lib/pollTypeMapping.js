@@ -11,6 +11,8 @@ const PRISMA_POLL_TYPES = Object.freeze([
   "MULTIPLE_CHOICE",
   "CONTEST_ENTRY",
   "QUIZ",
+  "RATING",
+  "RANKING",
 ]);
 
 /**
@@ -23,7 +25,13 @@ function pollLogicalType(poll) {
     .toUpperCase();
   if (stored === "CONTEST_ENTRY") return "CONTEST_ENTRY";
   if (stored === "LEAD" || Boolean(poll?.leadEnabled)) return "LEAD";
-  if (stored === "MULTIPLE_CHOICE" || stored === "QUIZ" || stored === "SINGLE_CHOICE") {
+  if (
+    stored === "MULTIPLE_CHOICE" ||
+    stored === "QUIZ" ||
+    stored === "SINGLE_CHOICE" ||
+    stored === "RATING" ||
+    stored === "RANKING"
+  ) {
     return stored;
   }
   return stored || "SINGLE_CHOICE";

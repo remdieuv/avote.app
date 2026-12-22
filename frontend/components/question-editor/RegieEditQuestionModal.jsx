@@ -38,6 +38,7 @@ export function RegieEditQuestionModal({
   onContestPrizeChange,
   onContestWinnerCountChange,
   onFormChange,
+  onRatingChange,
   saveLabel = "Enregistrer",
   notice = null,
   saveBlocked = false,
@@ -117,6 +118,7 @@ export function RegieEditQuestionModal({
         onContestPrizeChange={onContestPrizeChange}
         onContestWinnerCountChange={onContestWinnerCountChange}
         onFormChange={onFormChange}
+        onRatingChange={onRatingChange}
         disabled={busy || !guard?.canEditSoftFields}
         typeLocked={!guard?.canChangeType}
         typeLockedReason={guard?.typeChangeBlockedReason || guard?.lockedReason}

@@ -51,7 +51,7 @@ await test("constantes articleResult centralisées", () => {
   assert.match(articlesLib, /const ARTICLE_RESULT_MAX = 10/);
   assert.equal(
     isArticleResultCompatiblePoll({ type: "RANKING", status: "CLOSED" }),
-    false,
+    true,
   );
   assert.equal(
     isArticleResultCompatiblePoll({ type: "OPEN_TEXT", status: "CLOSED" }),
@@ -189,8 +189,28 @@ await test("assert résultats : mauvais événement / type ; orphelin nouveau re
   const typeBad = await assertArticleResultPollsForEvent(fakeDb, "evt1", [
     "ranking",
   ]);
-  assert.equal(typeBad.ok, false);
-  assert.equal(typeBad.code, "ARTICLE_RESULT_TYPE");
+  assert.equal(typeBad.ok, true);
+  const typeBadOpen = await assertArticleResultPollsForEvent(
+    {
+      poll: {
+        async findMany() {
+          return [
+            {
+              id: "open",
+              eventId: "evt1",
+              type: "OPEN_TEXT",
+              leadEnabled: false,
+              status: "CLOSED",
+            },
+          ];
+        },
+      },
+    },
+    "evt1",
+    ["open"],
+  );
+  assert.equal(typeBadOpen.ok, false);
+  assert.equal(typeBadOpen.code, "ARTICLE_RESULT_TYPE");
 
   const ok = await assertArticleResultPollsForEvent(fakeDb, "evt1", ["mine"]);
   assert.equal(ok.ok, true);

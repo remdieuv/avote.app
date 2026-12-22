@@ -79,10 +79,18 @@ async function syncParticipantsUsedFromVotes(tx, eventId) {
   await tx.$executeRaw`
     UPDATE "Event" e
     SET "participantsUsed" = COALESCE((
-      SELECT COUNT(DISTINCT v."voterSessionId")::int
-      FROM "Vote" v
-      INNER JOIN "Poll" p ON p."id" = v."pollId"
-      WHERE p."eventId" = ${eid}
+      SELECT COUNT(*)::int
+      FROM (
+        SELECT v."voterSessionId" AS "sid"
+        FROM "Vote" v
+        INNER JOIN "Poll" p ON p."id" = v."pollId"
+        WHERE p."eventId" = ${eid}
+        UNION
+        SELECT r."voterSessionId" AS "sid"
+        FROM "PollRanking" r
+        INNER JOIN "Poll" p ON p."id" = r."pollId"
+        WHERE p."eventId" = ${eid}
+      ) participants
     ), 0),
         "updatedAt" = CURRENT_TIMESTAMP
     WHERE e."id" = ${eid}

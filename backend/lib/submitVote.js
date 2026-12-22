@@ -116,6 +116,10 @@ async function submitVote(prisma, input) {
       include: VOTE_POLL_INCLUDE,
     });
 
+    if (String(poll?.type || "").toUpperCase() === "RANKING") {
+      return { ok: false, message: "Ce sondage attend un classement complet." };
+    }
+
     const initial = evaluateVoteAcceptance(poll, input.optionIds);
     if (!initial.ok) return initial;
 
@@ -160,13 +164,21 @@ async function submitVote(prisma, input) {
       return { ok: true, unchanged: true };
     }
 
-    const participantExistsOnEvent = await tx.vote.findFirst({
-      where: {
-        voterSessionId: input.voterSessionId,
-        poll: { eventId },
-      },
-      select: { id: true },
-    });
+    const participantExistsOnEvent =
+      (await tx.vote.findFirst({
+        where: {
+          voterSessionId: input.voterSessionId,
+          poll: { eventId },
+        },
+        select: { id: true },
+      })) ||
+      (await tx.pollRanking.findFirst({
+        where: {
+          voterSessionId: input.voterSessionId,
+          poll: { eventId },
+        },
+        select: { id: true },
+      }));
 
     let claimedSlot = false;
     if (!participantExistsOnEvent) {

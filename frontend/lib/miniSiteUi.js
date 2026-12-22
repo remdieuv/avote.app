@@ -118,7 +118,9 @@ export function minisiteResultTypeLabel(type) {
     case "YES_NO":
       return "Oui / Non";
     case "RATING":
-      return "Notation";
+      return "Échelle de notation";
+    case "RANKING":
+      return "Classement par préférence";
     case "QUIZ":
       return "Quiz";
     case "CONTEST_ENTRY":

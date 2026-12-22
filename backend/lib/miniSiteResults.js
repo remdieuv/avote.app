@@ -11,6 +11,11 @@ const {
   isPollPubliclyExposable,
 } = require("./publicPollVisibility");
 const { fetchPollVoteAggregates } = require("./voteAggregates");
+const {
+  fetchRankingRows,
+  rankingResultsFromRows,
+  ratingStatsFromPoll,
+} = require("./ratingRanking");
 
 /** Types avec restitution graphique dédiée V1. */
 const MINISITE_RESULTS_SUPPORTED_TYPES = Object.freeze([
@@ -18,12 +23,12 @@ const MINISITE_RESULTS_SUPPORTED_TYPES = Object.freeze([
   "MULTIPLE_CHOICE",
   "YES_NO",
   "RATING",
+  "RANKING",
   "QUIZ",
   "CONTEST_ENTRY",
 ]);
 
 const ADVANCED_TYPES_EXCLUDED_V1 = Object.freeze([
-  "RANKING",
   "OPEN_TEXT",
   "WORD_CLOUD",
 ]);
@@ -194,10 +199,23 @@ function buildPublicResultPayload(poll, agg, meta = {}) {
       ? poll.description
       : null;
 
+  const ratingResults =
+    type === "RATING"
+      ? ratingStatsFromPoll({
+          options: options.map((opt) => ({
+            label: opt.label,
+            voteCount: opt.answers,
+          })),
+        })
+      : null;
+  const rankingResults = poll._rankingResults || null;
+
   return {
     pollId: String(poll.id),
     question,
     description,
+    ratingResults,
+    rankingResults,
     type,
     status: String(poll.status || "").toUpperCase(),
     order: typeof poll.order === "number" ? poll.order : 0,
@@ -401,6 +419,11 @@ async function buildMinisiteResultsList(db, event, ctx) {
   const items = [];
   for (const poll of polls) {
     const agg = await fetchPollVoteAggregates(db, poll.id);
+    if (String(poll.type || "").toUpperCase() === "RANKING") {
+      const rows = await fetchRankingRows(db, poll.id);
+      poll._rankingResults = rankingResultsFromRows(poll.options || [], rows);
+      agg.votersCount = poll._rankingResults.participantCount;
+    }
     const payload = buildPublicResultPayload(poll, agg, { isTestMode });
     payload.sharePath = `/e/${encodeURIComponent(ctx.slug)}/resultats/${encodeURIComponent(poll.id)}`;
     items.push(payload);
@@ -478,6 +501,11 @@ async function buildMinisiteResultDetail(db, event, pollId, ctx) {
 
   const isTestMode = event.isLiveConsumed === false;
   const agg = await fetchPollVoteAggregates(db, poll.id);
+  if (String(poll.type || "").toUpperCase() === "RANKING") {
+    const rows = await fetchRankingRows(db, poll.id);
+    poll._rankingResults = rankingResultsFromRows(poll.options || [], rows);
+    agg.votersCount = poll._rankingResults.participantCount;
+  }
   const result = buildPublicResultPayload(poll, agg, { isTestMode });
   result.sharePath = organizerAccess
     ? null

@@ -63,6 +63,7 @@ const ARTICLE_QUESTION_COMPATIBLE_TYPES = Object.freeze([
   "CONTEST_ENTRY",
   "YES_NO",
   "RATING",
+  "RANKING",
 ]);
 
 const EMPTY_TIP_TAP_DOC = Object.freeze({

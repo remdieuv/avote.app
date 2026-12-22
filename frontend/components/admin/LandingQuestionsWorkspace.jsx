@@ -329,6 +329,10 @@ export function LandingQuestionsWorkspace({
       contestWinnerCount: editDraft.contestWinnerCount,
       formDefinition: editDraft.formDefinition,
       formTemplateKey: editDraft.formTemplateKey,
+      ratingScale: editDraft.ratingScale,
+      ratingMinLabel: editDraft.ratingMinLabel,
+      ratingMaxLabel: editDraft.ratingMaxLabel,
+      rankingShuffle: editDraft.rankingShuffle,
       consultationMode: event?.consultationMode,
       voteState: event?.voteState,
       activePollId: event?.activePollId,
@@ -987,6 +991,9 @@ export function LandingQuestionsWorkspace({
           }
           onDescriptionChange={(description) =>
             setEditDraft((prev) => (prev ? { ...prev, description } : prev))
+          }
+          onRatingChange={(patch) =>
+            setEditDraft((prev) => (prev ? { ...prev, ...patch } : prev))
           }
           onTypeChange={(next) =>
             setEditDraft((prev) => {

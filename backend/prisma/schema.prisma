@@ -1029,6 +1029,12 @@ model Poll {
   formDefinition     Json?
   formTemplateKey    String?
   formSchemaVersion  Int       @default(1)
+  /** V1H Lot A — échelle RATING : 1_5 | 1_10 | 0_10. Null = question historique. */
+  ratingScale        String?
+  ratingMinLabel     String?
+  ratingMaxLabel     String?
+  /** V1H Lot A — ordre initial aléatoire du classement, stable par session côté client. */
+  rankingShuffle     Boolean  @default(true)
   status    PollStatus @default(DRAFT)
   order     Int        @default(0)
   /** Orga : masquer ce résultat du fil landing (publication auto sinon). */
@@ -1039,6 +1045,7 @@ model Poll {
   event   Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
   options PollOption[]
   votes   Vote[]
+  rankings PollRanking[]
   leads   LeadCapture[]
   contestDraws ContestDraw[]
   contestWinners ContestDrawWinner[]
@@ -1105,6 +1112,7 @@ model PollOption {
 
   poll  Poll   @relation(fields: [pollId], references: [id], onDelete: Cascade)
   votes Vote[]
+  rankings PollRanking[]
 }
 
 /**
@@ -1122,6 +1130,28 @@ model EventParticipation {
   @@unique([userId, eventId])
   @@index([userId, participatedAt])
   @@index([eventId])
+}
+
+/**
+ * V1H Lot A — une ligne par proposition classée.
+ * position commence à 1. Aucune exposition publique de voterSessionId.
+ */
+model PollRanking {
+  id             String   @id @default(cuid())
+  pollId         String
+  optionId       String
+  voterSessionId String
+  position       Int
+  createdAt      DateTime @default(now())
+
+  poll   Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, voterSessionId, optionId])
+  @@unique([pollId, voterSessionId, position])
+  @@index([pollId])
+  @@index([optionId])
+  @@index([pollId, voterSessionId])
 }
 
 model Vote {

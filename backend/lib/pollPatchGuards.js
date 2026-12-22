@@ -21,6 +21,8 @@ const REGIE_CHANGEABLE_POLL_TYPES = Object.freeze([
   "LEAD",
   "CONTEST_ENTRY",
   "QUIZ",
+  "RATING",
+  "RANKING",
 ]);
 
 /**

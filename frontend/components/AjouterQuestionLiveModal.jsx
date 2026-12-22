@@ -258,7 +258,12 @@ export function AjouterQuestionLiveModal({
           contestWinnerCount: draft.contestWinnerCount ?? CONTEST_WINNER_COUNT_DEFAULT,
           formTemplateKey: draft.formTemplateKey,
           formDefinition: draft.formDefinition,
+          ratingScale: draft.ratingScale || "1_5",
+          ratingMinLabel: draft.ratingMinLabel || "",
+          ratingMaxLabel: draft.ratingMaxLabel || "",
+          rankingShuffle: draft.rankingShuffle !== false,
         }}
+        onRatingChange={(next) => patch(next)}
         onQuestionChange={onQuestionChange}
         onDescriptionChange={(description) => patch({ description })}
         onTypeChange={onTypeChange}

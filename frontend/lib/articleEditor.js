@@ -20,6 +20,7 @@ export const ARTICLE_QUESTION_COMPATIBLE_TYPES = Object.freeze([
   "CONTEST_ENTRY",
   "YES_NO",
   "RATING",
+  "RANKING",
 ]);
 
 /** Aligné onglet Résultats / miniSiteResults. */
@@ -28,6 +29,7 @@ export const ARTICLE_RESULT_COMPATIBLE_TYPES = Object.freeze([
   "MULTIPLE_CHOICE",
   "YES_NO",
   "RATING",
+  "RANKING",
   "QUIZ",
   "CONTEST_ENTRY",
 ]);
@@ -292,7 +294,6 @@ export function isArticleResultSelectablePoll(input = {}) {
       "CONTEST_ENTRY",
       "OPEN_TEXT",
       "WORD_CLOUD",
-      "RANKING",
     ]);
     if (ssExcluded.has(type)) return false;
     const selected = Array.isArray(event.selfServiceSelectedPollIds)

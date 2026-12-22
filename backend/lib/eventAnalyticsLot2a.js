@@ -24,6 +24,8 @@ function normalizeAnalyticsQuestionType(raw, extra = {}) {
   if (t === "LEAD" || Boolean(extra?.leadEnabled)) return "lead";
   if (t === "MULTIPLE" || t === "MULTIPLE_CHOICE") return "multiple";
   if (t === "SINGLE" || t === "SINGLE_CHOICE" || t === "YES_NO") return "single";
+  if (t === "RATING") return "rating";
+  if (t === "RANKING") return "ranking";
   const low = String(raw || "").toLowerCase();
   if (["single", "multiple", "quiz", "lead", "contest"].includes(low)) return low;
   return low || "single";
@@ -690,8 +692,30 @@ async function fetchOptionVoteCountsByPoll(db, pollIds, range = {}) {
     GROUP BY v."pollId", v."optionId"
   `;
 
+  const rankingRows = await db.$queryRaw`
+    SELECT r."pollId" AS "pollId",
+           r."optionId" AS "optionId",
+           SUM(
+             (SELECT COUNT(*)::int FROM "PollOption" o WHERE o."pollId" = r."pollId")
+             - r."position" + 1
+           )::int AS "count"
+    FROM "PollRanking" r
+    WHERE r."pollId" IN (${Prisma.join(ids)})
+      AND (${from}::timestamptz IS NULL OR r."createdAt" >= ${from})
+      AND (${to}::timestamptz IS NULL OR r."createdAt" <= ${to})
+    GROUP BY r."pollId", r."optionId"
+  `;
+
   if (Array.isArray(rows)) {
     for (const row of rows) {
+      const pid = row?.pollId != null ? String(row.pollId) : "";
+      const oid = row?.optionId != null ? String(row.optionId) : "";
+      if (!pid || !oid || !out.has(pid)) continue;
+      out.get(pid).set(oid, Number(row.count) || 0);
+    }
+  }
+  if (Array.isArray(rankingRows)) {
+    for (const row of rankingRows) {
       const pid = row?.pollId != null ? String(row.pollId) : "";
       const oid = row?.optionId != null ? String(row.optionId) : "";
       if (!pid || !oid || !out.has(pid)) continue;

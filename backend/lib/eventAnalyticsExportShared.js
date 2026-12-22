@@ -196,12 +196,16 @@ function questionTypeLabelFr(type) {
     quiz: "Quiz",
     lead: "Formulaire",
     contest: "Concours",
+    rating: "Échelle de notation",
+    ranking: "Classement par préférence",
   };
   if (map[t]) return map[t];
   const u = String(type || "").toUpperCase();
   if (u === "SINGLE_CHOICE" || u === "YES_NO" || u === "SINGLE") return "Choix unique";
   if (u === "MULTIPLE_CHOICE" || u === "MULTIPLE") return "Choix multiples";
   if (u === "QUIZ") return "Quiz";
+  if (u === "RATING") return "Échelle de notation";
+  if (u === "RANKING") return "Classement par préférence";
   if (u === "LEAD" || u === "CONTEST_ENTRY" || u === "CONTEST") {
     return u.startsWith("LEAD") ? "Formulaire" : "Concours";
   }

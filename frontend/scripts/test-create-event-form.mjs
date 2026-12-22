@@ -65,7 +65,7 @@ function memoryStorage() {
 }
 
 test("5 types documentés", () => {
-  assert.equal(QUESTION_TYPE_META.length, 5);
+  assert.equal(QUESTION_TYPE_META.length, 7);
   assert.ok(QUESTION_TYPE_META.every((t) => t.label && t.help && t.type));
   assert.equal(
     QUESTION_TYPE_META.find((t) => t.type === "LEAD")?.label,

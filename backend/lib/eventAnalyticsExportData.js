@@ -27,6 +27,8 @@ function normalizeQuestionType(poll) {
   if (t === "QUIZ") return "quiz";
   if (Boolean(poll?.leadEnabled)) return "lead";
   if (t === "MULTIPLE_CHOICE") return "multiple";
+  if (t === "RATING") return "rating";
+  if (t === "RANKING") return "ranking";
   return "single";
 }
 
