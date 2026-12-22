@@ -1470,6 +1470,10 @@ export default function AdminPage() {
                               contestWinnerCount: item.contestWinnerCount,
                               formTemplateKey: item.formTemplateKey,
                               formDefinition: item.formDefinition,
+                              ratingScale: item.ratingScale || "1_5",
+                              ratingMinLabel: item.ratingMinLabel || "",
+                              ratingMaxLabel: item.ratingMaxLabel || "",
+                              rankingShuffle: item.rankingShuffle !== false,
                             }}
                             onQuestionChange={(value) =>
                               majTexteQuestion(item.id, value)
@@ -1479,6 +1483,9 @@ export default function AdminPage() {
                             }
                             onTypeChange={(type) =>
                               majTypeQuestion(item.id, type)
+                            }
+                            onRatingChange={(patch) =>
+                              majQuestion(item.id, patch)
                             }
                             onOptionsChange={(options) =>
                               majQuestion(item.id, { options })

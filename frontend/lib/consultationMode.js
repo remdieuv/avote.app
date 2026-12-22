@@ -7,7 +7,6 @@ export const SELF_SERVICE_EXCLUDED_TYPES = Object.freeze([
   "CONTEST_ENTRY",
   "OPEN_TEXT",
   "WORD_CLOUD",
-  "RANKING",
 ]);
 
 /**

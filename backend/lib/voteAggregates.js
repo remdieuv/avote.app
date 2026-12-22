@@ -11,10 +11,18 @@ async function countDistinctParticipantsForEvent(db, eventId) {
   const id = String(eventId || "").trim();
   if (!id) return 0;
   const rows = await db.$queryRaw`
-    SELECT COUNT(DISTINCT v."voterSessionId")::int AS "count"
-    FROM "Vote" v
-    INNER JOIN "Poll" p ON p."id" = v."pollId"
-    WHERE p."eventId" = ${id}
+    SELECT COUNT(*)::int AS "count"
+    FROM (
+      SELECT v."voterSessionId" AS "sid"
+      FROM "Vote" v
+      INNER JOIN "Poll" p ON p."id" = v."pollId"
+      WHERE p."eventId" = ${id}
+      UNION
+      SELECT r."voterSessionId" AS "sid"
+      FROM "PollRanking" r
+      INNER JOIN "Poll" p ON p."id" = r."pollId"
+      WHERE p."eventId" = ${id}
+    ) participants
   `;
   const n = Array.isArray(rows) ? Number(rows[0]?.count) : 0;
   return Number.isFinite(n) && n > 0 ? n : 0;

@@ -323,7 +323,7 @@ test("canAcceptSelfServiceVote : open / fermé / type exclu / masquée", () => {
       mode: "SELF_SERVICE",
       selfServiceOpen: true,
       pollStatus: "ACTIVE",
-      pollType: "RANKING",
+      pollType: "OPEN_TEXT",
     }).code,
     "POLL_TYPE_EXCLUDED",
   );

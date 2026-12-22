@@ -8,6 +8,10 @@ import {
   minisiteResultTypeLabel,
   resolveMiniSiteAccent,
 } from "@/lib/miniSiteUi";
+import {
+  RankingResultsBlock,
+  RatingResultsBlock,
+} from "@/components/results/LotAResults";
 import { historyGranularityLabelFr } from "@/lib/miniSiteHistoryGranularity";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
@@ -179,6 +183,11 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
 
           <section className="ms-rd-card ms-rd-section">
             <h2>Résultats cumulés</h2>
+            {String(result.type || "").toUpperCase() === "RANKING" ? (
+              <RankingResultsBlock results={result.rankingResults} />
+            ) : String(result.type || "").toUpperCase() === "RATING" ? (
+              <RatingResultsBlock results={result.ratingResults} />
+            ) : (
             <ResultBarsChart
               options={result.options || []}
               accent={accent}
@@ -186,6 +195,7 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
               isQuiz={isQuiz}
               quizRevealed={isQuiz}
             />
+            )}
           </section>
 
           <section className="ms-rd-card ms-rd-section">

@@ -196,6 +196,8 @@ function questionTypeLabelFr(type) {
     quiz: "Quiz",
     lead: "Formulaire",
     contest: "Concours",
+    rating: "Échelle de notation",
+    ranking: "Classement par préférence",
   };
   if (map[t]) return map[t];
   const u = String(type || "").toUpperCase();

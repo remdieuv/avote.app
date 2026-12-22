@@ -283,10 +283,17 @@ export function validateQuestionDraft(draft = {}) {
 
   const options = prepareQuestionOptions({
     type,
-    options: draft.options,
+    options:
+      type === "RATING"
+        ? (draft.ratingScale === "1_10"
+            ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+            : draft.ratingScale === "0_10"
+              ? ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+              : ["1", "2", "3", "4", "5"])
+        : draft.options,
     quizCorrectOrder: draft.quizCorrectOrder,
     leadTriggerOrder: draft.leadTriggerOrder,
-    maxOptions: draft.maxOptions,
+    maxOptions: type === "RANKING" ? 10 : draft.maxOptions,
   });
   if (!options.ok) {
     return { ok: false, error: options.error, field: "options" };
@@ -342,6 +349,10 @@ export function buildQuestionWritePayload(draft = {}) {
       ? checked.leadTriggerOrder
       : 0,
     quizCorrectOrder: type === "QUIZ" ? checked.quizCorrectOrder : null,
+    ratingScale: type === "RATING" ? draft.ratingScale || "1_5" : undefined,
+    ratingMinLabel: type === "RATING" ? draft.ratingMinLabel || "" : undefined,
+    ratingMaxLabel: type === "RATING" ? draft.ratingMaxLabel || "" : undefined,
+    rankingShuffle: type === "RANKING" ? draft.rankingShuffle !== false : undefined,
   };
   if (type === "CONTEST_ENTRY") {
     const prize = validateContestPrize(draft.contestPrize, { required: true });

@@ -82,6 +82,10 @@ export function pollToQuestionEditorDraft(poll) {
     formTemplateKey,
     formDefinition,
     historicalOptionCount: labels.length,
+    ratingScale: src.ratingScale || "1_5",
+    ratingMinLabel: src.ratingMinLabel || "",
+    ratingMaxLabel: src.ratingMaxLabel || "",
+    rankingShuffle: src.rankingShuffle !== false,
   };
 }
 

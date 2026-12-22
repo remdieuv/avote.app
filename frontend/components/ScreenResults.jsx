@@ -11,6 +11,10 @@ import {
   optionsNotationOrdonnees,
 } from "@/lib/notationPoll";
 import {
+  RankingResultsBlock,
+  RatingResultsBlock,
+} from "@/components/results/LotAResults";
+import {
   LIVE_UX_BODY_RESULTS_VOTES_OPEN,
   getScreenResultsPillLabel,
 } from "@/lib/liveStateUx";
@@ -1465,6 +1469,22 @@ export function ScreenResults(props) {
             Tirage : {quota} gagnant{quota !== 1 ? "s" : ""}
           </p>
         </section>
+      </main>
+    );
+  }
+  if (String(props.poll?.type || "").toUpperCase() === "RANKING") {
+    return (
+      <main style={{ padding: "2rem", color: "#f8fafc" }}>
+        <h1>{props.poll?.question || "Classement"}</h1>
+        <RankingResultsBlock results={props.poll?.rankingResults} />
+      </main>
+    );
+  }
+  if (String(props.poll?.type || "").toUpperCase() === "RATING") {
+    return (
+      <main style={{ padding: "2rem", color: "#f8fafc" }}>
+        <h1>{props.poll?.question || "Échelle de notation"}</h1>
+        <RatingResultsBlock results={props.poll?.ratingResults} />
       </main>
     );
   }

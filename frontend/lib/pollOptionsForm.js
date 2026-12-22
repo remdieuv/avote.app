@@ -54,6 +54,8 @@ export function pollTypeAllowsOptionEdit(pollType, opts = {}) {
     t === "MULTIPLE_CHOICE" ||
     t === "QUIZ" ||
     t === "LEAD" ||
+    t === "RATING" ||
+    t === "RANKING" ||
     Boolean(opts.leadEnabled)
   );
 }

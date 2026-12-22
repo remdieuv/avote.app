@@ -295,6 +295,20 @@ export function buildRegiePollEditPayload(input = {}) {
     if (labelsChanged) {
       payload.options = prepared.labels;
     }
+    if (draftType === "RATING") {
+      payload.ratingScale = input.ratingScale || "1_5";
+      payload.ratingMinLabel = input.ratingMinLabel || "";
+      payload.ratingMaxLabel = input.ratingMaxLabel || "";
+      payload.options =
+        payload.ratingScale === "1_10"
+          ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+          : payload.ratingScale === "0_10"
+            ? ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+            : ["1", "2", "3", "4", "5"];
+    }
+    if (draftType === "RANKING") {
+      payload.rankingShuffle = input.rankingShuffle !== false;
+    }
     if (Boolean(effectivePoll.leadEnabled) || draftType === "LEAD") {
       if (labelsChanged || prepared.leadTriggerOrder !== currentTrigger) {
         payload.leadTriggerOrder = prepared.leadTriggerOrder;

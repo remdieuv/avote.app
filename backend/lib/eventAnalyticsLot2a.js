@@ -24,6 +24,8 @@ function normalizeAnalyticsQuestionType(raw, extra = {}) {
   if (t === "LEAD" || Boolean(extra?.leadEnabled)) return "lead";
   if (t === "MULTIPLE" || t === "MULTIPLE_CHOICE") return "multiple";
   if (t === "SINGLE" || t === "SINGLE_CHOICE" || t === "YES_NO") return "single";
+  if (t === "RATING") return "rating";
+  if (t === "RANKING") return "ranking";
   const low = String(raw || "").toLowerCase();
   if (["single", "multiple", "quiz", "lead", "contest"].includes(low)) return low;
   return low || "single";

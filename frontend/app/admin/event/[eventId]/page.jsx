@@ -4859,6 +4859,10 @@ export default function RegieEventPage() {
   const [editPollModalOpen, setEditPollModalOpen] = useState(false);
   const [editingPoll, setEditingPoll] = useState(/** @type {any | null} */ (null));
   const [editDraftType, setEditDraftType] = useState("");
+  const [editRatingScale, setEditRatingScale] = useState("1_5");
+  const [editRatingMinLabel, setEditRatingMinLabel] = useState("");
+  const [editRatingMaxLabel, setEditRatingMaxLabel] = useState("");
+  const [editRankingShuffle, setEditRankingShuffle] = useState(true);
   const [editQuestionText, setEditQuestionText] = useState("");
   const [editDescriptionText, setEditDescriptionText] = useState("");
   const [editContestPrize, setEditContestPrize] = useState("");
@@ -5831,6 +5835,10 @@ export default function RegieEventPage() {
           ? "LEAD"
           : String(src?.type || "").toUpperCase() || "SINGLE_CHOICE";
       setEditDraftType(initialDraftType);
+      setEditRatingScale(src?.ratingScale || "1_5");
+      setEditRatingMinLabel(src?.ratingMinLabel || "");
+      setEditRatingMaxLabel(src?.ratingMaxLabel || "");
+      setEditRankingShuffle(src?.rankingShuffle !== false);
       setEditUsedFieldIds([]);
       setEditUsedOptionIdsByField({});
       if (formKind) {
@@ -6093,6 +6101,10 @@ export default function RegieEventPage() {
       contestWinnerCount: editContestWinnerCount,
       formDefinition: editFormDefinition,
       formTemplateKey: editFormTemplateKey,
+      ratingScale: editRatingScale,
+      ratingMinLabel: editRatingMinLabel,
+      ratingMaxLabel: editRatingMaxLabel,
+      rankingShuffle: editRankingShuffle,
       consultationMode: eventData?.consultationMode,
       voteState: eventData?.voteState,
       activePollId: eventData?.activePollId,
@@ -8361,6 +8373,10 @@ export default function RegieEventPage() {
             contestWinnerCount: editContestWinnerCount,
             formTemplateKey: editFormTemplateKey,
             formDefinition: editFormDefinition,
+            ratingScale: editRatingScale,
+            ratingMinLabel: editRatingMinLabel,
+            ratingMaxLabel: editRatingMaxLabel,
+            rankingShuffle: editRankingShuffle,
           }}
           guard={pollEditGuard}
           error={editModalError}
@@ -8380,9 +8396,28 @@ export default function RegieEventPage() {
           onSave={submitPollEdit}
           onQuestionChange={setEditQuestionText}
           onDescriptionChange={setEditDescriptionText}
+          onRatingChange={(patch) => {
+            if (patch.ratingScale) {
+              setEditRatingScale(patch.ratingScale);
+              if (Array.isArray(patch.options)) setEditOptionLabels(patch.options);
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, "ratingMinLabel")) {
+              setEditRatingMinLabel(patch.ratingMinLabel);
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, "ratingMaxLabel")) {
+              setEditRatingMaxLabel(patch.ratingMaxLabel);
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, "rankingShuffle")) {
+              setEditRankingShuffle(patch.rankingShuffle);
+            }
+          }}
           onTypeChange={(next) => {
             const type = String(next || "").toUpperCase();
             setEditDraftType(type);
+            if (type === "RATING") {
+              setEditRatingScale("1_5");
+              setEditOptionLabels(["1", "2", "3", "4", "5"]);
+            }
             if (type === "LEAD") {
               setEditOptionLabels([...LEAD_DEFAULT_OPTIONS]);
               setEditLeadTriggerOrder(0);

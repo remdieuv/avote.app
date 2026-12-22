@@ -23,7 +23,7 @@ export const CONTEST_PRIZE_PLACEHOLDER =
 export const CONTEST_WINNER_COUNT_DEFAULT = 1;
 export const LEAD_DEFAULT_OPTIONS = ["Oui", "Non"];
 
-/** @typedef {"SINGLE_CHOICE"|"MULTIPLE_CHOICE"|"LEAD"|"CONTEST_ENTRY"|"QUIZ"} CreateQuestionType */
+/** @typedef {"SINGLE_CHOICE"|"MULTIPLE_CHOICE"|"LEAD"|"CONTEST_ENTRY"|"QUIZ"|"RATING"|"RANKING"} CreateQuestionType */
 
 /**
  * @typedef {{
@@ -129,27 +129,49 @@ export const QUESTION_TYPE_META = [
     type: "SINGLE_CHOICE",
     label: "Choix unique",
     help: "Une seule réponse par participant.",
+    category: "vote",
   },
   {
     type: "MULTIPLE_CHOICE",
     label: "Choix multiple",
     help: "Plusieurs réponses possibles.",
+    category: "vote",
+  },
+  {
+    type: "RANKING",
+    label: "Classement par préférence",
+    help: "Les participants classent toutes les propositions.",
+    category: "vote",
+  },
+  {
+    type: "RATING",
+    label: "Échelle de notation",
+    help: "Une note sur une échelle prédéfinie.",
+    category: "vote",
   },
   {
     type: "QUIZ",
     label: "Quiz",
     help: "Une bonne réponse à révéler après le vote.",
+    category: "animate",
   },
   {
     type: "LEAD",
     label: "Formulaire de contact",
     help: "Oui/Non + formulaire de contact après le déclencheur.",
+    category: "animate",
   },
   {
     type: "CONTEST_ENTRY",
     label: "Concours",
     help: "Participation au tirage avec lot et gagnants.",
+    category: "animate",
   },
+];
+
+export const QUESTION_TYPE_CATEGORIES = [
+  { id: "vote", label: "Voter et décider" },
+  { id: "animate", label: "Animer et engager" },
 ];
 
 export function isLeadLikeQuestionType(type) {
@@ -200,6 +222,10 @@ export function createBlankQuestion(id) {
     contestQuestionCustomized: false,
     formTemplateKey: null,
     formDefinition: null,
+    ratingScale: "1_5",
+    ratingMinLabel: "",
+    ratingMaxLabel: "",
+    rankingShuffle: true,
   };
 }
 
@@ -339,6 +365,38 @@ export function applyQuestionType(item, type) {
       leadTriggerOrder: 0,
       quizCorrectOrder: 0,
       contestQuestionCustomized: textPatch.contestQuestionCustomized,
+      formTemplateKey: null,
+      formDefinition: null,
+    };
+  }
+  if (type === "RATING") {
+    const scale = item.ratingScale || "1_5";
+    const labels = [];
+    const min = scale === "0_10" ? 0 : 1;
+    const max = scale === "1_5" ? 5 : 10;
+    for (let n = min; n <= max; n += 1) labels.push(String(n));
+    return {
+      ...item,
+      type,
+      question: textPatch.question,
+      options: labels,
+      ratingScale: scale,
+      leadTriggerOrder: 0,
+      quizCorrectOrder: 0,
+      formTemplateKey: null,
+      formDefinition: null,
+    };
+  }
+  if (type === "RANKING") {
+    const options = optionsAreBlank(item.options) ? ["", ""] : [...item.options];
+    return {
+      ...item,
+      type,
+      question: textPatch.question,
+      options: options.slice(0, 10),
+      rankingShuffle: item.rankingShuffle !== false,
+      leadTriggerOrder: 0,
+      quizCorrectOrder: 0,
       formTemplateKey: null,
       formDefinition: null,
     };
@@ -490,7 +548,14 @@ export function validateCreateEventForm(input) {
     const opts = rawOptions
       .map((s) => String(s ?? "").trim())
       .filter(Boolean);
-    if (opts.length < 2) {
+    if (x?.type === "RATING") {
+      /* Les valeurs sont générées depuis l’échelle. */
+    } else if (x?.type === "RANKING" && (opts.length < 2 || opts.length > 10)) {
+      qErr.options = "Un classement accepte de 2 à 10 propositions.";
+      formError =
+        formError ||
+        `Question ${i + 1} : un classement accepte de 2 à 10 propositions.`;
+    } else if (opts.length < 2) {
       const slice = qi.slice(0, 40);
       qErr.options = "Au moins 2 réponses non vides.";
       formError =
