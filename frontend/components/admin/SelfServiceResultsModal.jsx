@@ -142,6 +142,7 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
               variant="compact"
               style={{ marginTop: "0.3rem" }}
             />
+            {pollType === "RANKING" || pollType === "RATING" ? null : (
             <p
               style={{
                 margin: "0.4rem 0 0",
@@ -150,10 +151,9 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
                 color: "#334155",
               }}
             >
-              {pollType === "RANKING"
-                ? `${Number(poll?.rankingResults?.participantCount ?? poll?.voteCount ?? 0) || 0} participant${(Number(poll?.rankingResults?.participantCount ?? poll?.voteCount ?? 0) || 0) !== 1 ? "s" : ""}`
-                : `${options.total} vote${options.total !== 1 ? "s" : ""}`}
+              {options.total} vote{options.total !== 1 ? "s" : ""}
             </p>
+            )}
           </div>
           <button
             type="button"

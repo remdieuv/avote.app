@@ -82,6 +82,58 @@ export function RankingResultsBlock({ results }) {
   );
   return (
     <div data-testid="ranking-results">
+      <style>{`
+        .lot-a-ranking-head {
+          display: flex;
+          justify-content: space-between;
+          gap: 0.75rem;
+          font-size: 0.88rem;
+          margin-bottom: 0.25rem;
+        }
+        .lot-a-ranking-label {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+        .lot-a-ranking-meta {
+          flex-shrink: 0;
+        }
+        .lot-a-ranking-points,
+        .lot-a-ranking-rank {
+          white-space: nowrap;
+        }
+        .lot-a-ranking-points::after {
+          content: " · ";
+        }
+        .lot-a-ranking-rank-label-mobile {
+          display: none;
+        }
+        @media (max-width: 640px) {
+          .lot-a-ranking-head {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.28rem;
+          }
+          .lot-a-ranking-label {
+            width: 100%;
+          }
+          .lot-a-ranking-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 0.75rem;
+            width: 100%;
+          }
+          .lot-a-ranking-points::after {
+            content: none;
+          }
+          .lot-a-ranking-rank-label-desktop {
+            display: none;
+          }
+          .lot-a-ranking-rank-label-mobile {
+            display: inline;
+          }
+        }
+      `}</style>
       <p style={{ margin: "0 0 0.75rem" }}>
         {results.participantCount} participant
         {results.participantCount > 1 ? "s" : ""}
@@ -89,21 +141,23 @@ export function RankingResultsBlock({ results }) {
       <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "0.65rem" }}>
         {ranking.map((row) => (
           <li key={row.optionId}>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                gap: "0.75rem",
-                fontSize: "0.88rem",
-                marginBottom: "0.25rem",
-              }}
-            >
-              <span>
+            <div className="lot-a-ranking-head">
+              <span className="lot-a-ranking-label">
                 <strong>{row.rank}.</strong> {row.tied ? "Ex æquo · " : ""}
                 {row.label}
               </span>
-              <span>
-                {row.points} points · rang moyen {formatStat(row.averageRank)}
+              <span className="lot-a-ranking-meta">
+                <span className="lot-a-ranking-points">
+                  {row.points} point{Number(row.points) === 1 ? "" : "s"}
+                </span>
+                <span className="lot-a-ranking-rank">
+                  <span className="lot-a-ranking-rank-label-desktop">
+                    rang moyen {formatStat(row.averageRank)}
+                  </span>
+                  <span className="lot-a-ranking-rank-label-mobile">
+                    Rang moyen : {formatStat(row.averageRank)}
+                  </span>
+                </span>
               </span>
             </div>
             <div
