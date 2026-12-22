@@ -1069,6 +1069,42 @@ export function JoinLiveHub({ slug }) {
     return set;
   }, [catalogPolls, votedPollIdsTick]);
 
+  useEffect(() => {
+    if (!selfServiceHub || typeof window === "undefined") return undefined;
+    const sessionId = getOrCreateVoterSessionId();
+    if (!sessionId) return undefined;
+    let cancelled = false;
+    const missing = (catalogPolls || []).filter((poll) => {
+      try {
+        return window.localStorage.getItem(votedPollLocalStorageKey(poll.id)) !== "true";
+      } catch {
+        return true;
+      }
+    });
+    if (missing.length === 0) return undefined;
+    void Promise.all(
+      missing.map(async (poll) => {
+        try {
+          const res = await fetch(
+            `${API_URL}/polls/${encodeURIComponent(poll.id)}/participation-status?voterSessionId=${encodeURIComponent(sessionId)}`,
+            { cache: "no-store" },
+          );
+          if (!res.ok) return;
+          const body = await res.json().catch(() => null);
+          if (!body?.participated || cancelled) return;
+          window.localStorage.setItem(votedPollLocalStorageKey(poll.id), "true");
+        } catch {
+          // ignore
+        }
+      }),
+    ).then(() => {
+      if (!cancelled) setVotedPollIdsTick((n) => n + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selfServiceHub, catalogPolls]);
+
   const handleSelectSelfServicePoll = useCallback((pollId) => {
     setSelectedSelfServicePollId(pollId);
     selectedSelfServicePollIdRef.current = pollId;

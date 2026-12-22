@@ -139,6 +139,7 @@ import {
   getRegiePilotageStepLabel,
   getRegiePollStatusLabel,
   getRegiePollTypeLabel,
+  resolveRegiePollType,
   getRegieOpenVoteButtonCopy,
   getRegiePrimaryLiveAction,
   getRegiePrimaryLiveActionLabel,
@@ -5655,6 +5656,7 @@ export default function RegieEventPage() {
               String(data.type || p.type || "").toUpperCase() === "RANKING";
             return {
               ...p,
+              type: data.type || p.type,
               options: opts,
               quizRevealed:
                 typeof data.quizRevealed === "boolean"
@@ -10269,9 +10271,9 @@ export default function RegieEventPage() {
                         {selectedPoll?.voteCount ?? 0} vote
                         {(selectedPoll?.voteCount ?? 0) !== 1 ? "s" : ""}
                       </p>
-                      {String(selectedPoll?.type || "").toUpperCase() === "RANKING" ? (
+                      {resolveRegiePollType(selectedPoll || {}) === "RANKING" ? (
                         <RankingResultsBlock results={selectedPoll?.rankingResults} />
-                      ) : String(selectedPoll?.type || "").toUpperCase() === "RATING" ? (
+                      ) : resolveRegiePollType(selectedPoll || {}) === "RATING" ? (
                         <RatingResultsBlock results={selectedPoll?.ratingResults} />
                       ) : selectedConsultOptions.length > 0 ? (
                         <RegieOptionStatsList
@@ -10364,9 +10366,9 @@ export default function RegieEventPage() {
                           ? `${activeParticipationCount} ${activeParticipationUnit}`
                           : "Aucune question à l’antenne"}
                       </p>
-                      {String(activePoll?.type || "").toUpperCase() === "RANKING" ? (
+                      {resolveRegiePollType(activePoll || {}) === "RANKING" ? (
                         <RankingResultsBlock results={activePoll?.rankingResults} />
-                      ) : String(activePoll?.type || "").toUpperCase() === "RATING" ? (
+                      ) : resolveRegiePollType(activePoll || {}) === "RATING" ? (
                         <RatingResultsBlock results={activePoll?.ratingResults} />
                       ) : activePilotageStatsOptions.length > 0 ? (
                         <RegieOptionStatsList
@@ -10893,9 +10895,9 @@ export default function RegieEventPage() {
                       Mise à jour live
                     </span>
                   </div>
-                  {String(activePoll?.type || "").toUpperCase() === "RANKING" ? (
+                  {resolveRegiePollType(activePoll || {}) === "RANKING" ? (
                     <RankingResultsBlock results={activePoll?.rankingResults} />
-                  ) : String(activePoll?.type || "").toUpperCase() === "RATING" ? (
+                  ) : resolveRegiePollType(activePoll || {}) === "RATING" ? (
                     <RatingResultsBlock results={activePoll?.ratingResults} />
                   ) : liveResponsesOptions.length === 0 ? (
                     <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
@@ -11067,9 +11069,9 @@ export default function RegieEventPage() {
                       Fermer
                     </button>
                   </div>
-                  {String(activePoll?.type || "").toUpperCase() === "RANKING" ? (
+                  {resolveRegiePollType(activePoll || {}) === "RANKING" ? (
                     <RankingResultsBlock results={activePoll?.rankingResults} />
-                  ) : String(activePoll?.type || "").toUpperCase() === "RATING" ? (
+                  ) : resolveRegiePollType(activePoll || {}) === "RATING" ? (
                     <RatingResultsBlock results={activePoll?.ratingResults} />
                   ) : liveResponsesOptions.length === 0 ? (
                     <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>

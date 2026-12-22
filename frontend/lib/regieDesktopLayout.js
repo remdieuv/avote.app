@@ -22,8 +22,21 @@ export function isRegieLeadPoll(poll = {}) {
  * Type lisible (pas de jargon Prisma).
  * @param {{ type?: string | null; leadEnabled?: boolean | null }} poll
  */
+export function resolveRegiePollType(poll = {}) {
+  const direct = String(poll.type ?? "").trim().toUpperCase();
+  if (direct) return direct;
+  if (poll.rankingResults && typeof poll.rankingResults === "object") return "RANKING";
+  if (
+    (poll.ratingResults && typeof poll.ratingResults === "object") ||
+    poll.ratingScale
+  ) {
+    return "RATING";
+  }
+  return "";
+}
+
 export function getRegiePollTypeLabel(poll = {}) {
-  const t = String(poll.type ?? "").toUpperCase();
+  const t = resolveRegiePollType(poll);
   if (t === "CONTEST_ENTRY") return "Concours";
   if (poll.leadEnabled === true && t !== "CONTEST_ENTRY") return "Lead";
   if (t === "QUIZ") return "Quiz";
