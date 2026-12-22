@@ -14773,6 +14773,7 @@ function normaliserLibellesOptions(optionsInput) {
 /** @returns {"SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "LEAD" | "CONTEST_ENTRY" | "QUIZ" | null} */
 const {
   resolveLotACreateFields,
+  resolveRatingScale,
   fetchRankingRows,
   countPollRankingParticipants,
   rankingResultsFromRows,
@@ -15672,6 +15673,7 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
         status: true,
         leadEnabled: true,
         quizRevealed: true,
+        ratingScale: true,
         formDefinition: true,
         formTemplateKey: true,
         options: {
@@ -16034,14 +16036,22 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
           ? []
           : optionsReq.options || [];
       if (nextType === "RATING") {
-        const ratingPatch = resolveLotACreateFields("RATING", body, labelsForPatch);
-        if (!ratingPatch.ok) {
-          return res.status(400).json({ error: ratingPatch.error });
+        const historical =
+          !poll.ratingScale &&
+          !body.ratingScale &&
+          !resolveRatingScale({ ...poll, options: poll.options });
+        if (historical) {
+          labelsForPatch = (poll.options || []).map((opt) => String(opt.label || ""));
+        } else {
+          const ratingPatch = resolveLotACreateFields("RATING", body, labelsForPatch);
+          if (!ratingPatch.ok) {
+            return res.status(400).json({ error: ratingPatch.error });
+          }
+          labelsForPatch = ratingPatch.labels;
+          data.ratingScale = ratingPatch.data.ratingScale;
+          data.ratingMinLabel = ratingPatch.data.ratingMinLabel;
+          data.ratingMaxLabel = ratingPatch.data.ratingMaxLabel;
         }
-        labelsForPatch = ratingPatch.labels;
-        data.ratingScale = ratingPatch.data.ratingScale;
-        data.ratingMinLabel = ratingPatch.data.ratingMinLabel;
-        data.ratingMaxLabel = ratingPatch.data.ratingMaxLabel;
       }
       if (nextType === "RANKING") {
         const rankingPatch = resolveLotACreateFields(

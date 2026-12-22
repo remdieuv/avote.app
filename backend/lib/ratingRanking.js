@@ -262,13 +262,33 @@ function ratingStatsFromCounts(rows) {
 
 function ratingStatsFromPoll(poll) {
   const options = Array.isArray(poll?.options) ? poll.options : [];
+  const labels = options.map((opt) => String(opt?.label ?? "").trim());
+  const scale = resolveRatingScale(poll);
+  const numeric = labels.every((label) => label !== "" && Number.isFinite(Number(label)));
+  if (!scale && !numeric) {
+    const distribution = options.map((opt) => ({
+      value: String(opt?.label ?? ""),
+      count: Math.max(0, Math.floor(Number(opt?.voteCount ?? opt?.votes ?? 0) || 0)),
+    }));
+    const total = distribution.reduce((sum, row) => sum + row.count, 0);
+    return {
+      responseCount: total,
+      mean: null,
+      median: null,
+      historical: true,
+      distribution: distribution.map((row) => ({
+        ...row,
+        percent: total > 0 ? (row.count / total) * 100 : 0,
+      })),
+    };
+  }
   const rows = options.map((opt, index) => {
     const parsed = Number(String(opt?.label ?? "").trim());
     const value = Number.isFinite(parsed) ? parsed : index + 1;
     const count = Number(opt?.voteCount ?? opt?.votes ?? 0) || 0;
     return { value, count };
   });
-  return ratingStatsFromCounts(rows);
+  return { ...ratingStatsFromCounts(rows), historical: !scale };
 }
 
 /**

@@ -13,16 +13,33 @@ const {
   validateRankingSubmission,
   validateRankingLabels,
   ratingStatsFromCounts,
+  ratingStatsFromPoll,
   rankingResultsFromRows,
   resolveLotACreateFields,
 } = require("../lib/ratingRanking.js");
 const { evaluateVoteAcceptance } = require("../lib/submitVote.js");
 const { isSelfServiceCatalogType } = require("../lib/consultationMode.js");
 const { isMinisiteResultsSupportedType } = require("../lib/miniSiteResults.js");
+const { questionTypeLabelFr } = require("../lib/eventAnalyticsExportShared.js");
+assert.equal(questionTypeLabelFr("rating"), "Échelle de notation");
+assert.equal(questionTypeLabelFr("RANKING"), "Classement par préférence");
+assert.equal(questionTypeLabelFr("RATING"), "Échelle de notation");
 
 assert.deepEqual(ratingScaleLabels("1_5"), ["1", "2", "3", "4", "5"]);
 assert.deepEqual(ratingScaleLabels("0_10")[0], "0");
 assert.equal(inferRatingScaleFromLabels(["1", "2", "3", "4", "5"]), "1_5");
+assert.equal(inferRatingScaleFromLabels(["Faible", "Moyen", "Fort"]), null);
+const historical = ratingStatsFromPoll({
+  type: "RATING",
+  options: [
+    { label: "Faible", voteCount: 2 },
+    { label: "Fort", voteCount: 1 },
+  ],
+});
+assert.equal(historical.historical, true);
+assert.equal(historical.mean, null);
+assert.equal(historical.responseCount, 3);
+assert.equal(historical.distribution[0].value, "Faible");
 assert.equal(prepareRatingCreate({ ratingScale: "1_10" }).labels.length, 10);
 assert.equal(resolveLotACreateFields("RATING", { ratingScale: "1_5" }, ["x"]).labels[0], "1");
 

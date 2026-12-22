@@ -181,9 +181,14 @@ export function QuestionEditorFields({
               <label className="qe-label" htmlFor={`${idPrefix}-rating-scale`}>
                 Échelle
               </label>
+              {!draft.ratingScale ? (
+                <p className="qe-help">
+                  Échelle historique conservée. Les propositions existantes ne sont pas converties.
+                </p>
+              ) : null}
               <select
                 id={`${idPrefix}-rating-scale`}
-                value={draft.ratingScale || "1_5"}
+                value={draft.ratingScale || ""}
                 disabled={disabled || !canEditOptions}
                 onChange={(event) =>
                   onRatingChange?.({
@@ -197,6 +202,9 @@ export function QuestionEditorFields({
                   })
                 }
               >
+                {!draft.ratingScale ? (
+                  <option value="">Échelle historique</option>
+                ) : null}
                 <option value="1_5">1 à 5</option>
                 <option value="1_10">1 à 10</option>
                 <option value="0_10">0 à 10</option>

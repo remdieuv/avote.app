@@ -26,6 +26,7 @@ import {
   LEAD_DEFAULT_OPTIONS,
 } from "@/lib/createEventForm";
 import { defaultFormStateForPollKind } from "@/lib/forms/formBuilder";
+import { inferRatingScaleFromLabels } from "@/lib/ratingRanking";
 import {
   collectUsedFormIdsFromLeadRows,
   regieFormPollKind,
@@ -5835,7 +5836,13 @@ export default function RegieEventPage() {
           ? "LEAD"
           : String(src?.type || "").toUpperCase() || "SINGLE_CHOICE";
       setEditDraftType(initialDraftType);
-      setEditRatingScale(src?.ratingScale || "1_5");
+      setEditRatingScale(
+        src?.ratingScale ||
+          inferRatingScaleFromLabels(
+            (Array.isArray(src?.options) ? src.options : []).map((o) => o?.label),
+          ) ||
+          "",
+      );
       setEditRatingMinLabel(src?.ratingMinLabel || "");
       setEditRatingMaxLabel(src?.ratingMaxLabel || "");
       setEditRankingShuffle(src?.rankingShuffle !== false);

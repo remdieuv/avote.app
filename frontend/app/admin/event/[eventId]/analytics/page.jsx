@@ -44,6 +44,8 @@ const TYPE_OPTIONS = [
   { value: "LEAD", label: "Formulaire contact" },
   { value: "CONTEST", label: "Concours" },
   { value: "QUIZ", label: "Quiz" },
+  { value: "RATING", label: "Échelle de notation" },
+  { value: "RANKING", label: "Classement par préférence" },
 ];
 
 const STATUS_OPTIONS = [
@@ -70,6 +72,10 @@ const TYPE_LABELS = {
   lead: "Formulaire contact",
   contest: "Concours",
   quiz: "Quiz",
+  rating: "Échelle de notation",
+  ranking: "Classement par préférence",
+  RATING: "Échelle de notation",
+  RANKING: "Classement par préférence",
 };
 
 function mapApiError(body, status) {

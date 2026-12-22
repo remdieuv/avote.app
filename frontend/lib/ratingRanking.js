@@ -15,6 +15,22 @@ export function normalizeRatingScale(raw) {
   return "1_5";
 }
 
+export function inferRatingScaleFromLabels(labels) {
+  const nums = (Array.isArray(labels) ? labels : [])
+    .map((label) => String(label ?? "").trim())
+    .filter(Boolean);
+  for (const scale of RATING_SCALE_OPTIONS) {
+    const expected = ratingScaleLabels(scale.id);
+    if (
+      nums.length === expected.length &&
+      nums.every((label, i) => label === expected[i])
+    ) {
+      return scale.id;
+    }
+  }
+  return "";
+}
+
 export function ratingScaleLabels(scale) {
   const found = RATING_SCALE_OPTIONS.find(
     (item) => item.id === normalizeRatingScale(scale),

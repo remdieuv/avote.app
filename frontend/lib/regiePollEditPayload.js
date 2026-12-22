@@ -296,15 +296,17 @@ export function buildRegiePollEditPayload(input = {}) {
       payload.options = prepared.labels;
     }
     if (draftType === "RATING") {
-      payload.ratingScale = input.ratingScale || "1_5";
       payload.ratingMinLabel = input.ratingMinLabel || "";
       payload.ratingMaxLabel = input.ratingMaxLabel || "";
-      payload.options =
-        payload.ratingScale === "1_10"
-          ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
-          : payload.ratingScale === "0_10"
-            ? ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
-            : ["1", "2", "3", "4", "5"];
+      if (input.ratingScale) {
+        payload.ratingScale = input.ratingScale;
+        payload.options =
+          payload.ratingScale === "1_10"
+            ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+            : payload.ratingScale === "0_10"
+              ? ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+              : ["1", "2", "3", "4", "5"];
+      }
     }
     if (draftType === "RANKING") {
       payload.rankingShuffle = input.rankingShuffle !== false;
