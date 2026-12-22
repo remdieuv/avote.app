@@ -198,6 +198,8 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
             )}
           </section>
 
+          {String(result.type || "").toUpperCase() === "RANKING" ||
+          String(result.type || "").toUpperCase() === "RATING" ? null : (
           <section className="ms-rd-card ms-rd-section">
             <h2>Tableau</h2>
             <div className="ms-rd-table-wrap">
@@ -240,6 +242,7 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
               </p>
             ) : null}
           </section>
+          )}
 
           {showHistoryCharts ? (
             <>

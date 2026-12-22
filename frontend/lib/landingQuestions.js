@@ -12,8 +12,8 @@ import { isPollOpenForVotesClient } from "./pollDescription.js";
 
 const HISTORICAL_TYPE_LABELS = Object.freeze({
   YES_NO: "Oui / Non",
-  RATING: "Note",
-  RANKING: "Classement",
+  RATING: "Échelle de notation",
+  RANKING: "Classement par préférence",
   OPEN_TEXT: "Texte libre",
   WORD_CLOUD: "Nuage de mots",
 });

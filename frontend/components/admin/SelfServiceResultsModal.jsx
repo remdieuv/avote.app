@@ -7,6 +7,10 @@ import {
   formatRegieOptionStatMeta,
   getRegieOptionStatBarStyles,
 } from "@/lib/regieOptionStats";
+import {
+  RankingResultsBlock,
+  RatingResultsBlock,
+} from "@/components/results/LotAResults";
 
 /**
  * Popup résultats Libre-service (régie) — lecture seule, live via props parent.
@@ -144,7 +148,9 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
                 color: "#334155",
               }}
             >
-              {options.total} vote{options.total !== 1 ? "s" : ""}
+              {String(poll?.type || "").toUpperCase() === "RANKING"
+                ? `${Number(poll?.rankingResults?.participantCount ?? poll?.voteCount ?? 0) || 0} participant${(Number(poll?.rankingResults?.participantCount ?? poll?.voteCount ?? 0) || 0) !== 1 ? "s" : ""}`
+                : `${options.total} vote${options.total !== 1 ? "s" : ""}`}
             </p>
           </div>
           <button
@@ -170,7 +176,11 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
           </button>
         </div>
 
-        {options.rows.length === 0 ? (
+        {String(poll?.type || "").toUpperCase() === "RANKING" ? (
+          <RankingResultsBlock results={poll?.rankingResults} />
+        ) : String(poll?.type || "").toUpperCase() === "RATING" ? (
+          <RatingResultsBlock results={poll?.ratingResults} />
+        ) : options.rows.length === 0 ? (
           <p style={{ margin: 0, color: "#64748b", fontSize: "0.9rem" }}>
             Aucune option pour cette question.
           </p>

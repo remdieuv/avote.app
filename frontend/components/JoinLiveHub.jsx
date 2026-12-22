@@ -1881,6 +1881,27 @@ export function JoinLiveHub({ slug }) {
                     parentOverlayStrength={effectiveOverlayStrength}
                   />
                 </div>
+                <button
+                  type="button"
+                  onClick={handleBackToSelfServiceCatalog}
+                  style={{
+                    alignSelf: "flex-start",
+                    maxWidth: participationMaxWidth,
+                    width: "100%",
+                    margin: "0 auto",
+                    padding: "0.55rem 0.85rem",
+                    borderRadius: "10px",
+                    border: `1px solid ${palette.headerBorder}`,
+                    background: palette.cardBg,
+                    color: palette.fg2,
+                    fontWeight: 700,
+                    fontSize: "0.88rem",
+                    cursor: "pointer",
+                    boxSizing: "border-box",
+                  }}
+                >
+                  ← Retour aux questions
+                </button>
               </>
             ) : (
               <div

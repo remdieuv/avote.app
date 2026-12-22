@@ -6,6 +6,7 @@ import {
   isSelfServiceCatalogType,
 } from "@/lib/consultationMode";
 import { getRegiePollTypeLabel } from "@/lib/regieDesktopLayout";
+import { QuestionTypeIcon } from "@/components/question-editor/QuestionTypeIcon";
 import { SelfServiceResultsModal } from "@/components/admin/SelfServiceResultsModal";
 import { withRehearsalQuery } from "@/lib/publicTestParticipation";
 
@@ -419,9 +420,13 @@ export function SelfServiceRegieWorkspace({
                           fontWeight: 600,
                         }}
                       >
-                        {typeLabel}
+                        <QuestionTypeIcon type={p.type} /> {typeLabel}
                         {optCount > 0
-                          ? ` · Choix (${optCount} réponse${optCount > 1 ? "s" : ""})`
+                          ? String(p.type || "").toUpperCase() === "RATING"
+                            ? ` · ${optCount} note${optCount > 1 ? "s" : ""}`
+                            : String(p.type || "").toUpperCase() === "RANKING"
+                              ? ` · ${optCount} proposition${optCount > 1 ? "s" : ""}`
+                              : ` · Choix (${optCount} réponse${optCount > 1 ? "s" : ""})`
                           : ""}
                       </span>
                     </span>

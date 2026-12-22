@@ -15,6 +15,7 @@ import {
   normalizeContestWinnerCount,
 } from "@/lib/createEventForm";
 import { buildQuestionWritePayload } from "@/lib/questionEditor";
+import { lotATypeChangeWarning } from "@/lib/questionTypeTransition";
 import {
   isQuestionEditorDraftDirty,
   snapshotQuestionEditorDraft,
@@ -130,7 +131,11 @@ export function AjouterQuestionLiveModal({
   }, []);
 
   const onTypeChange = useCallback((type) => {
-    setDraft((prev) => applyQuestionType(prev, type));
+    setDraft((prev) => {
+      const warning = lotATypeChangeWarning(prev, type);
+      if (warning && !window.confirm(warning)) return prev;
+      return applyQuestionType(prev, type);
+    });
   }, []);
 
   const onOptionRemove = useCallback((index) => {

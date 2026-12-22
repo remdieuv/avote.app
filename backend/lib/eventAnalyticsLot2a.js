@@ -630,13 +630,22 @@ async function fetchAnsweredQuestionsHistogram(db, pollIds, range = {}) {
     SELECT per."answered"::int AS "answered",
            COUNT(*)::int AS "participants"
     FROM (
-      SELECT v."voterSessionId" AS "sid",
-             COUNT(DISTINCT v."pollId")::int AS "answered"
-      FROM "Vote" v
-      WHERE v."pollId" IN (${Prisma.join(ids)})
-        AND (${from}::timestamptz IS NULL OR v."createdAt" >= ${from})
-        AND (${to}::timestamptz IS NULL OR v."createdAt" <= ${to})
-      GROUP BY v."voterSessionId"
+      SELECT x."sid" AS "sid",
+             COUNT(DISTINCT x."pollId")::int AS "answered"
+      FROM (
+        SELECT v."voterSessionId" AS "sid", v."pollId" AS "pollId"
+        FROM "Vote" v
+        WHERE v."pollId" IN (${Prisma.join(ids)})
+          AND (${from}::timestamptz IS NULL OR v."createdAt" >= ${from})
+          AND (${to}::timestamptz IS NULL OR v."createdAt" <= ${to})
+        UNION
+        SELECT r."voterSessionId" AS "sid", r."pollId" AS "pollId"
+        FROM "PollRanking" r
+        WHERE r."pollId" IN (${Prisma.join(ids)})
+          AND (${from}::timestamptz IS NULL OR r."createdAt" >= ${from})
+          AND (${to}::timestamptz IS NULL OR r."createdAt" <= ${to})
+      ) x
+      GROUP BY x."sid"
     ) per
     GROUP BY per."answered"
     ORDER BY per."answered" ASC

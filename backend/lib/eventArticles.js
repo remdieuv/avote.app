@@ -18,6 +18,10 @@ const {
   buildPublicResultPayload,
 } = require("./miniSiteResults");
 const { fetchPollVoteAggregates } = require("./voteAggregates");
+const {
+  fetchRankingRows,
+  rankingResultsFromRows,
+} = require("./ratingRanking");
 
 const ARTICLE_STATUS = Object.freeze({
   DRAFT: "DRAFT",
@@ -567,6 +571,7 @@ async function resolvePublicArticleResults(db, event, bodyDoc) {
       leadEnabled: true,
       landingResultHidden: true,
       quizRevealed: true,
+      ratingScale: true,
       updatedAt: true,
       createdAt: true,
       options: {
@@ -588,6 +593,12 @@ async function resolvePublicArticleResults(db, event, bodyDoc) {
     const pollId = String(poll.id);
     exposableResultPollIds.add(pollId);
     const agg = await fetchPollVoteAggregates(db, poll.id);
+    if (String(poll.type || "").toUpperCase() === "RANKING") {
+      const rankingRows = await fetchRankingRows(db, poll.id);
+      poll._rankingResults = rankingResultsFromRows(poll.options || [], rankingRows);
+      agg.votersCount = poll._rankingResults.participantCount;
+      agg.voteCount = poll._rankingResults.participantCount;
+    }
     const payload = buildPublicResultPayload(poll, agg, { isTestMode });
     // Pas de lien forcé vers l’onglet Résultats (indépendance Lot 0 / Lot 1).
     payload.sharePath = null;
