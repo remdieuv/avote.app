@@ -61,7 +61,7 @@ export function AdvancedQuizBlock({
           disabled={busy}
           onClick={onOpen}
         >
-          Ouvrir
+          Modifier
         </button>
         <button
           type="button"

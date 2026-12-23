@@ -68,7 +68,6 @@ import {
 import { landingQuestionEditorialChanged } from "@/lib/landingQuestionsSync";
 import { useLandingQuestionsSync } from "@/components/admin/LandingQuestionsSync";
 import { AdvancedQuizBlock } from "@/components/admin/AdvancedQuizBlock";
-import { AdvancedQuizCreateDialog } from "@/components/admin/AdvancedQuizCreateDialog";
 import { AdvancedQuizEditor } from "@/components/admin/AdvancedQuizEditor";
 import {
   ADVANCED_QUIZ_TYPE,
@@ -165,8 +164,6 @@ export function LandingQuestionsWorkspace({
   const [editMissing, setEditMissing] = useState(false);
   const [editConflictAck, setEditConflictAck] = useState(false);
   const [quizEditor, setQuizEditor] = useState(null);
-  const [quizCreateOpen, setQuizCreateOpen] = useState(false);
-  const [quizCreateError, setQuizCreateError] = useState(null);
   const quizList = Array.isArray(quizzes) ? quizzes : [];
 
   const ordered = useMemo(() => orderedLandingQuestions(polls), [polls]);
@@ -675,60 +672,6 @@ export function LandingQuestionsWorkspace({
     [refreshOrWarn, query, notify, filters, filtersDefault, event],
   );
 
-  async function createAdvancedQuizFromTitle(title) {
-    if (!eventId) return;
-    const trimmed = String(title || "").trim();
-    if (!trimmed) {
-      setQuizCreateError("Le titre du quiz est obligatoire.");
-      return;
-    }
-    setBusy(true);
-    setQuizCreateError(null);
-    setActionError(null);
-    try {
-      const res = await adminFetch(
-        `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/advanced-quizzes`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: trimmed }),
-        },
-      );
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(readApiError(body, res.status));
-      setQuizCreateOpen(false);
-      await refresh();
-      if (body?.quiz) setQuizEditor(body.quiz);
-      notify("Quiz créé");
-    } catch (e) {
-      setQuizCreateError(e?.message || "Création du quiz impossible.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (quizEditor && eventId) {
-    return (
-      <section
-        data-testid="landing-questions-workspace"
-        data-state="quiz-editor"
-        style={{ display: "grid", gap: "1rem", minWidth: 0 }}
-      >
-        <AdvancedQuizEditor
-          eventId={eventId}
-          quiz={quizList.find((quiz) => quiz.id === quizEditor.id) || quizEditor}
-          independentQuizzes={ordered.filter(
-            (poll) => String(poll.type || "").toUpperCase() === "QUIZ",
-          )}
-          onClose={() => setQuizEditor(null)}
-          onChanged={async () => {
-            await refresh();
-          }}
-        />
-      </section>
-    );
-  }
-
   if (loadError) {
     return (
       <section
@@ -969,8 +912,7 @@ export function LandingQuestionsWorkspace({
           onClick={() => {
             if (!canCreate || !eventId) return;
             setActionError(null);
-            setQuizCreateError(null);
-            setQuizCreateOpen(true);
+            setQuizEditor({ mode: "create" });
           }}
         >
           Créer un quiz
@@ -1109,7 +1051,7 @@ export function LandingQuestionsWorkspace({
                     locked={eventLocked}
                     busy={busy || reorderSaving}
                     canMove={!eventLocked && !viewFiltered && quizList.length > 0}
-                    onOpen={() => setQuizEditor(item.quiz)}
+                    onOpen={() => setQuizEditor({ mode: "edit", quiz: item.quiz })}
                     onDuplicate={() => void quizAction(item.id, "/duplicate", "POST")}
                     onDelete={() => void quizAction(item.id, "", "DELETE")}
                     onMoveUp={() => void movePlaylistItem(playlist, index, -1)}
@@ -1296,17 +1238,29 @@ export function LandingQuestionsWorkspace({
         />
       ) : null}
 
-      <AdvancedQuizCreateDialog
-        open={quizCreateOpen}
-        busy={busy}
-        error={quizCreateError}
-        onClose={() => {
-          if (busy) return;
-          setQuizCreateOpen(false);
-          setQuizCreateError(null);
-        }}
-        onCreate={(title) => void createAdvancedQuizFromTitle(title)}
-      />
+      {eventId ? (
+        <AdvancedQuizEditor
+          open={Boolean(quizEditor)}
+          creating={quizEditor?.mode === "create"}
+          eventId={eventId}
+          quiz={
+            quizEditor?.mode === "edit"
+              ? quizList.find((quiz) => quiz.id === quizEditor.quiz?.id) || quizEditor.quiz
+              : null
+          }
+          independentQuizzes={ordered.filter(
+            (poll) => String(poll.type || "").toUpperCase() === "QUIZ",
+          )}
+          onClose={() => setQuizEditor(null)}
+          onCreated={(created) => {
+            setQuizEditor({ mode: "edit", quiz: created });
+            notify("Quiz créé");
+          }}
+          onChanged={async () => {
+            await refresh();
+          }}
+        />
+      ) : null}
 
       {editPoll && editDraft && editGuard ? (
         <RegieEditQuestionModal

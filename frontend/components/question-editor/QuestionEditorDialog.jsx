@@ -14,6 +14,8 @@ import "./question-editor.css";
  *   busy?: boolean;
  *   children: import("react").ReactNode;
  *   footer: import("react").ReactNode;
+ *   className?: string;
+ *   testId?: string;
  * }} props
  */
 export function QuestionEditorDialog({
@@ -23,6 +25,8 @@ export function QuestionEditorDialog({
   busy = false,
   children,
   footer,
+  className = "",
+  testId,
 }) {
   const titleId = useId();
   const dialogRef = useRef(/** @type {HTMLDivElement | null} */ (null));
@@ -84,10 +88,11 @@ export function QuestionEditorDialog({
     <div className="qe-overlay" role="presentation">
       <div
         ref={dialogRef}
-        className="qe-dialog"
+        className={className ? `qe-dialog ${className}` : "qe-dialog"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        data-testid={testId}
       >
         <header className="qe-dialog-head">
           <h2 id={titleId}>{title}</h2>
