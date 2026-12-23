@@ -187,6 +187,49 @@ enum EventCommentReportStatus {
   DISMISSED
 }
 
+/** V1I — cycle de vie d’un Quiz avancé. Distinct de PollStatus. */
+enum AdvancedQuizStatus {
+  DRAFT
+  READY
+  RUNNING
+  FINISHED
+}
+
+/** V1I — trois configurations d’un moteur unique. */
+enum AdvancedQuizPlayMode {
+  KNOWLEDGE
+  TIMED
+  COMPETITION
+}
+
+/** V1I — politiques de correction. */
+enum AdvancedQuizCorrectionPolicy {
+  AFTER_EACH_QUESTION
+  AFTER_QUIZ
+  AFTER_SS_CLOSE
+  NEVER
+}
+
+/** V1I — identité prévue pour les lots suivants (fondation, non opérationnelle). */
+enum AdvancedQuizIdentityMode {
+  GENERATED_PSEUDO
+  CHOSEN_PSEUDO
+  VERIFIED_ACCOUNT
+}
+
+/** V1I — état d’une tentative. */
+enum AdvancedQuizAttemptStatus {
+  IN_PROGRESS
+  COMPLETED
+  INCOMPLETE
+}
+
+/** V1I — horloge individuelle (SS) ou collective (Live). */
+enum AdvancedQuizClockScope {
+  ATTEMPT
+  RUN
+}
+
 /** EE.5 — périmètre d’une restriction administrative des échanges. */
 enum EventExchangesAdminRestrictionScope {
   GENERAL
@@ -689,6 +732,7 @@ model Event {
 
   favorites EventFavorite[]
   participations EventParticipation[]
+  advancedQuizzes AdvancedQuiz[]
 }
 
 /**
@@ -1062,6 +1106,8 @@ model Poll {
   leads   LeadCapture[]
   contestDraws ContestDraw[]
   contestWinners ContestDrawWinner[]
+  /** Présent uniquement si cette question QUIZ est membre d’un Quiz avancé. */
+  advancedQuizQuestion AdvancedQuizQuestion?
 
   @@index([eventId])
 }
@@ -1788,4 +1834,149 @@ model AdminMfaRecoveryCode {
   createdAt DateTime  @default(now())
 
   @@index([userId, usedAt])
+}
+
+/**
+ * V1I — Quiz avancé : regroupement de questions QUIZ membres.
+ * N’ajoute pas de type PollType. Les membres restent des Poll QUIZ.
+ */
+model AdvancedQuiz {
+  id          String             @id @default(cuid())
+  eventId     String
+  event       Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  coverUrl    String?
+  introMessage String?
+  endMessage  String?
+  status      AdvancedQuizStatus @default(DRAFT)
+  stoppedEarly Boolean           @default(false)
+  /** Position dans l’ordre général GQ, partagée avec Poll.order des questions indépendantes. */
+  playlistOrder Int              @default(0)
+  playMode    AdvancedQuizPlayMode @default(KNOWLEDGE)
+  defaultPoints Int              @default(100)
+  timerEnabled Boolean           @default(false)
+  defaultTimerSec Int?
+  shuffleAnswers Boolean         @default(false)
+  /** Mélange des questions : appliqué seulement en Libre-service. */
+  shuffleQuestions Boolean       @default(false)
+  correctionPolicy AdvancedQuizCorrectionPolicy @default(AFTER_QUIZ)
+  identityMode AdvancedQuizIdentityMode @default(GENERATED_PSEUDO)
+  /** 1 = une tentative. Au-delà : entraînement SS (fondation). */
+  maxAttempts Int                @default(1)
+  allowTrainingAttempts Boolean  @default(false)
+  rankingVisibility String       @default("PRIVATE")
+  rankingPublishMode String      @default("MANUAL")
+  participationClosedAt DateTime?
+  /** Fin du délai de 15 min après fermeture des participations SS. */
+  finalizeDeadlineAt DateTime?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  questions AdvancedQuizQuestion[]
+  attempts  AdvancedQuizAttempt[]
+  runs      AdvancedQuizRun[]
+
+  @@index([eventId, playlistOrder])
+  @@index([eventId, status])
+}
+
+model AdvancedQuizQuestion {
+  id          String   @id @default(cuid())
+  quizId      String
+  quiz        AdvancedQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  pollId      String   @unique
+  poll        Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  position    Int
+  points      Int?
+  timerSec    Int?
+  explanation String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  answers AdvancedQuizAnswer[]
+
+  @@unique([quizId, position])
+  @@index([quizId])
+}
+
+/** Manche collective Live — fondation, sans régie dans V1I.A+B. */
+model AdvancedQuizRun {
+  id                 String   @id @default(cuid())
+  quizId             String
+  quiz               AdvancedQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  isTest             Boolean  @default(true)
+  currentQuestionId  String?
+  questionOpenedAt   DateTime?
+  questionExpiresAt  DateTime?
+  questionClosedAt   DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  attempts AdvancedQuizAttempt[]
+
+  @@index([quizId, isTest])
+}
+
+/**
+ * Tentative dédiée. Vote n’est pas réutilisé : son unicité
+ * (pollId, voterSessionId, optionId) interdit plusieurs tentatives
+ * et ne porte ni score, ni chrono, ni séparation TEST / réel.
+ */
+model AdvancedQuizAttempt {
+  id              String   @id @default(cuid())
+  quizId          String
+  quiz            AdvancedQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  runId           String?
+  run             AdvancedQuizRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+  isTest          Boolean  @default(true)
+  participantKey  String
+  displayName     String?
+  identityMode    AdvancedQuizIdentityMode @default(GENERATED_PSEUDO)
+  attemptNumber   Int
+  status          AdvancedQuizAttemptStatus @default(IN_PROGRESS)
+  /** Première tentative terminée : seule éligible au classement. */
+  official        Boolean  @default(false)
+  disqualified    Boolean  @default(false)
+  disqualifiedAt  DateTime?
+  questionOrder   Json
+  optionOrders    Json
+  currentIndex    Int      @default(0)
+  score           Int      @default(0)
+  correctCount    Int      @default(0)
+  correctTimeMs   Int      @default(0)
+  clockScope      AdvancedQuizClockScope @default(ATTEMPT)
+  questionOpenedAt DateTime?
+  questionExpiresAt DateTime?
+  startedAt       DateTime @default(now())
+  completedAt     DateTime?
+  participationClosedAt DateTime?
+  finalizeDeadlineAt DateTime?
+
+  answers AdvancedQuizAnswer[]
+
+  @@unique([quizId, participantKey, attemptNumber, isTest])
+  @@index([quizId, isTest, status])
+  @@index([quizId, official])
+}
+
+model AdvancedQuizAnswer {
+  id          String   @id @default(cuid())
+  attemptId   String
+  attempt     AdvancedQuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId  String
+  question    AdvancedQuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  pollId      String
+  optionIds   Json
+  submittedAt DateTime @default(now())
+  elapsedMs   Int      @default(0)
+  expired     Boolean  @default(false)
+  correct     Boolean  @default(false)
+  points      Int      @default(0)
+  bonus       Int      @default(0)
+
+  @@unique([attemptId, questionId])
+  @@index([pollId])
 }

@@ -67,6 +67,13 @@ import {
 } from "@/lib/landingQuestionReorder";
 import { landingQuestionEditorialChanged } from "@/lib/landingQuestionsSync";
 import { useLandingQuestionsSync } from "@/components/admin/LandingQuestionsSync";
+import { AdvancedQuizBlock } from "@/components/admin/AdvancedQuizBlock";
+import { AdvancedQuizEditor } from "@/components/admin/AdvancedQuizEditor";
+import {
+  ADVANCED_QUIZ_TYPE,
+  mergeLandingPlaylist,
+  quizMatchesSearch,
+} from "@/lib/advancedQuiz";
 import "./landing-questions.css";
 
 const KNOWN_ICON_TYPES = new Set([
@@ -121,6 +128,7 @@ function readApiError(body, status) {
  */
 export function LandingQuestionsWorkspace({
   polls = [],
+  quizzes = [],
   event = null,
   eventId = null,
   loadError = null,
@@ -155,6 +163,8 @@ export function LandingQuestionsWorkspace({
   );
   const [editMissing, setEditMissing] = useState(false);
   const [editConflictAck, setEditConflictAck] = useState(false);
+  const [quizEditor, setQuizEditor] = useState(null);
+  const quizList = Array.isArray(quizzes) ? quizzes : [];
 
   const ordered = useMemo(() => orderedLandingQuestions(polls), [polls]);
   const counters = useMemo(() => countLandingQuestions(ordered), [ordered]);
@@ -205,6 +215,67 @@ export function LandingQuestionsWorkspace({
     if (typeof onRefresh !== "function") return null;
     return onRefresh();
   }, [onRefresh]);
+
+  const quizAction = useCallback(
+    async (quizId, suffix, method) => {
+      if (!eventId || !quizId) return;
+      setBusy(true);
+      setActionError(null);
+      try {
+        const res = await adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/advanced-quizzes/${encodeURIComponent(quizId)}${suffix}`,
+          {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: method === "DELETE" ? undefined : "{}",
+          },
+        );
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(readApiError(body, res.status));
+        await refresh();
+        if (typeof onNotice === "function") {
+          onNotice(method === "DELETE" ? "Quiz supprimé" : "Quiz dupliqué");
+        }
+      } catch (e) {
+        setActionError(e?.message || "Action quiz impossible.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [eventId, refresh, onNotice],
+  );
+
+  const movePlaylistItem = useCallback(
+    async (playlist, index, delta) => {
+      if (!eventId || !Array.isArray(playlist)) return;
+      const next = index + delta;
+      if (next < 0 || next >= playlist.length) return;
+      const items = playlist.map((row) => ({ kind: row.kind, id: row.id }));
+      const swap = items[index];
+      items[index] = items[next];
+      items[next] = swap;
+      setBusy(true);
+      setActionError(null);
+      try {
+        const res = await adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/questions-playlist/reorder`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ items }),
+          },
+        );
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(readApiError(body, res.status));
+        await refresh();
+      } catch (e) {
+        setActionError(e?.message || "Réordonnancement impossible.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [eventId, refresh],
+  );
 
   const syncStatus = useLandingQuestionsSync({
     eventId,
@@ -832,6 +903,43 @@ export function LandingQuestionsWorkspace({
         >
           + Ajouter une question
         </button>
+        <button
+          type="button"
+          className="landing-questions-create-quiz"
+          data-testid="landing-questions-create-quiz"
+          disabled={!canCreate}
+          title={eventLocked ? LOCKED_CREATE_REASON : "Créer un quiz"}
+          onClick={() => {
+            if (!canCreate || !eventId) return;
+            const title = window.prompt("Titre du quiz");
+            if (!title || !title.trim()) return;
+            void (async () => {
+              setBusy(true);
+              setActionError(null);
+              try {
+                const res = await adminFetch(
+                  `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/advanced-quizzes`,
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ title: title.trim() }),
+                  },
+                );
+                const body = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(readApiError(body, res.status));
+                await refresh();
+                if (body?.quiz) setQuizEditor(body.quiz);
+                notify("Quiz créé");
+              } catch (e) {
+                setActionError(e?.message || "Création du quiz impossible.");
+              } finally {
+                setBusy(false);
+              }
+            })();
+          }}
+        >
+          Créer un quiz
+        </button>
       </div>
 
       <div
@@ -847,6 +955,7 @@ export function LandingQuestionsWorkspace({
             style={filterControlStyle}
           >
             <option value={LANDING_QUESTION_FILTER_ALL}>Tous les types</option>
+            <option value={ADVANCED_QUIZ_TYPE}>Quiz avancé</option>
             {typeCounts.map((row) => (
               <option key={row.type} value={row.type}>
                 {row.label}
@@ -887,7 +996,11 @@ export function LandingQuestionsWorkspace({
           <p data-testid="landing-questions-filtered-count">
             {viewFiltered
               ? `${visible.length} question${visible.length > 1 ? "s" : ""} sur ${ordered.length}`
-              : `${ordered.length} question${ordered.length > 1 ? "s" : ""}`}
+              : `${ordered.length} question${ordered.length > 1 ? "s" : ""}${
+                  quizList.length
+                    ? ` · ${quizList.length} quiz`
+                    : ""
+                }`}
           </p>
           {viewFiltered ? (
             <button
@@ -910,7 +1023,7 @@ export function LandingQuestionsWorkspace({
         </p>
       ) : null}
 
-      {ordered.length === 0 ? (
+      {ordered.length === 0 && quizList.length === 0 ? (
         <div data-testid="landing-questions-empty" style={landingAdminCardStyle}>
           <p style={{ margin: 0, fontWeight: 750, color: "#0f172a" }}>
             Aucune question pour cet événement.
@@ -919,7 +1032,13 @@ export function LandingQuestionsWorkspace({
             Les questions ajoutées apparaîtront ici, dans l’ordre de la file.
           </p>
         </div>
-      ) : visible.length === 0 && viewFiltered ? (
+      ) : visible.length === 0 &&
+        viewFiltered &&
+        !(
+          quizList.some((quiz) => quizMatchesSearch(quiz, query)) &&
+          (typeFilter === LANDING_QUESTION_FILTER_ALL ||
+            typeFilter === ADVANCED_QUIZ_TYPE)
+        ) ? (
         <div
           data-testid="landing-questions-search-empty"
           style={landingAdminCardStyle}
@@ -939,7 +1058,32 @@ export function LandingQuestionsWorkspace({
             gap: "0.7rem",
           }}
         >
-          {displayed.map((poll, index) => {
+          {(quizList.length > 0 && !viewFiltered
+            ? mergeLandingPlaylist(ordered, quizList)
+            : typeFilter === ADVANCED_QUIZ_TYPE
+              ? quizList
+                  .filter((quiz) => quizMatchesSearch(quiz, query))
+                  .map((quiz) => ({ kind: "quiz", id: quiz.id, quiz }))
+              : displayed.map((poll) => ({ kind: "poll", id: String(poll.id), poll }))
+          ).map((item, index, playlist) => {
+            if (item.kind === "quiz") {
+              return (
+                <li key={`quiz-${item.id}`}>
+                  <AdvancedQuizBlock
+                    quiz={item.quiz}
+                    locked={eventLocked}
+                    busy={busy || reorderSaving}
+                    canMove={!eventLocked && !viewFiltered && quizList.length > 0}
+                    onOpen={() => setQuizEditor(item.quiz)}
+                    onDuplicate={() => void quizAction(item.id, "/duplicate", "POST")}
+                    onDelete={() => void quizAction(item.id, "", "DELETE")}
+                    onMoveUp={() => void movePlaylistItem(playlist, index, -1)}
+                    onMoveDown={() => void movePlaylistItem(playlist, index, 1)}
+                  />
+                </li>
+              );
+            }
+            const poll = item.poll;
             const playlistIndex = orderIds.findIndex(
               (id) => id === String(poll.id),
             );
@@ -1113,6 +1257,22 @@ export function LandingQuestionsWorkspace({
           onSuccess={async ({ pollId }) => {
             await afterCreate(pollId, "Copie créée.");
             setDuplicateDraft(null);
+          }}
+        />
+      ) : null}
+
+      {quizEditor && eventId ? (
+        <AdvancedQuizEditor
+          eventId={eventId}
+          quiz={
+            quizList.find((quiz) => quiz.id === quizEditor.id) || quizEditor
+          }
+          independentQuizzes={ordered.filter(
+            (poll) => String(poll.type || "").toUpperCase() === "QUIZ",
+          )}
+          onClose={() => setQuizEditor(null)}
+          onChanged={async () => {
+            await refresh();
           }}
         />
       ) : null}

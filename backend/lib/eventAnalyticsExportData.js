@@ -111,6 +111,7 @@ async function loadEventAnalyticsExportDataset(prisma, eventId, query = {}, opts
       mediaProtectionEnabled: true,
       organizerProfile: { select: { displayName: true } },
       polls: {
+        where: { advancedQuizQuestion: { is: null } },
         orderBy: { order: "asc" },
         select: {
           id: true,

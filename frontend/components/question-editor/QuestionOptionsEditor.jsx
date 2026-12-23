@@ -56,10 +56,16 @@ export function QuestionOptionsEditor({
   quizCorrect = false,
   quizCorrectOrder = 0,
   quizCorrectDisabled = false,
+  quizMultiCorrect = false,
+  quizCorrectOrders = null,
+  onQuizCorrectOrdersChange,
   leadTriggerOrder = 0,
   onQuizCorrectOrderChange,
   onLeadTriggerOrderChange,
 }) {
+  const selectedOrders = Array.isArray(quizCorrectOrders)
+    ? quizCorrectOrders
+    : [Number(quizCorrectOrder) || 0];
   const rows = Array.isArray(options) ? options : [];
   const blocked = disabled || locked || fixedContest;
   const slots = getOptionSlotUsage(rows, maxOptions);
@@ -242,11 +248,24 @@ export function QuestionOptionsEditor({
               {quizCorrect ? (
                 <label className="qe-quiz-pick">
                   <input
-                    type="radio"
+                    type={quizMultiCorrect ? "checkbox" : "radio"}
                     name={`${idPrefix}-quiz-correct`}
-                    checked={selectedQuiz === index}
+                    checked={
+                      quizMultiCorrect
+                        ? selectedOrders.includes(index)
+                        : selectedQuiz === index
+                    }
                     disabled={disabled || quizCorrectDisabled}
-                    onChange={() => onQuizCorrectOrderChange?.(index)}
+                    onChange={() => {
+                      if (!quizMultiCorrect) {
+                        onQuizCorrectOrderChange?.(index);
+                        return;
+                      }
+                      const next = selectedOrders.includes(index)
+                        ? selectedOrders.filter((order) => order !== index)
+                        : [...selectedOrders, index];
+                      onQuizCorrectOrdersChange?.(next);
+                    }}
                   />
                   <span>Bonne réponse</span>
                 </label>

@@ -224,7 +224,7 @@ test("landingFeedResultPollsWhere : Live CLOSED ; SS sélection ACTIVE|CLOSED", 
       id: "evt1",
       consultationMode: "LIVE",
     }),
-    { eventId: "evt1", status: "CLOSED" },
+    { eventId: "evt1", status: "CLOSED", advancedQuizQuestion: { is: null } },
   );
   assert.deepEqual(
     landingFeedResultPollsWhere({
@@ -236,6 +236,7 @@ test("landingFeedResultPollsWhere : Live CLOSED ; SS sélection ACTIVE|CLOSED", 
       eventId: "evt1",
       status: { in: ["CLOSED", "ACTIVE"] },
       id: { in: ["a", "b"] },
+      advancedQuizQuestion: { is: null },
     },
   );
   const empty = landingFeedResultPollsWhere({

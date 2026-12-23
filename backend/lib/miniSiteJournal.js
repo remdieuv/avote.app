@@ -101,6 +101,7 @@ async function loadJournalAutoItems(db, event) {
     where: {
       eventId: event.id,
       status: { in: ["ACTIVE", "CLOSED"] },
+      advancedQuizQuestion: { is: null },
     },
     orderBy: [{ createdAt: "desc" }],
     select: {

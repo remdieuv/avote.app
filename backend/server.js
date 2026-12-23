@@ -35,6 +35,21 @@ const {
   adminRectifyPublicDisplayName,
 } = require("./lib/publicIdentity");
 const { registerEventCommentRoutes } = require("./lib/eventCommentsRoutes");
+const { registerAdvancedQuizRoutes } = require("./lib/advancedQuizRoutes");
+const {
+  pollIsAdvancedQuizMember,
+  resolveAdvancedQuizMember,
+  ADVANCED_QUIZ_MEMBER_MESSAGE,
+  loadAdvancedQuizMemberPollIds,
+  independentActivePollId,
+} = require("./lib/advancedQuizIsolation");
+const {
+  eventHasRunningAdvancedQuiz,
+  copyAdvancedQuizzesForDuplicate,
+  resetAdvancedQuizzesOnStartReal,
+  nextPlaylistOrder,
+  listEventQuizzes,
+} = require("./lib/advancedQuizService");
 const { recordAdminJournal, listAdminJournal } = require("./lib/adminJournal");
 const { parseSensitiveIntervention, parseCriticalIntervention } = require("./lib/adminIntervention");
 const {
@@ -1591,10 +1606,19 @@ async function loadPollFull(pollId) {
     },
   });
   if (!poll) return null;
+  if (await resolveAdvancedQuizMember(prisma, poll)) return null;
   const aggregates = await fetchPollVoteAggregates(prisma, pollId);
   return attachQuestionResults(attachVoteAggregatesToPoll(poll, aggregates), {
     publicView: true,
   });
+}
+
+async function refuseClassicRegieOnAdvancedQuizMember(pollId, res) {
+  if (await pollIsAdvancedQuizMember(prisma, pollId)) {
+    res.status(409).json({ error: ADVANCED_QUIZ_MEMBER_MESSAGE });
+    return true;
+  }
+  return false;
 }
 
 async function loadPublicPollPourSlug(slug) {
@@ -1605,10 +1629,13 @@ async function loadPublicPollPourSlug(slug) {
   });
   if (!event?.activePollId) return null;
 
+  if (await pollIsAdvancedQuizMember(prisma, event.activePollId)) return null;
+
   const poll = await prisma.poll.findFirst({
     where: {
       id: event.activePollId,
       eventId: event.id,
+      advancedQuizQuestion: { is: null },
     },
     include: {
       event: true,
@@ -1679,6 +1706,7 @@ async function loadPublicPollByIdForEventSlug(slug, pollId) {
       id: pollId.trim(),
       eventId: event.id,
       status: { in: ["CLOSED", "ACTIVE"] },
+      advancedQuizQuestion: { is: null },
     },
     include: {
       event: true,
@@ -1785,8 +1813,10 @@ async function loadEventLiveUpdatedBundle(eventId) {
   const ssLive =
     normalizeConsultationMode(event.consultationMode) ===
     CONSULTATION_MODE.SELF_SERVICE;
-  if (event.activePollId && !ssLive) {
-    const poll = await loadPollFull(event.activePollId);
+  const memberIds = await loadAdvancedQuizMemberPollIds(prisma, event.id);
+  const safeActivePollId = independentActivePollId(event.activePollId, memberIds);
+  if (safeActivePollId && !ssLive) {
+    const poll = await loadPollFull(safeActivePollId);
     if (poll && shouldIncludePollInEventLivePayload(event, poll)) {
       pollJson = pollToJson(poll);
     }
@@ -1794,11 +1824,11 @@ async function loadEventLiveUpdatedBundle(eventId) {
 
   return {
     payload: buildEventLiveUpdatedPayload(
-      event,
+      { ...event, activePollId: safeActivePollId },
       pollJson,
       questionTimerSnapshot(event),
     ),
-    activePollId: event.activePollId,
+    activePollId: safeActivePollId,
     pollJson,
   };
 }
@@ -1990,7 +2020,10 @@ async function passerAuSondageSuivant(eventId, options = {}) {
     const event = await tx.event.findUnique({
       where: { id: eventId },
       include: {
-        polls: { orderBy: { order: "asc" } },
+        polls: {
+          where: { advancedQuizQuestion: { is: null } },
+          orderBy: { order: "asc" },
+        },
       },
     });
 
@@ -2706,6 +2739,8 @@ registerEventCommentRoutes(app, {
   requireAdmin,
   resolveLandingSouvenirAccess,
 });
+
+registerAdvancedQuizRoutes(app, { prisma, requireAuth });
 
 app.use("/uploads", express.static(UPLOAD_ROOT));
 
@@ -4923,7 +4958,10 @@ async function listEventsForAdmin(userId) {
       displayState: true,
       isLiveConsumed: true,
       isLocked: true,
-      polls: { select: { id: true } },
+      polls: {
+        where: { advancedQuizQuestion: { is: null } },
+        select: { id: true },
+      },
     },
   });
 
@@ -6607,14 +6645,23 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
       include: {
         polls: {
           orderBy: { order: "asc" },
-          include: { options: { orderBy: { order: "asc" } } },
+          include: {
+            options: { orderBy: { order: "asc" } },
+            advancedQuizQuestion: { select: { id: true } },
+          },
         },
       },
     });
     if (!source) {
       return res.status(404).json({ error: "Événement introuvable." });
     }
-    if (!Array.isArray(source.polls) || source.polls.length < 1) {
+    const independentSourcePolls = (source.polls || []).filter(
+      (poll) => !poll.advancedQuizQuestion,
+    );
+    const sourceQuizCount = await prisma.advancedQuiz.count({
+      where: { eventId },
+    });
+    if (independentSourcePolls.length < 1 && sourceQuizCount < 1) {
       return res.status(400).json({ error: "Aucune question à dupliquer." });
     }
 
@@ -6724,8 +6771,8 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
       }
 
       let firstPollId = null;
-      for (let i = 0; i < source.polls.length; i++) {
-        const sp = source.polls[i];
+      for (let i = 0; i < independentSourcePolls.length; i++) {
+        const sp = independentSourcePolls[i];
         const formCopy = Boolean(sp.leadEnabled)
           ? sp.formDefinition
             ? {
@@ -6785,6 +6832,8 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
         }
         if (!firstPollId) firstPollId = created.id;
       }
+
+      await copyAdvancedQuizzesForDuplicate(tx, source.id, event.id);
 
       await tx.event.update({
         where: { id: event.id },
@@ -7921,6 +7970,7 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
       where: { slug },
       include: {
         polls: {
+          where: { advancedQuizQuestion: { is: null } },
           orderBy: { order: "asc" },
           select: {
             id: true,
@@ -7983,6 +8033,7 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
           where: { id: eventApres.id },
           include: {
             polls: {
+              where: { advancedQuizQuestion: { is: null } },
               orderBy: { order: "asc" },
               select: {
                 id: true,
@@ -8004,11 +8055,16 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
     await repairStaleVotingLiveState(eventApres);
 
     const pollsOrdered = Array.isArray(eventApres.polls) ? eventApres.polls : [];
+    const slugMemberIds = await loadAdvancedQuizMemberPollIds(prisma, eventApres.id);
+    const slugActivePollId = independentActivePollId(
+      eventApres.activePollId,
+      slugMemberIds,
+    );
     let activePollQuestion = null;
     /** Statut du poll pointé (Join : distinguer attente jamais lancée vs vote fermé). */
     let activePollStatus = null;
-    if (eventApres.activePollId) {
-      const p = pollsOrdered.find((x) => x.id === eventApres.activePollId);
+    if (slugActivePollId) {
+      const p = pollsOrdered.find((x) => x.id === slugActivePollId);
       if (p) {
         const q = (p.question && p.question.trim()) || "";
         const t = (p.title && p.title.trim()) || "";
@@ -8035,8 +8091,8 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
     let pollsProgress = null;
     /** @type {{ id: string; label: string; type: string; leadEnabled: boolean }[]} */
     const pastPolls = [];
-    if (eventApres.activePollId && pollsTotal > 0) {
-      const idx = pollsOrdered.findIndex((x) => x.id === eventApres.activePollId);
+    if (slugActivePollId && pollsTotal > 0) {
+      const idx = pollsOrdered.findIndex((x) => x.id === slugActivePollId);
       if (idx >= 0) {
         pollsProgress = { current: idx + 1, total: pollsTotal };
         for (let i = 0; i < idx; i++) {
@@ -8083,7 +8139,7 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
       screenDisplayState: eventApres.screenDisplayState
         ? String(eventApres.screenDisplayState).toLowerCase()
         : null,
-      activePollId: eventApres.activePollId,
+      activePollId: slugActivePollId,
       autoReveal: eventApres.autoReveal,
       autoRevealDelaySec: eventApres.autoRevealDelaySec,
       autoRevealShowResultsAt:
@@ -9221,6 +9277,7 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
 
     const eventInclude = {
       polls: {
+        where: { advancedQuizQuestion: { is: null } },
         orderBy: { order: "asc" },
         include: {
           options: { orderBy: { order: "asc" } },
@@ -9328,7 +9385,10 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       selfServiceSelectedPollIds: normalizeSelfServiceSelectedPollIds(
         event.selfServiceSelectedPollIds,
       ),
-      activePollId: event.activePollId,
+      activePollId: independentActivePollId(
+        event.activePollId,
+        await loadAdvancedQuizMemberPollIds(prisma, event.id),
+      ),
       participantsLimit: Number(event.participantsLimit || 500),
       participantsUsed,
       eventPlanType: event.eventPlanType ? String(event.eventPlanType) : null,
@@ -9343,6 +9403,8 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       autoRevealShowResultsAt:
         event.autoRevealShowResultsAt?.toISOString() ?? null,
       questionTimer: questionTimerSnapshot(event),
+      advancedQuizzes: await listEventQuizzes(prisma, event.id),
+      advancedQuizPlayEnabled: false,
       // GQ.1.1 — mapRegieEventPollJson inclut description (sinon formulaire régie vide).
       polls: event.polls.map((p) =>
         mapRegieEventPollJson(
@@ -13173,11 +13235,7 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
   }
 
   try {
-    const agg = await prisma.poll.aggregate({
-      where: { eventId },
-      _max: { order: true },
-    });
-    const nextOrder = (agg._max.order ?? 0) + 1;
+    const nextOrder = await nextPlaylistOrder(prisma, eventId);
     const titreCourt =
       questionBrute.length > 120
         ? `${questionBrute.slice(0, 117)}…`
@@ -13386,6 +13444,7 @@ app.post("/events/:eventId/skip-poll", requireAuth, async (req, res) => {
         voteState: true,
         activePollId: true,
         polls: {
+          where: { advancedQuizQuestion: { is: null } },
           orderBy: { order: "asc" },
           select: {
             id: true,
@@ -13533,6 +13592,7 @@ app.patch("/events/:eventId/consultation-mode", requireAuth, async (req, res) =>
         voteState: true,
         activePollId: true,
         polls: {
+          where: { advancedQuizQuestion: { is: null } },
           select: { id: true, status: true, type: true, order: true },
           orderBy: { order: "asc" },
         },
@@ -13548,6 +13608,7 @@ app.patch("/events/:eventId/consultation-mode", requireAuth, async (req, res) =>
       isLocked: event.isLocked,
       liveState: event.liveState,
       selfServiceOpen: event.selfServiceOpen,
+      advancedQuizRunning: await eventHasRunningAdvancedQuiz(prisma, eventId),
     });
     if (!decision.ok) {
       return res.status(decision.status).json({ error: decision.error });
@@ -13574,6 +13635,7 @@ app.patch("/events/:eventId/consultation-mode", requireAuth, async (req, res) =>
           activePollId: true,
           selfServiceSelectedPollIds: true,
           polls: {
+            where: { advancedQuizQuestion: { is: null } },
             select: { id: true, status: true, type: true, order: true },
             orderBy: { order: "asc" },
           },
@@ -13631,6 +13693,23 @@ app.patch("/events/:eventId/consultation-mode", requireAuth, async (req, res) =>
           });
         }
         data.selfServiceSelectedPollIds = restore.selectedPollIds;
+      }
+
+      const memberIds = await loadAdvancedQuizMemberPollIds(tx, eventId);
+      if (
+        data.activePollId &&
+        memberIds.has(String(data.activePollId))
+      ) {
+        data.activePollId = null;
+        nextActive = null;
+      } else if (
+        lockedEvent.activePollId &&
+        memberIds.has(String(lockedEvent.activePollId)) &&
+        data.activePollId === undefined
+      ) {
+        const fallback = lockedEvent.polls[0]?.id || null;
+        data.activePollId = fallback;
+        nextActive = fallback;
       }
 
       const row = await tx.event.update({
@@ -13843,6 +13922,7 @@ app.put("/events/:eventId/consultation/polls", requireAuth, async (req, res) => 
         isLocked: true,
         liveState: true,
         polls: {
+          where: { advancedQuizQuestion: { is: null } },
           select: { id: true, status: true, type: true, order: true },
           orderBy: { order: "asc" },
         },
@@ -13883,7 +13963,7 @@ app.put("/events/:eventId/consultation/polls", requireAuth, async (req, res) => 
     });
 
     const pollsAfter = await prisma.poll.findMany({
-      where: { eventId },
+      where: { eventId, advancedQuizQuestion: { is: null } },
       orderBy: { order: "asc" },
       select: {
         id: true,
@@ -14076,12 +14156,13 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
       }
 
       const polls = await tx.poll.findMany({
-        where: { eventId },
+        where: { eventId, advancedQuizQuestion: { is: null } },
         select: { id: true, order: true, status: true, type: true },
         orderBy: { order: "asc" },
       });
       const pollIds = polls.map((p) => p.id);
       const firstPollId = resolveFirstPlayablePollId(polls);
+      await resetAdvancedQuizzesOnStartReal(tx, eventId);
       const deletionScope = getStartRealDeletionScope({ eventId, pollIds });
 
       let deletedWinners = 0;
@@ -14289,6 +14370,7 @@ app.post("/polls/:pollId/open", requireAuth, async (req, res) => {
     if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable." });
     }
+    if (await refuseClassicRegieOnAdvancedQuizMember(pollId, res)) return;
 
     await annulationAutoRevealProgrammee(poll.eventId);
 
@@ -14389,6 +14471,7 @@ app.post("/polls/:pollId/close", requireAuth, async (req, res) => {
     if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable." });
     }
+    if (await refuseClassicRegieOnAdvancedQuizMember(pollId, res)) return;
 
     const revealQuizAfterLiveResults = shouldRevealQuizOnCloseAfterLiveResults(
       poll,
@@ -14550,6 +14633,7 @@ async function handlePollShowResults(req, res) {
     if (!pOwn.ok) {
       return res.status(pOwn.status).json({ error: "Sondage introuvable." });
     }
+    if (await refuseClassicRegieOnAdvancedQuizMember(pollId, res)) return;
     const result = await appliquerAffichageResultats(io, pollId);
     if (!result.ok) {
       return res.status(result.status).json({ error: result.error });
@@ -14579,6 +14663,7 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
     if (!pOwn.ok) {
       return res.status(pOwn.status).json({ error: "Sondage introuvable." });
     }
+    if (await refuseClassicRegieOnAdvancedQuizMember(pollId, res)) return;
 
     const result = await runReplayTestExclusive(pollId, async () => {
       const poll = await prisma.poll.findUnique({
@@ -14784,6 +14869,7 @@ app.post("/polls/:pollId/display-question", requireAuth, async (req, res) => {
     if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable." });
     }
+    if (await refuseClassicRegieOnAdvancedQuizMember(pollId, res)) return;
 
     await annulationAutoRevealProgrammee(poll.eventId);
 
@@ -14834,7 +14920,7 @@ app.post("/polls/:pollId/reveal", requireAuth, handlePollShowResults);
 app.get("/polls", requireAuth, async (req, res) => {
   try {
     const polls = await prisma.poll.findMany({
-      where: { event: { userId: req.userId } },
+      where: { event: { userId: req.userId }, advancedQuizQuestion: { is: null } },
       orderBy: { createdAt: "desc" },
       include: {
         event: true,
@@ -15669,6 +15755,9 @@ app.get("/polls/:pollId/participation-status", optionalAuth, async (req, res) =>
     if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable" });
     }
+    if (await pollIsAdvancedQuizMember(prisma, poll.id)) {
+      return res.status(404).json({ error: "Sondage introuvable" });
+    }
     const [vote, ranking, contribution] = await Promise.all([
       prisma.vote.findFirst({
         where: { pollId, voterSessionId },
@@ -15694,6 +15783,9 @@ app.get("/polls/:pollId", optionalAuth, async (req, res) => {
   try {
     const poll = await loadPollFull(req.params.pollId);
     if (!poll) {
+      return res.status(404).json({ error: "Sondage introuvable" });
+    }
+    if (await pollIsAdvancedQuizMember(prisma, poll.id)) {
       return res.status(404).json({ error: "Sondage introuvable" });
     }
     const eventMeta = poll.event || {};
@@ -15848,6 +15940,7 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     if (!pOwn.ok) {
       return res.status(pOwn.status).json({ error: "Sondage introuvable." });
     }
+    if (await refuseClassicRegieOnAdvancedQuizMember(pollId, res)) return;
     const body = req.body ?? {};
     const poll = await prisma.poll.findUnique({
       where: { id: pollId },
@@ -18357,6 +18450,7 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
         title: true,
         liveState: true,
         polls: {
+          where: { advancedQuizQuestion: { is: null } },
           orderBy: { order: "asc" },
           include: {
             options: {
@@ -18533,6 +18627,7 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
         title: true,
         liveState: true,
         polls: {
+          where: { advancedQuizQuestion: { is: null } },
           orderBy: { order: "asc" },
           select: {
             id: true,

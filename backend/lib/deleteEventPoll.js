@@ -122,6 +122,20 @@ async function applyEventPollDelete(prisma, input) {
     }
 
     const { poll, articleReferenced, pollOpenForVotes } = snapshot;
+    const member = await tx.advancedQuizQuestion.findUnique({
+      where: { pollId: poll.id },
+      select: { id: true },
+    });
+    if (member) {
+      return {
+        ok: false,
+        status: 409,
+        error: "Cette question appartient à un quiz avancé.",
+        deletedPollId: null,
+        activePollId: poll.event.activePollId ?? null,
+        polls: [],
+      };
+    }
     const deleteGuard = evaluatePlaylistDeleteGuards({
       isLocked: poll.event.isLocked,
       isLiveConsumed: poll.event.isLiveConsumed,
@@ -152,7 +166,7 @@ async function applyEventPollDelete(prisma, input) {
     const activePollId = poll.event.activePollId ?? null;
     await tx.poll.delete({ where: { id: pollId } });
     const remaining = await tx.poll.findMany({
-      where: { eventId },
+      where: { eventId, advancedQuizQuestion: { is: null } },
       orderBy: { order: "asc" },
       select: { id: true },
     });
@@ -171,7 +185,7 @@ async function applyEventPollDelete(prisma, input) {
     }
 
     const polls = await tx.poll.findMany({
-      where: { eventId },
+      where: { eventId, advancedQuizQuestion: { is: null } },
       orderBy: { order: "asc" },
       select: { id: true, order: true },
     });
