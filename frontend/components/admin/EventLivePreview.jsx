@@ -20,6 +20,8 @@ import { mapQuestionsForLivePreview } from "@/lib/eventLivePreview";
  *    options?: string[];
  *    leadTriggerOrder?: number;
  *    quizCorrectOrder?: number;
+ *    quizCorrectOrders?: number[];
+ *    quizMultiCorrect?: boolean;
  *    formDefinition?: unknown;
  *    formTemplateKey?: string;
  *  }>;
@@ -66,7 +68,8 @@ export function EventLivePreview({
   const showLead =
     question?.type === "LEAD" || question?.type === "CONTEST_ENTRY";
   const isQuiz = question?.type === "QUIZ";
-  const multiple = question?.type === "MULTIPLE_CHOICE";
+  const quizMulti = Boolean(isQuiz && question?.quizMultiCorrect);
+  const multiple = question?.type === "MULTIPLE_CHOICE" || quizMulti;
   const triggerIdx = Math.min(
     Math.max(0, Number(question?.leadTriggerOrder ?? 0) || 0),
     Math.max(0, options.length - 1),
@@ -77,6 +80,9 @@ export function EventLivePreview({
     Math.max(0, Number(question?.quizCorrectOrder ?? 0) || 0),
     Math.max(0, options.length - 1),
   );
+  const correctOrders = Array.isArray(question?.quizCorrectOrders)
+    ? question.quizCorrectOrders
+    : null;
 
   return (
     <section className="event-preview-wrap" aria-label="Aperçu en direct">
@@ -134,7 +140,10 @@ export function EventLivePreview({
           ) : (
             <ul className="event-preview-options">
               {options.map((opt, idx) => {
-                const isCorrect = isQuiz && idx === correctIdx;
+                const isCorrect = isQuiz &&
+                  (correctOrders
+                    ? correctOrders.includes(idx)
+                    : idx === correctIdx);
                 const isTrigger = showLead && idx === triggerIdx;
                 return (
                   <li

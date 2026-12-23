@@ -189,6 +189,7 @@ async function createAdvancedQuiz(db, input) {
       description: cleanText(input.description, 1000),
       playlistOrder,
       defaultPoints: DEFAULT_POINTS,
+      correctionPolicy: "AFTER_EACH_QUESTION",
     },
     include: { questions: true, _count: { select: { questions: true, attempts: true } } },
   });

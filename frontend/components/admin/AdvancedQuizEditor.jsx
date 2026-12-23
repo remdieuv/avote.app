@@ -1,14 +1,30 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { QuestionOptionsEditor } from "@/components/question-editor/QuestionOptionsEditor";
+import { AdvancedQuizMemberQuestionModal } from "@/components/admin/AdvancedQuizMemberQuestionModal";
+import { QuestionParticipantPreview } from "@/components/question-editor/QuestionParticipantPreview";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import { resolveApiAssetUrl } from "@/lib/assetUrl";
 import {
+  ADVANCED_QUIZ_CORRECTION_POLICIES,
+  ADVANCED_QUIZ_IDENTITY_MODES,
   ADVANCED_QUIZ_PLAY_MODES,
+  ADVANCED_QUIZ_RANKING_PUBLISH,
+  ADVANCED_QUIZ_RANKING_VISIBILITY,
   ADVANCED_QUIZ_TIMER_PRESETS,
   advancedQuizStatusLabel,
 } from "@/lib/advancedQuiz";
-import { landingAdminCardStyle } from "@/lib/landingAdminTheme";
+import {
+  LANDING_PHOTO_TOO_HEAVY_MESSAGE,
+  prepareLandingPhotoForUpload,
+} from "@/lib/compressLandingPhoto";
+import {
+  LANDING_ADMIN_PURPLE,
+  landingAdminCardStyle,
+} from "@/lib/landingAdminTheme";
+import "./advanced-quiz-editor.css";
+import "@/components/question-editor/question-editor.css";
+import "./landing-questions.css";
 
 function readApiError(body, status) {
   if (body && typeof body === "object" && typeof body.error === "string") {
@@ -17,15 +33,24 @@ function readApiError(body, status) {
   return `Erreur ${status}`;
 }
 
-const emptyQuestion = () => ({
-  question: "",
-  description: "",
-  explanation: "",
-  options: ["", ""],
-  correctOrders: [0],
-  points: "",
-  timerSec: "",
-});
+function previewQuestionFromMember(question, index) {
+  const options = (question.options || []).map((option) =>
+    option && typeof option === "object" ? String(option.label ?? "") : String(option ?? ""),
+  );
+  const quizCorrectOrders = (question.options || [])
+    .map((option, optionIndex) => (option?.isCorrect ? optionIndex : -1))
+    .filter((optionIndex) => optionIndex >= 0);
+  return {
+    id: question.id || `preview-${index}`,
+    question: question.question || "",
+    description: question.description || "",
+    type: "QUIZ",
+    options,
+    quizCorrectOrder: quizCorrectOrders[0] ?? 0,
+    quizCorrectOrders,
+    quizMultiCorrect: true,
+  };
+}
 
 /**
  * Éditeur dédié : Questions / Configuration / Aperçu.
@@ -40,10 +65,13 @@ export function AdvancedQuizEditor({
   const [tab, setTab] = useState("questions");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [draft, setDraft] = useState(emptyQuestion);
-  const [editingId, setEditingId] = useState(null);
+  const [memberOpen, setMemberOpen] = useState(false);
+  const [editingQuestion, setEditingQuestion] = useState(null);
   const [config, setConfig] = useState(() => ({ ...quiz }));
   const locked = Boolean(quiz?.locked);
+  const questions = Array.isArray(quiz?.questions) ? quiz.questions : [];
+  const count = Number(quiz?.questionCount ?? questions.length) || 0;
+  const timed = String(config.playMode || quiz?.playMode || "KNOWLEDGE") !== "KNOWLEDGE";
   const base = `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/advanced-quizzes/${encodeURIComponent(quiz.id)}`;
 
   const independent = useMemo(
@@ -65,6 +93,7 @@ export function AdvancedQuizEditor({
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(readApiError(body, res.status));
       await onChanged?.();
+      if (body?.quiz) setConfig({ ...body.quiz });
       return body;
     } catch (e) {
       setError(e?.message || "Action impossible.");
@@ -74,35 +103,9 @@ export function AdvancedQuizEditor({
     }
   }
 
-  function startEdit(question) {
-    const options = (question.options || []).map((option) => option.label);
-    const correctOrders = (question.options || [])
-      .map((option, index) => (option.isCorrect ? index : -1))
-      .filter((index) => index >= 0);
-    setEditingId(question.id);
-    setDraft({
-      question: question.question || "",
-      description: question.description || "",
-      explanation: question.explanation || "",
-      options: options.length ? options : ["", ""],
-      correctOrders: correctOrders.length ? correctOrders : [0],
-      points: question.points ?? "",
-      timerSec: question.timerSec ?? "",
-    });
-  }
-
-  async function saveQuestion() {
-    const payload = {
-      question: draft.question,
-      description: draft.description,
-      explanation: draft.explanation,
-      options: draft.options,
-      correctOrders: draft.correctOrders,
-      points: draft.points === "" ? null : Number(draft.points),
-      timerSec: draft.timerSec === "" ? null : Number(draft.timerSec),
-    };
-    const body = editingId
-      ? await call(`/questions/${encodeURIComponent(editingId)}`, {
+  async function saveMember(payload) {
+    const body = editingQuestion?.id
+      ? await call(`/questions/${encodeURIComponent(editingQuestion.id)}`, {
           method: "PATCH",
           body: JSON.stringify(payload),
         })
@@ -110,10 +113,7 @@ export function AdvancedQuizEditor({
           method: "POST",
           body: JSON.stringify(payload),
         });
-    if (body) {
-      setEditingId(null);
-      setDraft(emptyQuestion());
-    }
+    return Boolean(body);
   }
 
   async function saveConfig() {
@@ -127,7 +127,7 @@ export function AdvancedQuizEditor({
         endMessage: config.endMessage,
         playMode: config.playMode,
         defaultPoints: Number(config.defaultPoints) || 100,
-        defaultTimerSec: config.defaultTimerSec || null,
+        defaultTimerSec: timed ? config.defaultTimerSec || null : null,
         shuffleAnswers: Boolean(config.shuffleAnswers),
         shuffleQuestions: Boolean(config.shuffleQuestions),
         correctionPolicy: config.correctionPolicy,
@@ -140,436 +140,758 @@ export function AdvancedQuizEditor({
     });
   }
 
+  async function uploadCover(file) {
+    if (!file || locked) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const prepared = await prepareLandingPhotoForUpload(file);
+      const fd = new FormData();
+      fd.append("file", prepared);
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/landing/messages/upload-image`,
+        { method: "POST", body: fd },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(readApiError(data, res.status));
+      const stored =
+        typeof data.imageUrl === "string" && data.imageUrl.trim()
+          ? data.imageUrl.trim()
+          : typeof data.url === "string"
+            ? data.url.trim()
+            : "";
+      if (!stored) throw new Error("Réponse serveur invalide.");
+      setConfig((prev) => ({ ...prev, coverUrl: stored }));
+      await call("", {
+        method: "PATCH",
+        body: JSON.stringify({ coverUrl: stored }),
+      });
+    } catch (e) {
+      setError(e?.message || LANDING_PHOTO_TOO_HEAVY_MESSAGE);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function moveQuestion(questionId, direction) {
+    const ids = questions.map((row) => row.id);
+    const from = ids.indexOf(questionId);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    const next = ids.slice();
+    const swap = next[to];
+    next[to] = next[from];
+    next[from] = swap;
+    void call("/questions/reorder", {
+      method: "POST",
+      body: JSON.stringify({ questionIds: next }),
+    });
+  }
+
+  const coverSrc = resolveApiAssetUrl(config.coverUrl || quiz.coverUrl || "");
+  const previewCoverSrc = resolveApiAssetUrl(quiz.coverUrl || config.coverUrl || "");
+
   return (
-    <div
-      data-testid="advanced-quiz-editor"
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(15,23,42,0.45)",
-        zIndex: 40,
-        overflow: "auto",
-        padding: "1.25rem",
-      }}
-    >
-      <div style={{ ...landingAdminCardStyle, maxWidth: 860, margin: "0 auto" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem" }}>
-          <div>
-            <p style={{ margin: 0, color: "#64748b", fontSize: "0.82rem" }}>
-              {advancedQuizStatusLabel(quiz)}
-              {locked ? " · paramètres verrouillés" : ""}
-            </p>
-            <h2 style={{ margin: "0.2rem 0 0" }}>{quiz.title}</h2>
-          </div>
-          <button type="button" onClick={onClose}>
-            Fermer
+    <div className="aq-editor" data-testid="advanced-quiz-editor">
+      <div className="aq-editor-head">
+        <div>
+          <button
+            type="button"
+            className="landing-questions-reset"
+            data-testid="advanced-quiz-back"
+            onClick={onClose}
+          >
+            Retour à Gestion des questions
           </button>
+          <p className="aq-editor-kicker">Quiz avancé</p>
+          <h2 className="aq-editor-title">{quiz.title}</h2>
+          <div className="aq-editor-meta">
+            <span className="aq-badge">{advancedQuizStatusLabel(quiz)}</span>
+            <span className="aq-badge">
+              {count} question{count > 1 ? "s" : ""}
+            </span>
+            {locked ? <span className="aq-badge">Paramètres verrouillés</span> : null}
+          </div>
         </div>
-
-        <div style={{ display: "flex", gap: "0.4rem", margin: "1rem 0" }}>
-          {[
-            ["questions", "Questions"],
-            ["config", "Configuration"],
-            ["preview", "Aperçu"],
-          ].map(([id, label]) => (
+        <div className="aq-editor-actions">
+          {quiz.status === "DRAFT" ? (
             <button
-              key={id}
               type="button"
-              data-testid={`advanced-quiz-tab-${id}`}
-              onClick={() => setTab(id)}
-              style={{
-                fontWeight: tab === id ? 800 : 600,
-                borderBottom: tab === id ? "2px solid #6d28d9" : "2px solid transparent",
-              }}
+              className="landing-questions-add"
+              disabled={busy}
+              onClick={() =>
+                void call("/transition", {
+                  method: "POST",
+                  body: JSON.stringify({ action: "READY" }),
+                })
+              }
             >
-              {label}
+              Marquer prêt
             </button>
-          ))}
+          ) : null}
+          {quiz.status === "READY" ? (
+            <>
+              <button
+                type="button"
+                className="landing-questions-create-quiz"
+                disabled={busy}
+                onClick={() =>
+                  void call("/transition", {
+                    method: "POST",
+                    body: JSON.stringify({ action: "DRAFT" }),
+                  })
+                }
+              >
+                Revenir en brouillon
+              </button>
+              <button
+                type="button"
+                className="landing-questions-add"
+                disabled={busy}
+                onClick={() =>
+                  void call("/transition", {
+                    method: "POST",
+                    body: JSON.stringify({ action: "LAUNCH" }),
+                  })
+                }
+              >
+                Lancer
+              </button>
+            </>
+          ) : null}
+          {quiz.status === "RUNNING" ? (
+            <button
+              type="button"
+              className="landing-questions-create-quiz"
+              disabled={busy}
+              onClick={() =>
+                void call("/transition", {
+                  method: "POST",
+                  body: JSON.stringify({ action: "STOP" }),
+                })
+              }
+            >
+              Arrêt anticipé
+            </button>
+          ) : null}
         </div>
+      </div>
 
-        {error ? (
-          <p role="alert" style={{ color: "#b91c1c" }}>
-            {error}
-          </p>
-        ) : null}
+      <div className="aq-tabs" role="tablist" aria-label="Éditeur du quiz">
+        {[
+          ["questions", "Questions"],
+          ["config", "Configuration"],
+          ["preview", "Aperçu"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`aq-tab${tab === id ? " is-selected" : ""}`}
+            data-testid={`advanced-quiz-tab-${id}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-        {tab === "questions" ? (
-          <div>
-            <ol style={{ paddingLeft: "1.1rem" }}>
-              {(quiz.questions || []).map((question) => (
-                <li key={question.id} style={{ marginBottom: "0.55rem" }}>
-                  <strong>{question.question}</strong>
-                  <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginTop: "0.3rem" }}>
-                    <button type="button" disabled={busy || locked} onClick={() => startEdit(question)}>
-                      Modifier
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy || locked}
-                      onClick={() => {
-                        const ids = (quiz.questions || []).map((row) => row.id);
-                        const from = ids.indexOf(question.id);
-                        if (from <= 0) return;
-                        const next = ids.slice();
-                        const swap = next[from - 1];
-                        next[from - 1] = next[from];
-                        next[from] = swap;
-                        void call("/questions/reorder", {
-                          method: "POST",
-                          body: JSON.stringify({ questionIds: next }),
-                        });
+      {error ? (
+        <p className="aq-alert" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {tab === "questions" ? (
+        <section className="aq-section" data-testid="advanced-quiz-questions">
+          <div className="aq-editor-head">
+            <h3 className="aq-section-title">Questions du quiz</h3>
+            {!locked ? (
+              <button
+                type="button"
+                className="landing-questions-add"
+                data-testid="advanced-quiz-add-question"
+                disabled={busy}
+                onClick={() => {
+                  setEditingQuestion(null);
+                  setMemberOpen(true);
+                }}
+              >
+                Ajouter une question
+              </button>
+            ) : null}
+          </div>
+
+          {questions.length === 0 ? (
+            <p className="aq-empty" data-testid="advanced-quiz-questions-empty">
+              Aucune question dans ce quiz. Ajoutez une question pour commencer.
+            </p>
+          ) : (
+            <ol className="aq-question-list">
+              {questions.map((question, index) => (
+                <li key={question.id}>
+                  <article
+                    className="landing-question-card"
+                    style={{ ...landingAdminCardStyle, padding: "0.9rem 1rem" }}
+                    data-testid="advanced-quiz-question-card"
+                  >
+                    <div className="landing-question-card-head">
+                      <span
+                        style={{
+                          minWidth: "1.8rem",
+                          height: "1.8rem",
+                          borderRadius: 999,
+                          display: "inline-grid",
+                          placeItems: "center",
+                          background: "#f3e8ff",
+                          color: LANDING_ADMIN_PURPLE,
+                          fontSize: "0.78rem",
+                          fontWeight: 800,
+                        }}
+                      >
+                        {index + 1}
+                      </span>
+                      <span
+                        style={{
+                          color: LANDING_ADMIN_PURPLE,
+                          fontSize: "0.78rem",
+                          fontWeight: 750,
+                        }}
+                      >
+                        Quiz
+                      </span>
+                    </div>
+                    <h3
+                      style={{
+                        margin: 0,
+                        fontSize: "1rem",
+                        fontWeight: 750,
+                        color: "#0f172a",
                       }}
                     >
-                      Monter
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy || locked}
-                      onClick={() =>
-                        void call(`/questions/${encodeURIComponent(question.id)}/duplicate`, {
-                          method: "POST",
-                          body: "{}",
-                        })
-                      }
-                    >
-                      Dupliquer
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy || locked}
-                      onClick={() =>
-                        void call(`/questions/${encodeURIComponent(question.id)}`, {
-                          method: "DELETE",
-                        })
-                      }
-                    >
-                      Supprimer
-                    </button>
-                  </div>
+                      {question.question || "Question"}
+                    </h3>
+                    <p className="aq-help">
+                      {(question.options || []).length} réponse
+                      {(question.options || []).length > 1 ? "s" : ""}
+                      {" · "}
+                      {(question.options || []).filter((option) => option.isCorrect).length}{" "}
+                      bonne
+                      {(question.options || []).filter((option) => option.isCorrect).length > 1
+                        ? "s"
+                        : ""}{" "}
+                      réponse
+                      {(question.options || []).filter((option) => option.isCorrect).length > 1
+                        ? "s"
+                        : ""}
+                    </p>
+                    <div className="aq-card-actions">
+                      <button
+                        type="button"
+                        className="landing-question-action"
+                        disabled={busy || locked}
+                        onClick={() => {
+                          setEditingQuestion(question);
+                          setMemberOpen(true);
+                        }}
+                      >
+                        Modifier
+                      </button>
+                      <button
+                        type="button"
+                        className="landing-question-action"
+                        disabled={busy || locked || index === 0}
+                        onClick={() => moveQuestion(question.id, -1)}
+                      >
+                        Monter
+                      </button>
+                      <button
+                        type="button"
+                        className="landing-question-action"
+                        disabled={busy || locked || index === questions.length - 1}
+                        onClick={() => moveQuestion(question.id, 1)}
+                      >
+                        Descendre
+                      </button>
+                      <button
+                        type="button"
+                        className="landing-question-action"
+                        disabled={busy || locked}
+                        onClick={() =>
+                          void call(`/questions/${encodeURIComponent(question.id)}/duplicate`, {
+                            method: "POST",
+                            body: "{}",
+                          })
+                        }
+                      >
+                        Dupliquer
+                      </button>
+                      <button
+                        type="button"
+                        className="landing-question-action"
+                        disabled={busy || locked}
+                        onClick={() =>
+                          void call(`/questions/${encodeURIComponent(question.id)}`, {
+                            method: "DELETE",
+                          })
+                        }
+                      >
+                        Supprimer
+                      </button>
+                    </div>
+                  </article>
                 </li>
               ))}
             </ol>
+          )}
 
-            {!locked ? (
-              <div style={{ display: "grid", gap: "0.7rem", marginTop: "1rem" }}>
-                <label>
-                  Question
-                  <input
-                    value={draft.question}
-                    onChange={(e) => setDraft({ ...draft, question: e.target.value })}
-                    style={{ width: "100%", minHeight: 44 }}
-                  />
-                </label>
-                <label>
-                  Précisions avant réponse
-                  <textarea
-                    value={draft.description}
-                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                    style={{ width: "100%" }}
-                  />
-                </label>
-                <label>
-                  Explication après correction
-                  <textarea
-                    value={draft.explanation}
-                    onChange={(e) => setDraft({ ...draft, explanation: e.target.value })}
-                    style={{ width: "100%" }}
-                  />
-                </label>
-                <QuestionOptionsEditor
-                  idPrefix="advanced-quiz-question"
-                  options={draft.options}
-                  quizCorrect
-                  quizMultiCorrect
-                  quizCorrectOrders={draft.correctOrders}
-                  onChange={(options) => setDraft({ ...draft, options })}
-                  onQuizCorrectOrdersChange={(correctOrders) =>
-                    setDraft({ ...draft, correctOrders })
-                  }
-                />
-                <div style={{ display: "flex", gap: "0.5rem" }}>
-                  <button type="button" disabled={busy} onClick={() => void saveQuestion()}>
-                    {editingId ? "Enregistrer la question" : "Ajouter la question"}
-                  </button>
-                  {editingId ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingId(null);
-                        setDraft(emptyQuestion());
-                      }}
-                    >
-                      Annuler
-                    </button>
-                  ) : null}
-                </div>
-                {independent.length > 0 ? (
-                  <label>
-                    Copier une question Quiz existante
-                    <select
-                      defaultValue=""
-                      disabled={busy}
-                      onChange={(e) => {
-                        const pollId = e.target.value;
-                        if (!pollId) return;
-                        void call("/questions/copy-independent", {
-                          method: "POST",
-                          body: JSON.stringify({ pollId }),
-                        });
-                        e.target.value = "";
-                      }}
-                    >
-                      <option value="">Choisir…</option>
-                      {independent.map((poll) => (
-                        <option key={poll.id} value={poll.id}>
-                          {poll.question || poll.title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-              </div>
-            ) : (
-              <p>Les questions sont verrouillées depuis le lancement.</p>
-            )}
-          </div>
-        ) : null}
+          {!locked && independent.length > 0 ? (
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-copy-independent">
+                Copier une question Quiz existante
+              </label>
+              <select
+                id="advanced-quiz-copy-independent"
+                className="aq-select"
+                defaultValue=""
+                disabled={busy}
+                onChange={(event) => {
+                  const pollId = event.target.value;
+                  if (!pollId) return;
+                  void call("/questions/copy-independent", {
+                    method: "POST",
+                    body: JSON.stringify({ pollId }),
+                  });
+                  event.target.value = "";
+                }}
+              >
+                <option value="">Choisir…</option>
+                {independent.map((poll) => (
+                  <option key={poll.id} value={poll.id}>
+                    {poll.question || poll.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
 
-        {tab === "config" ? (
-          <div style={{ display: "grid", gap: "0.7rem" }}>
-            <label>
-              Titre
+          {locked ? (
+            <p className="aq-help">Les questions sont verrouillées depuis le lancement.</p>
+          ) : null}
+        </section>
+      ) : null}
+
+      {tab === "config" ? (
+        <div className="aq-section" data-testid="advanced-quiz-config">
+          <section className="aq-section" style={landingAdminCardStyle}>
+            <h3 className="aq-section-title">Informations générales</h3>
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-title">
+                Titre
+              </label>
               <input
+                id="advanced-quiz-title"
+                className="aq-input"
                 value={config.title || ""}
                 disabled={locked}
-                onChange={(e) => setConfig({ ...config, title: e.target.value })}
-                style={{ width: "100%", minHeight: 44 }}
+                onChange={(event) => setConfig({ ...config, title: event.target.value })}
               />
-            </label>
-            <label>
-              Description
+            </div>
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-description">
+                Description
+              </label>
               <textarea
+                id="advanced-quiz-description"
+                className="aq-textarea"
                 value={config.description || ""}
                 disabled={locked}
-                onChange={(e) => setConfig({ ...config, description: e.target.value })}
+                onChange={(event) =>
+                  setConfig({ ...config, description: event.target.value })
+                }
               />
-            </label>
-            <label>
-              Image de couverture (URL)
+            </div>
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-cover-file">
+                Image de couverture
+              </label>
               <input
+                id="advanced-quiz-cover-file"
+                className="aq-input"
+                type="file"
+                accept="image/jpeg,image/png,image/gif,image/webp"
+                disabled={locked || busy}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void uploadCover(file);
+                }}
+              />
+              <label className="aq-label" htmlFor="advanced-quiz-cover-url">
+                Ou coller une URL d’image
+              </label>
+              <input
+                id="advanced-quiz-cover-url"
+                className="aq-input"
                 value={config.coverUrl || ""}
                 disabled={locked}
-                onChange={(e) => setConfig({ ...config, coverUrl: e.target.value })}
-                style={{ width: "100%", minHeight: 44 }}
+                onChange={(event) => setConfig({ ...config, coverUrl: event.target.value })}
               />
-            </label>
-            <label>
-              Message d’introduction
+              {coverSrc ? (
+                <img className="aq-cover-preview" src={coverSrc} alt="Couverture du quiz" />
+              ) : (
+                <p className="aq-help">Aucune image de couverture pour le moment.</p>
+              )}
+            </div>
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-intro">
+                Message d’introduction
+              </label>
               <textarea
+                id="advanced-quiz-intro"
+                className="aq-textarea"
                 value={config.introMessage || ""}
                 disabled={locked}
-                onChange={(e) => setConfig({ ...config, introMessage: e.target.value })}
+                onChange={(event) =>
+                  setConfig({ ...config, introMessage: event.target.value })
+                }
               />
-            </label>
-            <label>
-              Message de fin
+            </div>
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-end">
+                Message de fin
+              </label>
               <textarea
+                id="advanced-quiz-end"
+                className="aq-textarea"
                 value={config.endMessage || ""}
                 disabled={locked}
-                onChange={(e) => setConfig({ ...config, endMessage: e.target.value })}
+                onChange={(event) =>
+                  setConfig({ ...config, endMessage: event.target.value })
+                }
               />
-            </label>
-            <fieldset disabled={locked}>
-              <legend>Règles de jeu</legend>
-              {ADVANCED_QUIZ_PLAY_MODES.map((mode) => (
-                <label key={mode.id} style={{ display: "block" }}>
-                  <input
-                    type="radio"
-                    name="advanced-quiz-play-mode"
-                    checked={config.playMode === mode.id}
-                    onChange={() => setConfig({ ...config, playMode: mode.id })}
-                  />{" "}
-                  {mode.label} — {mode.help}
-                </label>
-              ))}
-            </fieldset>
-            <label>
-              Points par bonne réponse
+            </div>
+          </section>
+
+          <section className="aq-section" style={landingAdminCardStyle}>
+            <h3 className="aq-section-title">Règles de jeu</h3>
+            <div className="aq-mode-grid" role="radiogroup" aria-label="Règles de jeu">
+              {ADVANCED_QUIZ_PLAY_MODES.map((mode) => {
+                const selected = config.playMode === mode.id;
+                return (
+                  <label
+                    key={mode.id}
+                    className={`aq-mode-card${selected ? " is-selected" : ""}`}
+                  >
+                    <input
+                      type="radio"
+                      name="advanced-quiz-play-mode"
+                      checked={selected}
+                      disabled={locked}
+                      onChange={() =>
+                        setConfig({
+                          ...config,
+                          playMode: mode.id,
+                          defaultTimerSec:
+                            mode.id === "KNOWLEDGE" ? null : config.defaultTimerSec,
+                        })
+                      }
+                    />
+                    <strong>{mode.label}</strong>
+                    <span>{mode.help}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-points">
+                Points par bonne réponse
+              </label>
               <input
+                id="advanced-quiz-points"
+                className="aq-input"
                 type="number"
                 min={1}
                 value={config.defaultPoints ?? 100}
                 disabled={locked}
-                onChange={(e) => setConfig({ ...config, defaultPoints: e.target.value })}
-              />
-            </label>
-            <label>
-              Durée du chronomètre
-              <select
-                value={config.defaultTimerSec || ""}
-                disabled={locked || config.playMode === "KNOWLEDGE"}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    defaultTimerSec: e.target.value ? Number(e.target.value) : null,
-                  })
-                }
-              >
-                <option value="">Non définie</option>
-                {ADVANCED_QUIZ_TIMER_PRESETS.map((sec) => (
-                  <option key={sec} value={sec}>
-                    {sec} s
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Durée personnalisée (secondes)
-              <input
-                type="number"
-                min={5}
-                max={600}
-                disabled={locked || config.playMode === "KNOWLEDGE"}
-                value={config.defaultTimerSec || ""}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    defaultTimerSec: e.target.value ? Number(e.target.value) : null,
-                  })
+                onChange={(event) =>
+                  setConfig({ ...config, defaultPoints: event.target.value })
                 }
               />
-            </label>
-            <label>
+              <p className="aq-help">
+                Valeur par défaut du quiz. Chaque question peut ensuite préciser ses points.
+              </p>
+            </div>
+            {timed ? (
+              <>
+                <div className="aq-field">
+                  <label className="aq-label" htmlFor="advanced-quiz-timer">
+                    Durée du chronomètre
+                  </label>
+                  <select
+                    id="advanced-quiz-timer"
+                    className="aq-select"
+                    value={config.defaultTimerSec || ""}
+                    disabled={locked}
+                    onChange={(event) =>
+                      setConfig({
+                        ...config,
+                        defaultTimerSec: event.target.value
+                          ? Number(event.target.value)
+                          : null,
+                      })
+                    }
+                  >
+                    <option value="">Non définie</option>
+                    {ADVANCED_QUIZ_TIMER_PRESETS.map((sec) => (
+                      <option key={sec} value={sec}>
+                        {sec} s
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="aq-field">
+                  <label className="aq-label" htmlFor="advanced-quiz-timer-custom">
+                    Durée personnalisée (secondes)
+                  </label>
+                  <input
+                    id="advanced-quiz-timer-custom"
+                    className="aq-input"
+                    type="number"
+                    min={5}
+                    max={600}
+                    disabled={locked}
+                    value={config.defaultTimerSec || ""}
+                    onChange={(event) =>
+                      setConfig({
+                        ...config,
+                        defaultTimerSec: event.target.value
+                          ? Number(event.target.value)
+                          : null,
+                      })
+                    }
+                  />
+                </div>
+              </>
+            ) : (
+              <p className="aq-help">Le mode Connaissances n’utilise pas de chronomètre.</p>
+            )}
+          </section>
+
+          <section className="aq-section" style={landingAdminCardStyle}>
+            <h3 className="aq-section-title">Progression et corrections</h3>
+            <label className="aq-check">
               <input
                 type="checkbox"
                 disabled={locked}
                 checked={Boolean(config.shuffleAnswers)}
-                onChange={(e) => setConfig({ ...config, shuffleAnswers: e.target.checked })}
-              />{" "}
-              Mélanger les réponses
+                onChange={(event) =>
+                  setConfig({ ...config, shuffleAnswers: event.target.checked })
+                }
+              />
+              <span>Mélanger les réponses</span>
             </label>
-            <label>
+            <label className="aq-check">
               <input
                 type="checkbox"
                 disabled={locked}
                 checked={Boolean(config.shuffleQuestions)}
-                onChange={(e) => setConfig({ ...config, shuffleQuestions: e.target.checked })}
-              />{" "}
-              Mélanger les questions en Libre-service
+                onChange={(event) =>
+                  setConfig({ ...config, shuffleQuestions: event.target.checked })
+                }
+              />
+              <span>Mélanger les questions en Libre-service</span>
             </label>
-            <label>
-              Correction
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-correction">
+                Politique de correction
+              </label>
               <select
-                value={config.correctionPolicy || "AFTER_QUIZ"}
+                id="advanced-quiz-correction"
+                className="aq-select"
+                value={config.correctionPolicy || "AFTER_EACH_QUESTION"}
                 disabled={locked}
-                onChange={(e) => setConfig({ ...config, correctionPolicy: e.target.value })}
+                onChange={(event) =>
+                  setConfig({ ...config, correctionPolicy: event.target.value })
+                }
               >
-                <option value="AFTER_EACH_QUESTION">Après chaque question</option>
-                <option value="AFTER_QUIZ">À la fin du quiz</option>
-                <option value="AFTER_SS_CLOSE">Après la clôture Libre-service</option>
-                <option value="NEVER">Jamais</option>
+                {ADVANCED_QUIZ_CORRECTION_POLICIES.map((policy) => (
+                  <option key={policy.id} value={policy.id}>
+                    {policy.label}
+                  </option>
+                ))}
               </select>
-            </label>
-            <p style={{ margin: 0, color: "#64748b", fontSize: "0.88rem" }}>
-              Identification, tentatives d’entraînement et classement sont enregistrés
-              pour les lots suivants. Ils ne sont pas encore opérationnels côté participants.
+              <p className="aq-help">
+                Les nouveaux quiz corrigent après chaque question. Une configuration déjà
+                enregistrée reste inchangée tant que vous ne la modifiez pas.
+              </p>
+            </div>
+          </section>
+
+          <section className="aq-section" style={landingAdminCardStyle}>
+            <h3 className="aq-section-title">Participation et classement</h3>
+            <p className="aq-help" data-testid="advanced-quiz-future-params">
+              Ces paramètres sont enregistrés pour les lots suivants. L’identification, les
+              tentatives, le Libre-service avancé et le classement ne sont pas encore
+              opérationnels côté participants.
             </p>
-            <label>
-              Identification
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-identity">
+                Identification
+              </label>
               <select
+                id="advanced-quiz-identity"
+                className="aq-select"
                 value={config.identityMode || "GENERATED_PSEUDO"}
                 disabled={locked}
-                onChange={(e) => setConfig({ ...config, identityMode: e.target.value })}
+                onChange={(event) =>
+                  setConfig({ ...config, identityMode: event.target.value })
+                }
               >
-                <option value="GENERATED_PSEUDO">Pseudo généré</option>
-                <option value="CHOSEN_PSEUDO">Pseudo choisi</option>
-                <option value="VERIFIED_ACCOUNT">Compte e-mail vérifié</option>
+                {ADVANCED_QUIZ_IDENTITY_MODES.map((mode) => (
+                  <option key={mode.id} value={mode.id}>
+                    {mode.label}
+                  </option>
+                ))}
               </select>
-            </label>
-            <label>
+            </div>
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-attempts">
+                Nombre de tentatives
+              </label>
+              <input
+                id="advanced-quiz-attempts"
+                className="aq-input"
+                type="number"
+                min={1}
+                max={20}
+                value={config.maxAttempts ?? 1}
+                disabled={locked}
+                onChange={(event) =>
+                  setConfig({ ...config, maxAttempts: event.target.value })
+                }
+              />
+            </div>
+            <label className="aq-check">
               <input
                 type="checkbox"
                 disabled={locked}
                 checked={Boolean(config.allowTrainingAttempts)}
-                onChange={(e) =>
-                  setConfig({ ...config, allowTrainingAttempts: e.target.checked })
+                onChange={(event) =>
+                  setConfig({
+                    ...config,
+                    allowTrainingAttempts: event.target.checked,
+                  })
                 }
-              />{" "}
-              Tentatives d’entraînement en Libre-service
+              />
+              <span>Tentatives d’entraînement en Libre-service</span>
             </label>
-            {!locked ? (
-              <button type="button" disabled={busy} onClick={() => void saveConfig()}>
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-ranking-visibility">
+                Visibilité du classement
+              </label>
+              <select
+                id="advanced-quiz-ranking-visibility"
+                className="aq-select"
+                value={config.rankingVisibility || "PRIVATE"}
+                disabled={locked}
+                onChange={(event) =>
+                  setConfig({ ...config, rankingVisibility: event.target.value })
+                }
+              >
+                {ADVANCED_QUIZ_RANKING_VISIBILITY.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="aq-field">
+              <label className="aq-label" htmlFor="advanced-quiz-ranking-publish">
+                Publication du classement
+              </label>
+              <select
+                id="advanced-quiz-ranking-publish"
+                className="aq-select"
+                value={config.rankingPublishMode || "MANUAL"}
+                disabled={locked}
+                onChange={(event) =>
+                  setConfig({ ...config, rankingPublishMode: event.target.value })
+                }
+              >
+                {ADVANCED_QUIZ_RANKING_PUBLISH.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </section>
+
+          {!locked ? (
+            <div className="aq-config-actions">
+              <button
+                type="button"
+                className="landing-questions-add"
+                disabled={busy}
+                onClick={() => void saveConfig()}
+                data-testid="advanced-quiz-save-config"
+              >
                 Enregistrer la configuration
               </button>
-            ) : null}
-            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-              {quiz.status === "DRAFT" ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void call("/transition", { method: "POST", body: JSON.stringify({ action: "READY" }) })}
-                >
-                  Marquer prêt
-                </button>
-              ) : null}
-              {quiz.status === "READY" ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void call("/transition", { method: "POST", body: JSON.stringify({ action: "DRAFT" }) })}
-                  >
-                    Revenir en brouillon
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void call("/transition", { method: "POST", body: JSON.stringify({ action: "LAUNCH" }) })}
-                  >
-                    Lancer
-                  </button>
-                </>
-              ) : null}
-              {quiz.status === "RUNNING" ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void call("/transition", { method: "POST", body: JSON.stringify({ action: "STOP" }) })}
-                >
-                  Arrêt anticipé
-                </button>
-              ) : null}
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
+      ) : null}
 
-        {tab === "preview" ? (
-          <div data-testid="advanced-quiz-preview">
-            <p style={{ color: "#64748b" }}>
-              Aperçu organisateur. Aucune participation, aucune réponse et aucune
-              capacité participant ne sont enregistrées.
-            </p>
+      {tab === "preview" ? (
+        <section className="aq-section" data-testid="advanced-quiz-preview">
+          <p className="aq-help">
+            Aperçu organisateur. Aucune participation, aucune réponse et aucune
+            capacité participant ne sont enregistrées.
+          </p>
+          <article style={landingAdminCardStyle}>
+            {previewCoverSrc ? (
+              <img className="aq-preview-cover" src={previewCoverSrc} alt="" />
+            ) : null}
+            <h3 className="aq-section-title">{quiz.title}</h3>
+            {quiz.description ? <p className="aq-help">{quiz.description}</p> : null}
             {quiz.introMessage ? <p>{quiz.introMessage}</p> : null}
-            <ol>
-              {(quiz.questions || []).map((question) => (
-                <li key={question.id} style={{ marginBottom: "0.8rem" }}>
-                  <strong>{question.question}</strong>
-                  {question.description ? <p>{question.description}</p> : null}
-                  <ul>
-                    {(question.options || []).map((option) => (
-                      <li key={option.id}>
-                        {option.label}
-                        {option.isCorrect ? " · bonne réponse" : ""}
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ol>
-            {quiz.endMessage ? <p>{quiz.endMessage}</p> : null}
-          </div>
-        ) : null}
-      </div>
+            <p className="aq-help">
+              {count} question{count > 1 ? "s" : ""}
+            </p>
+          </article>
+          {questions.length === 0 ? (
+            <p className="aq-empty" data-testid="advanced-quiz-preview-empty">
+              Aucune question à prévisualiser. Ajoutez une question dans l’onglet Questions.
+            </p>
+          ) : (
+            questions.map((question, index) => (
+              <QuestionParticipantPreview
+                key={question.id}
+                question={previewQuestionFromMember(question, index)}
+              />
+            ))
+          )}
+          {quiz.endMessage ? <p>{quiz.endMessage}</p> : null}
+        </section>
+      ) : null}
+
+      <AdvancedQuizMemberQuestionModal
+        open={memberOpen}
+        busy={busy}
+        locked={locked}
+        playMode={quiz.playMode}
+        defaultPoints={quiz.defaultPoints}
+        initialQuestion={editingQuestion}
+        error={error}
+        onClose={() => {
+          setMemberOpen(false);
+          setEditingQuestion(null);
+        }}
+        onSave={saveMember}
+      />
     </div>
   );
 }

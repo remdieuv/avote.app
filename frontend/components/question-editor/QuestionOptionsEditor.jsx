@@ -7,6 +7,9 @@ import {
   canAddIndividualOption,
   getOptionSlotUsage,
   moveQuestionOption,
+  remapIndexListAfterCompact,
+  remapIndexListAfterMove,
+  remapIndexListAfterRemove,
   retainOptionRowKeys,
 } from "@/lib/questionOptionList";
 import { QuestionOptionsBulkDialog } from "./QuestionOptionsBulkDialog";
@@ -115,6 +118,9 @@ export function QuestionOptionsEditor({
   function removeRow(index) {
     if (!canRemove) return;
     keysRef.current = keysRef.current.filter((_, i) => i !== index);
+    if (quizMultiCorrect) {
+      onQuizCorrectOrdersChange?.(remapIndexListAfterRemove(selectedOrders, index));
+    }
     if (typeof onRemove === "function") {
       onRemove(index);
       return;
@@ -149,6 +155,9 @@ export function QuestionOptionsEditor({
       quizCorrectOrder: moved.quizCorrectOrder,
       leadTriggerOrder: moved.leadTriggerOrder,
     });
+    if (quizMultiCorrect) {
+      onQuizCorrectOrdersChange?.(remapIndexListAfterMove(selectedOrders, from, to));
+    }
   }
 
   function openBulk() {
@@ -178,6 +187,11 @@ export function QuestionOptionsEditor({
       quizCorrectOrder: applied.quizCorrectOrder,
       leadTriggerOrder: applied.leadTriggerOrder,
     });
+    if (quizMultiCorrect) {
+      onQuizCorrectOrdersChange?.(
+        remapIndexListAfterCompact(rows, selectedOrders),
+      );
+    }
     setBulkOpen(false);
     setBulkText("");
   }
