@@ -863,6 +863,10 @@ export function JoinLiveHub({ slug }) {
       const axes = normalizeLiveAxes(pollNorm);
       setEmbeddedPollSnapshot(pollNorm);
       setEmbeddedPollRevision((n) => n + 1);
+      const contributionType = String(payload.type || "").toUpperCase();
+      if (contributionType === "OPEN_TEXT" || contributionType === "WORD_CLOUD") {
+        setLiveSyncRevision((n) => n + 1);
+      }
       if (typeof pollNorm?.status === "string" && pollNorm.status.trim()) {
         setActivePollStatus(String(pollNorm.status).trim().toUpperCase());
       }

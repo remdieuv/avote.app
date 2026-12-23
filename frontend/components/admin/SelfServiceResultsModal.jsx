@@ -93,7 +93,8 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
       <div
         style={{
           width: "100%",
-          maxWidth: "32rem",
+          maxWidth:
+            pollType === "OPEN_TEXT" || pollType === "WORD_CLOUD" ? "46rem" : "32rem",
           maxHeight: "min(90vh, 40rem)",
           overflow: "auto",
           borderRadius: "16px",

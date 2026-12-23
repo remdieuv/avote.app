@@ -319,6 +319,7 @@ async function loadContributionAggregates(db, poll) {
       distinctCount: allTerms.length,
       approvedOccurrences,
       pendingCount: allTerms.filter((term) => term.status === "PENDING").length,
+      approvedTermCount: approved.length,
       hiddenCount: allTerms.filter((term) => term.status === "HIDDEN").length,
       terms: approved.slice(0, WORD_CLOUD_PUBLIC_LIMIT).map((term) => ({
         ...term,
