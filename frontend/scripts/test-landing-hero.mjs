@@ -1,5 +1,5 @@
 /**
- * Hero landing — copy + catégories = features réellement créables.
+ * Hero landing HOME.5 — copy + branchement page d’accueil.
  * Exécution : node frontend/scripts/test-landing-hero.mjs
  */
 import assert from "node:assert/strict";
@@ -7,8 +7,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  HERO_CTA_CREATE,
+  HERO_CTA_DISCOVER,
   HERO_EYEBROW,
   HERO_FEATURE_CATEGORIES,
+  HERO_REASSURANCE,
+  HERO_SIGNATURE,
   HERO_SUPPORT_TEXT,
   HERO_TITLE,
   HERO_TITLE_LINE_1,
@@ -40,14 +44,12 @@ function read(rel) {
 
 const CREATE_TYPES = new Set(QUESTION_TYPE_META.map((m) => m.type));
 
-test("Titre Hero lifting (plateforme événementielle)", () => {
-  assert.equal(
-    HERO_TITLE,
-    "Faites participer votre public. Faites vivre votre événement.",
-  );
-  assert.equal(HERO_TITLE_LINE_1, "Faites participer votre public.");
-  assert.equal(HERO_TITLE_LINE_2, "Faites vivre votre événement.");
-  assert.match(HERO_EYEBROW, /plateforme événementielle interactive/i);
+test("Titre Hero HOME.5", () => {
+  assert.equal(HERO_TITLE, "Chaque voix compte.");
+  assert.equal(HERO_TITLE_LINE_1, "Chaque voix compte.");
+  assert.equal(HERO_SIGNATURE, "Participez. Organisez. Rassemblez.");
+  assert.equal(HERO_TITLE_LINE_2, HERO_SIGNATURE);
+  assert.match(HERO_EYEBROW, /événements participatifs/i);
 });
 
 test("Quatre catégories opérationnelles uniquement", () => {
@@ -60,13 +62,15 @@ test("Quatre catégories opérationnelles uniquement", () => {
   assert.ok(CREATE_TYPES.has("LEAD"));
 });
 
-test("Texte support Hero lifting", () => {
+test("Texte support Hero HOME.5", () => {
   assert.equal(
     HERO_SUPPORT_TEXT,
-    "Sondages, quiz, consultations et mini-sites interactifs. Engagez votre public avant, pendant et après votre événement.",
+    "Votes, sondages, quiz, concours et consultations : découvrez une nouvelle façon de vivre vos événements, en direct ou à votre rythme.",
   );
-  assert.match(HERO_SUPPORT_TEXT, /mini-sites/i);
-  assert.match(HERO_SUPPORT_TEXT, /consultations/i);
+  assert.equal(
+    HERO_REASSURANCE,
+    "Sans application à télécharger. Accessible depuis votre navigateur.",
+  );
 });
 
 test("buildHeroSupportText (fallback catégories + QR) reste disponible", () => {
@@ -79,43 +83,37 @@ test("buildHeroSupportText (fallback catégories + QR) reste disponible", () => 
   assert.match(adapted, /Sondages/i);
 });
 
-test("page.js branche le Hero sur landingHero + bandeau", () => {
-  const src = read("app/page.js");
-  assert.match(src, /from ["']@\/lib\/landingHero["']/);
-  assert.match(src, /HERO_TITLE_LINE_1/);
-  assert.match(src, /HERO_TITLE_LINE_2/);
-  assert.match(src, /HERO_SUPPORT_TEXT/);
-  assert.match(src, /HERO_FEATURE_CATEGORIES/);
-  assert.match(src, /hero-feature-strip/);
-  assert.match(src, /HeroFeatureStrip/);
-  assert.match(src, /href="\/join\/demo"/);
-  assert.match(src, /CreateEventCta/);
-  assert.match(src, /ma-ville-de-demain-demo/);
-  assert.doesNotMatch(
-    src,
-    /Faites participer votre audience en direct/,
-  );
+test("page.js branche le Hero HOME.5", () => {
+  const page = read("app/page.js");
+  const landing = read("components/home/HomeLanding.jsx");
+  assert.match(page, /HomeLanding/);
+  assert.match(landing, /from ["']@\/lib\/landingHero["']/);
+  assert.match(landing, /HERO_TITLE/);
+  assert.match(landing, /HERO_SIGNATURE/);
+  assert.match(landing, /HERO_SUPPORT_TEXT/);
+  assert.match(landing, /CreateEventCta/);
+  assert.match(landing, /href="\/discover"/);
+  assert.match(landing, /HOME_JOIN_DEMO_PATH|\/join\/demo/);
+  assert.match(read("lib/homePageContent.js"), /ma-ville-de-demain-demo/);
+  assert.doesNotMatch(landing, /Faites participer votre audience en direct/);
+  assert.doesNotMatch(page, /hero-feature-strip/);
 });
 
-test("CTAs Hero : créer gratuit en primaire, tester en secondaire", () => {
-  const src = read("app/page.js");
-  const heroSlice = src.slice(
-    src.indexOf('id="hero"'),
-    src.indexOf("landing-hero-visual"),
+test("CTAs Hero : découvrir en primaire, créer en secondaire", () => {
+  const landing = read("components/home/HomeLanding.jsx");
+  const heroSlice = landing.slice(
+    landing.indexOf('id="hero"'),
+    landing.indexOf("<HomePublicEvents"),
   );
-  assert.match(heroSlice, /Tester en live/);
-  assert.match(heroSlice, /Créer un événement gratuit/);
-  const createIdx = heroSlice.indexOf("Créer un événement gratuit");
-  const demoIdx = heroSlice.indexOf("Tester en live");
-  assert.ok(createIdx >= 0 && demoIdx >= 0 && createIdx < demoIdx);
-  assert.match(
-    heroSlice.slice(0, createIdx),
-    /hero-cta-primary/,
-  );
-  assert.match(
-    heroSlice.slice(createIdx, demoIdx + 20),
-    /hero-cta-secondary/,
-  );
+  assert.equal(HERO_CTA_DISCOVER, "Découvrir les événements");
+  assert.equal(HERO_CTA_CREATE, "Créer un événement");
+  assert.match(heroSlice, /HERO_CTA_DISCOVER/);
+  assert.match(heroSlice, /HERO_CTA_CREATE/);
+  const discoverIdx = heroSlice.indexOf("HERO_CTA_DISCOVER");
+  const createIdx = heroSlice.indexOf("HERO_CTA_CREATE");
+  assert.ok(discoverIdx >= 0 && createIdx >= 0 && discoverIdx < createIdx);
+  assert.match(heroSlice.slice(0, discoverIdx + 40), /home-btn-primary/);
+  assert.match(heroSlice.slice(discoverIdx, createIdx + 40), /home-btn-secondary/);
   assert.doesNotMatch(heroSlice, /pricing|stripe|abonnement/i);
 });
 

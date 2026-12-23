@@ -1,13 +1,13 @@
 /**
- * Contenu Hero landing — uniquement features métier réellement créables
- * (voir QUESTION_TYPE_META / PollType côté création d’événement).
+ * Contenu Hero landing HOME.5 — plateforme d’événements participatifs.
+ * Features affichées plus bas : uniquement celles réellement disponibles.
  */
 
 /** @typedef {{ id: string; label: string; icon: "poll" | "quiz" | "contest" | "lead" }} HeroFeatureCategory */
 
 /**
  * Features opérationnelles en création d’événement / live.
- * Adapter la liste si un type disparaît du produit.
+ * Conservé pour compatibilité des tests et du catalogue métier.
  *
  * @type {readonly HeroFeatureCategory[]}
  */
@@ -18,16 +18,23 @@ export const HERO_FEATURE_CATEGORIES = Object.freeze([
   { id: "lead", label: "Collecte de contacts", icon: "lead" },
 ]);
 
-export const HERO_EYEBROW = "Plateforme événementielle interactive";
+export const HERO_EYEBROW = "Plateforme d’événements participatifs";
 
-export const HERO_TITLE =
-  "Faites participer votre public. Faites vivre votre événement.";
+export const HERO_TITLE = "Chaque voix compte.";
 
-export const HERO_TITLE_LINE_1 = "Faites participer votre public.";
-export const HERO_TITLE_LINE_2 = "Faites vivre votre événement.";
+export const HERO_TITLE_LINE_1 = "Chaque voix compte.";
+export const HERO_TITLE_LINE_2 = "Participez. Organisez. Rassemblez.";
+
+export const HERO_SIGNATURE = "Participez. Organisez. Rassemblez.";
 
 export const HERO_SUPPORT_TEXT =
-  "Sondages, quiz, consultations et mini-sites interactifs. Engagez votre public avant, pendant et après votre événement.";
+  "Votes, sondages, quiz, concours et consultations : découvrez une nouvelle façon de vivre vos événements, en direct ou à votre rythme.";
+
+export const HERO_REASSURANCE =
+  "Sans application à télécharger. Accessible depuis votre navigateur.";
+
+export const HERO_CTA_DISCOVER = "Découvrir les événements";
+export const HERO_CTA_CREATE = "Créer un événement";
 
 /**
  * Texte support dérivé des catégories affichées + promesse QR (fallback / tests).

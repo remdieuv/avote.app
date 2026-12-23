@@ -54,9 +54,12 @@ test("login page : mode=register depuis query", () => {
 
 test("CTA marketing : composant session-aware sur l’accueil", () => {
   const home = readFileSync(join(root, "app/page.js"), "utf8");
+  const landing = readFileSync(join(root, "components/home/HomeLanding.jsx"), "utf8");
   const cta = readFileSync(join(root, "components/auth/CreateEventCta.jsx"), "utf8");
-  assert.match(home, /CreateEventCta/);
+  assert.match(home, /HomeLanding/);
+  assert.match(landing, /CreateEventCta/);
   assert.doesNotMatch(home, /href="\/admin"/);
+  assert.doesNotMatch(landing, /href="\/admin"/);
   assert.match(cta, /isAuthed \? next : buildCreateEventLoginHref/);
 });
 
