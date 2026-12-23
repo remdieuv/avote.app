@@ -292,8 +292,6 @@ export function isArticleResultSelectablePoll(input = {}) {
     // Aligné isSelfServiceCatalogType (#95) — Concours / types avancés hors catalogue SS.
     const ssExcluded = new Set([
       "CONTEST_ENTRY",
-      "OPEN_TEXT",
-      "WORD_CLOUD",
     ]);
     if (ssExcluded.has(type)) return false;
     const selected = Array.isArray(event.selfServiceSelectedPollIds)

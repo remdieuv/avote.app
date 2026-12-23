@@ -91,7 +91,7 @@ assert.match(hub, /participation-status/);
 
 const server = readFileSync("backend/server.js", "utf8");
 assert.match(server, /\/polls\/:pollId\/participation-status/);
-assert.match(server, /participated: Boolean\(vote \|\| ranking\)/);
+assert.match(server, /participated: Boolean\(vote \|\| ranking/);
 assert.match(server, /Vous avez déjà classé cette question/);
 
 const css = readFileSync("frontend/components/question-editor/question-editor.css", "utf8");

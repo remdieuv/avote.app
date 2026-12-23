@@ -90,6 +90,7 @@ export function pollToQuestionEditorDraft(poll) {
     ratingMinLabel: src.ratingMinLabel || "",
     ratingMaxLabel: src.ratingMaxLabel || "",
     rankingShuffle: src.rankingShuffle !== false,
+    openTextPublic: src.openTextPublic === true,
   };
 }
 

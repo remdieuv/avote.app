@@ -1380,6 +1380,18 @@ function pollToJson(poll) {
     rankingResults: isRankingPollType(poll.type)
       ? poll._rankingResults || { participantCount: 0, ranking: [] }
       : null,
+    openTextPublic: Boolean(poll.openTextPublic),
+    openTextResults: isOpenTextPollType(poll.type)
+      ? poll._openTextResults ||
+        openTextResultsFromRows([], {
+          publicView: true,
+          openTextPublic: Boolean(poll.openTextPublic),
+        })
+      : null,
+    wordCloudResults: isWordCloudPollType(poll.type)
+      ? poll._wordCloudResults ||
+        wordCloudResultsFromRows([], [], { publicView: true })
+      : null,
     leadEnabled: Boolean(poll.leadEnabled),
     leadTriggerOptionId: poll.leadTriggerOptionId ?? null,
     formDefinition: poll.formDefinition ?? null,
@@ -1452,7 +1464,16 @@ function pollToJson(poll) {
           0,
           Number(poll._rankingResults?.participantCount ?? uniqueVotersCount) || 0,
         )
-      : uniqueVotersCount,
+      : isContributionPollType(poll.type)
+        ? Math.max(
+            0,
+            Number(
+              poll._openTextResults?.contributionCount ??
+                poll._wordCloudResults?.participantCount ??
+                0,
+            ) || 0,
+          )
+        : uniqueVotersCount,
     /**
      * Compteur CRM Lead / inscriptions Concours (LeadCapture).
      * Screen Lead : compteur global sans répartition ni PII.
@@ -1495,10 +1516,47 @@ function shouldScheduleAutoRevealForPoll(poll) {
 }
 
 async function pollParticipationCount(db, pollId, voteCount) {
+  const contributions = await db.pollContribution.count({ where: { pollId } });
   return (
     Math.max(0, Number(voteCount) || 0) +
-    (await countPollRankingParticipants(db, pollId))
+    (await countPollRankingParticipants(db, pollId)) +
+    contributions
   );
+}
+
+async function loadContributionRows(pollId) {
+  return prisma.pollContribution.findMany({
+    where: { pollId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      text: true,
+      normalizedTerm: true,
+      status: true,
+      featured: true,
+      createdAt: true,
+    },
+  });
+}
+
+async function attachLotBResults(poll, { publicView = true } = {}) {
+  if (!poll || !isContributionPollType(poll.type)) return poll;
+  const rows = await loadContributionRows(poll.id);
+  if (isOpenTextPollType(poll.type)) {
+    poll._openTextResults = openTextResultsFromRows(rows, {
+      publicView,
+      openTextPublic: Boolean(poll.openTextPublic),
+    });
+    poll._votersCount = rows.length;
+  } else {
+    const terms = await prisma.pollWordTerm.findMany({
+      where: { pollId: poll.id },
+      select: { normalizedTerm: true, displayText: true, status: true },
+    });
+    poll._wordCloudResults = wordCloudResultsFromRows(rows, terms, { publicView });
+    poll._votersCount = rows.length;
+  }
+  return poll;
 }
 
 async function attachLotAResults(poll) {
@@ -1507,6 +1565,12 @@ async function attachLotAResults(poll) {
   const rows = await fetchRankingRows(prisma, poll.id);
   poll._rankingResults = rankingResultsFromRows(poll.options || [], rows);
   poll._votersCount = poll._rankingResults.participantCount;
+  return poll;
+}
+
+async function attachQuestionResults(poll, opts) {
+  await attachLotAResults(poll);
+  await attachLotBResults(poll, opts);
   return poll;
 }
 
@@ -1521,7 +1585,9 @@ async function loadPollFull(pollId) {
   });
   if (!poll) return null;
   const aggregates = await fetchPollVoteAggregates(prisma, pollId);
-  return attachLotAResults(attachVoteAggregatesToPoll(poll, aggregates));
+  return attachQuestionResults(attachVoteAggregatesToPoll(poll, aggregates), {
+    publicView: true,
+  });
 }
 
 async function loadPublicPollPourSlug(slug) {
@@ -1568,7 +1634,9 @@ async function loadPublicPollPourSlug(slug) {
       return null;
     }
     const aggregates = await fetchPollVoteAggregates(prisma, poll.id);
-    return attachLotAResults(attachVoteAggregatesToPoll(poll, aggregates));
+    return attachQuestionResults(attachVoteAggregatesToPoll(poll, aggregates), {
+      publicView: true,
+    });
   }
 
   /**
@@ -1580,7 +1648,9 @@ async function loadPublicPollPourSlug(slug) {
     return null;
   }
   const aggregates = await fetchPollVoteAggregates(prisma, poll.id);
-  return attachLotAResults(attachVoteAggregatesToPoll(poll, aggregates));
+  return attachQuestionResults(attachVoteAggregatesToPoll(poll, aggregates), {
+    publicView: true,
+  });
 }
 
 /**
@@ -1630,7 +1700,9 @@ async function loadPublicPollByIdForEventSlug(slug, pollId) {
     }
   }
   const aggregates = await fetchPollVoteAggregates(prisma, poll.id);
-  return attachLotAResults(attachVoteAggregatesToPoll(poll, aggregates));
+  return attachQuestionResults(attachVoteAggregatesToPoll(poll, aggregates), {
+    publicView: true,
+  });
 }
 
 async function submitVote(input) {
@@ -6676,6 +6748,7 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
             ratingMinLabel: sp.ratingMinLabel ?? null,
             ratingMaxLabel: sp.ratingMaxLabel ?? null,
             rankingShuffle: sp.rankingShuffle !== false,
+            openTextPublic: Boolean(sp.openTextPublic),
             leadEnabled: Boolean(sp.leadEnabled),
             ...formCopy,
             status: i === 0 ? "ACTIVE" : "DRAFT",
@@ -9213,6 +9286,17 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       fetchEventRankingRows(prisma, event.id),
     ]);
     const rankingByPoll = rankingResultsByPollId(event.polls, rankingRows);
+    const contributionPolls = event.polls.filter((p) =>
+      isContributionPollType(p.type),
+    );
+    const contributionResults = new Map();
+    for (const poll of contributionPolls) {
+      const attached = await attachLotBResults(
+        { id: poll.id, type: poll.type, openTextPublic: poll.openTextPublic },
+        { publicView: false },
+      );
+      contributionResults.set(String(poll.id), attached);
+    }
     return res.json({
       id: event.id,
       title: event.title,
@@ -9259,6 +9343,10 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
             ...p,
             articleReferenced: articleReferencedPollIds.has(String(p.id)),
             _rankingResults: rankingByPoll.get(String(p.id)) || null,
+            _openTextResults:
+              contributionResults.get(String(p.id))?._openTextResults || null,
+            _wordCloudResults:
+              contributionResults.get(String(p.id))?._wordCloudResults || null,
           },
           optionVoteCounts,
         ),
@@ -13031,8 +13119,15 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
     body.leadTriggerOrder,
     labels.length,
   );
-  if (labels.length < 2) {
+  if (
+    pollTypeParsed !== "OPEN_TEXT" &&
+    pollTypeParsed !== "WORD_CLOUD" &&
+    labels.length < 2
+  ) {
     return res.status(400).json({ error: "Au moins 2 réponses non vides." });
+  }
+  if (pollTypeParsed === "OPEN_TEXT" || pollTypeParsed === "WORD_CLOUD") {
+    labels = [];
   }
   const liveOptionCount = validateOptionCount(labels);
   if (!liveOptionCount.ok) {
@@ -13096,6 +13191,8 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
           pollTypeParsed === "CONTEST_ENTRY" ? contestWinnerCount : 1,
         type: pollType,
         ...lotALive.data,
+        openTextPublic:
+          pollTypeParsed === "OPEN_TEXT" && body.openTextPublic === true,
         leadEnabled: requiresFormOnPositiveAnswer(pollTypeParsed),
         // L6 — parité create-event : accepter formDefinition client (Lead/Concours).
         ...formCreateDataForPollType(pollTypeParsed, {
@@ -14787,6 +14884,16 @@ const {
   isRankingPollType,
 } = require("./lib/ratingRanking");
 const { submitRanking } = require("./lib/submitRanking");
+const { submitContribution } = require("./lib/submitContribution");
+const {
+  isOpenTextPollType,
+  isWordCloudPollType,
+  isContributionPollType,
+  openTextResultsFromRows,
+  wordCloudResultsFromRows,
+  normalizeModerationStatus,
+  ORGANIZER_PAGE_SIZE,
+} = require("./lib/openContribution");
 
 function parseTypeSondage(typeRaw) {
   if (typeRaw === "QUIZ") return "QUIZ";
@@ -14795,6 +14902,8 @@ function parseTypeSondage(typeRaw) {
   if (typeRaw === "MULTIPLE_CHOICE") return "MULTIPLE_CHOICE";
   if (typeRaw === "RATING") return "RATING";
   if (typeRaw === "RANKING") return "RANKING";
+  if (typeRaw === "OPEN_TEXT") return "OPEN_TEXT";
+  if (typeRaw === "WORD_CLOUD") return "WORD_CLOUD";
   if (
     typeRaw === "SINGLE_CHOICE" ||
     typeRaw === undefined ||
@@ -15062,6 +15171,9 @@ app.post("/polls", requireAuth, async (req, res) => {
           }
           labels = lotA.labels;
         }
+        if (typ === "OPEN_TEXT" || typ === "WORD_CLOUD") {
+          labels = [];
+        }
         let leadTriggerOrder = normalizeLeadTriggerOrder(
           p?.leadTriggerOrder,
           labels.length,
@@ -15119,6 +15231,7 @@ app.post("/polls", requireAuth, async (req, res) => {
               ? p.formDefinition
               : null,
           lotAData: typ === "RATING" || typ === "RANKING" ? lotA.data : {},
+          openTextPublic: typ === "OPEN_TEXT" && p?.openTextPublic === true,
           lotAError: null,
         };
       });
@@ -15158,7 +15271,11 @@ app.post("/polls", requireAuth, async (req, res) => {
             error: `Question « ${p.question.slice(0, 48)}${p.question.length > 48 ? "…" : ""} » : type invalide (SINGLE_CHOICE, MULTIPLE_CHOICE, LEAD, CONTEST_ENTRY, QUIZ, RATING ou RANKING).`,
           });
         }
-        if (p.labels.length < 2) {
+        if (
+          p.type !== "OPEN_TEXT" &&
+          p.type !== "WORD_CLOUD" &&
+          p.labels.length < 2
+        ) {
           return res.status(400).json({
             error: `Question « ${p.question.slice(0, 48)}${p.question.length > 48 ? "…" : ""} » : au moins 2 options non vides sont requises.`,
           });
@@ -15226,6 +15343,7 @@ app.post("/polls", requireAuth, async (req, res) => {
                 e.type === "CONTEST_ENTRY" ? e.contestWinnerCount : 1,
               type: e.type === "LEAD" ? "SINGLE_CHOICE" : e.type,
               ...(e.lotAData || {}),
+              openTextPublic: Boolean(e.openTextPublic),
               leadEnabled: requiresFormOnPositiveAnswer(e.type),
               ...formCreateDataForPollType(e.type, {
                 formTemplateKey: e.formTemplateKey,
@@ -15309,11 +15427,21 @@ app.post("/polls", requireAuth, async (req, res) => {
     }
 
     let labels = normaliserLibellesOptions(optionsInput);
+    const pollTypeParsedEarly = parseTypeSondage(
+      typeof body.type === "string" ? body.type.trim().toUpperCase() : body.type,
+    );
 
-    if (labels.length < 2) {
+    if (
+      pollTypeParsedEarly !== "OPEN_TEXT" &&
+      pollTypeParsedEarly !== "WORD_CLOUD" &&
+      labels.length < 2
+    ) {
       return res.status(400).json({
         error: "Au moins 2 options non vides sont requises.",
       });
+    }
+    if (pollTypeParsedEarly === "OPEN_TEXT" || pollTypeParsedEarly === "WORD_CLOUD") {
+      labels = [];
     }
     const legacyOptionCount = validateOptionCount(labels);
     if (!legacyOptionCount.ok) {
@@ -15463,6 +15591,8 @@ app.post("/polls", requireAuth, async (req, res) => {
           ...((pollTypeParsed === "RATING" || pollTypeParsed === "RANKING")
             ? lotALegacy.data
             : {}),
+          openTextPublic:
+            pollTypeParsed === "OPEN_TEXT" && body.openTextPublic === true,
           leadEnabled: requiresFormOnPositiveAnswer(pollTypeParsed),
           ...formCreateDataForPollType(pollTypeParsed),
           status: "ACTIVE",
@@ -15527,7 +15657,7 @@ app.get("/polls/:pollId/participation-status", optionalAuth, async (req, res) =>
     if (!poll) {
       return res.status(404).json({ error: "Sondage introuvable" });
     }
-    const [vote, ranking] = await Promise.all([
+    const [vote, ranking, contribution] = await Promise.all([
       prisma.vote.findFirst({
         where: { pollId, voterSessionId },
         select: { id: true },
@@ -15536,8 +15666,12 @@ app.get("/polls/:pollId/participation-status", optionalAuth, async (req, res) =>
         where: { pollId, voterSessionId },
         select: { id: true },
       }),
+      prisma.pollContribution.findFirst({
+        where: { pollId, voterSessionId },
+        select: { id: true },
+      }),
     ]);
-    return res.json({ participated: Boolean(vote || ranking) });
+    return res.json({ participated: Boolean(vote || ranking || contribution) });
   } catch (e) {
     console.error("GET /polls/:pollId/participation-status", e);
     return res.status(500).json({ error: "Erreur serveur." });
@@ -15888,6 +16022,23 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
       }
     }
     if (
+      nextType === "OPEN_TEXT" &&
+      Object.prototype.hasOwnProperty.call(body, "openTextPublic")
+    ) {
+      const contributionCount = await pollParticipationCount(
+        prisma,
+        poll.id,
+        poll._count?.votes ?? 0,
+      );
+      if (contributionCount > 0) {
+        return res.status(409).json({
+          error:
+            "La publication ne peut plus être modifiée après la première contribution.",
+        });
+      }
+      data.openTextPublic = body.openTextPublic === true;
+    }
+    if (
       nextType === "RANKING" &&
       Object.prototype.hasOwnProperty.call(body, "rankingShuffle")
     ) {
@@ -16058,6 +16209,23 @@ app.patch("/polls/:pollId", requireAuth, async (req, res) => {
     const forceContestOptions =
       wantsTypeChange && isContestEntry && (poll._count?.votes ?? 0) === 0;
     const forceRatingOptions = wantsTypeChange && nextType === "RATING";
+    const forceContributionClear =
+      wantsTypeChange &&
+      (nextType === "OPEN_TEXT" || nextType === "WORD_CLOUD");
+    if (forceContributionClear) {
+      if (
+        (await pollParticipationCount(
+          prisma,
+          poll.id,
+          poll._count?.votes ?? 0,
+        )) > 0
+      ) {
+        return res.status(409).json({
+          error: "Impossible de modifier le type : des participations existent déjà.",
+        });
+      }
+      await prisma.pollOption.deleteMany({ where: { pollId } });
+    }
     if (wantsOptionsChange || forceContestOptions || forceRatingOptions) {
       // Garde-fou : ne jamais supprimer des options si des votes existent
       // (onDelete Cascade sur Vote) — déjà bloqué par evaluatePollPatchGuards.
@@ -16425,6 +16593,289 @@ app.post(
     }
   },
 );
+
+app.post(
+  "/polls/:pollId/contribution",
+  optionalAuth,
+  voteIpBurstLimiter,
+  voteSessionLimiter,
+  async (req, res) => {
+    const pollId = req.params.pollId;
+    const body = req.body ?? {};
+    const voterSessionId =
+      typeof body.voterSessionId === "string" ? body.voterSessionId.trim() : "";
+    if (!voterSessionId) {
+      return res.status(400).json({
+        error: 'Le champ "voterSessionId" (chaîne non vide) est requis.',
+      });
+    }
+    try {
+      const pollEvt = await prisma.poll.findUnique({
+        where: { id: pollId },
+        select: {
+          eventId: true,
+          event: {
+            select: {
+              id: true,
+              consultationMode: true,
+              visibility: true,
+              isLiveConsumed: true,
+              userId: true,
+              startsAt: true,
+              slug: true,
+              title: true,
+            },
+          },
+        },
+      });
+      if (pollEvt?.event) {
+        const gate = resolvePublicTestParticipationGate(pollEvt.event, req);
+        if (gate.locked && !gate.allowed) {
+          return res.status(403).json({
+            error: gate.message,
+            code: PUBLIC_TEST_PARTICIPATION_LOCKED,
+            ...buildPublicTestWaitingPayload(pollEvt.event, {
+              message: gate.message,
+            }),
+          });
+        }
+      }
+      if (pollEvt?.eventId) {
+        await fermerVoteSiChronoEpuise(io, pollEvt.eventId);
+      }
+      const result = await submitContribution(prisma, {
+        pollId,
+        text: body.text,
+        voterSessionId,
+      });
+      if (result.ok) {
+        if (req.userId && pollEvt?.eventId) {
+          void recordAccountEventParticipation(
+            prisma,
+            req.userId,
+            pollEvt.eventId,
+          ).catch((err) => {
+            console.error("recordAccountEventParticipation", err);
+          });
+        }
+        const poll = await loadPollFull(pollId);
+        res.json(pollToJson(poll));
+        schedulePollUpdatedAfterVote(io, pollId);
+        if (pollEvt?.eventId) {
+          void emitEventLiveUpdated(io, pollEvt.eventId);
+        }
+        return;
+      }
+      if (result.limitReached) {
+        return res.status(403).json({
+          error: "LIMIT_REACHED",
+          message: "Limite de participants atteinte",
+        });
+      }
+      if (result.alreadyVoted) {
+        return res.status(409).json({
+          error:
+            result.message ||
+            "Vous avez déjà envoyé une contribution pour cette question.",
+        });
+      }
+      return res.status(400).json({
+        error: result.error || result.message || "Contribution refusée.",
+      });
+    } catch (e) {
+      console.error("poll contribution", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+app.get("/polls/:pollId/contributions", requireAuth, async (req, res) => {
+  const { pollId } = req.params;
+  try {
+    const owned = await assertPollOwnedBy(pollId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Sondage introuvable." });
+    }
+    const poll = await prisma.poll.findUnique({
+      where: { id: pollId },
+      select: { id: true, type: true, openTextPublic: true },
+    });
+    if (!poll || !isContributionPollType(poll.type)) {
+      return res.status(400).json({ error: "Cette question n’a pas de contributions." });
+    }
+    const take = Math.min(
+      ORGANIZER_PAGE_SIZE,
+      Math.max(1, Number(req.query.limit) || ORGANIZER_PAGE_SIZE),
+    );
+    const cursor = typeof req.query.cursor === "string" ? req.query.cursor.trim() : "";
+    const rows = await prisma.pollContribution.findMany({
+      where: { pollId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: take + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true,
+        text: true,
+        normalizedTerm: true,
+        status: true,
+        featured: true,
+        createdAt: true,
+      },
+    });
+    const hasMore = rows.length > take;
+    const page = hasMore ? rows.slice(0, take) : rows;
+    const allRows = await loadContributionRows(pollId);
+    if (isOpenTextPollType(poll.type)) {
+      return res.json({
+        ...openTextResultsFromRows(allRows, {
+          publicView: false,
+          openTextPublic: Boolean(poll.openTextPublic),
+        }),
+        items: page.map((row) => ({
+          id: row.id,
+          text: row.text,
+          status: row.status,
+          featured: Boolean(row.featured),
+          createdAt: row.createdAt.toISOString(),
+        })),
+        nextCursor: hasMore ? page[page.length - 1]?.id || null : null,
+      });
+    }
+    const terms = await prisma.pollWordTerm.findMany({
+      where: { pollId },
+      select: { normalizedTerm: true, displayText: true, status: true },
+    });
+    return res.json({
+      ...wordCloudResultsFromRows(allRows, terms, { publicView: false }),
+      items: page.map((row) => ({
+        id: row.id,
+        text: row.text,
+        normalizedTerm: row.normalizedTerm,
+        status: row.status,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      nextCursor: hasMore ? page[page.length - 1]?.id || null : null,
+    });
+  } catch (e) {
+    console.error("GET contributions", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/polls/:pollId/contributions/:contributionId/moderate", requireAuth, async (req, res) => {
+  try {
+    const owned = await assertPollOwnedBy(req.params.pollId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Sondage introuvable." });
+    }
+    const status = normalizeModerationStatus(req.body?.status);
+    if (!status || status === "PENDING") {
+      return res.status(400).json({ error: "État de modération invalide." });
+    }
+    const poll = await prisma.poll.findUnique({
+      where: { id: req.params.pollId },
+      select: { id: true, type: true, openTextPublic: true, eventId: true },
+    });
+    if (!poll || !isOpenTextPollType(poll.type) || !poll.openTextPublic) {
+      return res.status(400).json({
+        error: "La modération concerne uniquement les textes libres publiables.",
+      });
+    }
+    const updated = await prisma.pollContribution.updateMany({
+      where: { id: req.params.contributionId, pollId: poll.id },
+      data:
+        status === "APPROVED"
+          ? { status }
+          : { status, featured: false },
+    });
+    if (!updated.count) {
+      return res.status(404).json({ error: "Contribution introuvable." });
+    }
+    await emitPollUpdated(io, poll.id);
+    if (poll.eventId) await emitEventLiveUpdated(io, poll.eventId);
+    return res.json({ ok: true, status });
+  } catch (e) {
+    console.error("moderate contribution", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/polls/:pollId/contributions/:contributionId/feature", requireAuth, async (req, res) => {
+  try {
+    const owned = await assertPollOwnedBy(req.params.pollId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Sondage introuvable." });
+    }
+    const poll = await prisma.poll.findUnique({
+      where: { id: req.params.pollId },
+      select: { id: true, type: true, openTextPublic: true, eventId: true },
+    });
+    if (!poll || !isOpenTextPollType(poll.type) || !poll.openTextPublic) {
+      return res.status(400).json({ error: "La mise en avant concerne un texte libre publiable." });
+    }
+    const row = await prisma.pollContribution.findFirst({
+      where: { id: req.params.contributionId, pollId: poll.id },
+      select: { id: true, status: true },
+    });
+    if (!row || row.status !== "APPROVED") {
+      return res.status(400).json({ error: "Seule une contribution approuvée peut être mise en avant." });
+    }
+    await prisma.$transaction([
+      prisma.pollContribution.updateMany({
+        where: { pollId: poll.id, featured: true },
+        data: { featured: false },
+      }),
+      prisma.pollContribution.update({
+        where: { id: row.id },
+        data: { featured: true },
+      }),
+    ]);
+    await emitPollUpdated(io, poll.id);
+    if (poll.eventId) await emitEventLiveUpdated(io, poll.eventId);
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error("feature contribution", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/polls/:pollId/word-terms/moderate", requireAuth, async (req, res) => {
+  try {
+    const owned = await assertPollOwnedBy(req.params.pollId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Sondage introuvable." });
+    }
+    const status = normalizeModerationStatus(req.body?.status);
+    const term = typeof req.body?.term === "string" ? req.body.term.trim() : "";
+    if (!status || status === "PENDING" || !term) {
+      return res.status(400).json({ error: "Modération de terme invalide." });
+    }
+    const poll = await prisma.poll.findUnique({
+      where: { id: req.params.pollId },
+      select: { id: true, type: true, eventId: true },
+    });
+    if (!poll || !isWordCloudPollType(poll.type)) {
+      return res.status(400).json({ error: "Cette question n’est pas un nuage de mots." });
+    }
+    const updated = await prisma.pollWordTerm.updateMany({
+      where: { pollId: poll.id, normalizedTerm: term },
+      data: { status },
+    });
+    if (!updated.count) {
+      return res.status(404).json({ error: "Terme introuvable." });
+    }
+    await prisma.pollContribution.updateMany({
+      where: { pollId: poll.id, normalizedTerm: term },
+      data: { status },
+    });
+    await emitPollUpdated(io, poll.id);
+    if (poll.eventId) await emitEventLiveUpdated(io, poll.eventId);
+    return res.json({ ok: true, status });
+  } catch (e) {
+    console.error("moderate word term", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
 
 app.post(
   "/polls/:pollId/vote",
@@ -17766,6 +18217,8 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
       if (t === "MULTIPLE_CHOICE") return "multiple";
       if (t === "RATING") return "rating";
       if (t === "RANKING") return "ranking";
+      if (t === "OPEN_TEXT") return "open_text";
+      if (t === "WORD_CLOUD") return "word_cloud";
       return "single";
     };
 
@@ -17783,9 +18236,13 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
       const rankingResults = ranking
         ? rankingByPoll.get(String(p.id)) || { participantCount: 0, ranking: [] }
         : null;
+      const contribution = String(p.type || "").toUpperCase() === "OPEN_TEXT" ||
+        String(p.type || "").toUpperCase() === "WORD_CLOUD";
       const totalVotes = ranking
         ? rankingResults.participantCount
-        : p._count?.votes ?? 0;
+        : contribution
+          ? participantsByPollAgg.get(p.id)?.participants ?? 0
+          : p._count?.votes ?? 0;
       const participantsQuestion =
         participantsByPollAgg.get(p.id)?.participants ?? 0;
       const responseRatePct =
@@ -17935,6 +18392,8 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
       if (t === "MULTIPLE_CHOICE") return "multiple";
       if (t === "RATING") return "rating";
       if (t === "RANKING") return "ranking";
+      if (t === "OPEN_TEXT") return "open_text";
+      if (t === "WORD_CLOUD") return "word_cloud";
       return "single";
     };
 

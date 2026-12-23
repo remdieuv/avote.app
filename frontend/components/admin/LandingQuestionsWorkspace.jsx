@@ -340,6 +340,7 @@ export function LandingQuestionsWorkspace({
       ratingMinLabel: editDraft.ratingMinLabel,
       ratingMaxLabel: editDraft.ratingMaxLabel,
       rankingShuffle: editDraft.rankingShuffle,
+      openTextPublic: editDraft.openTextPublic === true,
       consultationMode: event?.consultationMode,
       voteState: event?.voteState,
       activePollId: event?.activePollId,
@@ -1028,6 +1029,16 @@ export function LandingQuestionsWorkspace({
                   ratingScale: scale,
                   options: ratingScaleLabels(scale),
                   stashedPropositionOptions: stash,
+                  formDefinition: null,
+                  formTemplateKey: null,
+                };
+              }
+              if (type === "OPEN_TEXT" || type === "WORD_CLOUD") {
+                return {
+                  ...prev,
+                  type,
+                  options: [],
+                  openTextPublic: type === "OPEN_TEXT" ? prev.openTextPublic === true : false,
                   formDefinition: null,
                   formTemplateKey: null,
                 };

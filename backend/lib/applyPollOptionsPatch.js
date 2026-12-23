@@ -46,6 +46,12 @@ function resolvePatchOptionsRequest(body, pollType) {
   if (String(pollType || "").toUpperCase() === "CONTEST_ENTRY") {
     return { requested: false, invalidShape: false, options: null };
   }
+  if (
+    String(pollType || "").toUpperCase() === "OPEN_TEXT" ||
+    String(pollType || "").toUpperCase() === "WORD_CLOUD"
+  ) {
+    return { requested: false, invalidShape: false, options: null };
+  }
   const coerced = coerceOptionsArray(b.options);
   if (!coerced) {
     return { requested: true, invalidShape: true, options: null };

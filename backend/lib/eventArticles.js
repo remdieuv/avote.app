@@ -22,6 +22,10 @@ const {
   fetchRankingRows,
   rankingResultsFromRows,
 } = require("./ratingRanking");
+const {
+  isContributionPollType,
+  loadContributionResults,
+} = require("./openContribution");
 
 const ARTICLE_STATUS = Object.freeze({
   DRAFT: "DRAFT",
@@ -598,6 +602,17 @@ async function resolvePublicArticleResults(db, event, bodyDoc) {
       poll._rankingResults = rankingResultsFromRows(poll.options || [], rankingRows);
       agg.votersCount = poll._rankingResults.participantCount;
       agg.voteCount = poll._rankingResults.participantCount;
+    }
+    if (isContributionPollType(poll.type)) {
+      const loaded = await loadContributionResults(db, poll, { publicView: true });
+      poll._openTextResults = loaded.openTextResults;
+      poll._wordCloudResults = loaded.wordCloudResults;
+      const publicCount =
+        loaded.openTextResults?.contributionCount ??
+        loaded.wordCloudResults?.participantCount ??
+        0;
+      agg.votersCount = Math.max(0, Number(publicCount) || 0);
+      agg.voteCount = agg.votersCount;
     }
     const payload = buildPublicResultPayload(poll, agg, { isTestMode });
     // Pas de lien forcé vers l’onglet Résultats (indépendance Lot 0 / Lot 1).

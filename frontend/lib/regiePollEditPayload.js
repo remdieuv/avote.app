@@ -311,6 +311,13 @@ export function buildRegiePollEditPayload(input = {}) {
     if (draftType === "RANKING") {
       payload.rankingShuffle = input.rankingShuffle !== false;
     }
+    if (draftType === "OPEN_TEXT") {
+      payload.openTextPublic = input.openTextPublic === true;
+      payload.options = [];
+    }
+    if (draftType === "WORD_CLOUD") {
+      payload.options = [];
+    }
     if (Boolean(effectivePoll.leadEnabled) || draftType === "LEAD") {
       if (labelsChanged || prepared.leadTriggerOrder !== currentTrigger) {
         payload.leadTriggerOrder = prepared.leadTriggerOrder;

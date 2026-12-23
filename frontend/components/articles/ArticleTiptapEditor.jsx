@@ -706,7 +706,10 @@ function questionTypeLabel(poll) {
   if (t === "QUIZ") return "Quiz";
   if (t === "CONTEST_ENTRY") return "Concours";
   if (t === "YES_NO") return "Oui / Non";
-  if (t === "RATING") return "Notation";
+  if (t === "RATING") return "Échelle de notation";
+  if (t === "RANKING") return "Classement par préférence";
+  if (t === "OPEN_TEXT") return "Texte libre";
+  if (t === "WORD_CLOUD") return "Nuage de mots";
   return "Choix unique";
 }
 

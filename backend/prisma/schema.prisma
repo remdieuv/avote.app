@@ -43,6 +43,13 @@ enum PollType {
   QUIZ
 }
 
+/** V1H Lot B — états de modération des contributions publiables. */
+enum ContributionModerationStatus {
+  PENDING
+  APPROVED
+  HIDDEN
+}
+
 enum LiveState {
   WAITING
   VOTING
@@ -1035,6 +1042,8 @@ model Poll {
   ratingMaxLabel     String?
   /** V1H Lot A — ordre initial aléatoire du classement, stable par session côté client. */
   rankingShuffle     Boolean  @default(true)
+  /** V1H Lot B — publication publique du texte libre, après modération. Privé par défaut. */
+  openTextPublic     Boolean  @default(false)
   status    PollStatus @default(DRAFT)
   order     Int        @default(0)
   /** Orga : masquer ce résultat du fil landing (publication auto sinon). */
@@ -1046,6 +1055,8 @@ model Poll {
   options PollOption[]
   votes   Vote[]
   rankings PollRanking[]
+  contributions PollContribution[]
+  wordTerms PollWordTerm[]
   leads   LeadCapture[]
   contestDraws ContestDraw[]
   contestWinners ContestDrawWinner[]
@@ -1152,6 +1163,48 @@ model PollRanking {
   @@index([pollId])
   @@index([optionId])
   @@index([pollId, voterSessionId])
+}
+
+/**
+ * V1H Lot B — une contribution par participant et par question.
+ * Le texte original n’est jamais modifié par l’organisateur.
+ * voterSessionId n’est jamais exposé publiquement.
+ */
+model PollContribution {
+  id             String   @id @default(cuid())
+  pollId         String
+  voterSessionId String
+  text           String
+  normalizedTerm String?
+  status         ContributionModerationStatus @default(PENDING)
+  featured       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  poll Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, voterSessionId])
+  @@index([pollId, status])
+  @@index([pollId, normalizedTerm])
+  @@index([pollId, createdAt])
+}
+
+/**
+ * V1H Lot B — modération d’un terme de nuage, au niveau de la question.
+ * Les occurrences suivantes héritent de l’état du terme.
+ */
+model PollWordTerm {
+  id             String   @id @default(cuid())
+  pollId         String
+  normalizedTerm String
+  displayText    String
+  status         ContributionModerationStatus @default(PENDING)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  poll Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, normalizedTerm])
+  @@index([pollId, status])
 }
 
 model Vote {

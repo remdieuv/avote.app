@@ -198,6 +198,8 @@ function questionTypeLabelFr(type) {
     contest: "Concours",
     rating: "Échelle de notation",
     ranking: "Classement par préférence",
+    open_text: "Texte libre",
+    word_cloud: "Nuage de mots",
   };
   if (map[t]) return map[t];
   const u = String(type || "").toUpperCase();
@@ -206,6 +208,8 @@ function questionTypeLabelFr(type) {
   if (u === "QUIZ") return "Quiz";
   if (u === "RATING") return "Échelle de notation";
   if (u === "RANKING") return "Classement par préférence";
+  if (u === "OPEN_TEXT") return "Texte libre";
+  if (u === "WORD_CLOUD") return "Nuage de mots";
   if (u === "LEAD" || u === "CONTEST_ENTRY" || u === "CONTEST") {
     return u.startsWith("LEAD") ? "Formulaire" : "Concours";
   }

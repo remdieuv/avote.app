@@ -3,6 +3,7 @@
 import { EventLivePreview } from "@/components/admin/EventLivePreview";
 import { RatingScaleBallot } from "@/components/participant/RatingScaleBallot";
 import { RankingBallot } from "@/components/participant/RankingBallot";
+import { OpenContributionBallot } from "@/components/participant/OpenContributionBallot";
 import { ratingScaleLabels } from "@/lib/ratingRanking";
 
 /**
@@ -19,6 +20,15 @@ export function QuestionParticipantPreview({ question, collapsible = false }) {
   const preview =
     type === "RATING" || type === "RANKING" ? (
       <LotAPreview question={question} />
+    ) : type === "OPEN_TEXT" || type === "WORD_CLOUD" ? (
+      <article className="event-preview-phone">
+        <div className="event-preview-card">
+          <p className="event-preview-question">
+            {String(question?.question || "").trim() || "Votre question apparaîtra ici"}
+          </p>
+          <OpenContributionBallot type={type} disabled onSubmit={() => {}} />
+        </div>
+      </article>
     ) : (
       <EventLivePreview
         title=""

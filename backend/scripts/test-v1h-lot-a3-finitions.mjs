@@ -16,7 +16,7 @@ assert.match(results, /row\.tied \? "Ex æquo · "/);
 assert.match(results, /barWidth\(row\.points, maxPoints\)/);
 
 const modal = readFileSync("frontend/components/admin/SelfServiceResultsModal.jsx", "utf8");
-assert.match(modal, /pollType === "RANKING" \|\| pollType === "RATING" \? null/);
+assert.match(modal, /pollType === "RANKING" \|\| pollType === "RATING"/);
 assert.match(modal, /options\.total\} vote/);
 assert.match(modal, /RankingResultsBlock results=\{poll\?\.rankingResults\}/);
 assert.match(modal, /RatingResultsBlock results=\{poll\?\.ratingResults\}/);

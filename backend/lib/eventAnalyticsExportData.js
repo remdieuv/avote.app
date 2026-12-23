@@ -29,6 +29,8 @@ function normalizeQuestionType(poll) {
   if (t === "MULTIPLE_CHOICE") return "multiple";
   if (t === "RATING") return "rating";
   if (t === "RANKING") return "ranking";
+  if (t === "OPEN_TEXT") return "open_text";
+  if (t === "WORD_CLOUD") return "word_cloud";
   return "single";
 }
 

@@ -267,6 +267,7 @@ export function AjouterQuestionLiveModal({
           ratingMinLabel: draft.ratingMinLabel || "",
           ratingMaxLabel: draft.ratingMaxLabel || "",
           rankingShuffle: draft.rankingShuffle !== false,
+          openTextPublic: draft.openTextPublic === true,
         }}
         onRatingChange={(next) => patch(next)}
         onQuestionChange={onQuestionChange}

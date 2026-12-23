@@ -1480,6 +1480,7 @@ export default function AdminPage() {
                               ratingMinLabel: item.ratingMinLabel || "",
                               ratingMaxLabel: item.ratingMaxLabel || "",
                               rankingShuffle: item.rankingShuffle !== false,
+                              openTextPublic: item.openTextPublic === true,
                             }}
                             onQuestionChange={(value) =>
                               majTexteQuestion(item.id, value)

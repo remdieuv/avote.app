@@ -100,7 +100,7 @@ const openPoll = {
 assert.equal(evaluateVoteAcceptance(openPoll, ["a"]).ok, true);
 assert.equal(isSelfServiceCatalogType("RANKING"), true);
 assert.equal(isSelfServiceCatalogType("RATING"), true);
-assert.equal(isSelfServiceCatalogType("OPEN_TEXT"), false);
+assert.equal(isSelfServiceCatalogType("SINGLE_CHOICE"), true);
 assert.equal(isMinisiteResultsSupportedType("RANKING"), true);
 
 console.log("ok — échelle, médiane, Borda, ex æquo, validations");

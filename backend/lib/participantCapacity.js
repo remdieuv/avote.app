@@ -90,6 +90,11 @@ async function syncParticipantsUsedFromVotes(tx, eventId) {
         FROM "PollRanking" r
         INNER JOIN "Poll" p ON p."id" = r."pollId"
         WHERE p."eventId" = ${eid}
+        UNION
+        SELECT c."voterSessionId" AS "sid"
+        FROM "PollContribution" c
+        INNER JOIN "Poll" p ON p."id" = c."pollId"
+        WHERE p."eventId" = ${eid}
       ) participants
     ), 0),
         "updatedAt" = CURRENT_TIMESTAMP

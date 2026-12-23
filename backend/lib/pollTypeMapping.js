@@ -13,6 +13,8 @@ const PRISMA_POLL_TYPES = Object.freeze([
   "QUIZ",
   "RATING",
   "RANKING",
+  "OPEN_TEXT",
+  "WORD_CLOUD",
 ]);
 
 /**
@@ -30,7 +32,9 @@ function pollLogicalType(poll) {
     stored === "QUIZ" ||
     stored === "SINGLE_CHOICE" ||
     stored === "RATING" ||
-    stored === "RANKING"
+    stored === "RANKING" ||
+    stored === "OPEN_TEXT" ||
+    stored === "WORD_CLOUD"
   ) {
     return stored;
   }
@@ -140,6 +144,9 @@ function typeChangePersistencePatch(nextLogicalType) {
   if (nextLogicalType !== "LEAD" && nextLogicalType !== "CONTEST_ENTRY") {
     data.formDefinition = null;
     data.formTemplateKey = null;
+  }
+  if (nextLogicalType !== "OPEN_TEXT") {
+    data.openTextPublic = false;
   }
   return data;
 }
