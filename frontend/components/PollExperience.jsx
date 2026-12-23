@@ -3905,9 +3905,9 @@ export function PollExperience({
               ) : isRatingPoll ? (
                 <RatingResultsBlock results={poll?.ratingResults} />
               ) : isOpenTextPoll ? (
-                <OpenTextResultsBlock results={poll?.openTextResults} />
+                <OpenTextResultsBlock results={poll?.openTextResults} pollId={poll?.id} />
               ) : isWordCloudPoll ? (
-                <WordCloudResultsBlock results={poll?.wordCloudResults} />
+                <WordCloudResultsBlock results={poll?.wordCloudResults} pollId={poll?.id} />
               ) : pollEstNotation ? (
                 <>
                   <style>{`
@@ -4200,9 +4200,9 @@ export function PollExperience({
               ) : isRatingPoll ? (
                 <RatingResultsBlock results={poll?.ratingResults} />
               ) : isOpenTextPoll ? (
-                <OpenTextResultsBlock results={poll?.openTextResults} />
+                <OpenTextResultsBlock results={poll?.openTextResults} pollId={poll?.id} />
               ) : isWordCloudPoll ? (
-                <WordCloudResultsBlock results={poll?.wordCloudResults} />
+                <WordCloudResultsBlock results={poll?.wordCloudResults} pollId={poll?.id} />
               ) : (
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {optionsPourVote.map((opt) => {

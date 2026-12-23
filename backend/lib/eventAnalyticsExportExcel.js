@@ -680,6 +680,34 @@ async function buildExcelWorkbook(dataset) {
     }
   }
 
+  const contributionRows = Array.isArray(dataset?.contributionExports)
+    ? dataset.contributionExports
+    : [];
+  if (contributionRows.length) {
+    const sheet = wb.addWorksheet("Contributions");
+    sheet.addRow([
+      "Question",
+      "Type",
+      "Texte ou terme",
+      "État",
+      "Occurrences",
+      "Pourcentage approuvé",
+      "Date",
+    ]);
+    for (const row of contributionRows) {
+      sheet.addRow([
+        sanitizeExportCell(row.question),
+        row.kind === "word_cloud" ? "Nuage de mots" : "Texte libre",
+        sanitizeExportCell(row.text),
+        row.status || "",
+        row.kind === "word_cloud" ? Number(row.count) || 0 : "",
+        row.kind === "word_cloud" ? row.percent : "",
+        row.createdAt || "",
+      ]);
+    }
+    sheets.push("Contributions");
+  }
+
   const rawBuffer = Buffer.from(await wb.xlsx.writeBuffer());
   let chartsStatus = "FAIT";
   let charts = [];

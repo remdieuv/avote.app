@@ -14,6 +14,16 @@ async function modFetch(path, init) {
   return { res, body };
 }
 
+export async function fetchContributionReports(query = {}) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v == null || v === "") continue;
+    qs.set(k, String(v));
+  }
+  const suffix = qs.toString() ? `?${qs}` : "";
+  return modFetch(`/internal/moderation/contribution-reports${suffix}`);
+}
+
 export async function fetchModerationAvailability() {
   return modFetch("/internal/moderation/availability");
 }

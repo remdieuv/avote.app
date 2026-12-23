@@ -329,6 +329,7 @@ model User {
   accountDeletionRequests AccountDeletionRequest[]
   eventComments           EventComment[]             @relation("EventCommentAuthor")
   eventCommentReports     EventCommentReport[]       @relation("EventCommentReporter")
+  pollContributionReports PollContributionReport[]   @relation("PollContributionReporter")
   eventCommentBlocks      EventCommentBlock[]        @relation("EventCommentBlockedUser")
   eventCommentBlocksCreated EventCommentBlock[]      @relation("EventCommentBlockActor")
   eventCommentModerationLogs EventCommentModerationLog[] @relation("EventCommentModerationActor")
@@ -1057,6 +1058,7 @@ model Poll {
   rankings PollRanking[]
   contributions PollContribution[]
   wordTerms PollWordTerm[]
+  contributionReports PollContributionReport[]
   leads   LeadCapture[]
   contestDraws ContestDraw[]
   contestWinners ContestDrawWinner[]
@@ -1181,6 +1183,7 @@ model PollContribution {
   createdAt      DateTime @default(now())
 
   poll Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  reports PollContributionReport[]
 
   @@unique([pollId, voterSessionId])
   @@index([pollId, status])
@@ -1202,9 +1205,37 @@ model PollWordTerm {
   updatedAt      DateTime @updatedAt
 
   poll Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  reports PollContributionReport[]
 
   @@unique([pollId, normalizedTerm])
   @@index([pollId, status])
+}
+
+/**
+ * V1H Lot B — signalement d’une contribution publique ou d’un terme approuvé.
+ * Distinct des commentaires événementiels. Aucun identifiant de session stocké en clair.
+ */
+model PollContributionReport {
+  id             String                   @id @default(cuid())
+  pollId         String
+  contributionId String?
+  wordTermId     String?
+  targetKey      String
+  reporterUserId String?
+  reporterKey    String
+  reason         String
+  status         EventCommentReportStatus @default(OPEN)
+  createdAt      DateTime                 @default(now())
+  reviewedAt     DateTime?
+
+  poll         Poll              @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  contribution PollContribution? @relation(fields: [contributionId], references: [id], onDelete: Cascade)
+  wordTerm     PollWordTerm?     @relation(fields: [wordTermId], references: [id], onDelete: Cascade)
+  reporter     User?             @relation("PollContributionReporter", fields: [reporterUserId], references: [id], onDelete: SetNull)
+
+  @@unique([pollId, targetKey, reporterKey])
+  @@index([pollId, status, createdAt])
+  @@index([status, createdAt])
 }
 
 model Vote {

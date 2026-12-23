@@ -7,6 +7,7 @@ const {
   fetchAnalyticsParticipantsByPoll,
   fetchAnalyticsVoteTimelineMinutes,
 } = require("./voteAggregates");
+const { loadContributionExportRows } = require("./openContribution");
 const {
   fetchAnsweredQuestionsHistogram,
   fetchOptionVoteCountsByPoll,
@@ -180,6 +181,7 @@ async function loadEventAnalyticsExportDataset(prisma, eventId, query = {}, opts
     insights: { underperforming: [], topEngagement: [] },
     lot2a: buildLot2aAnalyticsPayload({ emptySelection: true }),
     questionsDetailed: [],
+    contributionExports: [],
     participantsUnique: 0,
     ...extra,
   });
@@ -424,6 +426,7 @@ async function loadEventAnalyticsExportDataset(prisma, eventId, query = {}, opts
     insights: { underperforming, topEngagement },
     lot2a,
     questionsDetailed: questionRows,
+    contributionExports: await loadContributionExportRows(prisma, filteredPolls),
     participantsUnique,
     emptySelection: false,
   };

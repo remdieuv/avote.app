@@ -1541,6 +1541,13 @@ async function loadContributionRows(pollId) {
 
 async function attachLotBResults(poll, { publicView = true } = {}) {
   if (!poll || !isContributionPollType(poll.type)) return poll;
+  if (!publicView) {
+    const aggregates = await loadContributionAggregates(prisma, poll);
+    poll._openTextResults = aggregates.openTextResults;
+    poll._wordCloudResults = aggregates.wordCloudResults;
+    poll._votersCount = aggregates.participantCount;
+    return poll;
+  }
   const rows = await loadContributionRows(poll.id);
   if (isOpenTextPollType(poll.type)) {
     poll._openTextResults = openTextResultsFromRows(rows, {
@@ -14893,7 +14900,12 @@ const {
   wordCloudResultsFromRows,
   normalizeModerationStatus,
   ORGANIZER_PAGE_SIZE,
+  loadContributionAggregates,
 } = require("./lib/openContribution");
+const {
+  reportPublicContribution,
+  listContributionReports,
+} = require("./lib/contributionReports");
 
 function parseTypeSondage(typeRaw) {
   if (typeRaw === "QUIZ") return "QUIZ";
@@ -16724,13 +16736,10 @@ app.get("/polls/:pollId/contributions", requireAuth, async (req, res) => {
     });
     const hasMore = rows.length > take;
     const page = hasMore ? rows.slice(0, take) : rows;
-    const allRows = await loadContributionRows(pollId);
+    const aggregates = await loadContributionAggregates(prisma, poll);
     if (isOpenTextPollType(poll.type)) {
       return res.json({
-        ...openTextResultsFromRows(allRows, {
-          publicView: false,
-          openTextPublic: Boolean(poll.openTextPublic),
-        }),
+        ...aggregates.openTextResults,
         items: page.map((row) => ({
           id: row.id,
           text: row.text,
@@ -16741,12 +16750,33 @@ app.get("/polls/:pollId/contributions", requireAuth, async (req, res) => {
         nextCursor: hasMore ? page[page.length - 1]?.id || null : null,
       });
     }
+    const termOffset = Math.max(0, Number(req.query.termOffset) || 0);
+    const frequencies = await prisma.pollContribution.groupBy({
+      by: ["normalizedTerm"],
+      where: { pollId },
+      _count: { _all: true },
+    });
     const terms = await prisma.pollWordTerm.findMany({
       where: { pollId },
       select: { normalizedTerm: true, displayText: true, status: true },
     });
+    const countByTerm = new Map(
+      frequencies.map((row) => [String(row.normalizedTerm || ""), row._count._all]),
+    );
+    const orderedTerms = terms
+      .map((term) => ({
+        term: term.normalizedTerm,
+        displayText: term.displayText,
+        status: term.status,
+        count: countByTerm.get(term.normalizedTerm) || 0,
+      }))
+      .sort((a, b) => b.count - a.count || a.term.localeCompare(b.term, "fr"));
+    const termPage = orderedTerms.slice(termOffset, termOffset + take);
     return res.json({
-      ...wordCloudResultsFromRows(allRows, terms, { publicView: false }),
+      ...aggregates.wordCloudResults,
+      terms: termPage,
+      nextTermOffset:
+        termOffset + take < orderedTerms.length ? termOffset + take : null,
       items: page.map((row) => ({
         id: row.id,
         text: row.text,
@@ -16873,6 +16903,105 @@ app.post("/polls/:pollId/word-terms/moderate", requireAuth, async (req, res) => 
     return res.json({ ok: true, status });
   } catch (e) {
     console.error("moderate word term", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post(
+  "/polls/:pollId/contribution-reports",
+  optionalAuth,
+  voteIpBurstLimiter,
+  voteSessionLimiter,
+  async (req, res) => {
+    try {
+      const result = await reportPublicContribution(prisma, {
+        pollId: req.params.pollId,
+        contributionId: req.body?.contributionId,
+        term: req.body?.term,
+        reason: req.body?.reason,
+        userId: req.userId || null,
+        voterSessionId:
+          typeof req.body?.voterSessionId === "string"
+            ? req.body.voterSessionId.trim()
+            : "",
+      });
+      if (!result.ok) {
+        return res.status(result.status || 400).json({ error: result.error });
+      }
+      return res.status(201).json({ ok: true });
+    } catch (e) {
+      console.error("contribution report", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
+
+app.get("/events/:eventId/contribution-reports", requireAuth, async (req, res) => {
+  try {
+    const owned = await assertEventOwnedBy(req.params.eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+    const reports = await listContributionReports(prisma, {
+      eventId: req.params.eventId,
+      status: typeof req.query.status === "string" ? req.query.status : "",
+      adminPublicOnly: false,
+    });
+    return res.json({ reports });
+  } catch (e) {
+    console.error("GET contribution reports", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/events/:eventId/contribution-reports/:reportId/review", requireAuth, async (req, res) => {
+  try {
+    const owned = await assertEventOwnedBy(req.params.eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+    const status = String(req.body?.status || "").toUpperCase();
+    if (status !== "REVIEWED" && status !== "DISMISSED") {
+      return res.status(400).json({ error: "Traitement invalide." });
+    }
+    const report = await prisma.pollContributionReport.findFirst({
+      where: { id: req.params.reportId, poll: { eventId: req.params.eventId } },
+      select: { id: true },
+    });
+    if (!report) return res.status(404).json({ error: "Signalement introuvable." });
+    await prisma.pollContributionReport.update({
+      where: { id: report.id },
+      data: { status, reviewedAt: new Date() },
+    });
+    return res.json({ ok: true, status });
+  } catch (e) {
+    console.error("review contribution report", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/moderation/contribution-reports", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const rows = await prisma.pollContributionReport.findMany({
+      where: {
+        status: typeof req.query.status === "string" && req.query.status
+          ? req.query.status
+          : "OPEN",
+      },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      include: {
+        poll: { select: { question: true, openTextPublic: true, eventId: true } },
+        contribution: { select: { text: true, status: true } },
+        wordTerm: { select: { displayText: true, status: true } },
+      },
+    });
+    const { publicReportJson } = require("./lib/contributionReports");
+    return res.json({
+      reports: rows.map(publicReportJson).filter(Boolean),
+    });
+  } catch (e) {
+    console.error("GET internal contribution reports", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });

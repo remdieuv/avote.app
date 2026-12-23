@@ -77,6 +77,7 @@ function mapRegieEventPollJson(p, optionVoteCounts = {}) {
   });
   return {
     id: p.id,
+    eventId: p.eventId ?? null,
     title: p.title,
     question: p.question,
     description: pollDescriptionForApi(p.description),

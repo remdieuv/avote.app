@@ -248,8 +248,160 @@ async function loadContributionResults(db, poll, opts = {}) {
   };
 }
 
+/**
+ * Agrégats organisateur sans charger les textes.
+ * Le nuage renvoie au plus les 50 termes approuvés pour l’affichage.
+ */
+async function loadContributionAggregates(db, poll) {
+  if (!poll?.id || !isContributionPollType(poll.type) || !db?.pollContribution) {
+    return { openTextResults: null, wordCloudResults: null, participantCount: 0 };
+  }
+  const participantCount = await db.pollContribution.count({
+    where: { pollId: poll.id },
+  });
+  if (isOpenTextPollType(poll.type)) {
+    const grouped = await db.pollContribution.groupBy({
+      by: ["status"],
+      where: { pollId: poll.id },
+      _count: { _all: true },
+    });
+    const counts = { PENDING: 0, APPROVED: 0, HIDDEN: 0 };
+    for (const row of grouped) counts[row.status] = row._count._all;
+    const featured = poll.openTextPublic
+      ? await db.pollContribution.findFirst({
+          where: { pollId: poll.id, featured: true, status: "APPROVED" },
+          select: { id: true, text: true },
+        })
+      : null;
+    return {
+      openTextResults: {
+        publicEnabled: Boolean(poll.openTextPublic),
+        contributionCount: participantCount,
+        pendingCount: counts.PENDING,
+        approvedCount: counts.APPROVED,
+        hiddenCount: counts.HIDDEN,
+        featuredId: featured?.id || null,
+        featuredText: featured?.text || null,
+        items: [],
+      },
+      wordCloudResults: null,
+      participantCount,
+    };
+  }
+  const [terms, frequencies] = await Promise.all([
+    db.pollWordTerm.findMany({
+      where: { pollId: poll.id },
+      select: { normalizedTerm: true, displayText: true, status: true },
+    }),
+    db.pollContribution.groupBy({
+      by: ["normalizedTerm"],
+      where: { pollId: poll.id },
+      _count: { _all: true },
+    }),
+  ]);
+  const countByTerm = new Map(
+    frequencies.map((row) => [String(row.normalizedTerm || ""), row._count._all]),
+  );
+  const allTerms = terms
+    .map((term) => ({
+      term: term.normalizedTerm,
+      displayText: term.displayText,
+      count: countByTerm.get(term.normalizedTerm) || 0,
+      status: term.status,
+    }))
+    .sort((a, b) => b.count - a.count || a.term.localeCompare(b.term, "fr"));
+  const approved = allTerms.filter((term) => term.status === "APPROVED");
+  const approvedOccurrences = approved.reduce((sum, term) => sum + term.count, 0);
+  return {
+    openTextResults: null,
+    wordCloudResults: {
+      participantCount,
+      distinctCount: allTerms.length,
+      approvedOccurrences,
+      pendingCount: allTerms.filter((term) => term.status === "PENDING").length,
+      hiddenCount: allTerms.filter((term) => term.status === "HIDDEN").length,
+      terms: approved.slice(0, WORD_CLOUD_PUBLIC_LIMIT).map((term) => ({
+        ...term,
+        percent:
+          approvedOccurrences > 0
+            ? Math.round((term.count / approvedOccurrences) * 1000) / 10
+            : 0,
+      })),
+      termPage: allTerms.slice(0, ORGANIZER_PAGE_SIZE),
+      termNextOffset:
+        allTerms.length > ORGANIZER_PAGE_SIZE ? ORGANIZER_PAGE_SIZE : null,
+    },
+    participantCount,
+  };
+}
+
+/**
+ * Lignes d’export organisateur. Aucune session.
+ */
+async function loadContributionExportRows(db, polls) {
+  const rows = [];
+  for (const poll of Array.isArray(polls) ? polls : []) {
+    if (!isContributionPollType(poll.type)) continue;
+    const question =
+      (typeof poll.question === "string" && poll.question.trim()) ||
+      (typeof poll.title === "string" && poll.title.trim()) ||
+      "Question";
+    if (isOpenTextPollType(poll.type)) {
+      const contributions = await db.pollContribution.findMany({
+        where: { pollId: poll.id },
+        orderBy: { createdAt: "asc" },
+        select: { text: true, status: true, createdAt: true },
+      });
+      for (const row of contributions) {
+        rows.push({
+          kind: "open_text",
+          question,
+          text: row.text,
+          status: poll.openTextPublic ? row.status : "PRIVATE",
+          createdAt: row.createdAt.toISOString(),
+        });
+      }
+      continue;
+    }
+    const loaded = await loadContributionAggregates(db, poll);
+    const frequencies = await db.pollContribution.groupBy({
+      by: ["normalizedTerm"],
+      where: { pollId: poll.id },
+      _count: { _all: true },
+    });
+    const terms = await db.pollWordTerm.findMany({
+      where: { pollId: poll.id },
+      select: { normalizedTerm: true, displayText: true, status: true },
+    });
+    const countByTerm = new Map(
+      frequencies.map((row) => [String(row.normalizedTerm || ""), row._count._all]),
+    );
+    const approvedOccurrences = terms
+      .filter((term) => term.status === "APPROVED")
+      .reduce((sum, term) => sum + (countByTerm.get(term.normalizedTerm) || 0), 0);
+    for (const term of terms) {
+      const count = countByTerm.get(term.normalizedTerm) || 0;
+      rows.push({
+        kind: "word_cloud",
+        question,
+        text: term.displayText,
+        count,
+        status: term.status,
+        percent:
+          term.status === "APPROVED" && approvedOccurrences > 0
+            ? Math.round((count / approvedOccurrences) * 1000) / 10
+            : "",
+      });
+    }
+    void loaded;
+  }
+  return rows;
+}
+
 module.exports = {
   loadContributionResults,
+  loadContributionAggregates,
+  loadContributionExportRows,
   OPEN_TEXT_MAX,
   WORD_CLOUD_MAX,
   WORD_CLOUD_PUBLIC_LIMIT,

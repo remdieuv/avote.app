@@ -192,9 +192,9 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
             ) : String(result.type || "").toUpperCase() === "RATING" ? (
               <RatingResultsBlock results={result.ratingResults} />
             ) : String(result.type || "").toUpperCase() === "OPEN_TEXT" ? (
-              <OpenTextResultsBlock results={result.openTextResults} />
+              <OpenTextResultsBlock results={result.openTextResults} pollId={result.pollId} />
             ) : String(result.type || "").toUpperCase() === "WORD_CLOUD" ? (
-              <WordCloudResultsBlock results={result.wordCloudResults} />
+              <WordCloudResultsBlock results={result.wordCloudResults} pollId={result.pollId} />
             ) : (
             <ResultBarsChart
               options={result.options || []}

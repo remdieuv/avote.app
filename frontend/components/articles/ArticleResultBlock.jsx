@@ -239,11 +239,11 @@ export function ArticleResultBlock({
         </div>
       ) : String(result?.type || "").toUpperCase() === "OPEN_TEXT" ? (
         <div style={{ marginTop: "0.75rem" }}>
-          <OpenTextResultsBlock results={result?.openTextResults} />
+          <OpenTextResultsBlock results={result?.openTextResults} pollId={result?.pollId} />
         </div>
       ) : String(result?.type || "").toUpperCase() === "WORD_CLOUD" ? (
         <div style={{ marginTop: "0.75rem" }}>
-          <WordCloudResultsBlock results={result?.wordCloudResults} />
+          <WordCloudResultsBlock results={result?.wordCloudResults} pollId={result?.pollId} />
         </div>
       ) : options.length > 0 ? (
         <div style={{ marginTop: "0.75rem" }}>
