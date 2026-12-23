@@ -837,6 +837,10 @@ async function resetAdvancedQuizzesOnStartReal(tx, eventId) {
       finalizeDeadlineAt: null,
     },
   });
+  await tx.poll.updateMany({
+    where: { eventId, advancedQuizQuestion: { isNot: null } },
+    data: { status: "DRAFT", quizRevealed: false },
+  });
 }
 
 module.exports = {

@@ -172,7 +172,7 @@ async function applyEventPollsReorder(prisma, input) {
     }
 
     const polls = await tx.poll.findMany({
-      where: { eventId },
+      where: { eventId, advancedQuizQuestion: { is: null } },
       orderBy: { order: "asc" },
       select: { id: true, order: true },
     });

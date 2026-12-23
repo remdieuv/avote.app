@@ -166,7 +166,7 @@ async function applyEventPollDelete(prisma, input) {
     const activePollId = poll.event.activePollId ?? null;
     await tx.poll.delete({ where: { id: pollId } });
     const remaining = await tx.poll.findMany({
-      where: { eventId },
+      where: { eventId, advancedQuizQuestion: { is: null } },
       orderBy: { order: "asc" },
       select: { id: true },
     });
@@ -185,7 +185,7 @@ async function applyEventPollDelete(prisma, input) {
     }
 
     const polls = await tx.poll.findMany({
-      where: { eventId },
+      where: { eventId, advancedQuizQuestion: { is: null } },
       orderBy: { order: "asc" },
       select: { id: true, order: true },
     });

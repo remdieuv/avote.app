@@ -733,6 +733,7 @@ async function buildAccountAnalyticsPayload(prisma, userId, filters = {}) {
     orderBy: { createdAt: "desc" },
     include: {
       polls: {
+        where: { advancedQuizQuestion: { is: null } },
         select: {
           id: true,
           type: true,

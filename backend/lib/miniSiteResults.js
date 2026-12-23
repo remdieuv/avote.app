@@ -495,6 +495,13 @@ async function buildMinisiteResultDetail(db, event, pollId, ctx) {
   if (!poll || poll.eventId !== event.id) {
     return { ok: false, status: 404 };
   }
+  if (db.advancedQuizQuestion) {
+    const member = await db.advancedQuizQuestion.findUnique({
+      where: { pollId: poll.id },
+      select: { id: true },
+    });
+    if (member) return { ok: false, status: 404 };
+  }
   const organizerAccess = ctx.organizerAccess === true;
   // Accès organisateur (dashboard analytics) : indépendant de la publication mini-site.
   if (!organizerAccess) {

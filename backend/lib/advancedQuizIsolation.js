@@ -8,6 +8,9 @@ const INDEPENDENT_POLL_WHERE = Object.freeze({
   advancedQuizQuestion: { is: null },
 });
 
+const ADVANCED_QUIZ_MEMBER_MESSAGE =
+  "Cette question appartient à un quiz avancé.";
+
 /**
  * @param {unknown} poll
  * @returns {boolean}
@@ -71,11 +74,45 @@ function withIndependentPolls(where) {
   return { ...(where || {}), ...INDEPENDENT_POLL_WHERE };
 }
 
+/**
+ * Identifie un membre même si la relation n’est pas préchargée.
+ * @param {import("@prisma/client").PrismaClient | import("@prisma/client").Prisma.TransactionClient} db
+ * @param {unknown} pollOrId
+ * @returns {Promise<boolean>}
+ */
+async function resolveAdvancedQuizMember(db, pollOrId) {
+  if (isAdvancedQuizMemberPoll(pollOrId)) return true;
+  const pollId =
+    typeof pollOrId === "string"
+      ? pollOrId
+      : pollOrId && typeof pollOrId === "object"
+        ? String(pollOrId.id || "")
+        : "";
+  return pollIsAdvancedQuizMember(db, pollId);
+}
+
+/**
+ * @param {string | null | undefined} activePollId
+ * @param {Set<string> | string[]} memberPollIds
+ * @returns {string | null}
+ */
+function independentActivePollId(activePollId, memberPollIds) {
+  const id = typeof activePollId === "string" ? activePollId.trim() : "";
+  if (!id) return null;
+  const members =
+    memberPollIds instanceof Set ? memberPollIds : new Set(memberPollIds || []);
+  if (members.has(id)) return null;
+  return id;
+}
+
 module.exports = {
   INDEPENDENT_POLL_WHERE,
+  ADVANCED_QUIZ_MEMBER_MESSAGE,
   isAdvancedQuizMemberPoll,
   excludeAdvancedQuizMemberPolls,
   loadAdvancedQuizMemberPollIds,
   pollIsAdvancedQuizMember,
   withIndependentPolls,
+  resolveAdvancedQuizMember,
+  independentActivePollId,
 };
