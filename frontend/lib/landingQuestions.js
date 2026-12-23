@@ -105,19 +105,140 @@ export function countLandingQuestions(polls) {
   return { total: list.length, withoutVotes, withVotes };
 }
 
+export const LANDING_QUESTION_FILTER_ALL = "ALL";
+
+/**
+ * @param {unknown} filters
+ * @returns {{ type: string; status: string; votes: string }}
+ */
+export function normalizeLandingQuestionFilters(filters) {
+  const raw = filters && typeof filters === "object" ? filters : {};
+  const type = String(raw.type || LANDING_QUESTION_FILTER_ALL)
+    .trim()
+    .toUpperCase();
+  const status = String(raw.status || LANDING_QUESTION_FILTER_ALL)
+    .trim()
+    .toUpperCase();
+  const votes = String(raw.votes || LANDING_QUESTION_FILTER_ALL)
+    .trim()
+    .toUpperCase();
+  return {
+    type: type || LANDING_QUESTION_FILTER_ALL,
+    status: status === "OPEN" || status === "CLOSED" ? status : LANDING_QUESTION_FILTER_ALL,
+    votes: votes === "WITH" || votes === "WITHOUT" ? votes : LANDING_QUESTION_FILTER_ALL,
+  };
+}
+
+/**
+ * @param {unknown} filters
+ */
+export function landingQuestionFiltersAreDefault(filters) {
+  const normalized = normalizeLandingQuestionFilters(filters);
+  return (
+    normalized.type === LANDING_QUESTION_FILTER_ALL &&
+    normalized.status === LANDING_QUESTION_FILTER_ALL &&
+    normalized.votes === LANDING_QUESTION_FILTER_ALL
+  );
+}
+
+/**
+ * @param {unknown} query
+ * @param {unknown} filters
+ */
+export function landingQuestionsViewIsFiltered(query, filters) {
+  return (
+    String(query || "").trim().length > 0 ||
+    !landingQuestionFiltersAreDefault(filters)
+  );
+}
+
+/**
+ * Même règle que les compteurs : un voteCount fini strictement positif.
+ * @param {unknown} poll
+ */
+export function landingQuestionHasVotes(poll) {
+  const n = Number(poll?.voteCount);
+  return Number.isFinite(n) && n > 0;
+}
+
+/**
+ * Même règle que le compteur « Sans vote » : voteCount fini et non positif.
+ * @param {unknown} poll
+ */
+export function landingQuestionWithoutVotes(poll) {
+  const n = Number(poll?.voteCount);
+  return Number.isFinite(n) && n <= 0;
+}
+
+/**
+ * Types officiels issus de QUESTION_TYPE_META, plus un type historique
+ * seulement s’il est déjà présent dans la liste.
+ * @param {unknown} polls
+ * @returns {Array<{ type: string; label: string; count: number }>}
+ */
+export function countLandingQuestionsByType(polls) {
+  const list = Array.isArray(polls) ? polls : [];
+  /** @type {Map<string, number>} */
+  const counts = new Map(QUESTION_TYPE_META.map((item) => [item.type, 0]));
+  /** @type {string[]} */
+  const extras = [];
+  for (const poll of list) {
+    const key = resolveLandingQuestionTypeKey(poll);
+    if (!key) continue;
+    if (counts.has(key)) {
+      counts.set(key, (counts.get(key) || 0) + 1);
+      continue;
+    }
+    if (!extras.includes(key)) extras.push(key);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const official = QUESTION_TYPE_META.map((item) => ({
+    type: item.type,
+    label: item.label,
+    count: counts.get(item.type) || 0,
+  }));
+  const historical = extras.map((type) => ({
+    type,
+    label: getLandingQuestionTypeLabel({ type }),
+    count: counts.get(type) || 0,
+  }));
+  return [...official, ...historical];
+}
+
 /**
  * Conserve l’ordre réel et la position d’origine.
+ * Les filtres se cumulent entre eux et avec la recherche.
  * @param {unknown} polls
  * @param {unknown} query
+ * @param {unknown} [filters]
+ * @param {unknown} [event]
  */
-export function filterLandingQuestions(polls, query) {
+export function filterLandingQuestions(polls, query, filters = {}, event = {}) {
   const ordered = orderedLandingQuestions(polls);
   const needle = foldLandingQuestionSearch(query);
-  if (!needle) return ordered;
+  const normalized = normalizeLandingQuestionFilters(filters);
   return ordered.filter((poll) => {
-    const title = foldLandingQuestionSearch(poll.question || poll.title || "");
-    const description = foldLandingQuestionSearch(poll.description || "");
-    return title.includes(needle) || description.includes(needle);
+    if (needle) {
+      const title = foldLandingQuestionSearch(poll.question || poll.title || "");
+      const description = foldLandingQuestionSearch(poll.description || "");
+      if (!title.includes(needle) && !description.includes(needle)) return false;
+    }
+    if (
+      normalized.type !== LANDING_QUESTION_FILTER_ALL &&
+      resolveLandingQuestionTypeKey(poll) !== normalized.type
+    ) {
+      return false;
+    }
+    if (normalized.status !== LANDING_QUESTION_FILTER_ALL) {
+      const open = describeLandingQuestionState(poll, event || {}).openForVotes;
+      if (normalized.status === "OPEN" && !open) return false;
+      if (normalized.status === "CLOSED" && open) return false;
+    }
+    if (normalized.votes === "WITH" && !landingQuestionHasVotes(poll)) return false;
+    if (normalized.votes === "WITHOUT" && !landingQuestionWithoutVotes(poll)) {
+      return false;
+    }
+    return true;
   });
 }
 
