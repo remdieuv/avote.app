@@ -233,6 +233,8 @@ function CarteVoteTermineAttenteResultats({
   hasVoted = false,
   awaitingLabel = null,
   confirmedLabel = LIVE_UX_LABEL_VOTE_CONFIRMED,
+  closedTitle = null,
+  finishedLabel = "VOTE TERMINÉ",
   /** Secondes restantes (SoT autoRevealShowResultsAt) — null = attente soft sans décompte. */
   countdownSec = null,
 }) {
@@ -241,14 +243,14 @@ function CarteVoteTermineAttenteResultats({
   const hasCountdown =
     typeof countdownSec === "number" && Number.isFinite(countdownSec);
   const title = hasCountdown
-    ? "VOTE TERMINÉ"
+    ? finishedLabel
     : isContestAwait
       ? hasVoted
         ? confirmedLabel
         : awaitingLabel
       : hasVoted
         ? confirmedLabel
-        : getClosedParticipantTitle(false);
+        : closedTitle || getClosedParticipantTitle(false);
   const body = hasCountdown
     ? formatAutoRevealCountdownLabel(countdownSec)
     : isContestAwait
@@ -2025,7 +2027,7 @@ export function PollExperience({
     if (!pollId || voteLockRef.current) return;
     const sessionId = getOrCreateVoterSessionId();
     if (!sessionId) {
-      setVoteError("Session votant indisponible (navigateur).");
+      setVoteError("Session participant indisponible (navigateur).");
       return;
     }
     voteLockRef.current = true;
@@ -2438,7 +2440,11 @@ export function PollExperience({
             ? voteTakenLabel
             : "Vote fermé"
           : LEAD_COLLECTION_CLOSED_MESSAGE
-      : pollUxPres.title;
+      : isContributionPoll && pollUxPres.ux === LIVE_UX_STATE.CLOSED
+        ? "Contributions fermées — les résultats arrivent bientôt"
+        : isContributionPoll && pollUxPres.ux === LIVE_UX_STATE.VOTING
+          ? votingLabel
+          : pollUxPres.title;
   /**
    * Strip : masqué en VOTING après vote (Merci dans le bloc principal).
    * CLOSED : titre d’état ; Merci uniquement sur la carte.
@@ -2766,7 +2772,9 @@ export function PollExperience({
             {getParticipantFullLabel()}
           </h2>
           <p style={{ margin: 0, lineHeight: 1.5, color: palette.muted }}>
-            Impossible de voter pour le moment. Garde cet écran ou reviens plus tard.
+            {isContributionPoll
+              ? "Impossible d’envoyer une contribution pour le moment. Garde cet écran ou reviens plus tard."
+              : "Impossible de voter pour le moment. Garde cet écran ou reviens plus tard."}
           </p>
         </div>
       ) : null}
@@ -2892,6 +2900,8 @@ export function PollExperience({
                 isDark={isDark}
                 hasVoted={Boolean(merciPourVote || aDejaVoteEnStockage)}
                 confirmedLabel={voteTakenLabel}
+                closedTitle={isContributionPoll ? "Contributions fermées — les résultats arrivent bientôt" : null}
+                finishedLabel={isContributionPoll ? "CONTRIBUTIONS TERMINÉES" : "VOTE TERMINÉ"}
                 awaitingLabel={null}
                 countdownSec={
                   pendingAutoRevealCountdown ? autoRevealCountdownSec : null
@@ -3235,6 +3245,8 @@ export function PollExperience({
               }
               awaitingLabel={closedAwaitingLabel}
               confirmedLabel={voteTakenLabel}
+              closedTitle={isContributionPoll ? "Contributions fermées — les résultats arrivent bientôt" : null}
+              finishedLabel={isContributionPoll ? "CONTRIBUTIONS TERMINÉES" : "VOTE TERMINÉ"}
               countdownSec={
                 pendingAutoRevealCountdown ? autoRevealCountdownSec : null
               }
@@ -3387,7 +3399,9 @@ export function PollExperience({
                   fontWeight: 500,
                 }}
               >
-                Tu as déjà voté pour ce sondage.
+                {isContributionPoll
+                  ? "Tu as déjà envoyé ta contribution pour cette question."
+                  : "Tu as déjà voté pour ce sondage."}
               </p>
             )}
           {showQuizAnswerReveal && quizRevealFeedback ? (
@@ -3827,7 +3841,9 @@ export function PollExperience({
                     color: palette.muted,
                   }}
                 >
-                  {isRatingPoll
+                  {isContributionPoll
+                    ? "Contributions publiées pour cette question."
+                    : isRatingPoll
                     ? "Répartition des notes, de la plus basse à la plus haute."
                     : isRankingPoll
                       ? "Position collective selon les points et le rang moyen."

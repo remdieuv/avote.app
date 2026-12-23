@@ -2,136 +2,192 @@
 
 import { useEffect, useState } from "react";
 
-function ContributionReportButton({ pollId, contributionId = null, term = null }) {
+const reportFieldStyle = {
+  width: "100%",
+  boxSizing: "border-box",
+  padding: "0.6rem 0.7rem",
+  borderRadius: 10,
+  border: "1px solid #cbd5e1",
+  font: "inherit",
+  fontSize: "0.92rem",
+  color: "#0f172a",
+  background: "#fff",
+};
+
+const reportPrimaryStyle = {
+  minHeight: "2.5rem",
+  width: "100%",
+  border: "1px solid #5b21b6",
+  borderRadius: 10,
+  background: "#7c3aed",
+  color: "#fff",
+  fontWeight: 800,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+};
+
+const reportSecondaryStyle = {
+  minHeight: "2.5rem",
+  width: "100%",
+  border: "1px solid #cbd5e1",
+  borderRadius: 10,
+  background: "#fff",
+  color: "#334155",
+  fontWeight: 800,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+};
+
+function ContributionReportForm({ pollId, contributionId = null, terms = null }) {
+  const wordCloud = Array.isArray(terms);
   const [open, setOpen] = useState(false);
+  const [term, setTerm] = useState(wordCloud ? terms[0]?.term || "" : "");
   const [reason, setReason] = useState("");
-  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+
   if (!open) {
     return (
       <button
         type="button"
         onClick={() => setOpen(true)}
         style={{
-          marginLeft: "0.4rem",
+          marginTop: wordCloud ? "0.75rem" : "0.45rem",
+          flex: wordCloud ? "1 0 100%" : undefined,
+          width: wordCloud ? "100%" : undefined,
           border: "1px solid #ddd6fe",
           background: "#faf5ff",
           color: "#5b21b6",
-          borderRadius: 8,
-          padding: "0.15rem 0.45rem",
-          fontSize: "0.75rem",
-          fontWeight: 700,
-          cursor: "pointer",
-        }}
-      >
-        Signaler
-      </button>
-    );
-  }
-  return (
-    <span style={{ display: "inline-flex", gap: "0.3rem", marginLeft: "0.4rem" }}>
-      <input
-        value={reason}
-        onChange={(event) => setReason(event.target.value)}
-        placeholder="Motif"
-        maxLength={500}
-        aria-label="Motif du signalement"
-      />
-      <button
-        type="button"
-        onClick={async () => {
-          const { getOrCreateVoterSessionId } = await import("@/lib/votes/voter-session");
-          const { apiBaseBrowser } = await import("@/lib/config");
-          const res = await fetch(`${apiBaseBrowser()}/polls/${pollId}/contribution-reports`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contributionId,
-              term,
-              reason,
-              voterSessionId: getOrCreateVoterSessionId(),
-            }),
-          });
-          const body = await res.json().catch(() => ({}));
-          setMessage(res.ok ? "Signalement envoyé." : body.error || "Signalement refusé.");
-        }}
-      >
-        Envoyer
-      </button>
-      {message ? <span>{message}</span> : null}
-    </span>
-  );
-}
-
-function WordCloudReportForm({ pollId, terms }) {
-  const [open, setOpen] = useState(false);
-  const [term, setTerm] = useState(terms[0]?.term || "");
-  const [reason, setReason] = useState("");
-  const [message, setMessage] = useState("");
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        style={{
-          marginTop: "0.75rem",
-          border: "1px solid #ddd6fe",
-          background: "#fff",
-          color: "#5b21b6",
-          borderRadius: 8,
-          padding: "0.3rem 0.6rem",
-          fontSize: "0.78rem",
-          fontWeight: 700,
-          cursor: "pointer",
-        }}
-      >
-        Signaler un terme
-      </button>
-    );
-  }
-  return (
-    <div style={{ marginTop: "0.75rem", display: "grid", gap: "0.4rem", width: "100%" }}>
-      <label>
-        Terme
-        <select value={term} onChange={(event) => setTerm(event.target.value)} style={{ display: "block", marginTop: 4 }}>
-          {terms.map((item) => (
-            <option key={item.term} value={item.term}>
-              {item.displayText || item.term}
-            </option>
-          ))}
-        </select>
-      </label>
-      <input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Motif" maxLength={500} />
-      <button
-        type="button"
-        onClick={async () => {
-          const { getOrCreateVoterSessionId } = await import("@/lib/votes/voter-session");
-          const { apiBaseBrowser } = await import("@/lib/config");
-          const res = await fetch(`${apiBaseBrowser()}/polls/${pollId}/contribution-reports`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              term,
-              reason,
-              voterSessionId: getOrCreateVoterSessionId(),
-            }),
-          });
-          const body = await res.json().catch(() => ({}));
-          setMessage(res.ok ? "Signalement envoyé." : body.error || "Signalement refusé.");
-        }}
-        style={{
-          border: 0,
-          background: "#7c3aed",
-          color: "#fff",
-          borderRadius: 8,
+          borderRadius: 10,
           padding: "0.4rem 0.7rem",
+          fontSize: "0.82rem",
           fontWeight: 800,
           cursor: "pointer",
         }}
       >
-        Confirmer le signalement
+        {wordCloud ? "Signaler un terme" : "Signaler"}
       </button>
-      {message ? <p style={{ margin: 0 }}>{message}</p> : null}
-    </div>
+    );
+  }
+
+  async function submit() {
+    const motif = reason.trim();
+    if (wordCloud && !String(term || "").trim()) {
+      setError("Choisissez le terme concerné.");
+      return;
+    }
+    if (motif.length < 3) {
+      setError("Indiquez un motif d’au moins 3 caractères.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const { getOrCreateVoterSessionId } = await import("@/lib/votes/voter-session");
+      const { apiBaseBrowser } = await import("@/lib/config");
+      const res = await fetch(`${apiBaseBrowser()}/polls/${pollId}/contribution-reports`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contributionId,
+          term: wordCloud ? term : null,
+          reason: motif,
+          voterSessionId: getOrCreateVoterSessionId(),
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(body.error || "Signalement refusé.");
+        return;
+      }
+      setDone(true);
+    } catch {
+      setError("Signalement impossible pour le moment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+      style={{
+        display: "grid",
+        gap: "0.55rem",
+        width: "100%",
+        flex: wordCloud ? "1 0 100%" : undefined,
+        marginTop: "0.65rem",
+        padding: "0.8rem",
+        border: "1px solid #e9e0ff",
+        borderRadius: 12,
+        background: "#faf5ff",
+        boxSizing: "border-box",
+      }}
+    >
+      {wordCloud ? (
+        <p style={{ margin: 0, fontWeight: 800, color: "#0f172a" }}>Signaler un terme</p>
+      ) : null}
+      {wordCloud ? (
+        <label style={{ display: "grid", gap: "0.3rem", fontWeight: 700, color: "#334155" }}>
+          Terme concerné
+          <select
+            value={term}
+            onChange={(event) => setTerm(event.target.value)}
+            style={{ ...reportFieldStyle, minHeight: "2.6rem" }}
+          >
+            {terms.map((item) => (
+              <option key={item.term} value={item.term}>
+                {item.displayText || item.term}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <label style={{ display: "grid", gap: "0.3rem", fontWeight: 700, color: "#334155" }}>
+        Motif du signalement
+        <textarea
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          maxLength={500}
+          rows={4}
+          disabled={busy || done}
+          style={{ ...reportFieldStyle, resize: "vertical", minHeight: "6rem", lineHeight: 1.45 }}
+        />
+      </label>
+      {error ? (
+        <p role="alert" style={{ margin: 0, color: "#9f1239", fontWeight: 700 }}>
+          {error}
+        </p>
+      ) : null}
+      {done ? (
+        <p role="status" style={{ margin: 0, color: "#166534", fontWeight: 700 }}>
+          Signalement envoyé.
+        </p>
+      ) : null}
+      <div style={{ display: "grid", gap: "0.45rem" }}>
+        {!done ? (
+          <button type="submit" disabled={busy} style={reportPrimaryStyle}>
+            {busy ? "Envoi…" : "Confirmer le signalement"}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            setReason("");
+            setError("");
+            setDone(false);
+          }}
+          style={reportSecondaryStyle}
+        >
+          {done ? "Fermer" : "Annuler"}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -199,7 +255,7 @@ export function OpenTextResultsBlock({ results, organizer = false, pollId = null
             >
               {item.text}
               {!organizer && pollId && item.id ? (
-                <ContributionReportButton pollId={pollId} contributionId={item.id} />
+                <ContributionReportForm pollId={pollId} contributionId={item.id} />
               ) : null}
             </li>
           ))}
@@ -252,7 +308,7 @@ export function WordCloudResultsBlock({ results, accent = "#7c3aed", pollId = nu
           </span>
         );
       })}
-      {pollId ? <WordCloudReportForm pollId={pollId} terms={terms} /> : null}
+      {pollId ? <ContributionReportForm pollId={pollId} terms={terms} /> : null}
     </div>
   );
 }
@@ -522,6 +578,7 @@ function ContributionReportReview({ reports, apiBase, eventId, onReviewed }) {
             <span> — {report.reason}</span>
             <button
               type="button"
+              style={{ ...filterButton(false), marginLeft: "0.45rem" }}
               onClick={async () => {
                 await fetch(`${apiBase}/events/${eventId}/contribution-reports/${report.id}/review`, {
                   method: "POST",

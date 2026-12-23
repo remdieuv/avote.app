@@ -192,7 +192,7 @@ import {
 import { pollTypeAllowsOptionEdit } from "@/lib/pollOptionsForm";
 import {
   isPollOpenForVotesClient,
-  POLL_DESCRIPTION_VOTES_CONFIRM,
+  pollDescriptionConfirmForType,
 } from "@/lib/pollDescription";
 import {
   assertPollEditOptionsPersisted,
@@ -6160,7 +6160,9 @@ export default function RegieEventPage() {
       return;
     }
     if (built.requiresDescriptionVotesConfirm) {
-      const okConfirm = window.confirm(POLL_DESCRIPTION_VOTES_CONFIRM);
+      const okConfirm = window.confirm(
+        pollDescriptionConfirmForType(editDraftType || editingPoll?.type),
+      );
       if (!okConfirm) return;
     }
     const payload = built.payload;
@@ -8104,6 +8106,7 @@ export default function RegieEventPage() {
         isLocked: eventData?.isLocked,
         isLiveConsumed: eventData?.isLiveConsumed,
         voteCount: editingPoll?.voteCount,
+        pollType: editDraftType || editingPoll?.type,
         leadsCount: editingPoll?.leadsCount ?? editingPoll?.leads?.length,
         quizRevealed: editingPoll?.quizRevealed,
         isQuiz: String(editDraftType || "").toUpperCase() === "QUIZ",
@@ -8129,6 +8132,7 @@ export default function RegieEventPage() {
       eventData?.activePollId,
       eventData?.selfServiceOpen,
       editingPoll?.voteCount,
+      editingPoll?.type,
       editingPoll?.leadsCount,
       editingPoll?.leads,
       editingPoll?.quizRevealed,
