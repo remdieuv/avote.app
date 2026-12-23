@@ -97,12 +97,14 @@ function landingFeedResultPollsWhere(event) {
       eventId,
       status: { in: ["CLOSED", "ACTIVE"] },
       id: { in: selected },
+      advancedQuizQuestion: { is: null },
     };
   }
 
   return {
     eventId: eventId || "__none__",
     status: "CLOSED",
+    advancedQuizQuestion: { is: null },
   };
 }
 
@@ -134,6 +136,12 @@ function isPollPubliclyExposable(input = {}) {
   const pollId =
     typeof poll.id === "string" ? poll.id.trim() : String(poll.id || "").trim();
   if (!pollId) return false;
+  if (
+    poll.isAdvancedQuizMember === true ||
+    (poll.advancedQuizQuestion && typeof poll.advancedQuizQuestion === "object")
+  ) {
+    return false;
+  }
 
   const status = String(poll.status || "").toUpperCase();
   if (!status || status === "DRAFT" || status === "SCHEDULED" || status === "ARCHIVED") {

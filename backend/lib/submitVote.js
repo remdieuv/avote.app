@@ -119,6 +119,18 @@ async function submitVote(prisma, input) {
     if (String(poll?.type || "").toUpperCase() === "RANKING") {
       return { ok: false, message: "Ce sondage attend un classement complet." };
     }
+    if (poll?.id) {
+      const member = await tx.advancedQuizQuestion.findUnique({
+        where: { pollId: poll.id },
+        select: { id: true },
+      });
+      if (member) {
+        return {
+          ok: false,
+          message: "Cette question appartient à un quiz avancé et n’est pas jouable ici.",
+        };
+      }
+    }
 
     const initial = evaluateVoteAcceptance(poll, input.optionIds);
     if (!initial.ok) return initial;

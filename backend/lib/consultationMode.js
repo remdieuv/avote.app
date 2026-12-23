@@ -64,6 +64,14 @@ function assertConsultationModeMutable(input = {}) {
         "Événement verrouillé (terminé) : le mode de consultation ne peut plus être modifié.",
     };
   }
+  if (Boolean(input.advancedQuizRunning)) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        "Un quiz avancé est en cours. Arrêtez-le avant de changer de mode.",
+    };
+  }
   if (String(input.liveState || "").toUpperCase() === "FINISHED") {
     return {
       ok: false,

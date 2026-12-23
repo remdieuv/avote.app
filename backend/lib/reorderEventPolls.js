@@ -74,7 +74,7 @@ async function applyEventPollsReorder(prisma, input) {
     }
 
     const existing = await tx.poll.findMany({
-      where: { eventId },
+      where: { eventId, advancedQuizQuestion: { is: null } },
       orderBy: { order: "asc" },
       select: { id: true, order: true },
     });
@@ -129,7 +129,17 @@ async function applyEventPollsReorder(prisma, input) {
       };
     }
 
-    const updates = buildContiguousOrderUpdates(nextIds);
+    const quizCount = await tx.advancedQuiz.count({ where: { eventId } });
+    const updates =
+      quizCount > 0
+        ? nextIds.map((id, index) => ({
+            id,
+            order: existing
+              .map((poll) => poll.order)
+              .slice()
+              .sort((a, b) => a - b)[index],
+          }))
+        : buildContiguousOrderUpdates(nextIds);
     const unchanged =
       updates.length === existing.length &&
       updates.every(

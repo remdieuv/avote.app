@@ -1,0 +1,354 @@
+/**
+ * V1I.A+B — routes organisateur du Quiz avancé.
+ * Aucune route participant : le jeu public reste fermé.
+ */
+
+const { assertEventOwnedBy } = require("./eventAccess");
+const { PLAY_DISABLED_MESSAGE } = require("./advancedQuizEngine");
+const {
+  listEventQuizzes,
+  loadQuizForOwner,
+  serializeQuiz,
+  createAdvancedQuiz,
+  updateAdvancedQuiz,
+  createMemberQuestion,
+  updateMemberQuestion,
+  deleteMemberQuestion,
+  reorderMemberQuestions,
+  duplicateMemberQuestion,
+  copyIndependentQuizQuestion,
+  transitionAdvancedQuiz,
+  duplicateAdvancedQuiz,
+  deleteAdvancedQuiz,
+  reorderEventPlaylist,
+} = require("./advancedQuizService");
+
+/**
+ * @param {import("express").Express} app
+ * @param {{ prisma: object; requireAuth: Function }} deps
+ */
+function registerAdvancedQuizRoutes(app, deps) {
+  const { prisma, requireAuth } = deps;
+
+  async function owned(req, res) {
+    const eventId = String(req.params.eventId || "").trim();
+    const check = await assertEventOwnedBy(eventId, req.userId);
+    if (!check.ok) {
+      res.status(check.status).json({ error: "Événement introuvable." });
+      return null;
+    }
+    return eventId;
+  }
+
+  function send(res, result) {
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    return res.json(result);
+  }
+
+  app.get("/events/:eventId/advanced-quizzes", requireAuth, async (req, res) => {
+    try {
+      const eventId = await owned(req, res);
+      if (!eventId) return;
+      const quizzes = await listEventQuizzes(prisma, eventId);
+      return res.json({ quizzes, playEnabled: false });
+    } catch (error) {
+      console.error("GET advanced-quizzes", error);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  app.post("/events/:eventId/advanced-quizzes", requireAuth, async (req, res) => {
+    try {
+      const eventId = await owned(req, res);
+      if (!eventId) return;
+      const result = await createAdvancedQuiz(prisma, {
+        eventId,
+        title: req.body?.title,
+        description: req.body?.description,
+      });
+      if (!result.ok) return res.status(result.status).json({ error: result.error });
+      return res.status(201).json(result);
+    } catch (error) {
+      console.error("POST advanced-quizzes", error);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  app.get("/events/:eventId/advanced-quizzes/:quizId", requireAuth, async (req, res) => {
+    try {
+      const eventId = await owned(req, res);
+      if (!eventId) return;
+      const quiz = await loadQuizForOwner(prisma, eventId, req.params.quizId);
+      if (!quiz) return res.status(404).json({ error: "Quiz introuvable." });
+      return res.json({
+        quiz: serializeQuiz(quiz, { includeQuestions: true, revealCorrect: true }),
+        playEnabled: false,
+      });
+    } catch (error) {
+      console.error("GET advanced-quiz", error);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  app.patch("/events/:eventId/advanced-quizzes/:quizId", requireAuth, async (req, res) => {
+    try {
+      const eventId = await owned(req, res);
+      if (!eventId) return;
+      return send(
+        res,
+        await updateAdvancedQuiz(prisma, {
+          eventId,
+          quizId: req.params.quizId,
+          body: req.body || {},
+        }),
+      );
+    } catch (error) {
+      console.error("PATCH advanced-quiz", error);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  app.delete("/events/:eventId/advanced-quizzes/:quizId", requireAuth, async (req, res) => {
+    try {
+      const eventId = await owned(req, res);
+      if (!eventId) return;
+      return send(
+        res,
+        await deleteAdvancedQuiz(prisma, {
+          eventId,
+          quizId: req.params.quizId,
+        }),
+      );
+    } catch (error) {
+      console.error("DELETE advanced-quiz", error);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  app.post(
+    "/events/:eventId/advanced-quizzes/:quizId/questions",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        return send(
+          res,
+          await createMemberQuestion(prisma, {
+            eventId,
+            quizId: req.params.quizId,
+            body: req.body || {},
+          }),
+        );
+      } catch (error) {
+        console.error("POST advanced-quiz question", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.patch(
+    "/events/:eventId/advanced-quizzes/:quizId/questions/:questionId",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        return send(
+          res,
+          await updateMemberQuestion(prisma, {
+            eventId,
+            quizId: req.params.quizId,
+            questionId: req.params.questionId,
+            body: req.body || {},
+          }),
+        );
+      } catch (error) {
+        console.error("PATCH advanced-quiz question", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.delete(
+    "/events/:eventId/advanced-quizzes/:quizId/questions/:questionId",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        return send(
+          res,
+          await deleteMemberQuestion(prisma, {
+            eventId,
+            quizId: req.params.quizId,
+            questionId: req.params.questionId,
+          }),
+        );
+      } catch (error) {
+        console.error("DELETE advanced-quiz question", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/advanced-quizzes/:quizId/questions/reorder",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        return send(
+          res,
+          await reorderMemberQuestions(prisma, {
+            eventId,
+            quizId: req.params.quizId,
+            questionIds: req.body?.questionIds,
+          }),
+        );
+      } catch (error) {
+        console.error("reorder advanced-quiz questions", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/advanced-quizzes/:quizId/questions/:questionId/duplicate",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        return send(
+          res,
+          await duplicateMemberQuestion(prisma, {
+            eventId,
+            quizId: req.params.quizId,
+            questionId: req.params.questionId,
+          }),
+        );
+      } catch (error) {
+        console.error("duplicate advanced-quiz question", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/advanced-quizzes/:quizId/questions/copy-independent",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        return send(
+          res,
+          await copyIndependentQuizQuestion(prisma, {
+            eventId,
+            quizId: req.params.quizId,
+            pollId: req.body?.pollId,
+          }),
+        );
+      } catch (error) {
+        console.error("copy independent quiz", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/advanced-quizzes/:quizId/transition",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        return send(
+          res,
+          await transitionAdvancedQuiz(prisma, {
+            eventId,
+            quizId: req.params.quizId,
+            action: req.body?.action,
+          }),
+        );
+      } catch (error) {
+        console.error("transition advanced-quiz", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/advanced-quizzes/:quizId/duplicate",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        const result = await duplicateAdvancedQuiz(prisma, {
+          eventId,
+          quizId: req.params.quizId,
+        });
+        if (!result.ok) return res.status(result.status).json({ error: result.error });
+        return res.status(201).json(result);
+      } catch (error) {
+        console.error("duplicate advanced-quiz", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.get(
+    "/events/:eventId/advanced-quizzes/:quizId/preview",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        const quiz = await loadQuizForOwner(prisma, eventId, req.params.quizId);
+        if (!quiz) return res.status(404).json({ error: "Quiz introuvable." });
+        return res.json({
+          preview: true,
+          participationCreated: false,
+          capacityConsumed: false,
+          quiz: serializeQuiz(quiz, { includeQuestions: true, revealCorrect: true }),
+        });
+      } catch (error) {
+        console.error("preview advanced-quiz", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.patch("/events/:eventId/questions-playlist/reorder", requireAuth, async (req, res) => {
+    try {
+      const eventId = await owned(req, res);
+      if (!eventId) return;
+      return send(
+        res,
+        await reorderEventPlaylist(prisma, {
+          eventId,
+          items: req.body?.items,
+        }),
+      );
+    } catch (error) {
+      console.error("questions-playlist reorder", error);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  });
+
+  const refusePlay = (_req, res) =>
+    res.status(403).json({
+      error: PLAY_DISABLED_MESSAGE,
+      code: "ADVANCED_QUIZ_PLAY_DISABLED",
+    });
+
+  app.post("/advanced-quizzes/:quizId/attempts", refusePlay);
+  app.post("/advanced-quizzes/:quizId/attempts/:attemptId/answer", refusePlay);
+  app.get("/advanced-quizzes/:quizId/play", refusePlay);
+}
+module.exports = { registerAdvancedQuizRoutes };
