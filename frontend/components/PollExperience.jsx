@@ -232,6 +232,7 @@ function CarteVoteTermineAttenteResultats({
   isDark,
   hasVoted = false,
   awaitingLabel = null,
+  confirmedLabel = LIVE_UX_LABEL_VOTE_CONFIRMED,
   /** Secondes restantes (SoT autoRevealShowResultsAt) — null = attente soft sans décompte. */
   countdownSec = null,
 }) {
@@ -243,9 +244,11 @@ function CarteVoteTermineAttenteResultats({
     ? "VOTE TERMINÉ"
     : isContestAwait
       ? hasVoted
-        ? LIVE_UX_LABEL_VOTE_CONFIRMED
+        ? confirmedLabel
         : awaitingLabel
-      : getClosedParticipantTitle(Boolean(hasVoted));
+      : hasVoted
+        ? confirmedLabel
+        : getClosedParticipantTitle(false);
   const body = hasCountdown
     ? formatAutoRevealCountdownLabel(countdownSec)
     : isContestAwait
@@ -290,7 +293,7 @@ function CarteVoteTermineAttenteResultats({
               color: isDark ? "rgba(187, 247, 208, 0.95)" : "#166534",
             }}
           >
-            {LIVE_UX_LABEL_VOTE_CONFIRMED}
+            {confirmedLabel}
           </p>
         ) : null}
         <h3
@@ -1350,6 +1353,10 @@ export function PollExperience({
 
     function onPollUpdated(data) {
       if (!data?.id) return;
+      const contributionType = String(data.type || "").toUpperCase();
+      if (contributionType === "OPEN_TEXT" || contributionType === "WORD_CLOUD") {
+        void loadPoll({ silent: true });
+      }
       if (
         eid &&
         data.eventId != null &&
@@ -2393,8 +2400,12 @@ export function PollExperience({
     pollUxPres.ux || LIVE_UX_STATE.WAITING,
   ).toLowerCase();
   /** Libellés canoniques resolveLiveUxState — pas getUxState (ignore pollStatus). */
-  const votingLabel = getLiveStateLabel(LIVE_UX_STATE.VOTING);
-  const voteTakenLabel = LIVE_UX_LABEL_VOTE_CONFIRMED;
+  const votingLabel = isContributionPoll
+    ? "Partage ta contribution"
+    : getLiveStateLabel(LIVE_UX_STATE.VOTING);
+  const voteTakenLabel = isContributionPoll
+    ? "Merci ! Ta contribution est prise en compte"
+    : LIVE_UX_LABEL_VOTE_CONFIRMED;
   const hasVotedLocal = Boolean(merciPourVote || aDejaVoteEnStockage);
   const isLeadCrm = isLeadCrmPoll({
     pollType: poll?.type,
@@ -2880,6 +2891,7 @@ export function PollExperience({
                 accent={accent}
                 isDark={isDark}
                 hasVoted={Boolean(merciPourVote || aDejaVoteEnStockage)}
+                confirmedLabel={voteTakenLabel}
                 awaitingLabel={null}
                 countdownSec={
                   pendingAutoRevealCountdown ? autoRevealCountdownSec : null
@@ -3222,6 +3234,7 @@ export function PollExperience({
                   : Boolean(merciPourVote || aDejaVoteEnStockage)
               }
               awaitingLabel={closedAwaitingLabel}
+              confirmedLabel={voteTakenLabel}
               countdownSec={
                 pendingAutoRevealCountdown ? autoRevealCountdownSec : null
               }
@@ -3258,7 +3271,7 @@ export function PollExperience({
                   fontWeight: 600,
                 }}
               >
-                {LIVE_UX_LABEL_VOTE_CONFIRMED}
+                {voteTakenLabel}
               </p>
               ) : null}
               {leadSuccess ? (
@@ -3563,7 +3576,9 @@ export function PollExperience({
                     color: palette.muted,
                   }}
                 >
-                  Ton vote est bien enregistré.
+                  {isContributionPoll
+                    ? "Ta contribution est bien enregistrée."
+                    : "Ton vote est bien enregistré."}
                 </p>
               ) : (
                 <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
@@ -3782,6 +3797,16 @@ export function PollExperience({
                     ? "Les gagnants sont affichés ci-dessous."
                     : "Le tirage est piloté par l’organisateur."}
                 </p>
+              ) : isOpenTextPoll && poll?.openTextPublic !== true ? (
+                <p
+                  style={{
+                    margin: "0 0 1rem 0",
+                    fontSize: "0.82rem",
+                    color: palette.muted,
+                  }}
+                >
+                  Les contributions sont privées. Seuls les organisateurs autorisés peuvent les consulter.
+                </p>
               ) : voteOuvert ? (
                 <p
                   style={{
@@ -3790,7 +3815,9 @@ export function PollExperience({
                     color: palette.muted,
                   }}
                 >
-                  Totaux mis à jour en temps réel pendant le vote.
+                  {isContributionPoll
+                    ? "Les contributions publiées se mettent à jour après modération."
+                    : "Totaux mis à jour en temps réel pendant le vote."}
                 </p>
               ) : (
                 <p
@@ -3905,7 +3932,9 @@ export function PollExperience({
               ) : isRatingPoll ? (
                 <RatingResultsBlock results={poll?.ratingResults} />
               ) : isOpenTextPoll ? (
-                <OpenTextResultsBlock results={poll?.openTextResults} pollId={poll?.id} />
+                poll?.openTextPublic === true ? (
+                  <OpenTextResultsBlock results={poll?.openTextResults} pollId={poll?.id} />
+                ) : null
               ) : isWordCloudPoll ? (
                 <WordCloudResultsBlock results={poll?.wordCloudResults} pollId={poll?.id} />
               ) : pollEstNotation ? (
@@ -4200,7 +4229,13 @@ export function PollExperience({
               ) : isRatingPoll ? (
                 <RatingResultsBlock results={poll?.ratingResults} />
               ) : isOpenTextPoll ? (
-                <OpenTextResultsBlock results={poll?.openTextResults} pollId={poll?.id} />
+                poll?.openTextPublic === true ? (
+                  <OpenTextResultsBlock results={poll?.openTextResults} pollId={poll?.id} />
+                ) : (
+                  <p style={{ margin: 0, color: palette.muted }}>
+                    Les contributions sont privées. Seuls les organisateurs autorisés peuvent les consulter.
+                  </p>
+                )
               ) : isWordCloudPoll ? (
                 <WordCloudResultsBlock results={poll?.wordCloudResults} pollId={poll?.id} />
               ) : (

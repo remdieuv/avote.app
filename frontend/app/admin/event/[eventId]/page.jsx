@@ -796,8 +796,7 @@ function PollCard({
           marginLeft: desktop ? undefined : "auto",
         }}
       >
-        <strong>{poll.voteCount ?? 0}</strong> vote
-        {(poll.voteCount ?? 0) !== 1 ? "s" : ""}
+        <strong>{poll.voteCount ?? 0}</strong> {["OPEN_TEXT","WORD_CLOUD"].includes(String(poll.type || "").toUpperCase()) ? ((poll.voteCount ?? 0) !== 1 ? "contributions" : "contribution") : ((poll.voteCount ?? 0) !== 1 ? "votes" : "vote")}
       </span>
     </div>
   );
@@ -968,8 +967,7 @@ function PollCard({
             {statusLabel}
           </span>
           <span style={{ fontSize: "0.68rem", color: "#6b7280", marginLeft: "auto" }}>
-            <strong style={{ color: "#374151" }}>{poll.voteCount ?? 0}</strong> vote
-            {(poll.voteCount ?? 0) !== 1 ? "s" : ""}
+            <strong style={{ color: "#374151" }}>{poll.voteCount ?? 0}</strong> {["OPEN_TEXT","WORD_CLOUD"].includes(String(poll.type || "").toUpperCase()) ? ((poll.voteCount ?? 0) !== 1 ? "contributions" : "contribution") : ((poll.voteCount ?? 0) !== 1 ? "votes" : "vote")}
           </span>
           <span
             style={{
@@ -1202,8 +1200,7 @@ function PollCard({
               {kind.label}
             </span>
             <span style={{ fontSize: "0.85rem", color: "#4b5563", marginLeft: "auto" }}>
-              <strong>{poll.voteCount ?? 0}</strong> vote
-              {(poll.voteCount ?? 0) !== 1 ? "s" : ""}
+              <strong>{poll.voteCount ?? 0}</strong> {["OPEN_TEXT","WORD_CLOUD"].includes(String(poll.type || "").toUpperCase()) ? ((poll.voteCount ?? 0) !== 1 ? "contributions" : "contribution") : ((poll.voteCount ?? 0) !== 1 ? "votes" : "vote")}
             </span>
           </div>
           {titre}

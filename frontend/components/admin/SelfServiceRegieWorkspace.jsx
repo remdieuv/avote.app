@@ -464,7 +464,14 @@ export function SelfServiceRegieWorkspace({
                       cursor: "pointer",
                     }}
                   >
-                    Résultats ({votes})
+                    Résultats ({votes}{" "}
+                    {["OPEN_TEXT", "WORD_CLOUD"].includes(String(p.type || "").toUpperCase())
+                      ? votes !== 1
+                        ? "contributions"
+                        : "contribution"
+                      : votes !== 1
+                        ? "votes"
+                        : "vote"})
                   </button>
                 </li>
               );

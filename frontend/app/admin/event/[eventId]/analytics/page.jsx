@@ -1313,9 +1313,9 @@ function ResultsTab({ eventId, questions, isMobile }) {
             ) : String(q.type || "").toLowerCase() === "rating" ? (
               <RatingResultsBlock results={q.ratingResults} />
             ) : String(q.type || "").toLowerCase() === "open_text" ? (
-              <OpenTextResultsBlock results={q.openTextResults} organizer />
+              <ContributionAnalyticsSummary question={q} />
             ) : String(q.type || "").toLowerCase() === "word_cloud" ? (
-              <WordCloudResultsBlock results={q.wordCloudResults} />
+              <ContributionAnalyticsSummary question={q} />
             ) : hasOptions ? (
               <ResultBarsChart
                 options={options}
@@ -1455,10 +1455,9 @@ function OrganizerQuestionDetail({
               <RankingResultsBlock results={result?.rankingResults} />
             ) : String(result?.type || "").toUpperCase() === "RATING" ? (
               <RatingResultsBlock results={result?.ratingResults} />
-            ) : String(result?.type || "").toUpperCase() === "OPEN_TEXT" ? (
-              <OpenTextResultsBlock results={result?.openTextResults} organizer />
-            ) : String(result?.type || "").toUpperCase() === "WORD_CLOUD" ? (
-              <WordCloudResultsBlock results={result?.wordCloudResults} />
+            ) : String(result?.type || "").toUpperCase() === "OPEN_TEXT" ||
+              String(result?.type || "").toUpperCase() === "WORD_CLOUD" ? (
+              <ContributionAnalyticsDetail pollId={pollId} type={result?.type} />
             ) : detailOptions.length ? (
               <ResultBarsChart
                 options={detailOptions}
@@ -3195,6 +3194,128 @@ function QuizResultsPanel({ quizResults }) {
         );
       })}
     </div>
+  );
+}
+
+function ContributionAnalyticsSummary({ question }) {
+  const type = String(question?.type || "").toLowerCase();
+  if (type === "open_text") {
+    const results = question?.openTextResults;
+    const total = Number(results?.contributionCount ?? question?.voteCount) || 0;
+    return (
+      <div style={{ marginTop: "0.75rem", display: "grid", gap: "0.35rem" }}>
+        <p style={{ margin: 0 }}>{total} contribution{total > 1 ? "s" : ""}</p>
+        {question?.openTextPublic === false || results?.publicEnabled === false ? (
+          <p style={{ margin: 0 }}>Collecte privée.</p>
+        ) : (
+          <p style={{ margin: 0 }}>
+            En attente {results?.pendingCount || 0} · Approuvées {results?.approvedCount || 0} · Masquées {results?.hiddenCount || 0}
+          </p>
+        )}
+        {total === 0 ? <p style={{ margin: 0 }}>Aucune contribution reçue.</p> : null}
+      </div>
+    );
+  }
+  const results = question?.wordCloudResults;
+  const participants = Number(results?.participantCount ?? question?.voteCount) || 0;
+  return (
+    <div style={{ marginTop: "0.75rem", display: "grid", gap: "0.45rem" }}>
+      <p style={{ margin: 0 }}>
+        {participants} participant{participants > 1 ? "s" : ""} · {results?.distinctCount || 0} terme{(results?.distinctCount || 0) > 1 ? "s" : ""}
+      </p>
+      {results?.terms?.length ? (
+        <WordCloudResultsBlock results={results} />
+      ) : (
+        <p style={{ margin: 0 }}>
+          {participants > 0 ? "Aucun terme approuvé pour le moment." : "Aucune contribution reçue."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ContributionAnalyticsDetail({ pollId, type }) {
+  const [rows, setRows] = useState([]);
+  const [cursor, setCursor] = useState(null);
+  const [termOffset, setTermOffset] = useState(0);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [nextTermOffset, setNextTermOffset] = useState(null);
+  const [approvedOccurrences, setApprovedOccurrences] = useState(0);
+  const wordCloud = String(type || "").toUpperCase() === "WORD_CLOUD";
+
+  async function load(reset) {
+    const query = wordCloud
+      ? `?termOffset=${reset ? 0 : termOffset}&limit=40`
+      : reset || !cursor
+        ? "?limit=40"
+        : `?limit=40&cursor=${encodeURIComponent(cursor)}`;
+    const res = await fetch(`${apiBaseBrowser()}/polls/${encodeURIComponent(pollId)}/contributions${query}`, {
+      credentials: "include",
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const nextRows = wordCloud ? data.terms || [] : data.items || [];
+    setRows((prev) => (reset ? nextRows : [...prev, ...nextRows]));
+    setNextCursor(data.nextCursor || null);
+    setCursor(data.nextCursor || null);
+    setNextTermOffset(data.nextTermOffset ?? null);
+    setTermOffset(data.nextTermOffset ?? 0);
+    setApprovedOccurrences(Number(data.approvedOccurrences) || 0);
+  }
+
+  useEffect(() => {
+    if (!pollId) return undefined;
+    void load(true);
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pollId, type]);
+
+  if (wordCloud) {
+    return (
+      <div style={{ marginTop: "0.75rem", overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.86rem" }}>
+          <thead>
+            <tr>
+              <th align="left">Terme</th>
+              <th align="left">Occurrences</th>
+              <th align="left">Pourcentage</th>
+              <th align="left">État</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.term}>
+                <td>{row.displayText || row.term}</td>
+                <td>{row.count}</td>
+                <td>
+                  {row.status === "APPROVED" && approvedOccurrences > 0
+                    ? `${Math.round((Number(row.count) / approvedOccurrences) * 1000) / 10} %`
+                    : "—"}
+                </td>
+                <td>{row.status === "APPROVED" ? "Approuvé" : row.status === "HIDDEN" ? "Masqué" : "En attente"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {nextTermOffset != null ? (
+          <button type="button" onClick={() => load(false)}>Afficher plus de termes</button>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <ul style={{ marginTop: "0.75rem", paddingLeft: 0, listStyle: "none", display: "grid", gap: "0.45rem" }}>
+      {rows.map((row) => (
+        <li key={row.id} style={{ padding: "0.55rem 0.65rem", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+          <div>{row.text}</div>
+          <div style={{ fontSize: "0.78rem", color: "#64748b" }}>{row.status}</div>
+        </li>
+      ))}
+      {nextCursor ? (
+        <button type="button" onClick={() => load(false)}>Afficher plus de contributions</button>
+      ) : null}
+    </ul>
   );
 }
 

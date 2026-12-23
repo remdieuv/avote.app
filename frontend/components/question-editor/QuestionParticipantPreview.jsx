@@ -5,6 +5,7 @@ import { RatingScaleBallot } from "@/components/participant/RatingScaleBallot";
 import { RankingBallot } from "@/components/participant/RankingBallot";
 import { OpenContributionBallot } from "@/components/participant/OpenContributionBallot";
 import { ratingScaleLabels } from "@/lib/ratingRanking";
+import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 
 /**
  * Aperçu participant strictement local. Rendu démonstratif uniquement.
@@ -26,6 +27,11 @@ export function QuestionParticipantPreview({ question, collapsible = false }) {
           <p className="event-preview-question">
             {String(question?.question || "").trim() || "Votre question apparaîtra ici"}
           </p>
+          <PollQuestionDescription
+            description={question?.description}
+            variant="participant"
+            className="event-preview-description"
+          />
           <OpenContributionBallot type={type} disabled onSubmit={() => {}} />
         </div>
       </article>
@@ -74,6 +80,11 @@ function LotAPreview({ question }) {
         <p className="event-preview-question">
           {String(question?.question || "").trim() || "Votre question apparaîtra ici"}
         </p>
+        <PollQuestionDescription
+          description={question?.description}
+          variant="participant"
+          className="event-preview-description"
+        />
         {type === "RATING" ? (
           <RatingScaleBallot
             options={options}

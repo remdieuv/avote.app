@@ -16720,8 +16720,12 @@ app.get("/polls/:pollId/contributions", requireAuth, async (req, res) => {
       Math.max(1, Number(req.query.limit) || ORGANIZER_PAGE_SIZE),
     );
     const cursor = typeof req.query.cursor === "string" ? req.query.cursor.trim() : "";
+    const statusFilter = normalizeModerationStatus(req.query.status);
     const rows = await prisma.pollContribution.findMany({
-      where: { pollId },
+      where: {
+        pollId,
+        ...(statusFilter && isOpenTextPollType(poll.type) ? { status: statusFilter } : {}),
+      },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: take + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -16770,6 +16774,7 @@ app.get("/polls/:pollId/contributions", requireAuth, async (req, res) => {
         status: term.status,
         count: countByTerm.get(term.normalizedTerm) || 0,
       }))
+      .filter((term) => !statusFilter || term.status === statusFilter)
       .sort((a, b) => b.count - a.count || a.term.localeCompare(b.term, "fr"));
     const termPage = orderedTerms.slice(termOffset, termOffset + take);
     return res.json({
@@ -16865,6 +16870,35 @@ app.post("/polls/:pollId/contributions/:contributionId/feature", requireAuth, as
     return res.json({ ok: true });
   } catch (e) {
     console.error("feature contribution", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/polls/:pollId/contributions/:contributionId/unfeature", requireAuth, async (req, res) => {
+  try {
+    const owned = await assertPollOwnedBy(req.params.pollId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Sondage introuvable." });
+    }
+    const poll = await prisma.poll.findUnique({
+      where: { id: req.params.pollId },
+      select: { id: true, type: true, openTextPublic: true, eventId: true },
+    });
+    if (!poll || !isOpenTextPollType(poll.type) || !poll.openTextPublic) {
+      return res.status(400).json({ error: "La mise en avant concerne un texte libre publiable." });
+    }
+    const updated = await prisma.pollContribution.updateMany({
+      where: { id: req.params.contributionId, pollId: poll.id, featured: true },
+      data: { featured: false },
+    });
+    if (!updated.count) {
+      return res.status(404).json({ error: "Contribution introuvable." });
+    }
+    await emitPollUpdated(io, poll.id);
+    if (poll.eventId) await emitEventLiveUpdated(io, poll.eventId);
+    return res.json({ ok: true });
+  } catch (e) {
+    console.error("unfeature contribution", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
@@ -18416,6 +18450,14 @@ app.get("/events/:eventId/analytics", requireAuth, async (req, res) => {
         options,
       };
     });
+    for (const question of questions) {
+      const poll = event.polls.find((item) => item.id === question.id);
+      if (!poll || !isContributionPollType(poll.type)) continue;
+      const aggregates = await loadContributionAggregates(prisma, poll);
+      question.openTextResults = aggregates.openTextResults;
+      question.wordCloudResults = aggregates.wordCloudResults;
+      question.openTextPublic = Boolean(poll.openTextPublic);
+    }
 
     const totalVotes = questions.reduce((acc, q) => acc + (q.voteCount || 0), 0);
     const avgResponseRatePct =
@@ -18500,6 +18542,7 @@ app.get("/events/:eventId/analytics/v2", requireAuth, async (req, res) => {
             type: true,
             status: true,
             leadEnabled: true,
+            openTextPublic: true,
             _count: { select: { votes: true } },
             options: {
               orderBy: { order: "asc" },
