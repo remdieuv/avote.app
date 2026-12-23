@@ -15,6 +15,20 @@ export const POLL_DESCRIPTION_VOTES_CONFIRM =
 export const DESCRIPTION_OPEN_VOTE_ERROR =
   "La description ne peut pas être modifiée tant que cette question est ouverte aux votes.";
 
+export const POLL_DESCRIPTION_CONTRIBUTIONS_CONFIRM =
+  "Cette question a déjà reçu des contributions. Modifier sa description peut changer le contexte dans lequel les participants ont contribué. Les contributions existantes seront conservées.";
+
+/**
+ * @param {unknown} pollType
+ */
+export function pollDescriptionConfirmForType(pollType) {
+  const type = String(pollType || "").toUpperCase();
+  if (type === "OPEN_TEXT" || type === "WORD_CLOUD") {
+    return POLL_DESCRIPTION_CONTRIBUTIONS_CONFIRM;
+  }
+  return POLL_DESCRIPTION_VOTES_CONFIRM;
+}
+
 /**
  * @param {unknown} raw
  * @returns {string | null}

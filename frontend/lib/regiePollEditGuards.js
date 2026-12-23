@@ -50,6 +50,8 @@ export function getRegiePollEditGuardState(input = {}) {
   const isQuiz = Boolean(input.isQuiz);
   const allowsOptionEdit = input.allowsOptionEdit !== false;
   const pollOpenForVotes = Boolean(input.pollOpenForVotes);
+  const pollType = String(input.pollType || "").toUpperCase();
+  const contributionType = pollType === "OPEN_TEXT" || pollType === "WORD_CLOUD";
 
   const lockedReason = eventLocked
     ? "Événement verrouillé : aucune modification n’est possible."
@@ -61,14 +63,18 @@ export function getRegiePollEditGuardState(input = {}) {
   const descriptionBlockedReason = eventLocked
     ? lockedReason
     : pollOpenForVotes
-      ? "La description ne peut pas être modifiée tant que cette question est ouverte aux votes."
+      ? contributionType
+        ? "La description ne peut pas être modifiée tant que cette question est ouverte aux contributions."
+        : "La description ne peut pas être modifiée tant que cette question est ouverte aux votes."
       : null;
   /** Type modifiable uniquement sans vote et sans contact collecté. */
   const canChangeType = !eventLocked && voteCount === 0 && leadsCount === 0;
   const typeChangeBlockedReason = eventLocked
     ? lockedReason
     : voteCount > 0
-      ? "Le type de question ne peut plus être modifié après le premier vote."
+      ? contributionType
+        ? "Le type de question ne peut plus être modifié après la première contribution."
+        : "Le type de question ne peut plus être modifié après le premier vote."
       : leadsCount > 0
         ? "Le type de question ne peut plus être modifié : des contacts ou inscriptions ont déjà été collectés."
         : null;
@@ -104,7 +110,9 @@ export function getRegiePollEditGuardState(input = {}) {
 
   const softWarning =
     !eventLocked && voteCount > 0
-      ? "Cette question a déjà des votes. Les modifications de texte / lot ne changent pas les résultats enregistrés."
+      ? contributionType
+        ? "Cette question a déjà reçu des contributions."
+        : "Cette question a déjà des votes. Les modifications de texte / lot ne changent pas les résultats enregistrés."
       : null;
 
   const quizHint =

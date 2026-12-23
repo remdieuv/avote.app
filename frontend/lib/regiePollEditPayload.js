@@ -102,6 +102,7 @@ export function buildRegiePollEditPayload(input = {}) {
     isLocked: input.isLocked,
     isLiveConsumed: input.isLiveConsumed,
     voteCount: poll.voteCount,
+    pollType: input.draftType || poll.type,
     leadsCount: poll.leadsCount ?? poll.leads?.length,
     quizRevealed: poll.quizRevealed,
     isQuiz,

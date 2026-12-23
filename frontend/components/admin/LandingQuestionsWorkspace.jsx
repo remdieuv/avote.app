@@ -45,7 +45,7 @@ import {
 } from "@/lib/landingQuestions";
 import {
   isPollOpenForVotesClient,
-  POLL_DESCRIPTION_VOTES_CONFIRM,
+  pollDescriptionConfirmForType,
 } from "@/lib/pollDescription";
 import { pollTypeAllowsOptionEdit } from "@/lib/pollOptionsForm";
 import {
@@ -287,6 +287,7 @@ export function LandingQuestionsWorkspace({
       isLocked: event?.isLocked,
       isLiveConsumed: event?.isLiveConsumed,
       voteCount: editPoll.voteCount,
+      pollType: draftType || editPoll.type,
       leadsCount: editPoll.leadsCount,
       quizRevealed: editPoll.quizRevealed,
       isQuiz: draftType.toUpperCase() === "QUIZ",
@@ -352,7 +353,9 @@ export function LandingQuestionsWorkspace({
       return;
     }
     if (built.requiresDescriptionVotesConfirm) {
-      const okConfirm = window.confirm(POLL_DESCRIPTION_VOTES_CONFIRM);
+      const okConfirm = window.confirm(
+        pollDescriptionConfirmForType(editDraft?.type || editPoll?.type),
+      );
       if (!okConfirm) return;
     }
     busyRef.current = true;

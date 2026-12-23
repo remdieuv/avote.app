@@ -191,7 +191,12 @@ test("trois éditeurs exposent PollDescriptionField", () => {
     "utf8",
   );
   assert.ok(shared.includes("PollDescriptionField"));
-  assert.ok(regie.includes("POLL_DESCRIPTION_VOTES_CONFIRM"));
+  assert.ok(regie.includes("pollDescriptionConfirmForType"));
+  assert.ok(
+    readFileSync(join(here, "../lib/pollDescription.js"), "utf8").includes(
+      "POLL_DESCRIPTION_VOTES_CONFIRM",
+    ),
+  );
 });
 
 test("GQ.1.1 — régie merge description seule + init depuis poll.description", () => {
