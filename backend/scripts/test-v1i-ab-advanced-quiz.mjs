@@ -215,6 +215,7 @@ assert.match(
 );
 assert.match(workspaceSrc, /Créer un quiz/);
 assert.match(workspaceSrc, /Ajouter une question/);
+assert.doesNotMatch(workspaceSrc, /window\.prompt/);
 
 assert.equal(
   excludeAdvancedQuizMemberPolls([
@@ -267,7 +268,23 @@ async function main() {
     title: "Culture",
   });
   assert.equal(created.ok, true);
+  assert.equal(created.quiz.correctionPolicy, "AFTER_EACH_QUESTION");
   const quizId = created.quiz.id;
+
+  const savedPolicy = await updateAdvancedQuiz(prisma, {
+    eventId: event.id,
+    quizId,
+    body: { correctionPolicy: "AFTER_QUIZ" },
+  });
+  assert.equal(savedPolicy.ok, true);
+  assert.equal(savedPolicy.quiz.correctionPolicy, "AFTER_QUIZ");
+  const keptPolicy = await updateAdvancedQuiz(prisma, {
+    eventId: event.id,
+    quizId,
+    body: { title: "Culture" },
+  });
+  assert.equal(keptPolicy.ok, true);
+  assert.equal(keptPolicy.quiz.correctionPolicy, "AFTER_QUIZ");
 
   const q1 = await createMemberQuestion(prisma, {
     eventId: event.id,

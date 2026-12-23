@@ -6,6 +6,7 @@ import {
   LANDING_ADMIN_PURPLE,
   landingAdminCardStyle,
 } from "@/lib/landingAdminTheme";
+import "./landing-questions.css";
 
 /**
  * Bloc quiz dans la liste Gestion des questions.
@@ -53,30 +54,56 @@ export function AdvancedQuizBlock({
           </p>
         </div>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", marginTop: "0.7rem" }}>
-        <button type="button" className="landing-questions-add" disabled={busy} onClick={onOpen}>
+      <div className="landing-question-actions" style={{ flexWrap: "wrap", marginTop: "0.7rem" }}>
+        <button
+          type="button"
+          className="landing-questions-add"
+          disabled={busy}
+          onClick={onOpen}
+        >
           Ouvrir
         </button>
         <button
           type="button"
+          className="landing-question-action"
           disabled={busy}
           onClick={() => setOpen((value) => !value)}
           data-testid="landing-advanced-quiz-toggle"
         >
           {open ? "Masquer les questions" : "Voir les questions"}
         </button>
-        <button type="button" disabled={busy || locked} onClick={onDuplicate}>
+        <button
+          type="button"
+          className="landing-question-action"
+          disabled={busy || locked}
+          onClick={onDuplicate}
+        >
           Dupliquer
         </button>
-        <button type="button" disabled={busy || locked || quiz?.locked} onClick={onDelete}>
+        <button
+          type="button"
+          className="landing-question-action"
+          disabled={busy || locked || quiz?.locked}
+          onClick={onDelete}
+        >
           Supprimer
         </button>
         {canMove ? (
           <>
-            <button type="button" disabled={busy} onClick={onMoveUp}>
+            <button
+              type="button"
+              className="landing-question-action"
+              disabled={busy}
+              onClick={onMoveUp}
+            >
               Monter
             </button>
-            <button type="button" disabled={busy} onClick={onMoveDown}>
+            <button
+              type="button"
+              className="landing-question-action"
+              disabled={busy}
+              onClick={onMoveDown}
+            >
               Descendre
             </button>
           </>

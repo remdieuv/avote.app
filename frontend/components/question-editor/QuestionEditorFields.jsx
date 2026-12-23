@@ -68,6 +68,10 @@ import "./question-editor.css";
  *   usedFieldIds?: Iterable<string> | null;
  *   usedOptionIdsByField?: Record<string, Iterable<string>> | null;
  *   formTestId?: string;
+ *   hideTypeSelector?: boolean;
+ *   quizMultiCorrect?: boolean;
+ *   quizCorrectOrders?: number[] | null;
+ *   onQuizCorrectOrdersChange?: (orders: number[]) => void;
  * }} props
  */
 export function QuestionEditorFields({
@@ -105,6 +109,10 @@ export function QuestionEditorFields({
   usedFieldIds = null,
   usedOptionIdsByField = null,
   formTestId,
+  hideTypeSelector = false,
+  quizMultiCorrect = false,
+  quizCorrectOrders = null,
+  onQuizCorrectOrdersChange,
 }) {
   const contest = isContestEntryQuestion(draft.type);
   const quiz = draft.type === "QUIZ";
@@ -121,6 +129,14 @@ export function QuestionEditorFields({
     options: draft.options,
     leadTriggerOrder: draft.leadTriggerOrder,
     quizCorrectOrder: draft.quizCorrectOrder,
+    ...(quizMultiCorrect
+      ? {
+          quizCorrectOrders: Array.isArray(quizCorrectOrders)
+            ? quizCorrectOrders
+            : [Number(draft.quizCorrectOrder) || 0],
+          quizMultiCorrect: true,
+        }
+      : {}),
     formDefinition: draft.formDefinition,
     formTemplateKey: draft.formTemplateKey,
     ratingScale: draft.ratingScale,
@@ -132,14 +148,16 @@ export function QuestionEditorFields({
 
   return (
     <div className="qe-editor">
-      <QuestionTypeSelector
-        name={typeName}
-        value={draft.type}
-        onChange={onTypeChange}
-        disabled={disabled}
-        locked={typeLocked}
-        lockedReason={typeLockedReason}
-      />
+      {hideTypeSelector ? null : (
+        <QuestionTypeSelector
+          name={typeName}
+          value={draft.type}
+          onChange={onTypeChange}
+          disabled={disabled}
+          locked={typeLocked}
+          lockedReason={typeLockedReason}
+        />
+      )}
       {notices}
       <div className={showPreview ? "qe-editor-split" : undefined}>
         <div className="qe-editor-main">
@@ -180,6 +198,11 @@ export function QuestionEditorFields({
             fixedContest={contest}
             quizCorrect={quiz}
             quizCorrectOrder={draft.quizCorrectOrder}
+            quizMultiCorrect={Boolean(quiz && quizMultiCorrect)}
+            quizCorrectOrders={quizMultiCorrect ? quizCorrectOrders : null}
+            onQuizCorrectOrdersChange={
+              quizMultiCorrect ? onQuizCorrectOrdersChange : undefined
+            }
             quizCorrectDisabled={!canEditQuizCorrect}
             leadTriggerOrder={draft.leadTriggerOrder}
             onQuizCorrectOrderChange={onQuizCorrectOrderChange}

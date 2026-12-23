@@ -20,6 +20,14 @@ export function mapQuestionForLivePreview(q, idx) {
       : [],
     leadTriggerOrder: Number(item.leadTriggerOrder ?? 0) || 0,
     quizCorrectOrder: Number(item.quizCorrectOrder ?? 0) || 0,
+    ...(Array.isArray(item.quizCorrectOrders)
+      ? {
+          quizCorrectOrders: item.quizCorrectOrders
+            .map((order) => Math.floor(Number(order)))
+            .filter((order) => Number.isFinite(order) && order >= 0),
+          quizMultiCorrect: true,
+        }
+      : {}),
     formDefinition: item.formDefinition ?? null,
     formTemplateKey:
       typeof item.formTemplateKey === "string" ? item.formTemplateKey : "",

@@ -145,6 +145,76 @@ export function remapIndexAfterRemove(order, removedIndex, nextLength) {
 }
 
 /**
+ * Recalcule une liste d’index (plusieurs bonnes réponses) après déplacement.
+ * @param {unknown} orders
+ * @param {number} from
+ * @param {number} to
+ * @returns {number[]}
+ */
+export function remapIndexListAfterMove(orders, from, to) {
+  const list = Array.isArray(orders) ? orders : [];
+  return [
+    ...new Set(
+      list
+        .map((order) => remapIndexAfterMove(order, from, to))
+        .filter((order) => Number.isFinite(order) && order >= 0),
+    ),
+  ].sort((a, b) => a - b);
+}
+
+/**
+ * Recalcule une liste d’index après suppression d’une ligne.
+ * La ligne retirée sort de la sélection ; les suivantes reculent d’un cran.
+ * @param {unknown} orders
+ * @param {number} removedIndex
+ * @returns {number[]}
+ */
+export function remapIndexListAfterRemove(orders, removedIndex) {
+  const list = Array.isArray(orders) ? orders : [];
+  return [
+    ...new Set(
+      list
+        .map((order) => Math.floor(Number(order)))
+        .filter((order) => Number.isFinite(order) && order >= 0 && order !== removedIndex)
+        .map((order) => (order > removedIndex ? order - 1 : order)),
+    ),
+  ].sort((a, b) => a - b);
+}
+
+/**
+ * Recalcule une liste d’index après compactage des lignes vides.
+ * @param {unknown} rows
+ * @param {unknown} orders
+ * @returns {number[]}
+ */
+export function remapIndexListAfterCompact(rows, orders) {
+  const list = optionDraftRows(rows);
+  /** @type {number[]} */
+  const map = [];
+  let kept = 0;
+  for (let i = 0; i < list.length; i += 1) {
+    if (!list[i].trim()) {
+      map[i] = -1;
+      continue;
+    }
+    map[i] = kept;
+    kept += 1;
+  }
+  const source = Array.isArray(orders) ? orders : [];
+  return [
+    ...new Set(
+      source
+        .map((order) => {
+          const idx = Math.floor(Number(order));
+          if (!Number.isFinite(idx) || idx < 0 || idx >= map.length) return -1;
+          return map[idx];
+        })
+        .filter((order) => order >= 0),
+    ),
+  ].sort((a, b) => a - b);
+}
+
+/**
  * Retire les lignes vides du brouillon et rattache les index aux réponses restantes.
  * @param {unknown} rows
  * @param {unknown} quizCorrectOrder
