@@ -35,9 +35,13 @@ import {
 } from "@/lib/landingQuestionDraft";
 import {
   countLandingQuestions,
+  countLandingQuestionsByType,
   describeLandingQuestionState,
   filterLandingQuestions,
   getLandingQuestionTypeLabel,
+  LANDING_QUESTION_FILTER_ALL,
+  landingQuestionFiltersAreDefault,
+  landingQuestionsViewIsFiltered,
   orderedLandingQuestions,
   readLandingQuestionOptionCount,
   readLandingQuestionVoteCount,
@@ -76,6 +80,19 @@ const KNOWN_ICON_TYPES = new Set([
 const LOCKED_CREATE_REASON =
   "Cet événement est terminé et ne peut plus être rejoué.";
 
+const filterControlStyle = {
+  width: "100%",
+  boxSizing: "border-box",
+  minHeight: 44,
+  padding: "0.7rem 0.85rem",
+  borderRadius: 10,
+  border: "1px solid #d8d0eb",
+  background: "#fff",
+  fontSize: "0.95rem",
+  fontFamily: "inherit",
+  color: "#0f172a",
+};
+
 /**
  * @param {unknown} body
  * @param {number} status
@@ -113,6 +130,9 @@ export function LandingQuestionsWorkspace({
   syncActive = false,
 }) {
   const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState(LANDING_QUESTION_FILTER_ALL);
+  const [statusFilter, setStatusFilter] = useState(LANDING_QUESTION_FILTER_ALL);
+  const [votesFilter, setVotesFilter] = useState(LANDING_QUESTION_FILTER_ALL);
   const [actionError, setActionError] = useState(/** @type {string | null} */ (null));
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -138,20 +158,38 @@ export function LandingQuestionsWorkspace({
 
   const ordered = useMemo(() => orderedLandingQuestions(polls), [polls]);
   const counters = useMemo(() => countLandingQuestions(ordered), [ordered]);
+  const typeCounts = useMemo(
+    () => countLandingQuestionsByType(ordered),
+    [ordered],
+  );
+  const filters = useMemo(
+    () => ({ type: typeFilter, status: statusFilter, votes: votesFilter }),
+    [typeFilter, statusFilter, votesFilter],
+  );
   const visible = useMemo(
-    () => filterLandingQuestions(ordered, query),
-    [ordered, query],
+    () => filterLandingQuestions(ordered, query, filters, event || {}),
+    [ordered, query, filters, event],
   );
   const eventLocked = Boolean(event?.isLocked);
   const hasQuery = query.trim().length > 0;
+  const filtersDefault = landingQuestionFiltersAreDefault(filters);
+  const viewFiltered = landingQuestionsViewIsFiltered(query, filters);
   const canCreate = Boolean(eventId) && !eventLocked && !busy && !reorderSaving;
   const orderIds = useMemo(() => landingQuestionOrderIds(ordered), [ordered]);
   const reorder = landingQuestionReorderAvailability({
     locked: eventLocked,
     searchActive: hasQuery,
+    filterActive: !filtersDefault,
     count: ordered.length,
     busy: busy || reorderSaving,
   });
+
+  const resetFilters = useCallback(() => {
+    setQuery("");
+    setTypeFilter(LANDING_QUESTION_FILTER_ALL);
+    setStatusFilter(LANDING_QUESTION_FILTER_ALL);
+    setVotesFilter(LANDING_QUESTION_FILTER_ALL);
+  }, []);
   const displayed = useMemo(() => {
     if (!previewIds) return visible;
     const byId = new Map(ordered.map((poll) => [String(poll.id), poll]));
@@ -545,18 +583,22 @@ export function LandingQuestionsWorkspace({
       const created = Array.isArray(nextPolls)
         ? nextPolls.find((poll) => String(poll?.id || "") === String(pollId || ""))
         : null;
-      const hidden = isQuestionHiddenBySearch(
+      const hiddenBySearch = isQuestionHiddenBySearch(
         query,
         created,
         filterLandingQuestions,
       );
+      const hiddenByFilters =
+        Boolean(created) &&
+        !filtersDefault &&
+        filterLandingQuestions([created], "", filters, event || {}).length === 0;
       notify(
-        hidden
-          ? `${successLabel} Elle est masquée par la recherche en cours.`
+        hiddenBySearch || hiddenByFilters
+          ? `${successLabel} Elle est masquée par la recherche ou les filtres en cours.`
           : successLabel,
       );
     },
-    [refreshOrWarn, query, notify],
+    [refreshOrWarn, query, notify, filters, filtersDefault, event],
   );
 
   if (loadError) {
@@ -653,13 +695,39 @@ export function LandingQuestionsWorkspace({
         data-testid="landing-questions-counters"
       >
         {[
-          { id: "total", label: "Questions", value: counters.total },
-          { id: "without-votes", label: "Sans vote", value: counters.withoutVotes },
-          { id: "with-votes", label: "Avec votes", value: counters.withVotes },
+          {
+            id: "total",
+            label: "Questions",
+            value: counters.total,
+            selected: !viewFiltered,
+            onClick: resetFilters,
+          },
+          {
+            id: "without-votes",
+            label: "Sans vote",
+            value: counters.withoutVotes,
+            selected: votesFilter === "WITHOUT",
+            onClick: () => setVotesFilter("WITHOUT"),
+          },
+          {
+            id: "with-votes",
+            label: "Avec votes",
+            value: counters.withVotes,
+            selected: votesFilter === "WITH",
+            onClick: () => setVotesFilter("WITH"),
+          },
         ].map((counter) => (
-          <div
+          <button
             key={counter.id}
+            type="button"
+            className={
+              counter.selected
+                ? "landing-questions-counter is-selected"
+                : "landing-questions-counter"
+            }
             data-testid={`landing-questions-counter-${counter.id}`}
+            aria-pressed={counter.selected}
+            onClick={counter.onClick}
             style={{
               ...landingAdminCardStyle,
               padding: "0.75rem 0.7rem",
@@ -673,7 +741,7 @@ export function LandingQuestionsWorkspace({
                 fontWeight: 800,
                 letterSpacing: "0.04em",
                 textTransform: "uppercase",
-                color: "#64748b",
+                color: counter.selected ? LANDING_ADMIN_PURPLE : "#64748b",
               }}
             >
               {counter.label}
@@ -683,13 +751,50 @@ export function LandingQuestionsWorkspace({
                 margin: "0.25rem 0 0",
                 fontSize: "1.35rem",
                 fontWeight: 800,
-                color: "#0f172a",
+                color: counter.selected ? LANDING_ADMIN_PURPLE : "#0f172a",
               }}
             >
               {counter.value}
             </p>
-          </div>
+          </button>
         ))}
+      </div>
+
+      <div
+        className="landing-questions-types"
+        data-testid="landing-questions-type-distribution"
+      >
+        <p className="landing-questions-types-title">Répartition par type</p>
+        <div className="landing-questions-types-list">
+          {typeCounts.map((row) => {
+            const selected = typeFilter === row.type;
+            const empty = row.count === 0;
+            return (
+              <button
+                key={row.type}
+                type="button"
+                className={[
+                  "landing-questions-type",
+                  selected ? "is-selected" : "",
+                  empty ? "is-empty" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                data-testid={`landing-questions-type-${row.type}`}
+                aria-pressed={selected}
+                onClick={() =>
+                  setTypeFilter(selected ? LANDING_QUESTION_FILTER_ALL : row.type)
+                }
+              >
+                <span aria-hidden className="landing-questions-type-icon">
+                  <QuestionTypeIcon type={row.type} />
+                </span>
+                <span className="landing-questions-type-label">{row.label}</span>
+                <span className="landing-questions-type-count">{row.count}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div
@@ -710,18 +815,7 @@ export function LandingQuestionsWorkspace({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Rechercher une question…"
             data-testid="landing-questions-search"
-            style={{
-              width: "100%",
-              boxSizing: "border-box",
-              minHeight: 44,
-              padding: "0.7rem 0.85rem",
-              borderRadius: 10,
-              border: "1px solid #d8d0eb",
-              background: "#fff",
-              fontSize: "0.95rem",
-              fontFamily: "inherit",
-              color: "#0f172a",
-            }}
+            style={filterControlStyle}
           />
         </label>
         <button
@@ -739,6 +833,74 @@ export function LandingQuestionsWorkspace({
           + Ajouter une question
         </button>
       </div>
+
+      <div
+        className="landing-questions-filters"
+        data-testid="landing-questions-filters"
+      >
+        <label className="landing-questions-filter">
+          <span>Type de question</span>
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            data-testid="landing-questions-filter-type"
+            style={filterControlStyle}
+          >
+            <option value={LANDING_QUESTION_FILTER_ALL}>Tous les types</option>
+            {typeCounts.map((row) => (
+              <option key={row.type} value={row.type}>
+                {row.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="landing-questions-filter">
+          <span>Statut</span>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            data-testid="landing-questions-filter-status"
+            style={filterControlStyle}
+          >
+            <option value={LANDING_QUESTION_FILTER_ALL}>Tous les statuts</option>
+            <option value="OPEN">Ouverte au vote</option>
+            <option value="CLOSED">Non ouverte au vote</option>
+          </select>
+        </label>
+        <label className="landing-questions-filter">
+          <span>Votes</span>
+          <select
+            value={votesFilter}
+            onChange={(e) => setVotesFilter(e.target.value)}
+            data-testid="landing-questions-filter-votes"
+            style={filterControlStyle}
+          >
+            <option value={LANDING_QUESTION_FILTER_ALL}>Tous</option>
+            <option value="WITH">Avec votes</option>
+            <option value="WITHOUT">Sans vote</option>
+          </select>
+        </label>
+      </div>
+
+      {ordered.length > 0 ? (
+        <div className="landing-questions-filter-summary">
+          <p data-testid="landing-questions-filtered-count">
+            {viewFiltered
+              ? `${visible.length} question${visible.length > 1 ? "s" : ""} sur ${ordered.length}`
+              : `${ordered.length} question${ordered.length > 1 ? "s" : ""}`}
+          </p>
+          {viewFiltered ? (
+            <button
+              type="button"
+              className="landing-questions-reset"
+              data-testid="landing-questions-reset-filters"
+              onClick={resetFilters}
+            >
+              Réinitialiser les filtres
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {eventLocked ? (
         <p
           data-testid="landing-questions-add-blocked"
@@ -757,13 +919,13 @@ export function LandingQuestionsWorkspace({
             Les questions ajoutées apparaîtront ici, dans l’ordre de la file.
           </p>
         </div>
-      ) : visible.length === 0 && hasQuery ? (
+      ) : visible.length === 0 && viewFiltered ? (
         <div
           data-testid="landing-questions-search-empty"
           style={landingAdminCardStyle}
         >
           <p style={{ margin: 0, fontWeight: 750, color: "#0f172a" }}>
-            Aucune question ne correspond à cette recherche.
+            Aucune question ne correspond aux critères.
           </p>
         </div>
       ) : (

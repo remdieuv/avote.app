@@ -8,6 +8,9 @@ import { orderedLandingQuestions } from "./landingQuestions.js";
 export const LANDING_QUESTIONS_SEARCH_REORDER_HINT =
   "Effacez la recherche pour réorganiser les questions.";
 
+export const LANDING_QUESTIONS_FILTER_REORDER_HINT =
+  "Réinitialisez la recherche et les filtres pour réorganiser les questions.";
+
 export const LANDING_QUESTIONS_LOCKED_REORDER_HINT =
   "Cet événement est terminé et ne peut plus être modifié.";
 
@@ -54,6 +57,7 @@ export function moveLandingQuestionIds(ids, fromIndex, toIndex) {
  * @param {{
  *   locked?: unknown;
  *   searchActive?: unknown;
+ *   filterActive?: unknown;
  *   count?: unknown;
  *   busy?: unknown;
  * }} [input]
@@ -65,6 +69,13 @@ export function landingQuestionReorderAvailability(input = {}) {
       enabled: false,
       canMove: false,
       reason: LANDING_QUESTIONS_LOCKED_REORDER_HINT,
+    };
+  }
+  if (Boolean(input.filterActive)) {
+    return {
+      enabled: false,
+      canMove: false,
+      reason: LANDING_QUESTIONS_FILTER_REORDER_HINT,
     };
   }
   if (Boolean(input.searchActive)) {
