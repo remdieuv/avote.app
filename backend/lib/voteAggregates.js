@@ -22,6 +22,11 @@ async function countDistinctParticipantsForEvent(db, eventId) {
       FROM "PollRanking" r
       INNER JOIN "Poll" p ON p."id" = r."pollId"
       WHERE p."eventId" = ${id}
+      UNION
+      SELECT c."voterSessionId" AS "sid"
+      FROM "PollContribution" c
+      INNER JOIN "Poll" p ON p."id" = c."pollId"
+      WHERE p."eventId" = ${id}
     ) participants
   `;
   const n = Array.isArray(rows) ? Number(rows[0]?.count) : 0;
@@ -160,6 +165,12 @@ async function fetchAnalyticsParticipantsByPoll(db, pollIds, range = {}) {
         WHERE r."pollId" IN (${Prisma.join(ids)})
           AND (${from}::timestamptz IS NULL OR r."createdAt" >= ${from})
           AND (${to}::timestamptz IS NULL OR r."createdAt" <= ${to})
+        UNION
+        SELECT c."voterSessionId" AS "sid"
+        FROM "PollContribution" c
+        WHERE c."pollId" IN (${Prisma.join(ids)})
+          AND (${from}::timestamptz IS NULL OR c."createdAt" >= ${from})
+          AND (${to}::timestamptz IS NULL OR c."createdAt" <= ${to})
       ) x
     `,
   ]);
@@ -185,6 +196,23 @@ async function fetchAnalyticsParticipantsByPoll(db, pollIds, range = {}) {
   `;
   if (Array.isArray(rankingRows)) {
     for (const row of rankingRows) {
+      const pid = row?.pollId != null ? String(row.pollId) : "";
+      if (!pid || !byPoll.has(pid)) continue;
+      const participants = Number(row.participants) || 0;
+      byPoll.set(pid, { participants, voteCount: participants });
+    }
+  }
+  const contributionRows = await db.$queryRaw`
+    SELECT c."pollId" AS "pollId",
+           COUNT(*)::int AS "participants"
+    FROM "PollContribution" c
+    WHERE c."pollId" IN (${Prisma.join(ids)})
+      AND (${from}::timestamptz IS NULL OR c."createdAt" >= ${from})
+      AND (${to}::timestamptz IS NULL OR c."createdAt" <= ${to})
+    GROUP BY c."pollId"
+  `;
+  if (Array.isArray(contributionRows)) {
+    for (const row of contributionRows) {
       const pid = row?.pollId != null ? String(row.pollId) : "";
       if (!pid || !byPoll.has(pid)) continue;
       const participants = Number(row.participants) || 0;
@@ -249,6 +277,24 @@ async function fetchAnalyticsVoteTimelineMinutes(db, pollIds, range = {}) {
   /** @type {Map<number, { bucketStart: Date; voteCount: number }>} */
   const merged = new Map();
   for (const row of [...(Array.isArray(rows) ? rows : []), ...(Array.isArray(rankingRows) ? rankingRows : [])]) {
+    const bucketStart = row?.bucketStart ? new Date(row.bucketStart) : null;
+    if (!(bucketStart instanceof Date) || Number.isNaN(bucketStart.getTime())) continue;
+    const key = bucketStart.getTime();
+    const current = merged.get(key) || { bucketStart, voteCount: 0 };
+    current.voteCount += Number(row?.voteCount) || 0;
+    merged.set(key, current);
+  }
+  const contributionTimeline = await db.$queryRaw`
+    SELECT date_trunc('minute', c."createdAt") AS "bucketStart",
+           COUNT(*)::int AS "voteCount"
+    FROM "PollContribution" c
+    WHERE c."pollId" IN (${Prisma.join(ids)})
+      AND (${from}::timestamptz IS NULL OR c."createdAt" >= ${from})
+      AND (${to}::timestamptz IS NULL OR c."createdAt" <= ${to})
+    GROUP BY 1
+    ORDER BY 1 ASC
+  `;
+  for (const row of Array.isArray(contributionTimeline) ? contributionTimeline : []) {
     const bucketStart = row?.bucketStart ? new Date(row.bucketStart) : null;
     if (!(bucketStart instanceof Date) || Number.isNaN(bucketStart.getTime())) continue;
     const key = bucketStart.getTime();
@@ -325,6 +371,25 @@ async function fetchEventVoteParticipantCounts(db, eventIds) {
       });
     }
   }
+  const contributionEventRows = await db.$queryRaw`
+    SELECT p."eventId" AS "eventId",
+           COUNT(*)::int AS "voteCount"
+    FROM "PollContribution" c
+    INNER JOIN "Poll" p ON p."id" = c."pollId"
+    WHERE p."eventId" IN (${Prisma.join(ids)})
+    GROUP BY p."eventId"
+  `;
+  if (Array.isArray(contributionEventRows)) {
+    for (const row of contributionEventRows) {
+      const eid = row?.eventId != null ? String(row.eventId) : "";
+      if (!eid || !out.has(eid)) continue;
+      const current = out.get(eid) || { voteCount: 0, participantCount: 0 };
+      out.set(eid, {
+        voteCount: current.voteCount + (Number(row.voteCount) || 0),
+        participantCount: current.participantCount,
+      });
+    }
+  }
   const participantRows = await db.$queryRaw`
     SELECT x."eventId" AS "eventId",
            COUNT(DISTINCT x."sid")::int AS "participantCount"
@@ -337,6 +402,11 @@ async function fetchEventVoteParticipantCounts(db, eventIds) {
       SELECT p."eventId" AS "eventId", r."voterSessionId" AS "sid"
       FROM "PollRanking" r
       INNER JOIN "Poll" p ON p."id" = r."pollId"
+      WHERE p."eventId" IN (${Prisma.join(ids)})
+      UNION
+      SELECT p."eventId" AS "eventId", c."voterSessionId" AS "sid"
+      FROM "PollContribution" c
+      INNER JOIN "Poll" p ON p."id" = c."pollId"
       WHERE p."eventId" IN (${Prisma.join(ids)})
     ) x
     GROUP BY x."eventId"

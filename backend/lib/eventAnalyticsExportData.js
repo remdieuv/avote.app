@@ -7,6 +7,7 @@ const {
   fetchAnalyticsParticipantsByPoll,
   fetchAnalyticsVoteTimelineMinutes,
 } = require("./voteAggregates");
+const { loadContributionExportRows } = require("./openContribution");
 const {
   fetchAnsweredQuestionsHistogram,
   fetchOptionVoteCountsByPoll,
@@ -29,6 +30,8 @@ function normalizeQuestionType(poll) {
   if (t === "MULTIPLE_CHOICE") return "multiple";
   if (t === "RATING") return "rating";
   if (t === "RANKING") return "ranking";
+  if (t === "OPEN_TEXT") return "open_text";
+  if (t === "WORD_CLOUD") return "word_cloud";
   return "single";
 }
 
@@ -178,6 +181,7 @@ async function loadEventAnalyticsExportDataset(prisma, eventId, query = {}, opts
     insights: { underperforming: [], topEngagement: [] },
     lot2a: buildLot2aAnalyticsPayload({ emptySelection: true }),
     questionsDetailed: [],
+    contributionExports: [],
     participantsUnique: 0,
     ...extra,
   });
@@ -422,6 +426,7 @@ async function loadEventAnalyticsExportDataset(prisma, eventId, query = {}, opts
     insights: { underperforming, topEngagement },
     lot2a,
     questionsDetailed: questionRows,
+    contributionExports: await loadContributionExportRows(prisma, filteredPolls),
     participantsUnique,
     emptySelection: false,
   };

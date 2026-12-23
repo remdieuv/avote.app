@@ -132,6 +132,29 @@ function buildResultsCsv(dataset) {
     }
   }
 
+  for (const row of Array.isArray(dataset?.contributionExports) ? dataset.contributionExports : []) {
+    lines.push(
+      joinCsvRow([
+        eventTitle,
+        scope,
+        filtersSummary,
+        row.question,
+        row.kind === "word_cloud" ? "Nuage de mots" : "Texte libre",
+        "",
+        row.kind === "word_cloud" ? row.text : "",
+        row.kind === "word_cloud" ? String(row.count || 0) : "",
+        "",
+        row.kind === "word_cloud" ? String(row.percent === "" ? "" : row.percent) : "",
+        "",
+        "",
+        "",
+        row.kind === "open_text"
+          ? `${row.text || ""} | ${row.status || ""} | ${row.createdAt || ""}`
+          : row.status || "",
+      ]),
+    );
+  }
+
   return {
     body: `\ufeff${lines.join("\n")}`,
     filename: buildExportFilename({
@@ -343,6 +366,21 @@ function buildAnalysisCsv(dataset) {
         );
       }
     }
+  }
+
+  for (const row of Array.isArray(dataset?.contributionExports) ? dataset.contributionExports : []) {
+    push(
+      row.kind === "word_cloud" ? "nuage" : "texte_libre",
+      "",
+      row.question,
+      row.kind,
+      row.status || "",
+      row.kind === "word_cloud" ? "occurrences" : "contribution",
+      row.kind === "word_cloud" ? String(row.count || 0) : row.text || "",
+      row.kind === "word_cloud"
+        ? `terme=${row.text || ""};pourcentage=${row.percent === "" ? "" : row.percent}`
+        : `date=${row.createdAt || ""}`,
+    );
   }
 
   return {

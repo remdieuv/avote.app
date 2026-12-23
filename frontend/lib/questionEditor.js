@@ -189,6 +189,15 @@ export function validatePreparedOptions(rows, opts = {}) {
  */
 export function prepareQuestionOptions(input = {}) {
   const type = String(input.type || "").toUpperCase();
+  if (type === "OPEN_TEXT" || type === "WORD_CLOUD") {
+    return {
+      ok: true,
+      error: null,
+      labels: [],
+      quizCorrectOrder: null,
+      leadTriggerOrder: 0,
+    };
+  }
   const prepared = validatePreparedOptions(input.options, {
     maxOptions: input.maxOptions,
   });
@@ -354,6 +363,7 @@ export function buildQuestionWritePayload(draft = {}) {
     ratingMinLabel: type === "RATING" ? draft.ratingMinLabel || "" : undefined,
     ratingMaxLabel: type === "RATING" ? draft.ratingMaxLabel || "" : undefined,
     rankingShuffle: type === "RANKING" ? draft.rankingShuffle !== false : undefined,
+    openTextPublic: type === "OPEN_TEXT" ? draft.openTextPublic === true : undefined,
   };
   if (type === "CONTEST_ENTRY") {
     const prize = validateContestPrize(draft.contestPrize, { required: true });

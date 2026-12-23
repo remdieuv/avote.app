@@ -5,6 +5,10 @@ import {
   RankingResultsBlock,
   RatingResultsBlock,
 } from "@/components/results/LotAResults";
+import {
+  OpenTextResultsBlock,
+  WordCloudResultsBlock,
+} from "@/components/results/LotBResults";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import {
   formatFrenchDisplayText,
@@ -232,6 +236,14 @@ export function ArticleResultBlock({
       ) : String(result?.type || "").toUpperCase() === "RATING" ? (
         <div style={{ marginTop: "0.75rem" }}>
           <RatingResultsBlock results={result?.ratingResults} />
+        </div>
+      ) : String(result?.type || "").toUpperCase() === "OPEN_TEXT" ? (
+        <div style={{ marginTop: "0.75rem" }}>
+          <OpenTextResultsBlock results={result?.openTextResults} pollId={result?.pollId} />
+        </div>
+      ) : String(result?.type || "").toUpperCase() === "WORD_CLOUD" ? (
+        <div style={{ marginTop: "0.75rem" }}>
+          <WordCloudResultsBlock results={result?.wordCloudResults} pollId={result?.pollId} />
         </div>
       ) : options.length > 0 ? (
         <div style={{ marginTop: "0.75rem" }}>

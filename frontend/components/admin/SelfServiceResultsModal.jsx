@@ -12,6 +12,8 @@ import {
   RatingResultsBlock,
 } from "@/components/results/LotAResults";
 import { resolveRegiePollType } from "@/lib/regieDesktopLayout";
+import { OpenContributionRegiePanel } from "@/components/results/LotBResults";
+import { apiBaseBrowser } from "@/lib/config";
 
 /**
  * Popup résultats Libre-service (régie) — lecture seule, live via props parent.
@@ -142,7 +144,7 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
               variant="compact"
               style={{ marginTop: "0.3rem" }}
             />
-            {pollType === "RANKING" || pollType === "RATING" ? null : (
+            {pollType === "RANKING" || pollType === "RATING" || pollType === "OPEN_TEXT" || pollType === "WORD_CLOUD" ? null : (
             <p
               style={{
                 margin: "0.4rem 0 0",
@@ -182,6 +184,8 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
           <RankingResultsBlock results={poll?.rankingResults} />
         ) : pollType === "RATING" ? (
           <RatingResultsBlock results={poll?.ratingResults} />
+        ) : pollType === "OPEN_TEXT" || pollType === "WORD_CLOUD" ? (
+          <OpenContributionRegiePanel poll={poll} apiBase={apiBaseBrowser()} />
         ) : options.rows.length === 0 ? (
           <p style={{ margin: 0, color: "#64748b", fontSize: "0.9rem" }}>
             Aucune option pour cette question.

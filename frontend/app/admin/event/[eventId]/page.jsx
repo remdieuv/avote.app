@@ -22,6 +22,7 @@ import {
   RankingResultsBlock,
   RatingResultsBlock,
 } from "@/components/results/LotAResults";
+import { OpenContributionRegiePanel } from "@/components/results/LotBResults";
 import {
   draftOptionsForTypeChange,
   lotATypeChangeWarning,
@@ -4875,6 +4876,7 @@ export default function RegieEventPage() {
   const [editRatingMinLabel, setEditRatingMinLabel] = useState("");
   const [editRatingMaxLabel, setEditRatingMaxLabel] = useState("");
   const [editRankingShuffle, setEditRankingShuffle] = useState(true);
+  const [editOpenTextPublic, setEditOpenTextPublic] = useState(false);
   const [editPropositionStash, setEditPropositionStash] = useState(null);
   const [editQuestionText, setEditQuestionText] = useState("");
   const [editDescriptionText, setEditDescriptionText] = useState("");
@@ -5879,6 +5881,7 @@ export default function RegieEventPage() {
       setEditRatingMinLabel(src?.ratingMinLabel || "");
       setEditRatingMaxLabel(src?.ratingMaxLabel || "");
       setEditRankingShuffle(src?.rankingShuffle !== false);
+      setEditOpenTextPublic(src?.openTextPublic === true);
       setEditPropositionStash(null);
       setEditUsedFieldIds([]);
       setEditUsedOptionIdsByField({});
@@ -6146,6 +6149,7 @@ export default function RegieEventPage() {
       ratingMinLabel: editRatingMinLabel,
       ratingMaxLabel: editRatingMaxLabel,
       rankingShuffle: editRankingShuffle,
+      openTextPublic: editOpenTextPublic,
       consultationMode: eventData?.consultationMode,
       voteState: eventData?.voteState,
       activePollId: eventData?.activePollId,
@@ -8418,6 +8422,7 @@ export default function RegieEventPage() {
             ratingMinLabel: editRatingMinLabel,
             ratingMaxLabel: editRatingMaxLabel,
             rankingShuffle: editRankingShuffle,
+            openTextPublic: editOpenTextPublic,
           }}
           guard={pollEditGuard}
           error={editModalError}
@@ -8447,6 +8452,9 @@ export default function RegieEventPage() {
             }
             if (Object.prototype.hasOwnProperty.call(patch, "ratingMaxLabel")) {
               setEditRatingMaxLabel(patch.ratingMaxLabel);
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, "openTextPublic")) {
+              setEditOpenTextPublic(patch.openTextPublic === true);
             }
             if (Object.prototype.hasOwnProperty.call(patch, "rankingShuffle")) {
               setEditRankingShuffle(patch.rankingShuffle);
@@ -10275,6 +10283,14 @@ export default function RegieEventPage() {
                         <RankingResultsBlock results={selectedPoll?.rankingResults} />
                       ) : resolveRegiePollType(selectedPoll || {}) === "RATING" ? (
                         <RatingResultsBlock results={selectedPoll?.ratingResults} />
+                      ) : ["OPEN_TEXT", "WORD_CLOUD"].includes(resolveRegiePollType(selectedPoll || {})) ? (
+                        <OpenContributionRegiePanel
+                          poll={selectedPoll}
+                          apiBase={apiBaseBrowser()}
+                          onChanged={() => {
+                            void fetchEvent({ silent: true });
+                          }}
+                        />
                       ) : selectedConsultOptions.length > 0 ? (
                         <RegieOptionStatsList
                           options={selectedConsultOptions}
@@ -10370,6 +10386,14 @@ export default function RegieEventPage() {
                         <RankingResultsBlock results={activePoll?.rankingResults} />
                       ) : resolveRegiePollType(activePoll || {}) === "RATING" ? (
                         <RatingResultsBlock results={activePoll?.ratingResults} />
+                      ) : ["OPEN_TEXT", "WORD_CLOUD"].includes(resolveRegiePollType(activePoll || {})) ? (
+                        <OpenContributionRegiePanel
+                          poll={activePoll}
+                          apiBase={apiBaseBrowser()}
+                          onChanged={() => {
+                            void fetchEvent({ silent: true });
+                          }}
+                        />
                       ) : activePilotageStatsOptions.length > 0 ? (
                         <RegieOptionStatsList
                           options={activePilotageStatsOptions}
@@ -10899,6 +10923,14 @@ export default function RegieEventPage() {
                     <RankingResultsBlock results={activePoll?.rankingResults} />
                   ) : resolveRegiePollType(activePoll || {}) === "RATING" ? (
                     <RatingResultsBlock results={activePoll?.ratingResults} />
+                  ) : ["OPEN_TEXT", "WORD_CLOUD"].includes(resolveRegiePollType(activePoll || {})) ? (
+                    <OpenContributionRegiePanel
+                      poll={activePoll}
+                      apiBase={apiBaseBrowser()}
+                      onChanged={() => {
+                        void fetchEvent({ silent: true });
+                      }}
+                    />
                   ) : liveResponsesOptions.length === 0 ? (
                     <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
                       Aucune réponse à afficher pour le moment.
@@ -11073,6 +11105,14 @@ export default function RegieEventPage() {
                     <RankingResultsBlock results={activePoll?.rankingResults} />
                   ) : resolveRegiePollType(activePoll || {}) === "RATING" ? (
                     <RatingResultsBlock results={activePoll?.ratingResults} />
+                  ) : ["OPEN_TEXT", "WORD_CLOUD"].includes(resolveRegiePollType(activePoll || {})) ? (
+                    <OpenContributionRegiePanel
+                      poll={activePoll}
+                      apiBase={apiBaseBrowser()}
+                      onChanged={() => {
+                        void fetchEvent({ silent: true });
+                      }}
+                    />
                   ) : liveResponsesOptions.length === 0 ? (
                     <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
                       Aucune réponse à afficher pour le moment.

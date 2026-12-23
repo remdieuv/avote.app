@@ -80,6 +80,13 @@ async function submitRanking(prisma, input) {
           poll: { eventId },
         },
         select: { id: true },
+      })) ||
+      (await tx.pollContribution.findFirst({
+        where: {
+          voterSessionId: input.voterSessionId,
+          poll: { eventId },
+        },
+        select: { id: true },
       }));
 
     let claimedSlot = false;

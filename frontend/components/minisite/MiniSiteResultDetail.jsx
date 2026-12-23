@@ -12,6 +12,10 @@ import {
   RankingResultsBlock,
   RatingResultsBlock,
 } from "@/components/results/LotAResults";
+import {
+  OpenTextResultsBlock,
+  WordCloudResultsBlock,
+} from "@/components/results/LotBResults";
 import { historyGranularityLabelFr } from "@/lib/miniSiteHistoryGranularity";
 import { marketingContentMaxWidth } from "@/lib/marketingLayout";
 import { MiniSiteShare } from "@/components/minisite/MiniSiteShare";
@@ -187,6 +191,10 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
               <RankingResultsBlock results={result.rankingResults} />
             ) : String(result.type || "").toUpperCase() === "RATING" ? (
               <RatingResultsBlock results={result.ratingResults} />
+            ) : String(result.type || "").toUpperCase() === "OPEN_TEXT" ? (
+              <OpenTextResultsBlock results={result.openTextResults} pollId={result.pollId} />
+            ) : String(result.type || "").toUpperCase() === "WORD_CLOUD" ? (
+              <WordCloudResultsBlock results={result.wordCloudResults} pollId={result.pollId} />
             ) : (
             <ResultBarsChart
               options={result.options || []}
@@ -198,8 +206,9 @@ export function MiniSiteResultDetail({ slug, pollId, landingPayload }) {
             )}
           </section>
 
-          {String(result.type || "").toUpperCase() === "RANKING" ||
-          String(result.type || "").toUpperCase() === "RATING" ? null : (
+          {["RANKING", "RATING", "OPEN_TEXT", "WORD_CLOUD"].includes(
+            String(result.type || "").toUpperCase(),
+          ) ? null : (
           <section className="ms-rd-card ms-rd-section">
             <h2>Tableau</h2>
             <div className="ms-rd-table-wrap">

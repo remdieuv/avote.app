@@ -12,11 +12,16 @@ import { flushSync } from "react-dom";
 import { io } from "socket.io-client";
 import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
 import { RankingBallot } from "@/components/participant/RankingBallot";
+import { OpenContributionBallot } from "@/components/participant/OpenContributionBallot";
 import { RatingScaleBallot } from "@/components/participant/RatingScaleBallot";
 import {
   RankingResultsBlock,
   RatingResultsBlock,
 } from "@/components/results/LotAResults";
+import {
+  OpenTextResultsBlock,
+  WordCloudResultsBlock,
+} from "@/components/results/LotBResults";
 import { isRankingType, isRatingType } from "@/lib/ratingRanking";
 import {
   chronoRestantSecondes,
@@ -1677,6 +1682,9 @@ export function PollExperience({
   const isMultipleChoice = poll?.type === "MULTIPLE_CHOICE";
   const isRatingPoll = isRatingType(poll?.type);
   const isRankingPoll = isRankingType(poll?.type);
+  const isOpenTextPoll = String(poll?.type || "").toUpperCase() === "OPEN_TEXT";
+  const isWordCloudPoll = String(poll?.type || "").toUpperCase() === "WORD_CLOUD";
+  const isContributionPoll = isOpenTextPoll || isWordCloudPoll;
   const isContestEntry = String(poll?.type || "").toUpperCase() === "CONTEST_ENTRY";
   /** Lead / Concours : autoriser un changement NON→OUI (ou inverse) tant que le vote est ouvert. */
   const canAmendLeadContestVote =
@@ -2000,6 +2008,45 @@ export function PollExperience({
       await loadPoll({ silent: true });
     } catch (e) {
       setVoteError(e.message || "Impossible d’enregistrer ton classement.");
+    } finally {
+      voteLockRef.current = false;
+      setVoteSubmitting(false);
+    }
+  }
+
+  async function submitContribution(text) {
+    if (!pollId || voteLockRef.current) return;
+    const sessionId = getOrCreateVoterSessionId();
+    if (!sessionId) {
+      setVoteError("Session votant indisponible (navigateur).");
+      return;
+    }
+    voteLockRef.current = true;
+    setVoteSubmitting(true);
+    setVoteError(null);
+    try {
+      const res = await fetch(`${API_POLLS}/${pollId}/contribution`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, voterSessionId: sessionId }),
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        setVoteError(errBody.error || errBody.message || "Contribution refusée.");
+        return;
+      }
+      try {
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(cleVotePourPoll(pollId), "true");
+        }
+      } catch {
+        // ignore
+      }
+      setMerciPourVote(true);
+      setADejaVoteEnStockage(true);
+      await loadPoll({ silent: true });
+    } catch (e) {
+      setVoteError(e.message || "Impossible d’enregistrer ta contribution.");
     } finally {
       voteLockRef.current = false;
       setVoteSubmitting(false);
@@ -3403,7 +3450,11 @@ export function PollExperience({
                     color: accent,
                   }}
                 >
-                  {isRankingPoll ? "Ton classement" : "Ton choix"}
+                  {isContributionPoll
+                    ? "Ta contribution"
+                    : isRankingPoll
+                      ? "Ton classement"
+                      : "Ton choix"}
                 </h3>
               ) : null}
               {!votesBloques && formNotice ? (
@@ -3433,7 +3484,9 @@ export function PollExperience({
                     lineHeight: 1.45,
                   }}
                 >
-                  {isRankingPoll
+                  {isContributionPoll
+                    ? "Envoie une seule contribution pour cette question."
+                    : isRankingPoll
                     ? "Réorganise les propositions, puis confirme ton classement."
                     : isRatingPoll
                       ? "Choisis une note, puis valide."
@@ -3464,10 +3517,22 @@ export function PollExperience({
                       : "1px solid rgba(22, 163, 74, 0.35)",
                   }}
                 >
-                  {isRankingPoll ? "Classement enregistré" : "Choix valide"}
+                  {isContributionPoll
+                    ? "Contribution enregistrée"
+                    : isRankingPoll
+                      ? "Classement enregistré"
+                      : "Choix valide"}
                 </p>
               ) : null}
-              {isRankingPoll && !enModeDejaVote ? (
+              {isContributionPoll && !enModeDejaVote ? (
+                <OpenContributionBallot
+                  type={poll?.type}
+                  disabled={votesBloques || voteSubmitting}
+                  onSubmit={(text) => {
+                    void submitContribution(text);
+                  }}
+                />
+              ) : isRankingPoll && !enModeDejaVote ? (
                 <RankingBallot
                   pollId={pollId}
                   options={poll?.options || []}
@@ -3597,7 +3662,7 @@ export function PollExperience({
                 ))}
               </ul>
               )}
-              {!enModeDejaVote && !isRankingPoll ? (
+              {!enModeDejaVote && !isRankingPoll && !isContributionPoll ? (
                 <div style={{ marginTop: isArticleVariant ? "0.75rem" : "1.15rem" }}>
                 {hasAlreadyVotedLeadContest ? (
                   <p
@@ -3839,6 +3904,10 @@ export function PollExperience({
                 <RankingResultsBlock results={poll?.rankingResults} />
               ) : isRatingPoll ? (
                 <RatingResultsBlock results={poll?.ratingResults} />
+              ) : isOpenTextPoll ? (
+                <OpenTextResultsBlock results={poll?.openTextResults} pollId={poll?.id} />
+              ) : isWordCloudPoll ? (
+                <WordCloudResultsBlock results={poll?.wordCloudResults} pollId={poll?.id} />
               ) : pollEstNotation ? (
                 <>
                   <style>{`
@@ -3907,7 +3976,7 @@ export function PollExperience({
                   </div>
                 </>
               ) : null}
-              {!isContestEntry && !isRatingPoll && !isRankingPoll ? (
+              {!isContestEntry && !isRatingPoll && !isRankingPoll && !isContributionPoll ? (
                 <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {optionsPourResultatsTriees.map((opt) => {
                   const optVotes =
@@ -4130,6 +4199,10 @@ export function PollExperience({
                 <RankingResultsBlock results={poll?.rankingResults} />
               ) : isRatingPoll ? (
                 <RatingResultsBlock results={poll?.ratingResults} />
+              ) : isOpenTextPoll ? (
+                <OpenTextResultsBlock results={poll?.openTextResults} pollId={poll?.id} />
+              ) : isWordCloudPoll ? (
+                <WordCloudResultsBlock results={poll?.wordCloudResults} pollId={poll?.id} />
               ) : (
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {optionsPourVote.map((opt) => {

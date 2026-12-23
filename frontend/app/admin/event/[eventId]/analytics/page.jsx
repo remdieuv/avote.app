@@ -14,6 +14,10 @@ import {
   RatingResultsBlock,
 } from "@/components/results/LotAResults";
 import {
+  OpenTextResultsBlock,
+  WordCloudResultsBlock,
+} from "@/components/results/LotBResults";
+import {
   ADMIN_CONTENT_PADDING,
   adminContentMaxWidth,
 } from "@/lib/adminLayout";
@@ -50,6 +54,8 @@ const TYPE_OPTIONS = [
   { value: "QUIZ", label: "Quiz" },
   { value: "RATING", label: "Échelle de notation" },
   { value: "RANKING", label: "Classement par préférence" },
+  { value: "OPEN_TEXT", label: "Texte libre" },
+  { value: "WORD_CLOUD", label: "Nuage de mots" },
 ];
 
 const STATUS_OPTIONS = [
@@ -80,6 +86,10 @@ const TYPE_LABELS = {
   ranking: "Classement par préférence",
   RATING: "Échelle de notation",
   RANKING: "Classement par préférence",
+  open_text: "Texte libre",
+  word_cloud: "Nuage de mots",
+  OPEN_TEXT: "Texte libre",
+  WORD_CLOUD: "Nuage de mots",
 };
 
 function mapApiError(body, status) {
@@ -1302,6 +1312,10 @@ function ResultsTab({ eventId, questions, isMobile }) {
               <RankingResultsBlock results={q.rankingResults} />
             ) : String(q.type || "").toLowerCase() === "rating" ? (
               <RatingResultsBlock results={q.ratingResults} />
+            ) : String(q.type || "").toLowerCase() === "open_text" ? (
+              <OpenTextResultsBlock results={q.openTextResults} organizer />
+            ) : String(q.type || "").toLowerCase() === "word_cloud" ? (
+              <WordCloudResultsBlock results={q.wordCloudResults} />
             ) : hasOptions ? (
               <ResultBarsChart
                 options={options}
@@ -1441,6 +1455,10 @@ function OrganizerQuestionDetail({
               <RankingResultsBlock results={result?.rankingResults} />
             ) : String(result?.type || "").toUpperCase() === "RATING" ? (
               <RatingResultsBlock results={result?.ratingResults} />
+            ) : String(result?.type || "").toUpperCase() === "OPEN_TEXT" ? (
+              <OpenTextResultsBlock results={result?.openTextResults} organizer />
+            ) : String(result?.type || "").toUpperCase() === "WORD_CLOUD" ? (
+              <WordCloudResultsBlock results={result?.wordCloudResults} />
             ) : detailOptions.length ? (
               <ResultBarsChart
                 options={detailOptions}

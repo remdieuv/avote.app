@@ -48,6 +48,20 @@ export function QuestionTypeIcon({ type }) {
       </svg>
     );
   }
+  if (t === "OPEN_TEXT") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+        <path d="M5 6.5h14M5 12h10M5 17.5h7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (t === "WORD_CLOUD") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
+        <path d="M7 15.5c-2 0-3.5-1.4-3.5-3.2 0-1.6 1.2-2.9 2.8-3.2C6.8 7.3 8.4 6 10.4 6c1.6 0 3 .8 3.7 2.1.4-.2.9-.3 1.4-.3 1.9 0 3.5 1.5 3.5 3.4 0 .3 0 .6-.1.9 1.2.4 2.1 1.5 2.1 2.9 0 1.7-1.4 3-3.1 3H7Z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      </svg>
+    );
+  }
   if (t === "LEAD") {
     return (
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>

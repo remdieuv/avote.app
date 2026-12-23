@@ -23,6 +23,8 @@ const REGIE_CHANGEABLE_POLL_TYPES = Object.freeze([
   "QUIZ",
   "RATING",
   "RANKING",
+  "OPEN_TEXT",
+  "WORD_CLOUD",
 ]);
 
 /**

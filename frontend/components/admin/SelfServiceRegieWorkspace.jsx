@@ -427,6 +427,8 @@ export function SelfServiceRegieWorkspace({
                             ? ` · ${optCount} note${optCount > 1 ? "s" : ""}`
                             : pollType === "RANKING"
                               ? ` · ${optCount} proposition${optCount > 1 ? "s" : ""}`
+                              : pollType === "OPEN_TEXT" || pollType === "WORD_CLOUD"
+                                ? ""
                               : ` · Choix (${optCount} réponse${optCount > 1 ? "s" : ""})`
                           : ""}
                       </span>

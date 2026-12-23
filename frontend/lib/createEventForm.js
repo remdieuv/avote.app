@@ -23,7 +23,7 @@ export const CONTEST_PRIZE_PLACEHOLDER =
 export const CONTEST_WINNER_COUNT_DEFAULT = 1;
 export const LEAD_DEFAULT_OPTIONS = ["Oui", "Non"];
 
-/** @typedef {"SINGLE_CHOICE"|"MULTIPLE_CHOICE"|"LEAD"|"CONTEST_ENTRY"|"QUIZ"|"RATING"|"RANKING"} CreateQuestionType */
+/** @typedef {"SINGLE_CHOICE"|"MULTIPLE_CHOICE"|"LEAD"|"CONTEST_ENTRY"|"QUIZ"|"RATING"|"RANKING"|"OPEN_TEXT"|"WORD_CLOUD"} CreateQuestionType */
 
 /**
  * @typedef {{
@@ -150,6 +150,18 @@ export const QUESTION_TYPE_META = [
     category: "vote",
   },
   {
+    type: "OPEN_TEXT",
+    label: "Texte libre",
+    help: "Une contribution écrite, privée par défaut.",
+    category: "express",
+  },
+  {
+    type: "WORD_CLOUD",
+    label: "Nuage de mots",
+    help: "Un mot ou une expression courte, modéré avant publication.",
+    category: "express",
+  },
+  {
     type: "QUIZ",
     label: "Quiz",
     help: "Une bonne réponse à révéler après le vote.",
@@ -171,6 +183,7 @@ export const QUESTION_TYPE_META = [
 
 export const QUESTION_TYPE_CATEGORIES = [
   { id: "vote", label: "Voter et décider" },
+  { id: "express", label: "S'exprimer et contribuer" },
   { id: "animate", label: "Animer et engager" },
 ];
 
@@ -226,6 +239,7 @@ export function createBlankQuestion(id) {
     ratingMinLabel: "",
     ratingMaxLabel: "",
     rankingShuffle: true,
+    openTextPublic: false,
   };
 }
 
@@ -424,6 +438,19 @@ export function applyQuestionType(item, type) {
       formDefinition: null,
     };
   }
+  if (type === "OPEN_TEXT" || type === "WORD_CLOUD") {
+    return {
+      ...item,
+      type,
+      question: textPatch.question,
+      options: [],
+      openTextPublic: type === "OPEN_TEXT" ? item.openTextPublic === true : false,
+      leadTriggerOrder: 0,
+      quizCorrectOrder: 0,
+      formTemplateKey: null,
+      formDefinition: null,
+    };
+  }
   return {
     ...item,
     type,
@@ -573,6 +600,8 @@ export function validateCreateEventForm(input) {
       .filter(Boolean);
     if (x?.type === "RATING") {
       /* Les valeurs sont générées depuis l’échelle. */
+    } else if (x?.type === "OPEN_TEXT" || x?.type === "WORD_CLOUD") {
+      /* Aucune proposition. */
     } else if (x?.type === "RANKING" && (opts.length < 2 || opts.length > 10)) {
       qErr.options = "Un classement accepte de 2 à 10 propositions.";
       formError =

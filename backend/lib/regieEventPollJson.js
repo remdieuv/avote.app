@@ -6,6 +6,10 @@
  */
 
 const { ratingStatsFromPoll } = require("./ratingRanking");
+const {
+  isOpenTextPollType,
+  isWordCloudPollType,
+} = require("./openContribution");
 
 /**
  * @param {unknown} description
@@ -73,6 +77,7 @@ function mapRegieEventPollJson(p, optionVoteCounts = {}) {
   });
   return {
     id: p.id,
+    eventId: p.eventId ?? null,
     title: p.title,
     question: p.question,
     description: pollDescriptionForApi(p.description),
@@ -103,6 +108,9 @@ function mapRegieEventPollJson(p, optionVoteCounts = {}) {
     ratingMinLabel: p.ratingMinLabel ?? null,
     ratingMaxLabel: p.ratingMaxLabel ?? null,
     rankingShuffle: p.rankingShuffle !== false,
+    openTextPublic: Boolean(p.openTextPublic),
+    openTextResults: isOpenTextPollType(type) ? p._openTextResults || null : null,
+    wordCloudResults: isWordCloudPollType(type) ? p._wordCloudResults || null : null,
     ratingResults: rating
       ? ratingStatsFromPoll({
           ...p,
@@ -116,7 +124,11 @@ function mapRegieEventPollJson(p, optionVoteCounts = {}) {
      */
     voteCount: ranking
       ? Math.max(0, Number(rankingResults?.participantCount) || 0)
-      : Number(p._count?.votes || 0),
+      : isOpenTextPollType(type)
+        ? Math.max(0, Number(p._openTextResults?.contributionCount) || 0)
+        : isWordCloudPollType(type)
+          ? Math.max(0, Number(p._wordCloudResults?.participantCount) || 0)
+          : Number(p._count?.votes || 0),
     /** Compteur uniquement — aucune donnée personnelle de contact. */
     leadsCount: Number(p._count?.leads || 0),
     options,

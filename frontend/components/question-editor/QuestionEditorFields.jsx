@@ -110,6 +110,9 @@ export function QuestionEditorFields({
   const quiz = draft.type === "QUIZ";
   const rating = draft.type === "RATING";
   const ranking = draft.type === "RANKING";
+  const openText = draft.type === "OPEN_TEXT";
+  const wordCloud = draft.type === "WORD_CLOUD";
+  const contribution = openText || wordCloud;
   const previewQuestion = {
     id: idPrefix,
     question: draft.question,
@@ -124,6 +127,7 @@ export function QuestionEditorFields({
     ratingMinLabel: draft.ratingMinLabel,
     ratingMaxLabel: draft.ratingMaxLabel,
     rankingShuffle: draft.rankingShuffle,
+    openTextPublic: draft.openTextPublic === true,
   };
 
   return (
@@ -155,7 +159,7 @@ export function QuestionEditorFields({
             error={errors.description || null}
             blockedReason={descriptionBlockedReason}
           />
-          {rating ? null : (
+          {rating || contribution ? null : (
           <QuestionOptionsEditor
             idPrefix={idPrefix}
             options={draft.options}
@@ -277,6 +281,30 @@ export function QuestionEditorFields({
                 }
               />
             </div>
+          ) : null}
+          {openText ? (
+            <div className="qe-params">
+              <p className="qe-help">Réponse limitée à 500 caractères. Une contribution par participant.</p>
+              <label className="qe-check">
+                <input
+                  type="checkbox"
+                  checked={draft.openTextPublic === true}
+                  disabled={disabled || !canEditOptions}
+                  onChange={(event) =>
+                    onRatingChange?.({ openTextPublic: event.target.checked })
+                  }
+                />
+                <span>Publier les contributions après modération</span>
+              </label>
+              <p className="qe-help">
+                Sans cette option, les contributions restent privées et visibles uniquement par les organisateurs autorisés.
+              </p>
+            </div>
+          ) : null}
+          {wordCloud ? (
+            <p className="qe-help">
+              Un mot ou une expression de 30 caractères maximum. Chaque terme est modéré avant d’apparaître dans le nuage.
+            </p>
           ) : null}
           {ranking ? (
             <div className="qe-params">

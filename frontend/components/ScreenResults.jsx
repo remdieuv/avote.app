@@ -15,6 +15,10 @@ import {
   RatingResultsBlock,
 } from "@/components/results/LotAResults";
 import {
+  OpenTextResultsBlock,
+  WordCloudResultsBlock,
+} from "@/components/results/LotBResults";
+import {
   LIVE_UX_BODY_RESULTS_VOTES_OPEN,
   getScreenResultsPillLabel,
 } from "@/lib/liveStateUx";
@@ -1477,6 +1481,22 @@ export function ScreenResults(props) {
       <main style={{ padding: "2rem", color: "#f8fafc" }}>
         <h1>{props.poll?.question || "Classement"}</h1>
         <RankingResultsBlock results={props.poll?.rankingResults} />
+      </main>
+    );
+  }
+  if (String(props.poll?.type || "").toUpperCase() === "OPEN_TEXT") {
+    return (
+      <main style={{ padding: "2rem", color: "#f8fafc" }}>
+        <h1>{props.poll?.question || "Texte libre"}</h1>
+        <OpenTextResultsBlock results={props.poll?.openTextResults} pollId={props.poll?.id} />
+      </main>
+    );
+  }
+  if (String(props.poll?.type || "").toUpperCase() === "WORD_CLOUD") {
+    return (
+      <main style={{ padding: "2rem", color: "#f8fafc" }}>
+        <h1>{props.poll?.question || "Nuage de mots"}</h1>
+        <WordCloudResultsBlock results={props.poll?.wordCloudResults} accent="#c4b5fd" pollId={props.poll?.id} />
       </main>
     );
   }

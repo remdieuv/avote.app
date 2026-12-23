@@ -121,6 +121,10 @@ export function minisiteResultTypeLabel(type) {
       return "Échelle de notation";
     case "RANKING":
       return "Classement par préférence";
+    case "OPEN_TEXT":
+      return "Texte libre";
+    case "WORD_CLOUD":
+      return "Nuage de mots";
     case "QUIZ":
       return "Quiz";
     case "CONTEST_ENTRY":

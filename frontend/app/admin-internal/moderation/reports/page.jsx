@@ -6,12 +6,14 @@ import { EmptyState, TableWrap } from "@/components/internal-admin/InternalAdmin
 import {
   fetchModerationAvailability,
   fetchOrdinaryReports,
+  fetchContributionReports,
 } from "@/lib/internalModerationApi";
 import { commentStatusLabel, reportStatusLabel } from "@/lib/exchangesStatus";
 
 export default function AdminModerationReportsPage() {
   const [available, setAvailable] = useState(/** @type {boolean | null} */ (null));
   const [rows, setRows] = useState([]);
+  const [contributionReports, setContributionReports] = useState([]);
   const [status, setStatus] = useState("OPEN");
   const [error, setError] = useState(/** @type {string | null} */ (null));
 
@@ -32,6 +34,9 @@ export default function AdminModerationReportsPage() {
         return;
       }
       setRows(Array.isArray(body.reports) ? body.reports : []);
+      const extra = await fetchContributionReports({ status });
+      if (cancelled) return;
+      setContributionReports(Array.isArray(extra.body?.reports) ? extra.body.reports : []);
     })();
     return () => {
       cancelled = true;
@@ -96,6 +101,18 @@ export default function AdminModerationReportsPage() {
           </table>
         )}
       </TableWrap>
+      <h2 style={{ margin: "0.4rem 0 0", fontSize: "1rem" }}>Contributions publiques signalées</h2>
+      {contributionReports.length === 0 ? (
+        <p style={{ margin: 0, color: "#64748b" }}>Aucun signalement de contribution publique.</p>
+      ) : (
+        <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
+          {contributionReports.map((report) => (
+            <li key={report.id}>
+              {report.question} — {report.text} — {report.reason}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

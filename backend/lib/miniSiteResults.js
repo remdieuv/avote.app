@@ -16,6 +16,10 @@ const {
   rankingResultsFromRows,
   ratingStatsFromPoll,
 } = require("./ratingRanking");
+const {
+  isContributionPollType,
+  loadContributionResults,
+} = require("./openContribution");
 
 /** Types avec restitution graphique dédiée V1. */
 const MINISITE_RESULTS_SUPPORTED_TYPES = Object.freeze([
@@ -24,14 +28,13 @@ const MINISITE_RESULTS_SUPPORTED_TYPES = Object.freeze([
   "YES_NO",
   "RATING",
   "RANKING",
+  "OPEN_TEXT",
+  "WORD_CLOUD",
   "QUIZ",
   "CONTEST_ENTRY",
 ]);
 
-const ADVANCED_TYPES_EXCLUDED_V1 = Object.freeze([
-  "OPEN_TEXT",
-  "WORD_CLOUD",
-]);
+const ADVANCED_TYPES_EXCLUDED_V1 = Object.freeze([]);
 
 /**
  * @param {unknown} type
@@ -138,6 +141,7 @@ async function loadMinisiteResultPolls(db, event) {
       status: true,
       order: true,
       leadEnabled: true,
+      openTextPublic: true,
       landingResultHidden: true,
       quizRevealed: true,
       updatedAt: true,
@@ -216,6 +220,8 @@ function buildPublicResultPayload(poll, agg, meta = {}) {
     description,
     ratingResults,
     rankingResults,
+    openTextResults: poll._openTextResults || null,
+    wordCloudResults: poll._wordCloudResults || null,
     type,
     status: String(poll.status || "").toUpperCase(),
     order: typeof poll.order === "number" ? poll.order : 0,
@@ -424,6 +430,17 @@ async function buildMinisiteResultsList(db, event, ctx) {
       poll._rankingResults = rankingResultsFromRows(poll.options || [], rows);
       agg.votersCount = poll._rankingResults.participantCount;
     }
+    if (isContributionPollType(poll.type)) {
+      const loaded = await loadContributionResults(db, poll, { publicView: true });
+      poll._openTextResults = loaded.openTextResults;
+      poll._wordCloudResults = loaded.wordCloudResults;
+      const publicCount =
+        loaded.openTextResults?.contributionCount ??
+        loaded.wordCloudResults?.participantCount ??
+        0;
+      agg.votersCount = Math.max(0, Number(publicCount) || 0);
+      agg.voteCount = agg.votersCount;
+    }
     const payload = buildPublicResultPayload(poll, agg, { isTestMode });
     payload.sharePath = `/e/${encodeURIComponent(ctx.slug)}/resultats/${encodeURIComponent(poll.id)}`;
     items.push(payload);
@@ -458,6 +475,7 @@ async function buildMinisiteResultDetail(db, event, pollId, ctx) {
       status: true,
       order: true,
       leadEnabled: true,
+      openTextPublic: true,
       landingResultHidden: true,
       quizRevealed: true,
       updatedAt: true,
@@ -505,6 +523,20 @@ async function buildMinisiteResultDetail(db, event, pollId, ctx) {
     const rows = await fetchRankingRows(db, poll.id);
     poll._rankingResults = rankingResultsFromRows(poll.options || [], rows);
     agg.votersCount = poll._rankingResults.participantCount;
+  }
+  if (isContributionPollType(poll.type)) {
+    const loaded = await loadContributionResults(db, poll, {
+      publicView: ctx?.organizerAccess !== true,
+    });
+    poll._openTextResults = loaded.openTextResults;
+    poll._wordCloudResults = loaded.wordCloudResults;
+    const publicCount = ctx?.organizerAccess
+      ? loaded.participantCount
+      : loaded.openTextResults?.contributionCount ??
+        loaded.wordCloudResults?.participantCount ??
+        0;
+    agg.votersCount = Math.max(0, Number(publicCount) || 0);
+    agg.voteCount = agg.votersCount;
   }
   const result = buildPublicResultPayload(poll, agg, { isTestMode });
   result.sharePath = organizerAccess
