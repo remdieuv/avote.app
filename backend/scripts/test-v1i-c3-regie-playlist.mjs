@@ -135,6 +135,33 @@ async function main() {
     false,
   );
 
+  const dragQuestionAcrossQuiz = await reorderEventPlaylist(prisma, {
+    eventId: event.id,
+    items: [
+      { kind: "poll", id: pollA.id },
+      { kind: "poll", id: pollB.id },
+      { kind: "quiz", id: quiz.quizId },
+    ],
+  });
+  assert.equal(dragQuestionAcrossQuiz.ok, true, dragQuestionAcrossQuiz.error);
+  const afterDragPolls = await prisma.poll.findMany({
+    where: { eventId: event.id, advancedQuizQuestion: { is: null } },
+    orderBy: { order: "asc" },
+  });
+  const afterDragQuiz = await prisma.advancedQuiz.findUnique({
+    where: { id: quiz.quizId },
+  });
+  const afterDragReload = await prisma.event.findUnique({
+    where: { id: event.id },
+    select: { id: true },
+  });
+  assert.ok(afterDragReload);
+  assert.equal(afterDragPolls[0].id, pollA.id);
+  assert.equal(afterDragPolls[0].order, 0);
+  assert.equal(afterDragPolls[1].id, pollB.id);
+  assert.equal(afterDragPolls[1].order, 1);
+  assert.equal(afterDragQuiz.playlistOrder, 2);
+
   const moveQuestion = await reorderEventPlaylist(prisma, {
     eventId: event.id,
     items: [

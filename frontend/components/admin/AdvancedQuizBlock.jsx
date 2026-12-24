@@ -91,6 +91,7 @@ export function AdvancedQuizBlock({
   canMove,
   canMoveUp,
   canMoveDown,
+  reorderHandle = null,
 }) {
   const questions = Array.isArray(quiz?.questions) ? quiz.questions : [];
   const count = Number(quiz?.questionCount ?? questions.length) || 0;
@@ -111,6 +112,7 @@ export function AdvancedQuizBlock({
       }}
     >
       <div className="landing-question-card-head">
+        {reorderHandle}
         {position != null ? (
           <span
             data-testid="landing-advanced-quiz-position"

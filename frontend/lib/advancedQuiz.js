@@ -176,6 +176,98 @@ export function swapLandingPlaylistItems(playlist, index, delta) {
   return items;
 }
 
+export function landingPlaylistItemKey(row) {
+  const kind = String(row?.kind || "");
+  const id = String(row?.id || "");
+  if (!id || (kind !== "poll" && kind !== "quiz")) return "";
+  return `${kind}:${id}`;
+}
+
+export function landingPlaylistKeys(playlist) {
+  return landingPlaylistReorderItems(playlist)
+    .map((row) => landingPlaylistItemKey(row))
+    .filter(Boolean);
+}
+
+export function playlistItemsFromKeys(keys) {
+  return (Array.isArray(keys) ? keys : [])
+    .map((raw) => {
+      const key = String(raw || "");
+      const sep = key.indexOf(":");
+      if (sep <= 0) return null;
+      const kind = key.slice(0, sep);
+      const id = key.slice(sep + 1);
+      if (!id || (kind !== "poll" && kind !== "quiz")) return null;
+      return { kind, id };
+    })
+    .filter(Boolean);
+}
+
+/**
+ * Déplace un bloc (question ou quiz) dans l’ordre mixte.
+ * @param {string[]} keys
+ * @param {number} fromIndex
+ * @param {number} toIndex
+ */
+export function moveLandingPlaylistKeys(keys, fromIndex, toIndex) {
+  if (!Array.isArray(keys)) return null;
+  const from = Number(fromIndex);
+  const to = Number(toIndex);
+  if (!Number.isInteger(from) || !Number.isInteger(to)) return null;
+  if (from < 0 || to < 0 || from >= keys.length || to >= keys.length) return null;
+  if (from === to) return keys.slice();
+  const next = keys.slice();
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
+export function applyLandingPlaylistPreview(playlist, keys) {
+  const rows = Array.isArray(playlist) ? playlist : [];
+  if (!Array.isArray(keys)) return rows;
+  const byKey = new Map(rows.map((row) => [landingPlaylistItemKey(row), row]));
+  return keys.map((key) => byKey.get(String(key))).filter(Boolean);
+}
+
+export function validateLandingPlaylistPermutation(
+  referenceKeys,
+  currentKeys,
+  proposedKeys,
+) {
+  const reference = Array.isArray(referenceKeys)
+    ? referenceKeys.map((key) => String(key))
+    : [];
+  const current = Array.isArray(currentKeys)
+    ? currentKeys.map((key) => String(key))
+    : [];
+  if (reference.join("\n") !== current.join("\n")) {
+    return {
+      ok: false,
+      error: "L’ordre de la playlist a changé. Rechargez puis réessayez.",
+    };
+  }
+  if (!Array.isArray(proposedKeys) || proposedKeys.length !== current.length) {
+    return { ok: false, error: "Permutation incomplète." };
+  }
+  const expected = new Set(current);
+  const seen = new Set();
+  for (const raw of proposedKeys) {
+    const key = String(raw || "");
+    if (!expected.has(key) || seen.has(key)) {
+      return { ok: false, error: "Permutation incomplète." };
+    }
+    seen.add(key);
+  }
+  if (seen.size !== expected.size) {
+    return { ok: false, error: "Permutation incomplète." };
+  }
+  return {
+    ok: true,
+    keys: proposedKeys.map((key) => String(key)),
+    items: playlistItemsFromKeys(proposedKeys),
+  };
+}
+
 export function advancedQuizPlayModeLabel(quiz) {
   const id = String(quiz?.playMode || "KNOWLEDGE").toUpperCase();
   return (

@@ -9,8 +9,12 @@ import { fileURLToPath } from "node:url";
 import {
   advancedQuizSelfServiceActions,
   eventHasRunningAdvancedQuiz,
+  landingPlaylistKeys,
   mergeLandingPlaylist,
+  moveLandingPlaylistKeys,
+  playlistItemsFromKeys,
   swapLandingPlaylistItems,
+  validateLandingPlaylistPermutation,
 } from "../lib/advancedQuiz.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -52,6 +56,31 @@ test("exécuté — fusion et déplacement question / quiz", () => {
   );
   assert.equal(
     merged.some((row) => row.id === "m1"),
+    false,
+  );
+});
+
+test("exécuté — glisser-déposer mixte conserve un quiz comme bloc", () => {
+  const polls = [
+    { id: "p1", order: 0, question: "Q1" },
+    { id: "p2", order: 2, question: "Q2" },
+  ];
+  const quizzes = [
+    { id: "z1", playlistOrder: 1, title: "Quiz", questions: [{ id: "m1" }] },
+  ];
+  const merged = mergeLandingPlaylist(polls, quizzes);
+  const keys = landingPlaylistKeys(merged);
+  assert.deepEqual(keys, ["poll:p1", "quiz:z1", "poll:p2"]);
+  const dragged = moveLandingPlaylistKeys(keys, 2, 1);
+  const valid = validateLandingPlaylistPermutation(keys, keys, dragged);
+  assert.equal(valid.ok, true);
+  assert.deepEqual(valid.items, [
+    { kind: "poll", id: "p1" },
+    { kind: "poll", id: "p2" },
+    { kind: "quiz", id: "z1" },
+  ]);
+  assert.equal(
+    playlistItemsFromKeys(dragged).some((item) => item.id === "m1"),
     false,
   );
 });
@@ -142,6 +171,10 @@ test("source — régie SS : ordre unique, aperçu en dernier, pas de bloc sépa
   assert.match(catalog, /self-service-mixed-catalog/);
   assert.match(joinHub, /playlistOrder/);
   assert.match(workspace, /movePlaylistItem\(playlist, index, -1\)/);
+  assert.match(workspace, /persistMixedOrder/);
+  assert.match(workspace, /moveLandingPlaylistKeys/);
+  assert.match(workspace, /questions-playlist\/reorder/);
+  assert.match(workspace, /\/polls\/reorder/);
 });
 
 test("source — Live inchangé pour le pilotage, questions internes absentes", () => {
