@@ -58,7 +58,8 @@ test("hero et sections de production conservés", () => {
   assert.match(page, /Vos résultats parlent en temps réel/);
   assert.match(page, /De la question au résultat, en quelques secondes/);
   assert.match(page, /Pensé pour le live/);
-  assert.match(page, /Ce que vivent vos participants/);
+  assert.match(page, /HomeParticipantExperiences/);
+  assert.match(read("components/home/HomeParticipantExperiences.jsx"), /Ce que vivent vos participants/);
   assert.equal(HERO_TITLE_LINE_1, "Faites participer votre public.");
   assert.equal(HERO_TITLE_LINE_2, "Faites vivre votre événement.");
   assert.doesNotMatch(page, /landing-hero-photo/);
