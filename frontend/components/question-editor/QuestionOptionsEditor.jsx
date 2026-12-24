@@ -202,9 +202,18 @@ export function QuestionOptionsEditor({
 
   return (
     <div className="qe-options" data-testid="question-options-editor">
-      <p className="qe-label" id={`${idPrefix}-options-label`}>
-        Réponses
-      </p>
+      {quizCorrectHelp ? (
+        <div className="qe-label-row">
+          <p className="qe-label" id={`${idPrefix}-options-label`}>
+            Réponses
+          </p>
+          {quizCorrectHelp}
+        </div>
+      ) : (
+        <p className="qe-label" id={`${idPrefix}-options-label`}>
+          Réponses
+        </p>
+      )}
       <ol className="qe-option-list" aria-labelledby={`${idPrefix}-options-label`}>
         {rows.map((value, index) => {
           const inputId = `${idPrefix}-option-${index}`;
@@ -288,7 +297,6 @@ export function QuestionOptionsEditor({
                     />
                     <span>Bonne réponse</span>
                   </label>
-                  {index === 0 ? quizCorrectHelp : null}
                 </div>
               ) : null}
               <div className="qe-option-move">

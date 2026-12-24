@@ -239,6 +239,7 @@
 
 .qe-option-row.has-quiz {
   grid-template-columns: 2.2rem 1.7rem minmax(0, 1fr) auto auto 2.2rem;
+  align-items: center;
 }
 
 .qe-option-row.is-dragging {
@@ -292,7 +293,7 @@
 .qe-quiz-pick-row {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 6px;
   min-width: 0;
 }
 

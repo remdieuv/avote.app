@@ -23,7 +23,7 @@ function isCoarsePointer() {
 }
 
 /**
- * Aide contextuelle ⓘ réutilisable. Survol (ordinateur), clic, clavier.
+ * Aide contextuelle Info réutilisable. Survol (ordinateur), clic, clavier.
  * Le panneau est porté dans document.body pour échapper aux modales.
  *
  * @param {{ text: string; label: string }} props
@@ -175,7 +175,34 @@ export function ContextualHelp({ text, label }) {
           }
         }}
       >
-        ⓘ
+        <svg
+          className="av-help-icon"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+            stroke="currentColor"
+            strokeWidth="1.75"
+          />
+          <path
+            d="M12 16v-4"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          />
+          <path
+            d="M12 8h.01"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          />
+        </svg>
       </button>
       {mounted && open
         ? createPortal(
