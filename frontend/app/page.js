@@ -11,6 +11,21 @@ import {
 } from "@/lib/landingHero";
 import { marketingContentShellStyle } from "@/lib/marketingLayout";
 import { CreateEventCta } from "@/components/auth/CreateEventCta";
+import { HomeMiniDiscover } from "@/components/home/HomeMiniDiscover";
+import {
+  HOME_FINAL_CTA_LABEL,
+  HOME_FINAL_CTA_TITLE,
+  HOME_MINISITE_DEMO_PATH,
+  HOME_MINISITE_IMAGE_HEIGHT,
+  HOME_MINISITE_IMAGE_SRC,
+  HOME_MINISITE_IMAGE_WIDTH,
+  HOME_MINISITE_MOMENTS,
+  HOME_MINISITE_SPACES,
+  HOME_USE_CASE_IMAGE_HEIGHT,
+  HOME_USE_CASE_IMAGE_WIDTH,
+  HOME_USE_CASES,
+} from "@/lib/homePageContent";
+import { fetchHomeDiscoverHub } from "@/lib/homePublicEvents";
 import {
   canonicalUrl,
   DEFAULT_SITE_DESCRIPTION,
@@ -82,14 +97,6 @@ const sectionY = {
   paddingBottom: "clamp(3.1rem, 8vw, 5rem)",
 };
 
-const EVENT_MINI_SPACES = [
-  { title: "Accueil", line: "Présentez votre événement." },
-  { title: "Participer", line: "Donnez la parole à votre public." },
-  { title: "Résultats", line: "Partagez résultats et statistiques." },
-  { title: "Journal", line: "Actualités et articles interactifs." },
-  { title: "Galerie", line: "Photos et moments forts." },
-  { title: "À propos", line: "Présentez votre organisation." },
-];
 
 /** Icônes SVG compactes du bandeau catégories Hero (décoratif). */
 function HeroCategoryIcon({ name }) {
@@ -221,12 +228,13 @@ function EventPublicPageMockup() {
   return (
     <figure className="event-page-mockup-wrap">
       <Image
-        src="/marketing/minisite-avote.webp"
+        src={HOME_MINISITE_IMAGE_SRC}
         alt="Illustration de présentation du mini-site AVOTE : consultation citoyenne sur ordinateur, vote sur smartphone et résultats en direct sur tablette"
-        width={1672}
-        height={941}
+        width={HOME_MINISITE_IMAGE_WIDTH}
+        height={HOME_MINISITE_IMAGE_HEIGHT}
         className="event-page-mockup-img"
         sizes="(max-width: 900px) 92vw, 850px"
+        loading="lazy"
       />
       <figcaption className="event-page-mockup-caption">
         Illustration de présentation
@@ -754,7 +762,9 @@ function LiveLeadCapturePreviewCard() {
   );
 }
 
-export default function HomePage() {
+export default async function HomePage() {
+  const hub = await fetchHomeDiscoverHub();
+
   return (
     <div style={shell} className="home-page">
       <LandingHeader />
@@ -786,6 +796,8 @@ export default function HomePage() {
             <HeroMockup />
           </div>
         </section>
+
+        <HomeMiniDiscover hub={hub} />
 
         <section style={sectionY} aria-labelledby="landing-live-results-heading">
           <div className="results-dedicated-wrap">
@@ -878,7 +890,7 @@ export default function HomePage() {
             </div>
 
             <div className="event-page-spaces" role="list">
-              {EVENT_MINI_SPACES.map((space) => (
+              {HOME_MINISITE_SPACES.map((space) => (
                 <article key={space.title} className="event-page-space" role="listitem">
                   <h3 className="event-page-space-title">{space.title}</h3>
                   <p className="event-page-space-line">{space.line}</p>
@@ -891,23 +903,7 @@ export default function HomePage() {
             </div>
 
             <div className="event-page-steps" role="list">
-              {[
-                {
-                  icon: "📅",
-                  title: "Avant le live",
-                  line: "Invitez vos participants et partagez toutes les informations utiles avant l’événement.",
-                },
-                {
-                  icon: "⚡",
-                  title: "Pendant",
-                  line: "Un accès direct au vote live et aux interactions en temps réel depuis une seule page.",
-                },
-                {
-                  icon: "✨",
-                  title: "Après",
-                  line: "Retrouvez les photos live et prolongez l’expérience après l’événement.",
-                },
-              ].map((step) => (
+              {HOME_MINISITE_MOMENTS.map((step) => (
                 <article key={step.title} className="event-page-step" role="listitem">
                   <span className="event-page-step-icon" aria-hidden>
                     {step.icon}
@@ -924,15 +920,13 @@ export default function HomePage() {
                 concrètement comment AVOTE prolonge l&apos;expérience de vos
                 participants, même après l&apos;événement.
               </p>
-              <a
-                href="https://www.avote.app/e/ma-ville-de-demain-demo"
+              <Link
+                href={HOME_MINISITE_DEMO_PATH}
                 className="event-page-cta-demo"
                 style={btnPrimary}
-                target="_blank"
-                rel="noopener noreferrer"
               >
                 Découvrir un événement de démonstration
-              </a>
+              </Link>
               <p className="event-page-cta-note">
                 Événement fictif de démonstration
               </p>
@@ -1034,226 +1028,38 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Cas d’usage — projection rapide (4 scénarios) */}
-        <section style={sectionY} aria-labelledby="usecase-scenarios-heading">
-          <div className="usecase-scenarios-wrap">
-            <div className="usecase-scenarios-head">
-              <p className="usecase-scenarios-eyebrow">Cas d’usage</p>
-              <h2 id="usecase-scenarios-heading" className="usecase-scenarios-title">
-                Utilisé partout où votre audience compte.
-              </h2>
-              <p className="usecase-scenarios-subtitle">
-                Conférences, réunions, formations ou événements : faites participer
-                votre public en temps réel.
-              </p>
-            </div>
-            <div className="usecase-scenarios-grid">
-              <article className="usecase-scen-card">
-                <div className="usecase-scen-card-top">
-                  <span className="usecase-scen-icon" aria-hidden>
-                    🎤
-                  </span>
-                  <h3 className="usecase-scen-card-title">Conférences</h3>
-                </div>
-                <p className="usecase-scen-card-text">
-                  Posez une question à votre audience et affichez les résultats en
-                  direct sur grand écran.
-                </p>
-                <div className="usecase-scen-ui usecase-scen-ui-bars" aria-hidden>
-                  <div className="usecase-scen-ui-row">
-                    <span>A</span>
-                    <span>62%</span>
-                  </div>
-                  <div className="usecase-scen-track">
-                    <div className="usecase-scen-fill" style={{ width: "62%" }} />
-                  </div>
-                  <div className="usecase-scen-ui-row">
-                    <span>B</span>
-                    <span>28%</span>
-                  </div>
-                  <div className="usecase-scen-track">
-                    <div className="usecase-scen-fill usecase-scen-fill-soft" style={{ width: "28%" }} />
-                  </div>
-                </div>
-              </article>
-              <article className="usecase-scen-card">
-                <div className="usecase-scen-card-top">
-                  <span className="usecase-scen-icon" aria-hidden>
-                    🏢
-                  </span>
-                  <h3 className="usecase-scen-card-title">Réunions</h3>
-                </div>
-                <p className="usecase-scen-card-text">
-                  Prenez des décisions rapidement avec des votes visibles par toute
-                  l’équipe.
-                </p>
-                <div className="usecase-scen-ui usecase-scen-ui-vote" aria-hidden>
-                  <span className="usecase-scen-pill usecase-scen-pill-on">Pour</span>
-                  <span className="usecase-scen-pill">Contre</span>
-                  <span className="usecase-scen-pill usecase-scen-pill-muted">Abstention</span>
-                </div>
-              </article>
-              <article className="usecase-scen-card">
-                <div className="usecase-scen-card-top">
-                  <span className="usecase-scen-icon" aria-hidden>
-                    🎓
-                  </span>
-                  <h3 className="usecase-scen-card-title">Formations</h3>
-                </div>
-                <p className="usecase-scen-card-text">
-                  Transformez vos sessions en quiz interactifs pour capter
-                  l’attention.
-                </p>
-                <div className="usecase-scen-ui usecase-scen-ui-quiz" aria-hidden>
-                  <div className="usecase-scen-q">Q1 · Bonne réponse ?</div>
-                  <div className="usecase-scen-qopts">
-                    <span className="usecase-scen-qopt">A</span>
-                    <span className="usecase-scen-qopt usecase-scen-qopt-ok">B</span>
-                    <span className="usecase-scen-qopt">C</span>
-                  </div>
-                </div>
-              </article>
-              <article className="usecase-scen-card">
-                <div className="usecase-scen-card-top">
-                  <span className="usecase-scen-icon" aria-hidden>
-                    🎭
-                  </span>
-                  <h3 className="usecase-scen-card-title">Événements</h3>
-                </div>
-                <p className="usecase-scen-card-text">
-                  Animez votre public et créez de l’engagement en temps réel.
-                </p>
-                <div className="usecase-scen-ui usecase-scen-ui-live" aria-hidden>
-                  <div className="usecase-scen-live-badge">
-                    <span className="usecase-scen-live-dot" />
-                    LIVE
-                  </div>
-                  <div className="usecase-scen-track">
-                    <div className="usecase-scen-fill" style={{ width: "74%" }} />
-                  </div>
-                  <p className="usecase-scen-live-caption">Votes entrants…</p>
-                </div>
-              </article>
-            </div>
-            <div className="usecase-scenarios-cta">
-              <CreateEventCta style={btnPrimary} className="hero-cta-primary">
-                Créer un événement gratuit
-              </CreateEventCta>
-              <Link href="/join/demo" style={btnSecondary} className="hero-cta-secondary">
-                Tester en live
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        {/* Cas d’usage — version premium */}
-        <section style={sectionY}>
+        {/* Cas d’usage */}
+        <section style={sectionY} aria-labelledby="home-usecases-heading">
           <div className="usecases-wrap">
             <div className="usecases-head">
-              <p className="usecases-eyebrow">Cas d’usage Avote</p>
-              <h2 className="usecases-title">Où Avote crée de l’impact</h2>
+              <p className="usecases-eyebrow">Cas d’usage</p>
+              <h2 id="home-usecases-heading" className="usecases-title">
+                Des grands événements aux petits moments de la vie.
+              </h2>
               <p className="usecases-subtitle">
-                Du live événementiel à la génération de leads qualifiés :
-                activez votre audience et obtenez des résultats exploitables.
+                Un anniversaire, un mariage, une soirée entre amis, une
+                conférence ou une consultation citoyenne : AVOTE s’adapte à
+                toutes vos occasions de vous rassembler.
               </p>
             </div>
-
-            <div className="usecases-highlight">
-              <span className="usecases-highlight-pill">Focus conversion</span>
-              <p>
-                <strong>Marketing & business</strong> : génération de leads,
-                qualification prospects et collecte d’emails/téléphones pendant
-                le live.
-              </p>
-            </div>
-
-            <div className="usecases-grid">
-              {[
-                {
-                  icon: "🎤",
-                  title: "Événementiel & conférences",
-                  points: [
-                    "Conférences et keynotes interactives",
-                    "Tables rondes avec vote du public",
-                    "Salons professionnels (engagement visiteurs)",
-                  ],
-                },
-                {
-                  icon: "🏢",
-                  title: "Entreprises & interne",
-                  points: [
-                    "Réunions d’équipe interactives",
-                    "Votes internes (décisions rapides)",
-                    "Feedback collaborateurs en live",
-                  ],
-                },
-                {
-                  icon: "🎓",
-                  title: "Formation & éducation",
-                  points: [
-                    "Quiz en salle et tests en direct",
-                    "Formation interactive (engagement apprenants)",
-                    "Évaluation post-formation",
-                  ],
-                },
-                {
-                  icon: "🎭",
-                  title: "Public & collectivités",
-                  points: [
-                    "Assemblées générales et votes officiels",
-                    "Consultations citoyennes",
-                    "Débats publics interactifs",
-                  ],
-                },
-                {
-                  icon: "🎬",
-                  title: "Divertissement & médias",
-                  points: [
-                    "Votes du public (talent show)",
-                    "Jeux / quiz live et streams",
-                    "Podcasts et émissions interactives",
-                  ],
-                },
-                {
-                  icon: "🛍️",
-                  title: "Marketing & business",
-                  points: [
-                    "Génération de leads en live",
-                    "Qualification prospects (intérêt produit)",
-                    "Landing page interactive",
-                  ],
-                },
-                {
-                  icon: "⚽",
-                  title: "Sport & événements live",
-                  points: [
-                    "Votes supporters (MVP, pronostics)",
-                    "Animation écran géant",
-                    "Jeux concours live",
-                  ],
-                },
-                {
-                  icon: "⛪",
-                  title: "Associations & communautés",
-                  points: [
-                    "Votes associatifs",
-                    "Décisions collectives",
-                    "Animation de communauté",
-                  ],
-                },
-              ].map((block) => (
-                <article key={block.title} className="usecase-card">
-                  <div className="usecase-card-top">
-                    <span className="usecase-icon" aria-hidden>
-                      {block.icon}
-                    </span>
-                    <h3 className="usecase-title">{block.title}</h3>
+            <div className="usecases-photo-grid">
+              {HOME_USE_CASES.map((item) => (
+                <article key={item.id} className="usecase-photo-card">
+                  <div className="usecase-photo-media">
+                    <Image
+                      src={item.imageSrc}
+                      alt={item.imageAlt}
+                      width={HOME_USE_CASE_IMAGE_WIDTH}
+                      height={HOME_USE_CASE_IMAGE_HEIGHT}
+                      className="usecase-photo-img"
+                      sizes="(max-width: 699px) 92vw, (max-width: 1099px) 46vw, 23vw"
+                      loading="lazy"
+                    />
                   </div>
-                  <ul className="usecase-points">
-                    {block.points.map((p) => (
-                      <li key={p}>{p}</li>
-                    ))}
-                  </ul>
+                  <div className="usecase-photo-copy">
+                    <h3>{item.title}</h3>
+                    <p>{item.line}</p>
+                  </div>
                 </article>
               ))}
             </div>
@@ -1262,44 +1068,20 @@ export default function HomePage() {
 
         {/* CTA final */}
         <section
-          style={{
-            ...sectionY,
-            textAlign: "center",
-            padding: "clamp(3rem, 8vw, 5rem) 1.25rem",
-            borderRadius: "20px",
-            background: "linear-gradient(135deg, #ede9fe 0%, #fae8ff 100%)",
-            border: "1px solid #ddd6fe",
-            marginBottom: "1rem",
-          }}
+          className="home-section home-final-cta"
+          aria-labelledby="home-final-heading"
         >
-          <h2
-            style={{
-              fontSize: "clamp(1.15rem, 2.5vw, 1.35rem)",
-              fontWeight: 700,
-              margin: "0 0 1.5rem",
-              color: "#4c1d95",
-            }}
-          >
-            Prêt à animer votre prochain live ?
-          </h2>
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "0.75rem",
-              justifyContent: "center",
-              marginBottom: "1rem",
-            }}
-          >
-            <CreateEventCta style={{ ...btnPrimary, padding: "0.9rem 1.75rem", fontSize: "1.05rem" }}>
-              Créer mon événement
-            </CreateEventCta>
-            <Link
-              href="/join/demo"
-              style={{ ...btnSecondary, padding: "0.9rem 1.75rem", fontSize: "1.05rem" }}
+          <h2 id="home-final-heading">{HOME_FINAL_CTA_TITLE}</h2>
+          <div className="home-final-cta-row">
+            <CreateEventCta
+              style={{
+                ...btnPrimary,
+                padding: "0.9rem 1.75rem",
+                fontSize: "1.05rem",
+              }}
             >
-              Voir une démo
-            </Link>
+              {HOME_FINAL_CTA_LABEL}
+            </CreateEventCta>
           </div>
         </section>
       </main>
@@ -2564,6 +2346,266 @@ export default function HomePage() {
           .usecases-grid {
             grid-template-columns: repeat(4, 1fr);
           }
+        }
+        .home-section {
+          padding-top: clamp(1.7rem, 4.2vw, 2.6rem);
+          padding-bottom: clamp(1.7rem, 4.2vw, 2.6rem);
+          scroll-margin-top: 5.5rem;
+        }
+        .home-mini-discover {
+          border-radius: 22px;
+          border: 1px solid #ddd6fe;
+          background:
+            radial-gradient(760px 220px at 12% -8%, rgba(124, 58, 237, 0.1), transparent 62%),
+            linear-gradient(165deg, #ffffff 0%, #f8fafc 52%, #faf5ff 100%);
+          box-shadow: 0 18px 42px rgba(76, 29, 149, 0.07);
+          padding: clamp(1.15rem, 3vw, 1.7rem);
+        }
+        .home-mini-discover-head {
+          text-align: center;
+          max-width: 40rem;
+          margin: 0 auto 1rem;
+        }
+        .home-mini-discover-title {
+          margin: 0;
+          font-size: clamp(1.25rem, 3vw, 1.7rem);
+          font-weight: 800;
+          letter-spacing: -0.03em;
+          color: #0f172a;
+        }
+        .home-mini-discover-lead {
+          margin: 0.55rem auto 0;
+          color: #64748b;
+          font-size: 0.95rem;
+          line-height: 1.5;
+        }
+        .home-mini-discover-search {
+          display: grid;
+          gap: 0.6rem;
+          margin-bottom: 0.85rem;
+        }
+        @media (min-width: 760px) {
+          .home-mini-discover-search {
+            grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+          }
+        }
+        .home-mini-discover-search label {
+          position: relative;
+          display: block;
+        }
+        .home-mini-discover-search input {
+          width: 100%;
+          min-height: 44px;
+          padding: 0.5rem 0.85rem 0.5rem 2.35rem;
+          border-radius: 999px;
+          border: 1px solid #ddd6fe;
+          background: #fff;
+          font-size: 0.92rem;
+          color: #0f172a;
+          box-sizing: border-box;
+        }
+        .home-mini-discover-search input:focus {
+          outline: 2px solid rgba(124, 58, 237, 0.35);
+          outline-offset: 1px;
+        }
+        .home-mini-discover-icon {
+          position: absolute;
+          left: 0.8rem;
+          top: 50%;
+          transform: translateY(-50%);
+          color: #94a3b8;
+          display: inline-flex;
+          pointer-events: none;
+        }
+        .home-mini-discover-tabs {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          border-bottom: 1px solid #e2e8f0;
+          margin-bottom: 0.95rem;
+        }
+        .home-mini-discover-tab {
+          min-width: 0;
+          padding: 0.62rem 0.2rem;
+          border: none;
+          background: transparent;
+          color: #64748b;
+          font-weight: 800;
+          font-size: clamp(0.72rem, 2.6vw, 0.88rem);
+          cursor: pointer;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+        }
+        .home-mini-discover-tab.is-active {
+          color: #7c3aed;
+          border-bottom-color: #7c3aed;
+        }
+        .home-mini-discover-grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 0.9rem;
+        }
+        @media (min-width: 700px) {
+          .home-mini-discover-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+        @media (min-width: 1024px) {
+          .home-mini-discover-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+        }
+        .home-mini-discover-card {
+          position: relative;
+          min-width: 0;
+        }
+        .home-mini-discover-demo {
+          display: inline-flex;
+          margin: 0 0 0.4rem;
+          padding: 0.18rem 0.5rem;
+          border-radius: 999px;
+          border: 1px solid #c4b5fd;
+          background: #f5f3ff;
+          color: #6d28d9;
+          font-size: 0.7rem;
+          font-weight: 800;
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+        }
+        .home-mini-discover-empty {
+          border: 1px dashed #ddd6fe;
+          border-radius: 14px;
+          padding: 1.15rem 1rem;
+          background: rgba(255, 255, 255, 0.86);
+          text-align: center;
+        }
+        .home-mini-discover-empty-title {
+          margin: 0 0 0.3rem;
+          font-weight: 800;
+          color: #1e293b;
+        }
+        .home-mini-discover-empty-body {
+          margin: 0 auto;
+          max-width: 36rem;
+          color: #64748b;
+          line-height: 1.5;
+          font-size: 0.92rem;
+        }
+        .home-mini-discover-status {
+          margin: 0.4rem 0 0;
+          color: #64748b;
+          font-size: 0.9rem;
+        }
+        .home-mini-discover-error {
+          margin: 0.4rem 0 0;
+          color: #b91c1c;
+          font-weight: 700;
+        }
+        .home-mini-discover-cta {
+          display: flex;
+          justify-content: center;
+          margin-top: 1rem;
+        }
+        .home-mini-discover-all {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-height: 2.7rem;
+          padding: 0.65rem 1.15rem;
+          border-radius: 10px;
+          border: 2px solid #ddd6fe;
+          background: #fff;
+          color: #5b21b6;
+          font-weight: 700;
+          text-decoration: none;
+        }
+        .usecases-photo-grid {
+          margin-top: 1.15rem;
+          display: grid;
+          gap: 0.95rem;
+          grid-template-columns: 1fr;
+        }
+        .usecase-photo-card {
+          overflow: hidden;
+          border-radius: 16px;
+          border: 1px solid #e9d5ff;
+          background: rgba(255, 255, 255, 0.94);
+          box-shadow:
+            0 10px 28px rgba(15, 23, 42, 0.05),
+            inset 0 1px 0 rgba(255, 255, 255, 0.95);
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
+        }
+        .usecase-photo-media {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 4 / 3;
+          background: #f5f3ff;
+          overflow: hidden;
+        }
+        .usecase-photo-img {
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+        .usecase-photo-copy {
+          padding: 0.95rem 1.05rem 1.1rem;
+        }
+        .usecase-photo-copy h3 {
+          margin: 0 0 0.35rem;
+          font-size: 0.98rem;
+          line-height: 1.3;
+          font-weight: 760;
+          color: #111827;
+        }
+        .usecase-photo-copy p {
+          margin: 0;
+          color: #64748b;
+          font-size: 0.86rem;
+          line-height: 1.5;
+        }
+        @media (min-width: 700px) {
+          .usecases-photo-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+        @media (min-width: 1100px) {
+          .usecases-photo-grid {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+          }
+        }
+        .home-final-cta {
+          text-align: center;
+          padding: clamp(2rem, 5vw, 3rem) 1.25rem;
+          border-radius: 20px;
+          background: linear-gradient(135deg, #ede9fe 0%, #fae8ff 100%);
+          border: 1px solid #ddd6fe;
+          margin-bottom: 0.4rem;
+        }
+        .home-final-cta h2 {
+          font-size: clamp(1.2rem, 2.6vw, 1.55rem);
+          font-weight: 800;
+          margin: 0 0 1.15rem;
+          color: #4c1d95;
+          letter-spacing: -0.03em;
+        }
+        .home-final-cta-row {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.75rem;
+          justify-content: center;
+        }
+        .home-visually-hidden {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+          white-space: nowrap;
+          border: 0;
         }
       `}</style>
     </div>
