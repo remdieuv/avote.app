@@ -3,27 +3,19 @@
 import { AppHeaderShell } from "@/components/navigation/AppHeaderShell";
 import { HeaderAuthCta } from "@/components/navigation/HeaderAuthCta";
 import { useAuthMe } from "@/components/navigation/useAuthMe";
-import { insertHomeFeaturesNav, siteNavItems } from "@/lib/siteNav";
+import { siteNavItems } from "@/lib/siteNav";
 
 /**
  * Header unifié pages classiques (public + connecté).
  * @param {{
  *  contentMaxWidth: number | string;
  *  accountVariant?: "primary" | "subtle";
- *  homeFeaturesNav?: boolean;
  * }} props
  */
-export function SiteHeader({
-  contentMaxWidth,
-  accountVariant = "primary",
-  homeFeaturesNav = false,
-}) {
+export function SiteHeader({ contentMaxWidth, accountVariant = "primary" }) {
   const { ready, isAuthed, user, logout } = useAuthMe();
   // Pending / guest : nav publique seule (pas de liens privés non vérifiés).
-  const baseNavItems = siteNavItems(ready && isAuthed, user?.preferredSpace);
-  const navItems = homeFeaturesNav
-    ? insertHomeFeaturesNav(baseNavItems)
-    : baseNavItems;
+  const navItems = siteNavItems(ready && isAuthed, user?.preferredSpace);
   /** @type {"pending" | "guest" | "authed"} */
   const status = !ready ? "pending" : isAuthed ? "authed" : "guest";
 

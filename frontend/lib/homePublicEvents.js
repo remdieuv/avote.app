@@ -1,5 +1,5 @@
 /**
- * HOME.7 — mini-Discover de l’accueil.
+ * HOME.8 — mini-Discover de l’accueil.
  * Réutilise le hub et les catégories Discover : aucun événement inventé.
  */
 

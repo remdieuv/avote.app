@@ -1,5 +1,5 @@
 /**
- * HOME.5 / HOME.7 — contenus marketing de la page d’accueil.
+ * HOME.8 — contenus des blocs d’accueil repris de HOME.7.
  * Uniquement des capacités réellement disponibles en production.
  */
 

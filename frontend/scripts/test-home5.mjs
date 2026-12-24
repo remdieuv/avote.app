@@ -1,5 +1,5 @@
 /**
- * HOME.5 / HOME.7 — structure d’accueil, mini-Discover, visuels, nav.
+ * HOME.8 — intégration ciblée sur la page d’accueil de production.
  * Exécution : node frontend/scripts/test-home5.mjs
  */
 import assert from "node:assert/strict";
@@ -10,26 +10,20 @@ import { existsSync } from "node:fs";
 import {
   HOME_FINAL_CTA_LABEL,
   HOME_FINAL_CTA_TITLE,
-  HOME_HOW_STEPS,
-  HOME_JOIN_DEMO_PATH,
   HOME_MINISITE_DEMO_PATH,
   HOME_MINISITE_IMAGE_SRC,
+  HOME_MINISITE_MOMENTS,
   HOME_MINISITE_SPACES,
   HOME_USE_CASES,
 } from "../lib/homePageContent.js";
-import {
-  HOME_HERO_PANORAMA_SRC,
-  HOME_HERO_PHOTO_SRC,
-} from "../lib/homeHeroPhoto.js";
 import {
   isDiscoverDemoEvent,
   selectHomeMiniDiscoverEvents,
 } from "../lib/homePublicEvents.js";
 import {
-  HOME_FEATURES_NAV_ITEM,
-  insertHomeFeaturesNav,
-  siteNavItems,
-} from "../lib/siteNav.js";
+  HERO_TITLE_LINE_1,
+  HERO_TITLE_LINE_2,
+} from "../lib/landingHero.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -52,26 +46,40 @@ function read(rel) {
   return readFileSync(join(root, rel), "utf8");
 }
 
-test("structure finale des sections HOME.7", () => {
-  const landing = read("components/home/HomeLanding.jsx");
-  for (const id of [
-    'id="hero"',
-    'id="comment-ca-marche"',
-    'id="mini-sites"',
-    'id="fonctionnalites"',
-    'id="cas-d-usage"',
-    'id="live"',
-  ]) {
-    assert.match(landing, new RegExp(id));
-  }
-  assert.match(read("components/home/HomeMiniDiscover.jsx"), /id="evenements"/);
-  assert.match(landing, /Chaque voix compte|HERO_TITLE/);
-  assert.match(landing, /Vos résultats parlent en temps réel/);
-  assert.match(landing, /De la question au résultat, en quelques secondes/);
-  assert.match(landing, /Votre événement mérite son propre mini-site/);
-  assert.match(landing, /Deux façons de faire participer votre public/);
-  assert.match(landing, /Ce que vivent vos participants/);
-  assert.match(landing, /Des grands événements aux petits moments de la vie/);
+test("hero et sections de production conservés", () => {
+  const page = read("app/page.js");
+  assert.match(page, /id="hero"/);
+  assert.match(page, /HeroMockup/);
+  assert.match(page, /hero-feature-strip/);
+  assert.match(page, /HERO_TITLE_LINE_1/);
+  assert.match(page, /HERO_TITLE_LINE_2/);
+  assert.match(page, /Créer un événement gratuit/);
+  assert.match(page, /Tester en live/);
+  assert.match(page, /Vos résultats parlent en temps réel/);
+  assert.match(page, /De la question au résultat, en quelques secondes/);
+  assert.match(page, /Pensé pour le live/);
+  assert.match(page, /Ce que vivent vos participants/);
+  assert.equal(HERO_TITLE_LINE_1, "Faites participer votre public.");
+  assert.equal(HERO_TITLE_LINE_2, "Faites vivre votre événement.");
+  assert.doesNotMatch(page, /landing-hero-photo/);
+  assert.doesNotMatch(page, /home-hero-panoramique/);
+  assert.doesNotMatch(page, /Chaque voix compte/);
+  assert.doesNotMatch(page, /HomeLanding/);
+});
+
+test("quatre blocs HOME.7 intégrés, anciens cas d’usage retirés", () => {
+  const page = read("app/page.js");
+  assert.match(page, /HomeMiniDiscover/);
+  assert.match(page, /fetchHomeDiscoverHub/);
+  assert.match(read("components/home/HomeMiniDiscover.jsx"), /À vous de participer !/);
+  assert.match(page, /HOME_MINISITE_SPACES/);
+  assert.match(page, /HOME_MINISITE_MOMENTS/);
+  assert.match(page, /HOME_MINISITE_IMAGE_SRC/);
+  assert.match(page, /ordinateur, vote sur smartphone et résultats en direct sur tablette/);
+  assert.match(page, /Des grands événements aux petits moments de la vie/);
+  assert.match(page, /HOME_USE_CASES/);
+  assert.match(page, /HOME_FINAL_CTA_TITLE/);
+  assert.match(page, /HOME_FINAL_CTA_LABEL/);
   assert.equal(
     HOME_FINAL_CTA_TITLE,
     "Et si votre prochain événement devenait participatif ?",
@@ -80,20 +88,13 @@ test("structure finale des sections HOME.7", () => {
     HOME_FINAL_CTA_LABEL,
     "Créer mon premier événement gratuitement",
   );
-  assert.match(landing, /HOME_FINAL_CTA_TITLE/);
-  assert.match(landing, /HOME_FINAL_CTA_LABEL/);
+  assert.doesNotMatch(page, /Utilisé partout où votre audience compte/);
+  assert.doesNotMatch(page, /Où Avote crée de l’impact/);
+  assert.doesNotMatch(page, /Focus conversion/);
+  assert.doesNotMatch(page, /Prêt à animer votre prochain live/);
 });
 
-test("comment ça marche production, mini-site avec Échanges, huit cas d’usage", () => {
-  assert.deepEqual(
-    HOME_HOW_STEPS.map((s) => s.title),
-    [
-      "Créez votre événement",
-      "Partagez le QR code",
-      "Les participants votent",
-      "Affichez les résultats",
-    ],
-  );
+test("mini-site : sept rubriques, moments HOME.7, illustration originale", () => {
   assert.deepEqual(
     HOME_MINISITE_SPACES.map((s) => s.title),
     [
@@ -107,6 +108,19 @@ test("comment ça marche production, mini-site avec Échanges, huit cas d’usag
     ],
   );
   assert.deepEqual(
+    HOME_MINISITE_MOMENTS.map((s) => s.title),
+    ["Avant", "Pendant", "Après"],
+  );
+  assert.equal(HOME_MINISITE_IMAGE_SRC, "/marketing/minisite-avote.webp");
+  assert.equal(HOME_MINISITE_DEMO_PATH, "/e/ma-ville-de-demain-demo");
+  assert.ok(
+    existsSync(join(root, "public/marketing/minisite-avote.webp")),
+    "illustration mini-site manquante",
+  );
+});
+
+test("huit photographies de cas d’usage", () => {
+  assert.deepEqual(
     HOME_USE_CASES.map((u) => u.title),
     [
       "Fêtes et événements privés",
@@ -119,81 +133,16 @@ test("comment ça marche production, mini-site avec Échanges, huit cas d’usag
       "Créateurs de contenu",
     ],
   );
-});
-
-test("visuels : panoramique, 4:3, illustration mini-site, huit photos", () => {
-  const expected = [
-    HOME_HERO_PANORAMA_SRC,
-    HOME_HERO_PHOTO_SRC,
-    HOME_MINISITE_IMAGE_SRC,
-    ...HOME_USE_CASES.map((item) => item.imageSrc),
-  ];
-  assert.equal(HOME_HERO_PANORAMA_SRC, "/marketing/home-hero-panoramique.webp");
-  assert.equal(HOME_MINISITE_IMAGE_SRC, "/marketing/minisite-avote.webp");
-  assert.deepEqual(
-    HOME_USE_CASES.map((item) => item.imageSrc),
-    [
-      "/marketing/home-fetes-privees.webp",
-      "/marketing/home-evenementiel-festivals.webp",
-      "/marketing/home-entreprises.webp",
-      "/marketing/home-collectivites.webp",
-      "/marketing/home-education-formation.webp",
-      "/marketing/home-associations.webp",
-      "/marketing/home-sport-loisirs.webp",
-      "/marketing/home-createurs-contenu.webp",
-    ],
-  );
-  for (const src of expected) {
-    assert.match(src, /^\/marketing\/.+\.webp$/);
+  for (const item of HOME_USE_CASES) {
+    assert.match(item.imageSrc, /^\/marketing\/.+\.webp$/);
     assert.ok(
-      existsSync(join(root, "public", src.replace(/^\//, ""))),
-      `${src} doit exister dans public/`,
+      existsSync(join(root, "public", item.imageSrc.replace(/^\//, ""))),
+      `${item.imageSrc} doit exister dans public/`,
     );
   }
-  const landing = read("components/home/HomeLanding.jsx");
-  const hero = read("components/home/HomeHeroVisual.jsx");
-  assert.match(hero, /HOME_HERO_PANORAMA_SRC/);
-  assert.match(hero, /HOME_HERO_PHOTO_SRC/);
-  assert.match(hero, /preload/);
-  assert.match(landing, /HOME_MINISITE_IMAGE_SRC/);
-  assert.match(landing, /ordinateur, vote sur smartphone et résultats en direct sur tablette/);
-  assert.doesNotMatch(landing, /HOME\.6/);
-  assert.match(landing, /loading="lazy"/);
-  const css = read("app/home-page.css");
-  assert.match(css, /landing-hero-photo-shade/);
-  assert.match(css, /repeat\(4, minmax\(0, 1fr\)\)/);
-  assert.match(css, /usecases-wrap/);
-  assert.match(css, /how-premium-wrap/);
-  assert.match(css, /event-page-wrap/);
-  assert.match(css, /live-premium-wrap/);
-});
-
-test("démos conservées et pas de faux réseaux sociaux", () => {
-  assert.equal(HOME_MINISITE_DEMO_PATH, "/e/ma-ville-de-demain-demo");
-  assert.equal(HOME_JOIN_DEMO_PATH, "/join/demo");
-  const landing = read("components/home/HomeLanding.jsx");
-  const footer = read("components/landing/PublicSiteFooter.jsx");
-  assert.doesNotMatch(landing, /facebook|instagram|twitter\.com|linkedin|tiktok/i);
-  assert.doesNotMatch(footer, /facebook|instagram|linkedin|tiktok/i);
-  assert.match(read("app/page.js"), /PublicSiteFooter/);
-  assert.match(landing, /HOME_MINISITE_DEMO_PATH/);
-});
-
-test("nav homepage : Fonctionnalités sans changer la nav globale", () => {
-  const guest = siteNavItems(false);
-  assert.deepEqual(
-    guest.map((i) => i.label),
-    ["Les événements", "Tarifs"],
-  );
-  const homeGuest = insertHomeFeaturesNav(guest);
-  assert.deepEqual(
-    homeGuest.map((i) => i.label),
-    ["Les événements", "Fonctionnalités", "Tarifs"],
-  );
-  assert.equal(homeGuest[1].href, HOME_FEATURES_NAV_ITEM.href);
   const page = read("app/page.js");
-  assert.match(page, /homeFeaturesNav/);
-  assert.match(read("components/landing/LandingHeader.jsx"), /homeFeaturesNav/);
+  assert.match(page, /usecases-photo-grid/);
+  assert.match(page, /loading="lazy"/);
 });
 
 test("mini-Discover : live d’abord, 3 cartes max, démos identifiées", () => {
@@ -221,13 +170,8 @@ test("mini-Discover : live d’abord, 3 cartes max, démos identifiées", () => 
     isDiscoverDemoEvent({ slug: "concert-lyon", title: "Concert" }),
     false,
   );
-});
-
-test("accueil dynamique via Discover, état vide, CTA annuaire", () => {
-  const page = read("app/page.js");
   const eventsUi = read("components/home/HomeMiniDiscover.jsx");
   const helper = read("lib/homePublicEvents.js");
-  assert.match(page, /fetchHomeDiscoverHub/);
   assert.match(helper, /fetchDiscoverHubForSeo/);
   assert.match(eventsUi, /DiscoverEventCard/);
   assert.match(eventsUi, /HOME_DISCOVER_EMPTY/);
@@ -235,29 +179,21 @@ test("accueil dynamique via Discover, état vide, CTA annuaire", () => {
   assert.match(eventsUi, /href="\/discover"/);
   assert.match(eventsUi, /Voir tous les événements/);
   assert.match(eventsUi, /DISCOVER_CATEGORY_TABS/);
-  assert.match(eventsUi, /Filtrer par ville|placeholder="Ville"/);
+  assert.match(eventsUi, /placeholder="Ville"/);
   assert.doesNotMatch(eventsUi, /Voir plus/);
-  assert.doesNotMatch(page, /Grand vote des régions/);
-  assert.doesNotMatch(eventsUi, /\b\d+\s+participants\b/);
   assert.match(eventsUi, /Événement de démonstration/);
 });
 
-test("sections redondantes et ancien hero mockup absents", () => {
+test("nav et footer de production conservés", () => {
   const page = read("app/page.js");
-  const landing = read("components/home/HomeLanding.jsx");
-  const blob = `${page}\n${landing}`;
-  assert.doesNotMatch(blob, /Pensé pour le live/);
-  assert.doesNotMatch(blob, /Focus conversion/);
-  assert.doesNotMatch(blob, /Prêt à animer votre prochain live/);
-  assert.doesNotMatch(blob, /Où Avote crée de l’impact/);
-  assert.doesNotMatch(blob, /HeroMockup/);
-  assert.doesNotMatch(blob, /Une plateforme, de multiples possibilités/);
-  assert.match(blob, /Vos résultats parlent en temps réel/);
-  assert.match(blob, /Ce que vivent vos participants/);
+  assert.match(page, /LandingHeader/);
+  assert.match(page, /PublicSiteFooter/);
+  assert.doesNotMatch(page, /homeFeaturesNav/);
+  assert.doesNotMatch(page, /facebook|instagram|twitter\.com|linkedin|tiktok/i);
 });
 
 if (failed > 0) {
   console.error(`\n${failed} test(s) failed`);
   process.exit(1);
 }
-console.log("\nAll HOME.5/HOME.7 tests passed");
+console.log("\nAll HOME.8 tests passed");
