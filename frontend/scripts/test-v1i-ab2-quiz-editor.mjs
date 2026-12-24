@@ -104,15 +104,9 @@ test("exécuté — aperçu indépendant inchangé, aperçu membre multi distinc
 test("source — création sans prompt, éditeur dédié, trois onglets", () => {
   const workspace = read("components/admin/LandingQuestionsWorkspace.jsx");
   const editor = read("components/admin/AdvancedQuizEditor.jsx");
-  const create = read("components/admin/AdvancedQuizCreateDialog.jsx");
   assert.doesNotMatch(workspace, /window\.prompt/);
-  assert.match(workspace, /AdvancedQuizCreateDialog/);
-  assert.match(workspace, /data-state="quiz-editor"/);
-  assert.match(create, /Créer un quiz/);
-  assert.match(create, /Annuler/);
-  assert.match(create, /Le titre du quiz est obligatoire|advanced-quiz-create-title/);
-  assert.doesNotMatch(editor, /position:\s*"fixed"/);
-  assert.match(editor, /Retour à Gestion des questions/);
+  assert.match(workspace, /AdvancedQuizEditor/);
+  assert.match(editor, /QuestionEditorDialog/);
   assert.match(editor, /advanced-quiz-tab-\$\{id\}/);
   assert.match(editor, /\["questions", "Questions"\]/);
   assert.match(editor, /\["config", "Configuration"\]/);
@@ -120,6 +114,7 @@ test("source — création sans prompt, éditeur dédié, trois onglets", () => 
   assert.match(editor, /advanced-quiz-questions-empty/);
   assert.match(editor, /advanced-quiz-preview-empty/);
   assert.match(editor, /QuestionParticipantPreview/);
+  assert.match(editor, /Aperçu organisateur — avec correction/);
   assert.match(editor, /Informations générales/);
   assert.match(editor, /Règles de jeu/);
   assert.match(editor, /Progression et corrections/);
@@ -135,7 +130,8 @@ test("source — question membre via éditeur GQ, Quiz indépendant mono-répons
   const edit = read("components/question-editor/RegieEditQuestionModal.jsx");
   const options = read("components/question-editor/QuestionOptionsEditor.jsx");
   assert.match(editor, /AdvancedQuizMemberQuestionModal/);
-  assert.match(member, /QuestionEditorDialog/);
+  assert.match(editor, /QuestionEditorDialog/);
+  assert.doesNotMatch(member, /QuestionEditorDialog/);
   assert.match(member, /QuestionEditorFields/);
   assert.match(member, /hideTypeSelector/);
   assert.match(member, /quizMultiCorrect/);

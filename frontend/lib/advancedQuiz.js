@@ -145,6 +145,120 @@ export function mergeLandingPlaylist(polls, quizzes) {
     .sort((a, b) => a.order - b.order || (a.kind === "poll" ? -1 : 1));
 }
 
+export const ADVANCED_QUIZ_TITLE_REQUIRED = "Le titre du quiz est obligatoire.";
+
+export function emptyAdvancedQuizDraft() {
+  return {
+    title: "",
+    description: "",
+    coverUrl: "",
+    introMessage: "",
+    endMessage: "",
+    status: "DRAFT",
+    playMode: "KNOWLEDGE",
+    defaultPoints: 100,
+    defaultTimerSec: null,
+    shuffleAnswers: false,
+    shuffleQuestions: false,
+    correctionPolicy: "AFTER_EACH_QUESTION",
+    identityMode: "GENERATED_PSEUDO",
+    maxAttempts: 1,
+    allowTrainingAttempts: false,
+    rankingVisibility: "PARTICIPANTS",
+    rankingPublishMode: "AUTO",
+    questions: [],
+    questionCount: 0,
+    locked: false,
+  };
+}
+
+export function advancedQuizDefaultTab(creating) {
+  return creating ? "config" : "questions";
+}
+
+function textOrEmpty(value) {
+  return value == null ? "" : String(value);
+}
+
+/**
+ * Instantané comparable de la configuration éditable du quiz.
+ * @param {Record<string, unknown> | null | undefined} config
+ */
+export function snapshotAdvancedQuizConfig(config) {
+  const playMode = textOrEmpty(config?.playMode || "KNOWLEDGE") || "KNOWLEDGE";
+  const timed = playMode !== "KNOWLEDGE";
+  return {
+    title: textOrEmpty(config?.title),
+    description: textOrEmpty(config?.description),
+    coverUrl: textOrEmpty(config?.coverUrl),
+    introMessage: textOrEmpty(config?.introMessage),
+    endMessage: textOrEmpty(config?.endMessage),
+    playMode,
+    defaultPoints: Number(config?.defaultPoints) || 100,
+    defaultTimerSec: timed && config?.defaultTimerSec ? Number(config.defaultTimerSec) : null,
+    shuffleAnswers: Boolean(config?.shuffleAnswers),
+    shuffleQuestions: Boolean(config?.shuffleQuestions),
+    correctionPolicy: textOrEmpty(config?.correctionPolicy || "AFTER_EACH_QUESTION"),
+    identityMode: textOrEmpty(config?.identityMode || "GENERATED_PSEUDO"),
+    maxAttempts: Number(config?.maxAttempts) || 1,
+    allowTrainingAttempts: Boolean(config?.allowTrainingAttempts),
+    rankingVisibility: textOrEmpty(config?.rankingVisibility || "PRIVATE"),
+    rankingPublishMode: textOrEmpty(config?.rankingPublishMode || "MANUAL"),
+  };
+}
+
+export function advancedQuizConfigPayload(config) {
+  const snap = snapshotAdvancedQuizConfig(config);
+  return {
+    title: snap.title.trim(),
+    description: snap.description,
+    coverUrl: snap.coverUrl,
+    introMessage: snap.introMessage,
+    endMessage: snap.endMessage,
+    playMode: snap.playMode,
+    defaultPoints: snap.defaultPoints,
+    defaultTimerSec: snap.defaultTimerSec,
+    shuffleAnswers: snap.shuffleAnswers,
+    shuffleQuestions: snap.shuffleQuestions,
+    correctionPolicy: snap.correctionPolicy,
+    identityMode: snap.identityMode,
+    maxAttempts: snap.maxAttempts,
+    allowTrainingAttempts: snap.allowTrainingAttempts,
+    rankingVisibility: snap.rankingVisibility,
+    rankingPublishMode: snap.rankingPublishMode,
+  };
+}
+
+export function isAdvancedQuizConfigDirty(baseline, current) {
+  if (baseline == null) return false;
+  try {
+    return (
+      JSON.stringify(snapshotAdvancedQuizConfig(baseline)) !==
+      JSON.stringify(snapshotAdvancedQuizConfig(current))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isAdvancedQuizTimerPreset(seconds) {
+  const n = Math.trunc(Number(seconds));
+  return ADVANCED_QUIZ_TIMER_PRESETS.includes(n);
+}
+
+export function isAdvancedQuizCustomTimer(seconds) {
+  if (seconds == null || seconds === "") return false;
+  const n = Math.trunc(Number(seconds));
+  return Number.isFinite(n) && !isAdvancedQuizTimerPreset(n);
+}
+
+export function advancedQuizTimerSelectValue(seconds, customChosen = false) {
+  if (customChosen || isAdvancedQuizCustomTimer(seconds)) return "custom";
+  if (seconds == null || seconds === "") return "";
+  const n = Math.trunc(Number(seconds));
+  return isAdvancedQuizTimerPreset(n) ? String(n) : "";
+}
+
 export function quizMatchesSearch(quiz, query) {
   const needle = String(query || "")
     .normalize("NFD")

@@ -9,6 +9,7 @@ const {
   validateTimerSeconds,
   playModeDefaults,
 } = require("./advancedQuizScoring");
+const { PLAY_DISABLED_MESSAGE } = require("./advancedQuizEngine");
 
 const LOCKED_AFTER_LAUNCH =
   "Ce quiz est lancé : questions, bonnes réponses, ordre, barème, chronomètre, bonus et classement sont verrouillés.";
@@ -189,7 +190,15 @@ async function createAdvancedQuiz(db, input) {
       description: cleanText(input.description, 1000),
       playlistOrder,
       defaultPoints: DEFAULT_POINTS,
+      playMode: "KNOWLEDGE",
+      timerEnabled: false,
+      shuffleAnswers: false,
+      shuffleQuestions: false,
       correctionPolicy: "AFTER_EACH_QUESTION",
+      maxAttempts: 1,
+      allowTrainingAttempts: false,
+      rankingVisibility: "PARTICIPANTS",
+      rankingPublishMode: "AUTO",
     },
     include: { questions: true, _count: { select: { questions: true, attempts: true } } },
   });
@@ -544,6 +553,21 @@ async function copyIndependentQuizQuestion(db, input) {
   });
 }
 
+function quizUsesTimer(quiz) {
+  const mode = String(quiz?.playMode || "").toUpperCase();
+  return mode === "TIMED" || mode === "COMPETITION" || Boolean(quiz?.timerEnabled);
+}
+
+function effectiveQuestionTimerSec(quiz, question) {
+  if (question?.timerSec != null && question.timerSec !== "") {
+    return Number(question.timerSec);
+  }
+  if (quiz?.defaultTimerSec != null && quiz.defaultTimerSec !== "") {
+    return Number(quiz.defaultTimerSec);
+  }
+  return null;
+}
+
 function validateReady(quiz) {
   if (!cleanText(quiz.title, 160)) return "Le titre du quiz est obligatoire.";
   if (!quiz.questions.length) return "Ajoutez au moins une question.";
@@ -554,9 +578,15 @@ function validateReady(quiz) {
       return "Chaque question doit avoir au moins une bonne réponse.";
     }
   }
-  if (quiz.timerEnabled && quiz.defaultTimerSec == null) {
-    const missing = quiz.questions.some((q) => q.timerSec == null);
-    if (missing) return "Définissez une durée de chronomètre.";
+  if (quizUsesTimer(quiz)) {
+    for (const question of quiz.questions) {
+      const seconds = effectiveQuestionTimerSec(quiz, question);
+      if (seconds == null || !Number.isFinite(seconds)) {
+        return "Définissez une durée de chronomètre.";
+      }
+      const timer = validateTimerSeconds(seconds);
+      if (!timer.ok) return timer.error;
+    }
   }
   return null;
 }
@@ -577,6 +607,14 @@ async function transitionAdvancedQuiz(db, input) {
     }
     await db.advancedQuiz.update({ where: { id: quiz.id }, data: { status: "DRAFT" } });
   } else if (action === "LAUNCH") {
+    if (!input.allowLaunch) {
+      return {
+        ok: false,
+        status: 403,
+        error: PLAY_DISABLED_MESSAGE,
+        code: "ADVANCED_QUIZ_PLAY_DISABLED",
+      };
+    }
     if (quiz.status !== "READY") return fail(409, "Seul un quiz Prêt peut être lancé.");
     const error = validateReady(quiz);
     if (error) return fail(400, error);
@@ -866,4 +904,5 @@ module.exports = {
   copyAdvancedQuizzesForDuplicate,
   resetAdvancedQuizzesOnStartReal,
   nextPlaylistOrder,
+  validateReady,
 };

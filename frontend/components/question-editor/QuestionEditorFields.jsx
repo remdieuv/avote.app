@@ -63,6 +63,7 @@ import "./question-editor.css";
  *   errors?: Record<string, string | undefined>;
  *   showPreview?: boolean;
  *   previewCollapsible?: boolean;
+ *   previewLabel?: string;
  *   quizExtra?: import("react").ReactNode;
  *   notices?: import("react").ReactNode;
  *   usedFieldIds?: Iterable<string> | null;
@@ -72,6 +73,9 @@ import "./question-editor.css";
  *   quizMultiCorrect?: boolean;
  *   quizCorrectOrders?: number[] | null;
  *   onQuizCorrectOrdersChange?: (orders: number[]) => void;
+ *   descriptionHelp?: import("react").ReactNode;
+ *   quizCorrectHelp?: import("react").ReactNode;
+ *   bulkOptionsHelp?: import("react").ReactNode;
  * }} props
  */
 export function QuestionEditorFields({
@@ -104,6 +108,7 @@ export function QuestionEditorFields({
   errors = {},
   showPreview = true,
   previewCollapsible = false,
+  previewLabel,
   quizExtra = null,
   notices = null,
   usedFieldIds = null,
@@ -113,6 +118,9 @@ export function QuestionEditorFields({
   quizMultiCorrect = false,
   quizCorrectOrders = null,
   onQuizCorrectOrdersChange,
+  descriptionHelp = null,
+  quizCorrectHelp = null,
+  bulkOptionsHelp = null,
 }) {
   const contest = isContestEntryQuestion(draft.type);
   const quiz = draft.type === "QUIZ";
@@ -176,6 +184,7 @@ export function QuestionEditorFields({
             disabled={disabled || !canEditDescription}
             error={errors.description || null}
             blockedReason={descriptionBlockedReason}
+            helpTip={descriptionHelp}
           />
           {rating || contribution ? null : (
           <QuestionOptionsEditor
@@ -203,6 +212,8 @@ export function QuestionEditorFields({
             onQuizCorrectOrdersChange={
               quizMultiCorrect ? onQuizCorrectOrdersChange : undefined
             }
+            quizCorrectHelp={quizCorrectHelp}
+            bulkHelp={bulkOptionsHelp}
             quizCorrectDisabled={!canEditQuizCorrect}
             leadTriggerOrder={draft.leadTriggerOrder}
             onQuizCorrectOrderChange={onQuizCorrectOrderChange}
@@ -382,12 +393,13 @@ export function QuestionEditorFields({
         {showPreview ? (
           <>
             <div className="qe-preview-desktop">
-              <QuestionParticipantPreview question={previewQuestion} />
+              <QuestionParticipantPreview question={previewQuestion} label={previewLabel} />
             </div>
             <div className="qe-preview-mobile">
               <QuestionParticipantPreview
                 question={previewQuestion}
                 collapsible={previewCollapsible}
+                label={previewLabel}
               />
             </div>
           </>

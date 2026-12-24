@@ -14,9 +14,14 @@ import { PollQuestionDescription } from "@/components/PollQuestionDescription";
  * @param {{
  *   question: Record<string, unknown>;
  *   collapsible?: boolean;
+ *   label?: string;
  * }} props
  */
-export function QuestionParticipantPreview({ question, collapsible = false }) {
+export function QuestionParticipantPreview({
+  question,
+  collapsible = false,
+  label = "Aperçu participant",
+}) {
   const type = String(question?.type || "").toUpperCase();
   const preview =
     type === "RATING" || type === "RANKING" ? (
@@ -46,8 +51,8 @@ export function QuestionParticipantPreview({ question, collapsible = false }) {
 
   if (!collapsible) {
     return (
-      <aside className="qe-preview" aria-label="Aperçu participant" data-testid="question-participant-preview">
-        <p className="qe-preview-kicker qe-column-title">Aperçu participant</p>
+      <aside className="qe-preview" aria-label={label} data-testid="question-participant-preview">
+        <p className="qe-preview-kicker qe-column-title">{label}</p>
         {preview}
       </aside>
     );
@@ -55,7 +60,7 @@ export function QuestionParticipantPreview({ question, collapsible = false }) {
 
   return (
     <details className="qe-preview qe-preview-fold" data-testid="question-participant-preview">
-      <summary>Aperçu participant</summary>
+      <summary>{label}</summary>
       {preview}
     </details>
   );

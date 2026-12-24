@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { QuestionEditorCloseConfirm } from "@/components/question-editor/QuestionEditorCloseConfirm";
-import { QuestionEditorDialog } from "@/components/question-editor/QuestionEditorDialog";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { ContextualHelp } from "@/components/help/ContextualHelp";
 import { QuestionEditorFields } from "@/components/question-editor/QuestionEditorFields";
+import { ADVANCED_QUIZ_HELP } from "@/lib/advancedQuizHelp";
 import { prepareAdvancedQuizMemberPayload } from "@/lib/advancedQuiz";
 import { snapshotQuestionEditorDraft } from "@/lib/questionEditorCloseGuard";
 import "@/components/question-editor/question-editor.css";
@@ -58,110 +58,85 @@ export function memberQuestionToDraft(question) {
 }
 
 /**
- * Éditeur GQ mutualisé pour une question membre du Quiz avancé.
+ * Éditeur GQ mutualisé d’une question membre, intégré au parcours du quiz.
  */
-export function AdvancedQuizMemberQuestionModal({
-  open,
-  busy = false,
-  locked = false,
-  playMode = "KNOWLEDGE",
-  defaultPoints = 100,
-  initialQuestion = null,
-  error = null,
-  onClose,
-  onSave,
-}) {
-  const [draft, setDraft] = useState(emptyMemberDraft);
-  const [baseline, setBaseline] = useState(null);
-  const [confirmClose, setConfirmClose] = useState(false);
-  const [localError, setLocalError] = useState(null);
-  const submitLock = useRef(false);
-  const editing = Boolean(initialQuestion?.id);
-  const timerVisible = String(playMode || "").toUpperCase() !== "KNOWLEDGE";
+export const AdvancedQuizMemberQuestionModal = forwardRef(
+  function AdvancedQuizMemberQuestionModal(
+    {
+      open,
+      busy = false,
+      locked = false,
+      playMode = "KNOWLEDGE",
+      defaultPoints = 100,
+      initialQuestion = null,
+      error = null,
+      onClose,
+      onSaved,
+      onSave,
+      onDirtyChange,
+    },
+    ref,
+  ) {
+    const [draft, setDraft] = useState(emptyMemberDraft);
+    const [baseline, setBaseline] = useState(null);
+    const [localError, setLocalError] = useState(null);
+    const submitLock = useRef(false);
+    const timerVisible = String(playMode || "").toUpperCase() !== "KNOWLEDGE";
 
-  useEffect(() => {
-    if (!open) {
-      setBaseline(null);
-      setConfirmClose(false);
-      return;
-    }
-    const next = initialQuestion
-      ? memberQuestionToDraft(initialQuestion)
-      : emptyMemberDraft();
-    setDraft(next);
-    setBaseline(snapshotMemberDraft(next));
-    setConfirmClose(false);
-    setLocalError(null);
-    submitLock.current = false;
-  }, [open, initialQuestion]);
-
-  const dirty = baseline != null && baseline !== snapshotMemberDraft(draft);
-
-  const requestClose = useCallback(() => {
-    if (busy) return;
-    if (confirmClose) {
-      setConfirmClose(false);
-      return;
-    }
-    if (dirty) {
-      setConfirmClose(true);
-      return;
-    }
-    onClose();
-  }, [busy, confirmClose, dirty, onClose]);
-
-  const patch = useCallback((partial) => {
-    setDraft((prev) => ({ ...prev, ...partial }));
-  }, []);
-
-  async function submit() {
-    if (locked || submitLock.current) return;
-    const prepared = prepareAdvancedQuizMemberPayload(draft);
-    if (!prepared.ok) {
-      setLocalError(prepared.error);
-      return;
-    }
-    submitLock.current = true;
-    setLocalError(null);
-    try {
-      const saved = await onSave?.(prepared.payload);
-      if (saved) onClose();
-    } finally {
+    useEffect(() => {
+      if (!open) {
+        setBaseline(null);
+        onDirtyChange?.(false);
+        return;
+      }
+      const next = initialQuestion
+        ? memberQuestionToDraft(initialQuestion)
+        : emptyMemberDraft();
+      setDraft(next);
+      setBaseline(snapshotMemberDraft(next));
+      setLocalError(null);
       submitLock.current = false;
-    }
-  }
+    }, [open, initialQuestion, onDirtyChange]);
 
-  return (
-    <>
-      <QuestionEditorDialog
-        open={open}
-        title={editing ? "Modifier la question" : "Ajouter une question"}
-        onClose={requestClose}
-        busy={busy}
-        footer={
-          <div className="qe-actions">
-            <button
-              type="button"
-              className="qe-btn qe-btn-secondary"
-              disabled={busy}
-              onClick={requestClose}
-            >
-              Annuler
-            </button>
-            {locked ? null : (
-              <button
-                type="button"
-                className="qe-btn qe-btn-primary"
-                disabled={busy}
-                onClick={() => void submit()}
-                data-testid="advanced-quiz-member-save"
-              >
-                {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Ajouter la question"}
-              </button>
-            )}
-          </div>
+    const dirty = baseline != null && baseline !== snapshotMemberDraft(draft);
+
+    useEffect(() => {
+      onDirtyChange?.(Boolean(open && dirty));
+    }, [dirty, onDirtyChange, open]);
+
+    const patch = useCallback((partial) => {
+      setDraft((prev) => ({ ...prev, ...partial }));
+    }, []);
+
+    const submit = useCallback(async () => {
+      if (locked || busy || submitLock.current) return false;
+      const prepared = prepareAdvancedQuizMemberPayload(draft);
+      if (!prepared.ok) {
+        setLocalError(prepared.error);
+        return false;
+      }
+      submitLock.current = true;
+      setLocalError(null);
+      try {
+        const saved = await onSave?.(prepared.payload);
+        if (saved) {
+          onDirtyChange?.(false);
+          if (typeof onSaved === "function") onSaved();
+          else onClose();
+          return true;
         }
-      >
+        return false;
+      } finally {
+        submitLock.current = false;
+      }
+    }, [busy, draft, locked, onClose, onDirtyChange, onSave, onSaved]);
+
+    useImperativeHandle(ref, () => ({ submit }), [submit]);
+
+    if (!open) return null;
+
+    return (
+      <div className="aq-member-editor" data-testid="advanced-quiz-member-editor">
         <QuestionEditorFields
           idPrefix="advanced-quiz-member"
           typeName="advanced-quiz-member-type"
@@ -188,6 +163,25 @@ export function AdvancedQuizMemberQuestionModal({
           }
           showPreview
           previewCollapsible
+          previewLabel="Aperçu organisateur — avec correction"
+          descriptionHelp={
+            <ContextualHelp
+              text={ADVANCED_QUIZ_HELP.description}
+              label="Description facultative"
+            />
+          }
+          quizCorrectHelp={
+            <ContextualHelp
+              text={ADVANCED_QUIZ_HELP.correctAnswer}
+              label="Bonne réponse"
+            />
+          }
+          bulkOptionsHelp={
+            <ContextualHelp
+              text={ADVANCED_QUIZ_HELP.bulkOptions}
+              label="Ajouter en masse"
+            />
+          }
           notices={
             localError || error ? (
               <p className="qe-error" role="alert">
@@ -201,9 +195,15 @@ export function AdvancedQuizMemberQuestionModal({
           }
           quizExtra={
             <div className="qe-params">
-              <label className="qe-label" htmlFor="advanced-quiz-member-explanation">
-                Explication après correction
-              </label>
+              <div className="qe-label-row">
+                <label className="qe-label" htmlFor="advanced-quiz-member-explanation">
+                  Explication après correction
+                </label>
+                <ContextualHelp
+                  text={ADVANCED_QUIZ_HELP.explanation}
+                  label="Explication après correction"
+                />
+              </div>
               <textarea
                 id="advanced-quiz-member-explanation"
                 className="qe-textarea"
@@ -212,9 +212,15 @@ export function AdvancedQuizMemberQuestionModal({
                 onChange={(event) => patch({ explanation: event.target.value })}
               />
               <p className="qe-help">Facultative. Affichée selon la politique de correction.</p>
-              <label className="qe-label" htmlFor="advanced-quiz-member-points">
-                Points de la question
-              </label>
+              <div className="qe-label-row">
+                <label className="qe-label" htmlFor="advanced-quiz-member-points">
+                  Points de la question
+                </label>
+                <ContextualHelp
+                  text={ADVANCED_QUIZ_HELP.questionPoints}
+                  label="Points de la question"
+                />
+              </div>
               <input
                 id="advanced-quiz-member-points"
                 className="qe-input"
@@ -230,9 +236,15 @@ export function AdvancedQuizMemberQuestionModal({
               </p>
               {timerVisible ? (
                 <>
-                  <label className="qe-label" htmlFor="advanced-quiz-member-timer">
-                    Chronomètre de la question (secondes)
-                  </label>
+                  <div className="qe-label-row">
+                    <label className="qe-label" htmlFor="advanced-quiz-member-timer">
+                      Chronomètre de la question (secondes)
+                    </label>
+                    <ContextualHelp
+                      text={ADVANCED_QUIZ_HELP.questionTimer}
+                      label="Chronomètre de la question"
+                    />
+                  </div>
                   <input
                     id="advanced-quiz-member-timer"
                     className="qe-input"
@@ -251,15 +263,7 @@ export function AdvancedQuizMemberQuestionModal({
             </div>
           }
         />
-      </QuestionEditorDialog>
-      <QuestionEditorCloseConfirm
-        open={open && confirmClose}
-        onContinue={() => setConfirmClose(false)}
-        onDiscard={() => {
-          setConfirmClose(false);
-          onClose();
-        }}
-      />
-    </>
-  );
-}
+      </div>
+    );
+  },
+);

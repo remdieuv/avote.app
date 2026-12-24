@@ -1,0 +1,123 @@
+.av-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+
+.av-help-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #6d28d9;
+  line-height: 0;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.av-help-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.av-help-btn:hover,
+.av-help-btn[aria-expanded="true"] {
+  background: rgba(109, 40, 217, 0.08);
+}
+
+.av-help-btn:focus-visible {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+}
+
+.av-help-tip {
+  position: fixed;
+  z-index: 10020;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+
+.aq-label-row,
+.qe-label-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aq-label-row .aq-label,
+.qe-label-row .qe-label,
+.qe-label-row label {
+  margin: 0;
+}
+
+.qe-options > .qe-label-row {
+  margin: 0 0 0.35rem;
+}
+
+.aq-check-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aq-check-row .aq-check {
+  flex: 0 1 auto;
+  align-items: center;
+}
+
+.aq-mode-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aq-status-help,
+.aq-action-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qe-quiz-pick-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qe-bulk-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .av-help-btn {
+    width: 44px;
+    height: 44px;
+    margin: -14px;
+  }
+}
