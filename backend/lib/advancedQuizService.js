@@ -10,9 +10,6 @@ const {
   playModeDefaults,
 } = require("./advancedQuizScoring");
 const { PLAY_DISABLED_MESSAGE } = require("./advancedQuizEngine");
-const {
-  advancedQuizSelfServicePlayEnabled,
-} = require("./advancedQuizPlayFlags");
 
 const LOCKED_AFTER_LAUNCH =
   "Ce quiz est lancé : questions, bonnes réponses, ordre, barème, chronomètre, bonus et classement sont verrouillés.";
@@ -123,7 +120,7 @@ function serializeQuiz(quiz, { includeQuestions = false, revealCorrect = true } 
     questionCount: questions.length || Number(quiz._count?.questions || 0),
     locked: isLockedStatus(quiz.status),
     playEnabled: false,
-    selfServicePlayEnabled: advancedQuizSelfServicePlayEnabled(),
+    selfServicePlayEnabled: true,
     livePlayEnabled: false,
     questions: includeQuestions
       ? questions

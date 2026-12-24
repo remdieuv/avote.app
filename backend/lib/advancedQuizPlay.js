@@ -1,11 +1,10 @@
 /**
  * V1I.C — parcours participant et administration Libre-service du Quiz avancé.
  * Réutilise le moteur A+B. Le serveur reste seul autorité pour le score et le chrono.
- * Live non ouvert. Jeu public fermé tant que AVOTE_ADVANCED_QUIZ_SS_PLAY ≠ 1.
+ * Live non ouvert. Le Libre-service est jouable normalement.
  */
 
 const {
-  PLAY_DISABLED_MESSAGE,
   startOrResumeAttempt,
   openCurrentQuestion,
   submitAttemptAnswer,
@@ -21,10 +20,7 @@ const {
 } = require("./advancedQuizEngine");
 const { payloadLeaksCorrection } = require("./advancedQuizCorrection");
 const { SS_FINALIZE_GRACE_MS } = require("./advancedQuizScoring");
-const {
-  advancedQuizSelfServicePlayEnabled,
-  advancedQuizLivePlayEnabled,
-} = require("./advancedQuizPlayFlags");
+const { advancedQuizLivePlayEnabled } = require("./advancedQuizPlayFlags");
 const { normalizeConsultationMode } = require("./consultationMode");
 const {
   evaluatePublicTestParticipationAccess,
@@ -155,15 +151,10 @@ function eventAccessDenied(event, req) {
 }
 
 function assertSelfServicePlayAllowed(event) {
-  if (!advancedQuizSelfServicePlayEnabled()) {
-    return fail(403, PLAY_DISABLED_MESSAGE, { code: "ADVANCED_QUIZ_PLAY_DISABLED" });
-  }
   if (normalizeConsultationMode(event.consultationMode) !== "SELF_SERVICE") {
     if (!advancedQuizLivePlayEnabled()) {
       return fail(403, LIVE_DISABLED_MESSAGE, { code: "ADVANCED_QUIZ_LIVE_DISABLED" });
     }
-  }
-  if (normalizeConsultationMode(event.consultationMode) !== "SELF_SERVICE") {
     return fail(409, "Le Quiz avancé n’est jouable qu’en Libre-service dans ce lot.");
   }
   return null;
@@ -173,7 +164,6 @@ async function applyAdvancedQuizSchedule(db, quiz, now = new Date()) {
   if (!quiz) return quiz;
   let current = quiz;
   if (
-    advancedQuizSelfServicePlayEnabled() &&
     current.status === "READY" &&
     current.scheduledOpenAt &&
     new Date(current.scheduledOpenAt).getTime() <= now.getTime()
@@ -686,9 +676,6 @@ async function listParticipantQuizzes(db, input) {
   const event = await loadEventBySlug(db, input.slug);
   const denied = eventAccessDenied(event, input.req);
   if (denied) return denied;
-  if (!advancedQuizSelfServicePlayEnabled()) {
-    return { ok: true, quizzes: [], playEnabled: false, selfServicePlayEnabled: false };
-  }
   if (normalizeConsultationMode(event.consultationMode) !== "SELF_SERVICE") {
     return { ok: true, quizzes: [], playEnabled: false, selfServicePlayEnabled: true };
   }
@@ -1007,9 +994,6 @@ async function continueParticipantPlay(db, input) {
 }
 
 async function openSelfServiceQuiz(db, input) {
-  if (!advancedQuizSelfServicePlayEnabled()) {
-    return fail(403, PLAY_DISABLED_MESSAGE, { code: "ADVANCED_QUIZ_PLAY_DISABLED" });
-  }
   const event = await db.event.findUnique({
     where: { id: input.eventId },
     select: { id: true, consultationMode: true, isLocked: true },

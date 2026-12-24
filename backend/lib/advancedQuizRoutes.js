@@ -1,13 +1,10 @@
 /**
- * V1I.A+B — routes organisateur du Quiz avancé.
- * Aucune route participant : le jeu public reste fermé.
+ * V1I — routes organisateur et participant du Quiz avancé.
+ * Libre-service ouvert. Live animé fermé tant que V1I.D n’est pas développé.
  */
 
 const { assertEventOwnedBy } = require("./eventAccess");
 const { PLAY_DISABLED_MESSAGE } = require("./advancedQuizEngine");
-const {
-  advancedQuizSelfServicePlayEnabled,
-} = require("./advancedQuizPlayFlags");
 const { normalizeConsultationMode } = require("./consultationMode");
 const {
   listEventQuizzes,
@@ -73,7 +70,7 @@ function registerAdvancedQuizRoutes(app, deps) {
       return res.json({
         quizzes,
         playEnabled: false,
-        selfServicePlayEnabled: advancedQuizSelfServicePlayEnabled(),
+        selfServicePlayEnabled: true,
         livePlayEnabled: false,
       });
     } catch (error) {
@@ -108,7 +105,7 @@ function registerAdvancedQuizRoutes(app, deps) {
       return res.json({
         quiz: serializeQuiz(quiz, { includeQuestions: true, revealCorrect: true }),
         playEnabled: false,
-        selfServicePlayEnabled: advancedQuizSelfServicePlayEnabled(),
+        selfServicePlayEnabled: true,
         livePlayEnabled: false,
       });
     } catch (error) {
@@ -300,12 +297,10 @@ function registerAdvancedQuizRoutes(app, deps) {
           });
           const selfService =
             normalizeConsultationMode(event?.consultationMode) === "SELF_SERVICE";
-          if (!advancedQuizSelfServicePlayEnabled() || !selfService) {
+          if (!selfService) {
             return res.status(403).json({
-              error: selfService ? PLAY_DISABLED_MESSAGE : LIVE_DISABLED_MESSAGE,
-              code: selfService
-                ? "ADVANCED_QUIZ_PLAY_DISABLED"
-                : "ADVANCED_QUIZ_LIVE_DISABLED",
+              error: LIVE_DISABLED_MESSAGE,
+              code: "ADVANCED_QUIZ_LIVE_DISABLED",
             });
           }
           return send(

@@ -18,10 +18,7 @@ const {
 } = require("../lib/advancedQuizService.js");
 const { submitVote } = require("../lib/submitVote.js");
 const { payloadLeaksCorrection } = require("../lib/advancedQuizCorrection.js");
-const {
-  advancedQuizSelfServicePlayEnabled,
-  advancedQuizLivePlayEnabled,
-} = require("../lib/advancedQuizPlayFlags.js");
+const { advancedQuizLivePlayEnabled } = require("../lib/advancedQuizPlayFlags.js");
 const {
   listParticipantQuizzes,
   getParticipantQuizHome,
@@ -43,10 +40,15 @@ const flagsSrc = readFileSync(join(here, "../lib/advancedQuizPlayFlags.js"), "ut
 assert.equal(advancedQuizLivePlayEnabled(), false);
 assert.match(serverSrc, /advancedQuizPlayEnabled: false/);
 assert.match(routesSrc, /playEnabled: false/);
+assert.match(routesSrc, /selfServicePlayEnabled: true/);
 assert.match(routesSrc, /ADVANCED_QUIZ_PLAY_DISABLED/);
-assert.match(flagsSrc, /AVOTE_ADVANCED_QUIZ_SS_PLAY/);
-assert.match(flagsSrc, /Live reste fermé|advancedQuizLivePlayEnabled/);
+assert.match(routesSrc, /ADVANCED_QUIZ_LIVE_DISABLED/);
+assert.doesNotMatch(flagsSrc, /AVOTE_ADVANCED_QUIZ_SS_PLAY/);
+assert.doesNotMatch(flagsSrc, /process\.env/);
+assert.match(flagsSrc, /advancedQuizLivePlayEnabled/);
 assert.doesNotMatch(serverSrc, /advancedQuizPlayEnabled: true/);
+assert.doesNotMatch(serverSrc, /AVOTE_ADVANCED_QUIZ_SS_PLAY/);
+assert.doesNotMatch(routesSrc, /AVOTE_ADVANCED_QUIZ_SS_PLAY/);
 
 const prisma = new PrismaClient();
 const stamp = Date.now();
@@ -113,9 +115,7 @@ function reqFor() {
 }
 
 async function main() {
-  const previousFlag = process.env.AVOTE_ADVANCED_QUIZ_SS_PLAY;
   delete process.env.AVOTE_ADVANCED_QUIZ_SS_PLAY;
-  assert.equal(advancedQuizSelfServicePlayEnabled(), false);
 
   const owner = await prisma.user.create({
     data: { email: `v1ic-owner-${stamp}@example.test` },
@@ -176,16 +176,17 @@ async function main() {
     req: reqFor(),
   });
   assert.equal(hidden.ok, true);
+  assert.equal(hidden.selfServicePlayEnabled, true);
+  assert.equal(hidden.playEnabled, false);
   assert.equal(hidden.quizzes.length, 0);
-
-  process.env.AVOTE_ADVANCED_QUIZ_SS_PLAY = "1";
-  assert.equal(advancedQuizSelfServicePlayEnabled(), true);
-
-  const draftList = await listParticipantQuizzes(prisma, {
-    slug: event.slug,
-    req: reqFor(),
+  const stillReady = await prisma.advancedQuiz.findMany({
+    where: { eventId: event.id },
+    select: { status: true, participationOpen: true },
   });
-  assert.equal(draftList.quizzes.length, 0);
+  assert.equal(
+    stillReady.every((quiz) => quiz.status === "READY" && quiz.participationOpen === false),
+    true,
+  );
 
   await openQuiz(event.id, knowledgeId);
   await openQuiz(event.id, timedId);
@@ -198,6 +199,8 @@ async function main() {
     req: reqFor(),
   });
   assert.equal(listed.quizzes.length, 5);
+  assert.equal(listed.selfServicePlayEnabled, true);
+  assert.equal(listed.playEnabled, false);
   assert.equal(
     listed.quizzes.every((quiz) => quiz.status === "RUNNING"),
     true,
@@ -756,9 +759,6 @@ async function main() {
     select: { participantsUsed: true },
   });
   assert.equal(usedAfterVote.participantsUsed >= 1, true);
-
-  if (previousFlag == null) delete process.env.AVOTE_ADVANCED_QUIZ_SS_PLAY;
-  else process.env.AVOTE_ADVANCED_QUIZ_SS_PLAY = previousFlag;
 
   console.log("OK — V1I.C Libre-service Quiz avancé");
 }

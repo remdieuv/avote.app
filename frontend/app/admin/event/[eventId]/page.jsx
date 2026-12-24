@@ -9872,7 +9872,6 @@ export default function RegieEventPage() {
                     ? eventData.advancedQuizzes
                     : []
                 }
-                advancedQuizPlayEnabled={eventData.advancedQuizPlayEnabled === true}
               />
             ) : null}
 
