@@ -3,6 +3,7 @@
 import { advancedQuizStatusLabel } from "@/lib/advancedQuiz";
 import {
   LANDING_ADMIN_PURPLE,
+  LANDING_ADMIN_PURPLE_BORDER,
   LANDING_ADMIN_PURPLE_SOFT,
   landingAdminCardStyle,
 } from "@/lib/landingAdminTheme";
@@ -108,7 +109,8 @@ export function AdvancedQuizBlock({
         ...landingAdminCardStyle,
         padding: "0.9rem 1rem",
         minWidth: 0,
-        borderColor: "#ddd6fe",
+        background: LANDING_ADMIN_PURPLE_SOFT,
+        borderColor: LANDING_ADMIN_PURPLE_BORDER,
       }}
     >
       <div className="landing-question-card-head">
@@ -123,7 +125,7 @@ export function AdvancedQuizBlock({
               borderRadius: 999,
               display: "inline-grid",
               placeItems: "center",
-              background: LANDING_ADMIN_PURPLE_SOFT,
+              background: "#fff",
               color: LANDING_ADMIN_PURPLE,
               fontSize: "0.78rem",
               fontWeight: 800,

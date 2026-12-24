@@ -146,6 +146,33 @@ export function mergeLandingPlaylist(polls, quizzes) {
 }
 
 /**
+ * Positions 1-based dans l’ordre général questions + Quiz avancés.
+ * @param {Array<{ kind?: unknown; id?: unknown }> | null | undefined} playlist
+ * @returns {Map<string, number>}
+ */
+export function landingPlaylistDisplayPositionMap(playlist) {
+  const positions = new Map();
+  (Array.isArray(playlist) ? playlist : []).forEach((row, index) => {
+    const key = landingPlaylistItemKey(row);
+    if (key) positions.set(key, index + 1);
+  });
+  return positions;
+}
+
+/**
+ * Position d’une activité dans l’ordre général, ou null si absente.
+ * @param {Map<string, number> | null | undefined} positions
+ * @param {unknown} kind
+ * @param {unknown} id
+ */
+export function landingActivityDisplayPosition(positions, kind, id) {
+  const key = landingPlaylistItemKey({ kind, id });
+  if (!key || !(positions instanceof Map)) return null;
+  const value = positions.get(key);
+  return Number.isInteger(value) ? value : null;
+}
+
+/**
  * Payload de persistance déjà utilisé par Gestion des questions.
  * @param {Array<{ kind?: unknown; id?: unknown }> | null | undefined} playlist
  */
