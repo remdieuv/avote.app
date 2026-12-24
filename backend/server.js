@@ -50,6 +50,7 @@ const {
   nextPlaylistOrder,
   listEventQuizzes,
 } = require("./lib/advancedQuizService");
+const { listParticipantQuizzes } = require("./lib/advancedQuizPlay");
 const { recordAdminJournal, listAdminJournal } = require("./lib/adminJournal");
 const { parseSensitiveIntervention, parseCriticalIntervention } = require("./lib/adminIntervention");
 const {
@@ -2740,7 +2741,7 @@ registerEventCommentRoutes(app, {
   resolveLandingSouvenirAccess,
 });
 
-registerAdvancedQuizRoutes(app, { prisma, requireAuth });
+registerAdvancedQuizRoutes(app, { prisma, requireAuth, optionalAuth });
 
 app.use("/uploads", express.static(UPLOAD_ROOT));
 
@@ -8011,6 +8012,7 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
         pastPollLabels: [],
         pastPolls: [],
         catalogPolls: [],
+        catalogQuizzes: [],
         isLocked: Boolean(eventApres.isLocked),
         isLiveConsumed: false,
         ...consultationModeApiFields(eventApres),
@@ -8086,6 +8088,16 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
             selectedPollIds: eventApres.selfServiceSelectedPollIds,
           })
         : [];
+    const catalogQuizzesResult =
+      consultationFields.consultationMode === "self_service"
+        ? await listParticipantQuizzes(prisma, {
+            slug: eventApres.slug,
+            req,
+          })
+        : { quizzes: [] };
+    const catalogQuizzes = Array.isArray(catalogQuizzesResult.quizzes)
+      ? catalogQuizzesResult.quizzes
+      : [];
 
     /** @type {{ current: number; total: number } | null} */
     let pollsProgress = null;
@@ -8160,6 +8172,7 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
       ...visibilityApiFields(eventApres.visibility),
       ...consultationFields,
       catalogPolls,
+      catalogQuizzes,
     });
   } catch (e) {
     console.error(e);

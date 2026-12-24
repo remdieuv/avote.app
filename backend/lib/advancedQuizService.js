@@ -10,6 +10,9 @@ const {
   playModeDefaults,
 } = require("./advancedQuizScoring");
 const { PLAY_DISABLED_MESSAGE } = require("./advancedQuizEngine");
+const {
+  advancedQuizSelfServicePlayEnabled,
+} = require("./advancedQuizPlayFlags");
 
 const LOCKED_AFTER_LAUNCH =
   "Ce quiz est lancé : questions, bonnes réponses, ordre, barème, chronomètre, bonus et classement sont verrouillés.";
@@ -102,9 +105,26 @@ function serializeQuiz(quiz, { includeQuestions = false, revealCorrect = true } 
     allowTrainingAttempts: Boolean(quiz.allowTrainingAttempts),
     rankingVisibility: quiz.rankingVisibility,
     rankingPublishMode: quiz.rankingPublishMode,
+    participationClosedAt: quiz.participationClosedAt
+      ? new Date(quiz.participationClosedAt).toISOString()
+      : null,
+    finalizeDeadlineAt: quiz.finalizeDeadlineAt
+      ? new Date(quiz.finalizeDeadlineAt).toISOString()
+      : null,
+    participationOpen: Boolean(quiz.participationOpen),
+    scheduledOpenAt: quiz.scheduledOpenAt
+      ? new Date(quiz.scheduledOpenAt).toISOString()
+      : null,
+    scheduledCloseAt: quiz.scheduledCloseAt
+      ? new Date(quiz.scheduledCloseAt).toISOString()
+      : null,
+    startedAttempts: Number(quiz._count?.attempts || 0),
+    completedAttempts: Number(quiz.completedAttempts || 0),
     questionCount: questions.length || Number(quiz._count?.questions || 0),
     locked: isLockedStatus(quiz.status),
     playEnabled: false,
+    selfServicePlayEnabled: advancedQuizSelfServicePlayEnabled(),
+    livePlayEnabled: false,
     questions: includeQuestions
       ? questions
           .slice()
@@ -127,6 +147,32 @@ async function loadQuizForOwner(db, eventId, quizId) {
   });
 }
 
+async function attachAttemptStats(db, quizzes) {
+  const list = Array.isArray(quizzes) ? quizzes : [];
+  if (!list.length) return list;
+  const ids = list.map((quiz) => quiz.id);
+  const grouped = await db.advancedQuizAttempt.groupBy({
+    by: ["quizId", "status"],
+    where: { quizId: { in: ids } },
+    _count: { _all: true },
+  });
+  const stats = new Map();
+  for (const row of grouped) {
+    const current = stats.get(row.quizId) || { started: 0, completed: 0 };
+    current.started += row._count._all;
+    if (row.status === "COMPLETED") current.completed += row._count._all;
+    stats.set(row.quizId, current);
+  }
+  return list.map((quiz) => {
+    const row = stats.get(quiz.id) || { started: 0, completed: 0 };
+    return {
+      ...quiz,
+      startedAttempts: row.started,
+      completedAttempts: row.completed,
+    };
+  });
+}
+
 async function listEventQuizzes(db, eventId) {
   const rows = await db.advancedQuiz.findMany({
     where: { eventId },
@@ -139,7 +185,10 @@ async function listEventQuizzes(db, eventId) {
       _count: { select: { questions: true, attempts: true } },
     },
   });
-  return rows.map((row) => serializeQuiz(row, { includeQuestions: true }));
+  return attachAttemptStats(
+    db,
+    rows.map((row) => serializeQuiz(row, { includeQuestions: true })),
+  );
 }
 
 function parsePlayMode(raw) {
@@ -276,7 +325,33 @@ function applyConfigPatch(quiz, body) {
     }
     data.rankingPublishMode = mode;
   }
+  if (body.scheduledOpenAt !== undefined) {
+    data.scheduledOpenAt = parseOptionalDate(body.scheduledOpenAt);
+    if (body.scheduledOpenAt && !data.scheduledOpenAt) {
+      return fail(400, "Date d’ouverture programmée invalide.");
+    }
+  }
+  if (body.scheduledCloseAt !== undefined) {
+    data.scheduledCloseAt = parseOptionalDate(body.scheduledCloseAt);
+    if (body.scheduledCloseAt && !data.scheduledCloseAt) {
+      return fail(400, "Date de fermeture programmée invalide.");
+    }
+  }
+  const openAt =
+    data.scheduledOpenAt !== undefined ? data.scheduledOpenAt : quiz.scheduledOpenAt;
+  const closeAt =
+    data.scheduledCloseAt !== undefined ? data.scheduledCloseAt : quiz.scheduledCloseAt;
+  if (openAt && closeAt && new Date(closeAt).getTime() <= new Date(openAt).getTime()) {
+    return fail(400, "La fermeture programmée doit suivre l’ouverture.");
+  }
   return { ok: true, data };
+}
+
+function parseOptionalDate(raw) {
+  if (raw == null || raw === "") return null;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return null;
+  return date;
 }
 
 async function updateAdvancedQuiz(db, input) {
@@ -618,9 +693,20 @@ async function transitionAdvancedQuiz(db, input) {
     if (quiz.status !== "READY") return fail(409, "Seul un quiz Prêt peut être lancé.");
     const error = validateReady(quiz);
     if (error) return fail(400, error);
+    const scheduledOpenAt = quiz.scheduledOpenAt
+      ? new Date(quiz.scheduledOpenAt)
+      : null;
+    const openNow = !scheduledOpenAt || scheduledOpenAt.getTime() <= now.getTime();
     await db.advancedQuiz.update({
       where: { id: quiz.id },
-      data: { status: "RUNNING", startedAt: now, stoppedEarly: false },
+      data: {
+        status: "RUNNING",
+        startedAt: now,
+        stoppedEarly: false,
+        participationOpen: openNow,
+        participationClosedAt: null,
+        finalizeDeadlineAt: null,
+      },
     });
   } else if (action === "FINISH" || action === "STOP") {
     if (quiz.status !== "RUNNING") return fail(409, "Seul un quiz en cours peut être terminé.");
@@ -630,6 +716,8 @@ async function transitionAdvancedQuiz(db, input) {
         status: "FINISHED",
         finishedAt: now,
         stoppedEarly: action === "STOP",
+        participationOpen: false,
+        participationClosedAt: quiz.participationClosedAt || now,
       },
     });
   } else {
@@ -667,6 +755,9 @@ async function duplicateAdvancedQuiz(db, input) {
         allowTrainingAttempts: quiz.allowTrainingAttempts,
         rankingVisibility: quiz.rankingVisibility,
         rankingPublishMode: quiz.rankingPublishMode,
+        participationOpen: false,
+        scheduledOpenAt: null,
+        scheduledCloseAt: null,
       },
     });
     for (const member of quiz.questions) {
@@ -814,6 +905,9 @@ async function copyAdvancedQuizzesForDuplicate(tx, sourceEventId, targetEventId)
         allowTrainingAttempts: quiz.allowTrainingAttempts,
         rankingVisibility: quiz.rankingVisibility,
         rankingPublishMode: quiz.rankingPublishMode,
+        participationOpen: false,
+        scheduledOpenAt: null,
+        scheduledCloseAt: null,
       },
     });
     for (const member of quiz.questions) {
@@ -874,6 +968,7 @@ async function resetAdvancedQuizzesOnStartReal(tx, eventId) {
       stoppedEarly: false,
       participationClosedAt: null,
       finalizeDeadlineAt: null,
+      participationOpen: false,
     },
   });
   await tx.poll.updateMany({
@@ -905,4 +1000,5 @@ module.exports = {
   resetAdvancedQuizzesOnStartReal,
   nextPlaylistOrder,
   validateReady,
+  attachAttemptStats,
 };

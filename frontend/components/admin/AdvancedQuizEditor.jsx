@@ -8,6 +8,7 @@ import { QuestionEditorDialog } from "@/components/question-editor/QuestionEdito
 import { QuestionParticipantPreview } from "@/components/question-editor/QuestionParticipantPreview";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import { resolveApiAssetUrl } from "@/lib/assetUrl";
+import { isoToDatetimeLocal } from "@/lib/eventDiscoverMeta";
 import {
   ADVANCED_QUIZ_CORRECTION_POLICIES,
   ADVANCED_QUIZ_IDENTITY_MODES,
@@ -184,6 +185,7 @@ export function AdvancedQuizEditor({
   const configDirty = isAdvancedQuizConfigDirty(baseline, config);
   const unsaved = memberOpen ? memberDirty : configDirty;
   const playEnabled = Boolean(liveQuiz?.playEnabled);
+  const selfServicePlayEnabled = Boolean(liveQuiz?.selfServicePlayEnabled);
   const dialogTitle = memberOpen
     ? editingQuestion?.id
       ? "Modifier la question"
@@ -212,8 +214,13 @@ export function AdvancedQuizEditor({
     setMemberOpen(false);
     setEditingQuestion(null);
     setMemberDirty(false);
-    setConfig({ ...nextSeed });
-    setBaseline(snapshotAdvancedQuizConfig(nextSeed));
+    const seeded = {
+      ...nextSeed,
+      scheduledOpenAt: isoToDatetimeLocal(nextSeed.scheduledOpenAt),
+      scheduledCloseAt: isoToDatetimeLocal(nextSeed.scheduledCloseAt),
+    };
+    setConfig(seeded);
+    setBaseline(snapshotAdvancedQuizConfig(seeded));
     setPersistedQuiz(quiz?.id ? quiz : null);
     setConfirmClose(false);
     setConfirmTarget(null);
@@ -639,6 +646,26 @@ export function AdvancedQuizEditor({
                           >
                             Lancer
                           </button>
+                        ) : selfServicePlayEnabled ? (
+                          <span className="aq-action-help">
+                            <button
+                              type="button"
+                              className="qe-btn qe-btn-primary"
+                              disabled={busy || saving}
+                              onClick={() =>
+                                void call("/self-service/open", {
+                                  method: "POST",
+                                  body: "{}",
+                                })
+                              }
+                            >
+                              Ouvrir en Libre-service
+                            </button>
+                            <ContextualHelp
+                              text={ADVANCED_QUIZ_HELP.selfServiceOpen}
+                              label="Ouvrir en Libre-service"
+                            />
+                          </span>
                         ) : (
                           <p className="aq-help" data-testid="advanced-quiz-launch-disabled">
                             Le lancement n’est pas encore disponible.
@@ -647,19 +674,67 @@ export function AdvancedQuizEditor({
                       </>
                     ) : null}
                     {liveQuiz.status === "RUNNING" ? (
-                      <button
-                        type="button"
-                        className="qe-btn qe-btn-secondary"
-                        disabled={busy || saving}
-                        onClick={() =>
-                          void call("/transition", {
-                            method: "POST",
-                            body: JSON.stringify({ action: "STOP" }),
-                          })
-                        }
-                      >
-                        Arrêt anticipé
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="qe-btn qe-btn-secondary"
+                          disabled={busy || saving}
+                          onClick={() =>
+                            void call("/transition", {
+                              method: "POST",
+                              body: JSON.stringify({ action: "STOP" }),
+                            })
+                          }
+                        >
+                          Arrêt anticipé
+                        </button>
+                        {selfServicePlayEnabled ? (
+                          <>
+                            {liveQuiz.participationOpen ? (
+                              <span className="aq-action-help">
+                                <button
+                                  type="button"
+                                  className="qe-btn qe-btn-secondary"
+                                  disabled={busy || saving}
+                                  onClick={() =>
+                                    void call("/self-service/close", {
+                                      method: "POST",
+                                      body: "{}",
+                                    })
+                                  }
+                                >
+                                  Fermer les participations
+                                </button>
+                                <ContextualHelp
+                                  text={ADVANCED_QUIZ_HELP.selfServiceClose}
+                                  label="Fermer les participations"
+                                />
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="qe-btn qe-btn-primary"
+                                disabled={busy || saving || Boolean(liveQuiz.participationClosedAt)}
+                                onClick={() =>
+                                  void call("/self-service/open", {
+                                    method: "POST",
+                                    body: "{}",
+                                  })
+                                }
+                              >
+                                Ouvrir les participations
+                              </button>
+                            )}
+                            <p className="aq-help" data-testid="advanced-quiz-ss-counts">
+                              {Number(liveQuiz.startedAttempts || 0)} commencée
+                              {Number(liveQuiz.startedAttempts || 0) > 1 ? "s" : ""}
+                              {" · "}
+                              {Number(liveQuiz.completedAttempts || 0)} terminée
+                              {Number(liveQuiz.completedAttempts || 0) > 1 ? "s" : ""}
+                            </p>
+                          </>
+                        ) : null}
+                      </>
                     ) : null}
                   </div>
                 ) : null}
@@ -1218,9 +1293,8 @@ export function AdvancedQuizEditor({
               <section className="aq-section" style={landingAdminCardStyle}>
                 <h3 className="aq-section-title">Participation et classement</h3>
                 <p className="aq-help" data-testid="advanced-quiz-future-params">
-                  Ces paramètres sont enregistrés pour les lots suivants. L’identification, les
-                  tentatives, le Libre-service avancé et le classement ne sont pas encore
-                  opérationnels côté participants.
+                  L’identification et les tentatives s’appliquent au Libre-service lorsque le
+                  jeu est autorisé. Le classement complet reste prévu pour un lot suivant.
                 </p>
                 <div className="aq-field">
                   <div className="aq-label-row">
@@ -1342,6 +1416,48 @@ export function AdvancedQuizEditor({
                       </option>
                     ))}
                   </select>
+                </div>
+                <div className="aq-field">
+                  <div className="aq-label-row">
+                    <label className="aq-label" htmlFor="advanced-quiz-scheduled-open">
+                      Ouverture programmée
+                    </label>
+                    <ContextualHelp
+                      text={ADVANCED_QUIZ_HELP.scheduledOpen}
+                      label="Ouverture programmée"
+                    />
+                  </div>
+                  <input
+                    id="advanced-quiz-scheduled-open"
+                    className="aq-input"
+                    type="datetime-local"
+                    disabled={locked}
+                    value={config.scheduledOpenAt || ""}
+                    onChange={(event) =>
+                      setConfig({ ...config, scheduledOpenAt: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="aq-field">
+                  <div className="aq-label-row">
+                    <label className="aq-label" htmlFor="advanced-quiz-scheduled-close">
+                      Fermeture programmée
+                    </label>
+                    <ContextualHelp
+                      text={ADVANCED_QUIZ_HELP.scheduledClose}
+                      label="Fermeture programmée"
+                    />
+                  </div>
+                  <input
+                    id="advanced-quiz-scheduled-close"
+                    className="aq-input"
+                    type="datetime-local"
+                    disabled={locked}
+                    value={config.scheduledCloseAt || ""}
+                    onChange={(event) =>
+                      setConfig({ ...config, scheduledCloseAt: event.target.value })
+                    }
+                  />
                 </div>
               </section>
             </div>

@@ -151,6 +151,10 @@ async function startOrResumeAttempt(db, input) {
       isTest,
       participantKey,
       displayName: input.displayName ? String(input.displayName).slice(0, 80) : null,
+      voterSessionId: input.voterSessionId
+        ? String(input.voterSessionId).slice(0, 80)
+        : null,
+      userId: input.userId ? String(input.userId).slice(0, 80) : null,
       identityMode: quiz.identityMode,
       attemptNumber: previousCount + 1,
       questionOrder,

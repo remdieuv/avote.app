@@ -9867,6 +9867,12 @@ export default function RegieEventPage() {
                     ? eventData.rehearsalAccessToken
                     : null
                 }
+                advancedQuizzes={
+                  Array.isArray(eventData.advancedQuizzes)
+                    ? eventData.advancedQuizzes
+                    : []
+                }
+                advancedQuizPlayEnabled={eventData.advancedQuizPlayEnabled === true}
               />
             ) : null}
 
