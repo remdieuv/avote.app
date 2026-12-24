@@ -9,9 +9,14 @@ import {
   HOME_HOW_STEPS,
   HOME_JOIN_DEMO_PATH,
   HOME_MINISITE_DEMO_PATH,
+  HOME_MINISITE_IMAGE_HEIGHT,
+  HOME_MINISITE_IMAGE_SRC,
+  HOME_MINISITE_IMAGE_WIDTH,
   HOME_MINISITE_MOMENTS,
   HOME_MINISITE_SPACES,
   HOME_REASSURANCE,
+  HOME_USE_CASE_IMAGE_HEIGHT,
+  HOME_USE_CASE_IMAGE_WIDTH,
   HOME_USE_CASES,
 } from "@/lib/homePageContent";
 import {
@@ -134,12 +139,13 @@ export function HomeLanding({ events = [] }) {
 
         <figure className="home-minisite-visual">
           <Image
-            src="/marketing/minisite-avote.webp"
-            alt="Aperçu du mini-site AVOTE : consultation sur ordinateur, participation sur smartphone et résultats sur tablette"
-            width={1672}
-            height={941}
+            src={HOME_MINISITE_IMAGE_SRC}
+            alt="Illustration marketing du mini-site AVOTE Ma ville de demain, sur ordinateur et smartphone"
+            width={HOME_MINISITE_IMAGE_WIDTH}
+            height={HOME_MINISITE_IMAGE_HEIGHT}
             className="home-minisite-img"
             sizes="(max-width: 900px) 92vw, 850px"
+            loading="lazy"
           />
         </figure>
 
@@ -186,6 +192,17 @@ export function HomeLanding({ events = [] }) {
                   : "home-usecase-card"
               }
             >
+              <div className="home-usecase-media">
+                <Image
+                  src={item.imageSrc}
+                  alt={item.imageAlt}
+                  width={HOME_USE_CASE_IMAGE_WIDTH}
+                  height={HOME_USE_CASE_IMAGE_HEIGHT}
+                  className="home-usecase-img"
+                  sizes="(max-width: 699px) 92vw, (max-width: 1099px) 46vw, 23vw"
+                  loading="lazy"
+                />
+              </div>
               <h3>{item.title}</h3>
               <p>{item.line}</p>
             </article>

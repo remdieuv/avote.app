@@ -1,22 +1,8 @@
 /**
- * HOME.5 — photographie hero optionnelle.
- * Fichier définitif attendu : public/marketing/home-hero.webp
+ * HOME.6 — photographie définitive du hero.
+ * Fichier : public/marketing/home-hero.webp (1600×1200).
  */
-
-import { existsSync } from "node:fs";
-import path from "node:path";
 
 export const HOME_HERO_PHOTO_SRC = "/marketing/home-hero.webp";
-
-/**
- * @returns {boolean}
- */
-export function homeHeroPhotoAvailable() {
-  try {
-    return existsSync(
-      path.join(process.cwd(), "public", "marketing", "home-hero.webp"),
-    );
-  } catch {
-    return false;
-  }
-}
+export const HOME_HERO_PHOTO_WIDTH = 1600;
+export const HOME_HERO_PHOTO_HEIGHT = 1200;

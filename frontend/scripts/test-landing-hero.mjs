@@ -93,6 +93,7 @@ test("page.js branche le Hero HOME.5", () => {
   assert.match(landing, /HERO_SUPPORT_TEXT/);
   assert.match(landing, /CreateEventCta/);
   assert.match(landing, /href="\/discover"/);
+  assert.match(read("components/home/HomeHeroVisual.jsx"), /home-hero\.webp|HOME_HERO_PHOTO_SRC/);
   assert.match(landing, /HOME_JOIN_DEMO_PATH|\/join\/demo/);
   assert.match(read("lib/homePageContent.js"), /ma-ville-de-demain-demo/);
   assert.doesNotMatch(landing, /Faites participer votre audience en direct/);

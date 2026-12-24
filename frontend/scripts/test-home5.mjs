@@ -6,14 +6,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
 import {
   HOME_FEATURES,
   HOME_HOW_STEPS,
   HOME_JOIN_DEMO_PATH,
   HOME_MINISITE_DEMO_PATH,
+  HOME_MINISITE_IMAGE_SRC,
   HOME_REASSURANCE,
   HOME_USE_CASES,
 } from "../lib/homePageContent.js";
+import { HOME_HERO_PHOTO_SRC } from "../lib/homeHeroPhoto.js";
 import { selectHomePublicEvents } from "../lib/homePublicEvents.js";
 import {
   HOME_FEATURES_NAV_ITEM,
@@ -86,7 +89,46 @@ test("six fonctionnalités réelles, huit cas d’usage dans l’ordre", () => {
     ],
   );
   assert.equal(HOME_USE_CASES[0].featured, true);
+  assert.equal(HOME_USE_CASES[0].title, "Fêtes et événements privés");
   assert.equal(HOME_REASSURANCE.length, 6);
+});
+
+test("HOME.6 : dix visuels marketing référencés et présents", () => {
+  const expected = [
+    HOME_HERO_PHOTO_SRC,
+    HOME_MINISITE_IMAGE_SRC,
+    ...HOME_USE_CASES.map((item) => item.imageSrc),
+  ];
+  assert.equal(expected.length, 10);
+  assert.deepEqual(
+    HOME_USE_CASES.map((item) => item.imageSrc),
+    [
+      "/marketing/home-fetes-privees.webp",
+      "/marketing/home-evenementiel-festivals.webp",
+      "/marketing/home-entreprises.webp",
+      "/marketing/home-collectivites.webp",
+      "/marketing/home-education-formation.webp",
+      "/marketing/home-associations.webp",
+      "/marketing/home-sport-loisirs.webp",
+      "/marketing/home-createurs-contenu.webp",
+    ],
+  );
+  for (const src of expected) {
+    assert.match(src, /^\/marketing\/.+\.webp$/);
+    assert.ok(
+      existsSync(join(root, "public", src.replace(/^\//, ""))),
+      `${src} doit exister dans public/`,
+    );
+  }
+  const landing = read("components/home/HomeLanding.jsx");
+  const hero = read("components/home/HomeHeroVisual.jsx");
+  assert.match(hero, /HOME_HERO_PHOTO_SRC/);
+  assert.match(hero, /preload/);
+  assert.doesNotMatch(hero, /home-hero-photo-fallback/);
+  assert.match(landing, /HOME_MINISITE_IMAGE_SRC/);
+  assert.match(landing, /item\.imageSrc/);
+  assert.match(landing, /loading="lazy"/);
+  assert.match(read("app/home-page.css"), /repeat\(4, minmax\(0, 1fr\)\)/);
 });
 
 test("démos conservées et pas de faux réseaux sociaux", () => {

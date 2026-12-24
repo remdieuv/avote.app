@@ -98,43 +98,73 @@ export const HOME_USE_CASES = Object.freeze([
     title: "Fêtes et événements privés",
     line: "Mariages, anniversaires, fêtes de famille, soirées entre amis, EVG et EVJF.",
     featured: true,
+    imageSrc: "/marketing/home-fetes-privees.webp",
+    imageAlt:
+      "Famille et amis réunis autour d’un gâteau d’anniversaire, participant avec leur smartphone",
   },
   {
     id: "festivals",
     title: "Événementiel et festivals",
     line: "Faites participer le public avant, pendant et après le rendez-vous.",
+    imageSrc: "/marketing/home-evenementiel-festivals.webp",
+    imageAlt:
+      "Public d’un festival en plein air participant depuis son smartphone",
   },
   {
     id: "companies",
     title: "Entreprises",
     line: "Réunions, séminaires et temps collectifs plus vivants.",
+    imageSrc: "/marketing/home-entreprises.webp",
+    imageAlt:
+      "Équipe en réunion participant à un vote depuis leur smartphone",
   },
   {
     id: "collectivities",
     title: "Collectivités",
     line: "Consultations citoyennes et moments de participation locale.",
+    imageSrc: "/marketing/home-collectivites.webp",
+    imageAlt:
+      "Habitants participant à une consultation citoyenne depuis leur smartphone",
   },
   {
     id: "education",
     title: "Éducation et formation",
     line: "Quiz, avis et interactions en salle ou à distance.",
+    imageSrc: "/marketing/home-education-formation.webp",
+    imageAlt:
+      "Étudiants en salle de formation répondant à un quiz sur smartphone",
   },
   {
     id: "associations",
     title: "Associations",
     line: "Votes, assemblées et animation de communauté.",
+    imageSrc: "/marketing/home-associations.webp",
+    imageAlt:
+      "Membres d’une association réunis autour d’un projet, smartphone en main",
   },
   {
     id: "sport",
     title: "Sport et loisirs",
     line: "Pronostics, votes du public et animations de club.",
+    imageSrc: "/marketing/home-sport-loisirs.webp",
+    imageAlt:
+      "Supporters dans une salle de sport participant depuis leur smartphone",
   },
   {
     id: "creators",
     title: "Créateurs de contenu",
     line: "Lives, communautés et rendez-vous interactifs avec votre audience.",
+    imageSrc: "/marketing/home-createurs-contenu.webp",
+    imageAlt:
+      "Créatrice de contenu animant un live interactif avec son audience",
   },
 ]);
+
+export const HOME_USE_CASE_IMAGE_WIDTH = 800;
+export const HOME_USE_CASE_IMAGE_HEIGHT = 600;
+export const HOME_MINISITE_IMAGE_SRC = "/marketing/minisite-avote.webp";
+export const HOME_MINISITE_IMAGE_WIDTH = 1672;
+export const HOME_MINISITE_IMAGE_HEIGHT = 941;
 
 export const HOME_REASSURANCE = Object.freeze([
   "Sans application à installer",

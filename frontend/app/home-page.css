@@ -123,73 +123,14 @@
   margin: 0;
 }
 
-.home-hero-photo,
-.home-hero-photo-fallback {
+.home-hero-photo {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
   border-radius: 24px;
-  overflow: hidden;
-}
-
-.home-hero-photo {
-  object-fit: cover;
-  aspect-ratio: 4 / 3;
   box-shadow: 0 24px 50px rgba(76, 29, 149, 0.16);
-}
-
-.home-hero-photo-fallback {
-  position: relative;
-  min-height: 260px;
-  aspect-ratio: 4 / 3;
-  background:
-    radial-gradient(circle at 20% 20%, rgba(251, 191, 136, 0.45), transparent 42%),
-    radial-gradient(circle at 80% 10%, rgba(167, 139, 250, 0.4), transparent 40%),
-    linear-gradient(160deg, #fff7ed 0%, #f5f3ff 48%, #ede9fe 100%);
-  box-shadow: 0 24px 50px rgba(76, 29, 149, 0.12);
-}
-
-.home-hero-photo-glow {
-  position: absolute;
-  inset: 12% 18%;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.7), transparent 70%);
-}
-
-.home-hero-phone {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(58%, 220px);
-  border-radius: 28px;
-  padding: 0.45rem;
-  background: #0f172a;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
-}
-
-.home-hero-phone-screen {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  min-height: 220px;
-  padding: 1.1rem 0.9rem;
-  border-radius: 22px;
-  background: #fff;
-  color: #334155;
-}
-
-.home-hero-phone-kicker {
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  color: #7c3aed;
-}
-
-.home-hero-phone-screen strong {
-  font-size: 1.15rem;
-  line-height: 1.2;
-  color: #0f172a;
 }
 
 .home-section {
@@ -256,6 +197,43 @@
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.04);
 }
 
+.home-usecase-card {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-usecase-card h3,
+.home-usecase-card p {
+  padding-left: 0.95rem;
+  padding-right: 0.95rem;
+}
+
+.home-usecase-card h3 {
+  margin-top: 0.8rem;
+}
+
+.home-usecase-card p {
+  padding-bottom: 0.95rem;
+}
+
+.home-usecase-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #f5f3ff;
+  overflow: hidden;
+}
+
+.home-usecase-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
 .home-feature-card h3,
 .home-how-card h3,
 .home-moment-card h3,
@@ -315,6 +293,8 @@
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 1672 / 941;
+  object-fit: contain;
 }
 
 .home-demo-row {
@@ -409,9 +389,12 @@
     padding: 1.8rem 0 2.1rem;
   }
 
-  .home-features-grid,
-  .home-usecases-grid {
+  .home-features-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-usecases-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .home-how-grid {
@@ -425,6 +408,12 @@
 
   .home-reassurance-list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .home-usecases-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
