@@ -137,7 +137,7 @@ test("workspace SS : consultation + questions + salle", () => {
   assert.match(src, /self-service-toggle-consultation/);
   assert.match(src, /Ouvrir la consultation/);
   assert.match(src, /Mettre en pause/);
-  assert.match(src, /Questions proposées au public/);
+  assert.match(src, /Activités proposées au public/);
   assert.match(src, /Ajouter une question/);
   assert.match(src, /Ouvrir la salle/);
   assert.match(src, /Résultats/);

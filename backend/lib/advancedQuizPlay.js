@@ -695,6 +695,12 @@ async function listParticipantQuizzes(db, input) {
       playMode: quiz.playMode,
       playModeLabel: playModeLabel(quiz.playMode),
       status: quiz.status,
+      order: Number.isFinite(Number(quiz.playlistOrder))
+        ? Number(quiz.playlistOrder)
+        : 0,
+      playlistOrder: Number.isFinite(Number(quiz.playlistOrder))
+        ? Number(quiz.playlistOrder)
+        : 0,
       participationOpen: Boolean(quiz.participationOpen) && Boolean(event.selfServiceOpen),
     }));
   return {
