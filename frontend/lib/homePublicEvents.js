@@ -1,12 +1,15 @@
 /**
- * HOME.5 — sélection des événements publics pour l’accueil.
- * Réutilise le hub Discover : mêmes règles de visibilité, aucun événement inventé.
+ * HOME.7 — mini-Discover de l’accueil.
+ * Réutilise le hub et les catégories Discover : aucun événement inventé.
  */
 
 import { fetchDiscoverHubForSeo } from "./discoverSeoFetch.js";
-import { normalizeDiscoverCategory } from "./discoverUi.js";
+import {
+  normalizeDiscoverCategory,
+  sortDiscoverEventsForAll,
+} from "./discoverUi.js";
 
-export const HOME_PUBLIC_EVENTS_LIMIT = 6;
+export const HOME_MINI_DISCOVER_LIMIT = 3;
 
 /**
  * @param {unknown} event
@@ -21,49 +24,97 @@ function eventKey(event) {
 }
 
 /**
- * Conserve uniquement les événements en direct puis à venir.
+ * Identifie un événement de démonstration publié dans l’annuaire.
+ * @param {unknown} event
+ * @returns {boolean}
+ */
+export function isDiscoverDemoEvent(event) {
+  if (!event || typeof event !== "object") return false;
+  const row = /** @type {Record<string, unknown>} */ (event);
+  const slug = String(row.slug || "")
+    .trim()
+    .toLowerCase();
+  const title = String(row.title || "")
+    .trim()
+    .toLowerCase();
+  return (
+    slug.includes("demo") ||
+    title.includes("démonstration") ||
+    title.includes("demonstration")
+  );
+}
+
+/**
+ * @param {unknown} list
+ * @returns {Array<Record<string, unknown>>}
+ */
+function asEventList(list) {
+  return Array.isArray(list) ? list.filter((row) => row && typeof row === "object") : [];
+}
+
+/**
+ * Sélection condensée : 3 cartes max, priorité au direct.
  * @param {{
  *   liveNow?: Array<Record<string, unknown>>;
  *   events?: Array<Record<string, unknown>>;
  * } | null | undefined} hub
- * @param {number} [limit]
+ * @param {{
+ *   category?: "all"|"upcoming"|"live"|"finished";
+ *   limit?: number;
+ * }} [options]
  * @returns {Array<Record<string, unknown>>}
  */
-export function selectHomePublicEvents(hub, limit = HOME_PUBLIC_EVENTS_LIMIT) {
-  const seen = new Set();
+export function selectHomeMiniDiscoverEvents(hub, options = {}) {
+  const category = options.category || "all";
+  const limit =
+    Number.isFinite(options.limit) && options.limit > 0
+      ? Math.floor(options.limit)
+      : HOME_MINI_DISCOVER_LIMIT;
+
+  const liveNow = asEventList(hub?.liveNow);
+  const rest = asEventList(hub?.events);
   /** @type {Array<Record<string, unknown>>} */
-  const selected = [];
+  const pool = [];
+  const seen = new Set();
 
   const consider = (event) => {
     const key = eventKey(event);
     if (!key || seen.has(key)) return;
     const cat = normalizeDiscoverCategory(event?.discoverCategory);
-    if (cat !== "live" && cat !== "upcoming") return;
+    if (!cat) return;
+    if (category !== "all" && cat !== category) return;
     seen.add(key);
-    selected.push(event);
+    pool.push(event);
   };
 
-  for (const event of Array.isArray(hub?.liveNow) ? hub.liveNow : []) {
-    consider(event);
+  if (category === "all" || category === "live") {
+    for (const event of liveNow) consider(event);
   }
-  for (const event of Array.isArray(hub?.events) ? hub.events : []) {
-    consider(event);
+  for (const event of rest) consider(event);
+  if (category === "live") {
+    for (const event of liveNow) consider(event);
   }
 
-  const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : HOME_PUBLIC_EVENTS_LIMIT;
-  return selected.slice(0, max);
+  const ordered =
+    category === "all" ? sortDiscoverEventsForAll(pool) : pool;
+  return ordered.slice(0, limit);
 }
 
 /**
- * Charge les événements publics éligibles à l’annuaire.
- * En cas d’indisponibilité API, retourne une liste vide (état vide élégant).
- * @returns {Promise<Array<Record<string, unknown>>>}
+ * Charge le hub Discover pour le mini-annuaire d’accueil.
+ * @returns {Promise<{
+ *   liveNow: Array<Record<string, unknown>>;
+ *   events: Array<Record<string, unknown>>;
+ * }>}
  */
-export async function fetchHomePublicEvents() {
+export async function fetchHomeDiscoverHub() {
   try {
     const hub = await fetchDiscoverHubForSeo();
-    return selectHomePublicEvents(hub);
+    return {
+      liveNow: Array.isArray(hub?.liveNow) ? hub.liveNow : [],
+      events: Array.isArray(hub?.events) ? hub.events : [],
+    };
   } catch {
-    return [];
+    return { liveNow: [], events: [] };
   }
 }

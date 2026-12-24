@@ -1,95 +1,57 @@
 /**
- * HOME.5 — contenus marketing de la page d’accueil.
+ * HOME.5 / HOME.7 — contenus marketing de la page d’accueil.
  * Uniquement des capacités réellement disponibles en production.
  */
-
-export const HOME_FEATURES = Object.freeze([
-  {
-    id: "votes",
-    title: "Votes",
-    line: "Faites choisir votre public et tranchez ensemble, simplement.",
-    icon: "vote",
-  },
-  {
-    id: "polls",
-    title: "Sondages",
-    line: "Recueillez les avis en choix unique, multiple ou questions ouvertes.",
-    icon: "poll",
-  },
-  {
-    id: "quiz",
-    title: "Quiz",
-    line: "Animez vos participants avec des questions et une bonne réponse.",
-    icon: "quiz",
-  },
-  {
-    id: "contest",
-    title: "Concours",
-    line: "Organisez une participation et un tirage au sort depuis la régie.",
-    icon: "contest",
-  },
-  {
-    id: "exchanges",
-    title: "Échanges",
-    line: "Ouvrez la conversation autour de votre événement, sur le mini-site.",
-    icon: "exchanges",
-  },
-  {
-    id: "contacts",
-    title: "Collecte de contacts",
-    line: "Proposez un formulaire de contact après la participation.",
-    icon: "lead",
-  },
-]);
 
 export const HOME_HOW_STEPS = Object.freeze([
   {
     step: "01",
-    title: "Créez",
-    line: "Préparez votre événement, vos questions et votre mini-site.",
+    title: "Créez votre événement",
+    line: "Préparez vos questions et votre session avant le live.",
   },
   {
     step: "02",
-    title: "Partagez",
-    line: "Invitez votre public par lien ou QR code, sans application.",
+    title: "Partagez le QR code",
+    line: "Votre audience rejoint l’expérience en un scan, sans application à installer.",
   },
   {
     step: "03",
-    title: "Interagissez",
-    line: "Faites participer en direct ou laissez chacun avancer à son rythme.",
+    title: "Les participants votent",
+    line: "Réponse rapide sur mobile, en direct, depuis n’importe quel appareil.",
   },
   {
     step: "04",
-    title: "Analysez",
-    line: "Consultez les résultats et prolongez l’événement après coup.",
-  },
-]);
-
-export const HOME_MINISITE_MOMENTS = Object.freeze([
-  {
-    id: "before",
-    title: "Avant",
-    line: "Présentez l’événement, les informations utiles et invitez votre public.",
-  },
-  {
-    id: "during",
-    title: "Pendant",
-    line: "Ouvrez la participation, les échanges et le suivi en un seul endroit.",
-  },
-  {
-    id: "after",
-    title: "Après",
-    line: "Partagez les résultats, le journal, les articles et la galerie.",
+    title: "Affichez les résultats",
+    line: "Les réponses apparaissent instantanément sur écran ou en projection.",
   },
 ]);
 
 export const HOME_MINISITE_SPACES = Object.freeze([
-  { title: "Accueil", line: "L’identité et le programme de l’événement." },
-  { title: "Participer", line: "L’accès aux votes, quiz et consultations." },
-  { title: "Résultats", line: "Les réponses et statistiques à partager." },
-  { title: "Journal", line: "Actualités, articles et moments forts." },
-  { title: "Échanges", line: "La conversation autour de l’événement." },
-  { title: "Galerie", line: "Photos et souvenirs à retrouver ensuite." },
+  { title: "Accueil", line: "Présentez votre événement." },
+  { title: "Participer", line: "Donnez la parole à votre public." },
+  { title: "Résultats", line: "Partagez résultats et statistiques." },
+  { title: "Journal", line: "Actualités et articles interactifs." },
+  { title: "Échanges", line: "Ouvrez la conversation autour de l’événement." },
+  { title: "Galerie", line: "Photos et moments forts." },
+  { title: "À propos", line: "Présentez votre organisation." },
+]);
+
+export const HOME_MINISITE_MOMENTS = Object.freeze([
+  {
+    icon: "📅",
+    title: "Avant",
+    line: "Invitez votre public et partagez toutes les informations utiles avant l’événement.",
+  },
+  {
+    icon: "⚡",
+    title: "Pendant",
+    line: "En Live animé ou en Libre-service, ouvrez votes, quiz et échanges depuis une seule page.",
+  },
+  {
+    icon: "✨",
+    title: "Après",
+    line: "Partagez les résultats, le journal, les échanges et la galerie.",
+  },
 ]);
 
 export const HOME_USE_CASES = Object.freeze([
@@ -97,7 +59,6 @@ export const HOME_USE_CASES = Object.freeze([
     id: "private",
     title: "Fêtes et événements privés",
     line: "Mariages, anniversaires, fêtes de famille, soirées entre amis, EVG et EVJF.",
-    featured: true,
     imageSrc: "/marketing/home-fetes-privees.webp",
     imageAlt:
       "Famille et amis réunis autour d’un gâteau d’anniversaire, participant avec leur smartphone",
@@ -166,17 +127,15 @@ export const HOME_MINISITE_IMAGE_SRC = "/marketing/minisite-avote.webp";
 export const HOME_MINISITE_IMAGE_WIDTH = 1672;
 export const HOME_MINISITE_IMAGE_HEIGHT = 941;
 
-export const HOME_REASSURANCE = Object.freeze([
-  "Sans application à installer",
-  "Accessible sur ordinateur, tablette et smartphone",
-  "Participation par QR code ou lien",
-  "Événements publics ou privés",
-  "En direct ou à son rythme",
-  "Gratuit pour commencer",
-]);
-
-export const HOME_EVENTS_EMPTY =
-  "Aucun événement public n’est affiché pour le moment. Les prochains rendez-vous apparaîtront ici dès qu’ils seront publiés.";
+export const HOME_DISCOVER_EMPTY_TITLE = "Aucun événement à afficher";
+export const HOME_DISCOVER_EMPTY =
+  "Les prochains rendez-vous publics apparaîtront ici dès qu’ils seront publiés. Vous pouvez déjà parcourir l’annuaire.";
+export const HOME_DISCOVER_EMPTY_FILTERED_TITLE = "Aucun résultat";
+export const HOME_DISCOVER_EMPTY_FILTERED =
+  "Aucun événement public ne correspond à cette recherche. Essayez un autre mot-clé, une autre ville ou un autre statut.";
 
 export const HOME_MINISITE_DEMO_PATH = "/e/ma-ville-de-demain-demo";
 export const HOME_JOIN_DEMO_PATH = "/join/demo";
+export const HOME_FINAL_CTA_TITLE =
+  "Et si votre prochain événement devenait participatif ?";
+export const HOME_FINAL_CTA_LABEL = "Créer mon premier événement gratuitement";

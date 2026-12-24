@@ -83,7 +83,7 @@ test("buildHeroSupportText (fallback catégories + QR) reste disponible", () => 
   assert.match(adapted, /Sondages/i);
 });
 
-test("page.js branche le Hero HOME.5", () => {
+test("page.js branche le Hero HOME.7", () => {
   const page = read("app/page.js");
   const landing = read("components/home/HomeLanding.jsx");
   assert.match(page, /HomeLanding/);
@@ -93,8 +93,11 @@ test("page.js branche le Hero HOME.5", () => {
   assert.match(landing, /HERO_SUPPORT_TEXT/);
   assert.match(landing, /CreateEventCta/);
   assert.match(landing, /href="\/discover"/);
-  assert.match(read("components/home/HomeHeroVisual.jsx"), /home-hero\.webp|HOME_HERO_PHOTO_SRC/);
-  assert.match(landing, /HOME_JOIN_DEMO_PATH|\/join\/demo/);
+  assert.match(
+    read("components/home/HomeHeroVisual.jsx"),
+    /HOME_HERO_PANORAMA_SRC/,
+  );
+  assert.match(read("components/home/HomeHeroVisual.jsx"), /HOME_HERO_PHOTO_SRC/);
   assert.match(read("lib/homePageContent.js"), /ma-ville-de-demain-demo/);
   assert.doesNotMatch(landing, /Faites participer votre audience en direct/);
   assert.doesNotMatch(page, /hero-feature-strip/);
@@ -104,7 +107,7 @@ test("CTAs Hero : découvrir en primaire, créer en secondaire", () => {
   const landing = read("components/home/HomeLanding.jsx");
   const heroSlice = landing.slice(
     landing.indexOf('id="hero"'),
-    landing.indexOf("<HomePublicEvents"),
+    landing.indexOf("<HomeMiniDiscover"),
   );
   assert.equal(HERO_CTA_DISCOVER, "Découvrir les événements");
   assert.equal(HERO_CTA_CREATE, "Créer un événement");
@@ -113,8 +116,8 @@ test("CTAs Hero : découvrir en primaire, créer en secondaire", () => {
   const discoverIdx = heroSlice.indexOf("HERO_CTA_DISCOVER");
   const createIdx = heroSlice.indexOf("HERO_CTA_CREATE");
   assert.ok(discoverIdx >= 0 && createIdx >= 0 && discoverIdx < createIdx);
-  assert.match(heroSlice.slice(0, discoverIdx + 40), /home-btn-primary/);
-  assert.match(heroSlice.slice(discoverIdx, createIdx + 40), /home-btn-secondary/);
+  assert.match(heroSlice.slice(0, discoverIdx + 40), /hero-cta-primary/);
+  assert.match(heroSlice.slice(discoverIdx, createIdx + 80), /hero-cta-secondary/);
   assert.doesNotMatch(heroSlice, /pricing|stripe|abonnement/i);
 });
 

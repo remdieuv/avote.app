@@ -1,12 +1,9 @@
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import { PublicSiteFooter } from "@/components/landing/PublicSiteFooter";
 import { HomeLanding } from "@/components/home/HomeLanding";
-import { fetchHomePublicEvents } from "@/lib/homePublicEvents";
+import { fetchHomeDiscoverHub } from "@/lib/homePublicEvents";
 import { marketingContentShellStyle } from "@/lib/marketingLayout";
-import {
-  canonicalUrl,
-  DEFAULT_SITE_TITLE,
-} from "@/lib/siteSeo";
+import { canonicalUrl, DEFAULT_SITE_TITLE } from "@/lib/siteSeo";
 import "./home-page.css";
 
 const HOME_TITLE = DEFAULT_SITE_TITLE;
@@ -35,16 +32,20 @@ export const metadata = {
 };
 
 export default async function HomePage() {
-  const events = await fetchHomePublicEvents();
+  const hub = await fetchHomeDiscoverHub();
 
   return (
     <div className="home-page">
       <LandingHeader homeFeaturesNav />
-
-      <main className="home-main" style={marketingContentShellStyle({ flex: 1 })}>
-        <HomeLanding events={events} />
+      <main
+        style={marketingContentShellStyle({
+          flex: 1,
+          maxWidth: "none",
+          padding: 0,
+        })}
+      >
+        <HomeLanding hub={hub} />
       </main>
-
       <PublicSiteFooter />
     </div>
   );
