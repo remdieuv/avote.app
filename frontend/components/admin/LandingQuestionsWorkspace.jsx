@@ -190,7 +190,7 @@ export function LandingQuestionsWorkspace({
     locked: eventLocked,
     searchActive: hasQuery,
     filterActive: !filtersDefault,
-    count: ordered.length,
+    count: ordered.length + quizList.length,
     busy: busy || reorderSaving,
   });
 
@@ -1066,9 +1066,11 @@ export function LandingQuestionsWorkspace({
               );
             }
             const poll = item.poll;
-            const playlistIndex = orderIds.findIndex(
+            const mixedPlaylist = quizList.length > 0 && !viewFiltered;
+            const pollOrderIndex = orderIds.findIndex(
               (id) => id === String(poll.id),
             );
+            const playlistIndex = mixedPlaylist ? index : pollOrderIndex;
             const actions = getRegiePlaylistActionState({
               isLocked: event?.isLocked,
               isLiveConsumed: event?.isLiveConsumed,
@@ -1083,7 +1085,7 @@ export function LandingQuestionsWorkspace({
               selfServiceOpen: event?.selfServiceOpen,
               selectedPollIds: event?.selfServiceSelectedPollIds,
               articleReferenced: poll.articleReferenced === true,
-              indexZeroBased: playlistIndex >= 0 ? playlistIndex : index,
+              indexZeroBased: pollOrderIndex >= 0 ? pollOrderIndex : index,
               totalPolls: ordered.length,
               voteCount: poll.voteCount,
               status: poll.status,
@@ -1092,28 +1094,28 @@ export function LandingQuestionsWorkspace({
               contestWinnersCount: poll.contestWinnersCount,
               quizRevealed: poll.quizRevealed,
             });
-            const up = landingQuestionDirectionState(
-              orderIds,
-              String(poll.id),
-              "up",
-            );
-            const down = landingQuestionDirectionState(
-              orderIds,
-              String(poll.id),
-              "down",
-            );
+            const up = mixedPlaylist
+              ? { allowed: index > 0 }
+              : landingQuestionDirectionState(orderIds, String(poll.id), "up");
+            const down = mixedPlaylist
+              ? { allowed: index < playlist.length - 1 }
+              : landingQuestionDirectionState(
+                  orderIds,
+                  String(poll.id),
+                  "down",
+                );
             return (
               <li
                 key={String(poll.id || poll.landingPosition)}
                 className={
-                  dragOver === playlistIndex && dragFrom !== playlistIndex
+                  dragOver === pollOrderIndex && dragFrom !== pollOrderIndex
                     ? "landing-question-drop"
                     : undefined
                 }
                 onDragOver={(event) => {
                   if (!reorder.canMove || dragFrom == null) return;
                   event.preventDefault();
-                  setDragOver(playlistIndex);
+                  setDragOver(pollOrderIndex);
                 }}
                 onDrop={(event) => {
                   if (!reorder.canMove || dragFrom == null) return;
@@ -1122,7 +1124,7 @@ export function LandingQuestionsWorkspace({
                   const proposed = moveLandingQuestionIds(
                     reference,
                     dragFrom,
-                    playlistIndex,
+                    pollOrderIndex,
                   );
                   const valid = validateLandingQuestionPermutation(
                     reference,
@@ -1164,9 +1166,9 @@ export function LandingQuestionsWorkspace({
                           event.dataTransfer.effectAllowed = "move";
                           event.dataTransfer.setData(
                             "text/plain",
-                            String(playlistIndex),
+                            String(pollOrderIndex),
                           );
-                          setDragFrom(playlistIndex);
+                          setDragFrom(pollOrderIndex);
                         }}
                         onDragEnd={() => {
                           if (reorderSavingRef.current) return;
@@ -1184,8 +1186,16 @@ export function LandingQuestionsWorkspace({
                         canMove={reorder.canMove}
                         canUp={reorder.canMove && up.allowed}
                         canDown={reorder.canMove && down.allowed}
-                        onUp={() => moveByDirection(String(poll.id), "up")}
-                        onDown={() => moveByDirection(String(poll.id), "down")}
+                        onUp={() =>
+                          mixedPlaylist
+                            ? void movePlaylistItem(playlist, index, -1)
+                            : moveByDirection(String(poll.id), "up")
+                        }
+                        onDown={() =>
+                          mixedPlaylist
+                            ? void movePlaylistItem(playlist, index, 1)
+                            : moveByDirection(String(poll.id), "down")
+                        }
                       />
                     ) : null
                   }

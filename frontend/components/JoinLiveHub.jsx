@@ -408,6 +408,7 @@ export function JoinLiveHub({ slug }) {
             type: typeof x.type === "string" ? x.type : undefined,
             open: Boolean(x.open),
             votable: Boolean(x.votable),
+            order: Number.isFinite(Number(x.order)) ? Number(x.order) : 0,
           })),
       );
     } else {
@@ -427,6 +428,12 @@ export function JoinLiveHub({ slug }) {
             playModeLabel:
               typeof x.playModeLabel === "string" ? x.playModeLabel : "",
             participationOpen: Boolean(x.participationOpen),
+            order: Number.isFinite(Number(x.order ?? x.playlistOrder))
+              ? Number(x.order ?? x.playlistOrder)
+              : 0,
+            playlistOrder: Number.isFinite(Number(x.playlistOrder ?? x.order))
+              ? Number(x.playlistOrder ?? x.order)
+              : 0,
           })),
       );
     } else {

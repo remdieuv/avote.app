@@ -145,6 +145,76 @@ export function mergeLandingPlaylist(polls, quizzes) {
     .sort((a, b) => a.order - b.order || (a.kind === "poll" ? -1 : 1));
 }
 
+/**
+ * Payload de persistance déjà utilisé par Gestion des questions.
+ * @param {Array<{ kind?: unknown; id?: unknown }> | null | undefined} playlist
+ */
+export function landingPlaylistReorderItems(playlist) {
+  return (Array.isArray(playlist) ? playlist : [])
+    .map((row) => ({
+      kind: String(row?.kind || ""),
+      id: String(row?.id || ""),
+    }))
+    .filter((row) => row.id && (row.kind === "poll" || row.kind === "quiz"));
+}
+
+/**
+ * Échange un élément de la playlist fusionnée (question ou quiz-bloc).
+ * @param {Array<{ kind?: unknown; id?: unknown }> | null | undefined} playlist
+ * @param {number} index
+ * @param {number} delta
+ */
+export function swapLandingPlaylistItems(playlist, index, delta) {
+  const items = landingPlaylistReorderItems(playlist);
+  const next = index + delta;
+  if (next < 0 || next >= items.length || index < 0 || index >= items.length) {
+    return null;
+  }
+  const swap = items[index];
+  items[index] = items[next];
+  items[next] = swap;
+  return items;
+}
+
+export function advancedQuizPlayModeLabel(quiz) {
+  const id = String(quiz?.playMode || "KNOWLEDGE").toUpperCase();
+  return (
+    ADVANCED_QUIZ_PLAY_MODES.find((mode) => mode.id === id)?.label || "Quiz avancé"
+  );
+}
+
+/**
+ * Commandes Libre-service selon l’état réel du quiz.
+ * @param {Record<string, unknown> | null | undefined} quiz
+ */
+export function advancedQuizSelfServiceActions(quiz) {
+  const status = String(quiz?.status || "").toUpperCase();
+  const closedForever = Boolean(quiz?.participationClosedAt);
+  const participationOpen = Boolean(quiz?.participationOpen);
+  return {
+    canOpen:
+      (status === "READY" || (status === "RUNNING" && !participationOpen)) &&
+      !closedForever,
+    canClose: status === "RUNNING" && participationOpen,
+  };
+}
+
+export function formatAdvancedQuizScheduleLabel(value) {
+  if (value == null || value === "") return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("fr-FR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}
+
+export function eventHasRunningAdvancedQuiz(quizzes) {
+  return (Array.isArray(quizzes) ? quizzes : []).some(
+    (quiz) => String(quiz?.status || "").toUpperCase() === "RUNNING",
+  );
+}
+
 export const ADVANCED_QUIZ_TITLE_REQUIRED = "Le titre du quiz est obligatoire.";
 
 export function emptyAdvancedQuizDraft() {
