@@ -170,55 +170,156 @@ function HeroFeatureStrip() {
   );
 }
 
+const HERO_POLL_OPTIONS = [
+  { label: "Quiz en équipe", pct: 48 },
+  { label: "Blind test", pct: 32 },
+  { label: "Défi surprise", pct: 20 },
+];
+
+/** QR décoratif : motif figé, non destiné au scan. */
+function HeroQrMark() {
+  const modules = [
+    "111111101001010111111",
+    "100000100110100100001",
+    "101110101001110101101",
+    "101110100111001101101",
+    "101110101100110101101",
+    "100000101011010100001",
+    "111111101010101111111",
+    "000000001101100000000",
+    "101101110010011011010",
+    "010010001101100100101",
+    "110101101011010111001",
+    "001011010100101001110",
+    "111000111001110010011",
+    "000000001010011101000",
+    "111111101101010011101",
+    "100000100111001100110",
+    "101110101001110101001",
+    "101110100110101011010",
+    "101110101011001100101",
+    "100000101100110011010",
+    "111111100101011101101",
+  ];
+
+  return (
+    <svg
+      className="hero-qr-mark"
+      viewBox="0 0 25 25"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect width="25" height="25" rx="2" fill="#ffffff" />
+      {modules.flatMap((row, y) =>
+        [...row].map((cell, x) =>
+          cell === "1" ? (
+            <rect
+              key={`${x}-${y}`}
+              x={x + 2}
+              y={y + 2}
+              width="0.92"
+              height="0.92"
+              rx="0.18"
+              fill={
+                (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13)
+                  ? "#5b21b6"
+                  : "#1e1b4b"
+              }
+            />
+          ) : null,
+        ),
+      )}
+    </svg>
+  );
+}
+
 function HeroMockup() {
   return (
-    <div className="hero-mockup-wrap" aria-hidden>
+    <div className="hero-mockup-wrap" aria-hidden="true">
+      <div className="hero-mockup-glow hero-mockup-glow-a" />
+      <div className="hero-mockup-glow hero-mockup-glow-b" />
+
       <div className="hero-qr-card">
-        <div className="hero-qr-grid" />
+        <HeroQrMark />
+        <span className="hero-qr-caption">Sans application</span>
       </div>
 
       <div className="hero-phone">
-        <div className="hero-phone-top">
-          <div className="hero-phone-notch" />
-        </div>
+        <span className="hero-phone-btn hero-phone-btn-silent" />
+        <span className="hero-phone-btn hero-phone-btn-vol" />
+        <span className="hero-phone-btn hero-phone-btn-power" />
         <div className="hero-phone-screen">
+          <div className="hero-phone-status">
+            <span>9:41</span>
+            <span className="hero-phone-island" />
+            <span className="hero-phone-status-icons">
+              <i />
+              <i />
+              <i />
+            </span>
+          </div>
+          <div className="hero-phone-brand">
+            <span className="hero-phone-logo">AVOTE</span>
+            <span className="hero-phone-live-chip">
+              <span className="hero-live-dot" />
+              En direct
+            </span>
+          </div>
+          <p className="hero-phone-kicker">Sondage</p>
           <p className="hero-phone-question">
-            Quel sujet voulez-vous aborder maintenant ?
+            Quelle animation préférez-vous ?
           </p>
           <div className="hero-phone-choices">
-            <button type="button" className="hero-choice hero-choice-active">
-              Produit
-            </button>
-            <button type="button" className="hero-choice">Marketing</button>
-            <button type="button" className="hero-choice">IA</button>
+            {HERO_POLL_OPTIONS.map((option, index) => (
+              <div
+                key={option.label}
+                className={
+                  index === 0
+                    ? "hero-choice hero-choice-active"
+                    : "hero-choice"
+                }
+              >
+                <span className="hero-choice-radio" />
+                <span>{option.label}</span>
+              </div>
+            ))}
           </div>
-          <button type="button" className="hero-phone-cta">Tester en live</button>
-          <p className="hero-phone-foot">
-            Sans application. Sans inscription pour voter.
+          <p className="hero-phone-saved">
+            <span className="hero-phone-saved-icon">✓</span>
+            Vote enregistré
           </p>
         </div>
       </div>
 
-      <div className="hero-live-card">
-        <div className="hero-live-head">
-          <span className="hero-live-dot" />
-          LIVE
-        </div>
-        {[
-          { label: "Produit", pct: 42, w: "42%" },
-          { label: "Marketing", pct: 33, w: "33%" },
-          { label: "IA", pct: 25, w: "25%" },
-        ].map((row) => (
-          <div key={row.label} className="hero-live-row">
-            <div className="hero-live-line">
-              <span>{row.label}</span>
-              <span>{row.pct}%</span>
-            </div>
-            <div className="hero-live-track">
-              <div className="hero-live-fill" style={{ width: row.w }} />
-            </div>
+      <div className="hero-live-anchor">
+        <div className="hero-live-card">
+          <div className="hero-live-head">
+            <span className="hero-live-kicker">
+              <span className="hero-live-dot" />
+              LIVE
+            </span>
+            <span className="hero-live-count">125 participants</span>
           </div>
-        ))}
+          {HERO_POLL_OPTIONS.map((row, index) => (
+            <div
+              key={row.label}
+              className="hero-live-row"
+              style={{ "--hero-bar-delay": `${0.28 + index * 0.12}s` }}
+            >
+              <div className="hero-live-line">
+                <span>{row.label}</span>
+                <span>{row.pct} %</span>
+              </div>
+              <div className="hero-live-track">
+                <div
+                  className="hero-live-fill"
+                  style={{ width: `${row.pct}%` }}
+                />
+              </div>
+            </div>
+          ))}
+          <p className="hero-live-note">Exemple fictif</p>
+        </div>
       </div>
     </div>
   );
@@ -723,203 +824,370 @@ export default async function HomePage() {
         }
         .landing-hero-visual {
           width: 100%;
+          min-width: 0;
         }
         .hero-mockup-wrap {
           position: relative;
-          min-height: 420px;
+          min-height: 492px;
           width: min(100%, 520px);
           margin-left: auto;
           margin-right: auto;
           display: flex;
           align-items: center;
-          justify-content: center;
+          justify-content: flex-start;
           isolation: isolate;
+          overflow: visible;
+          padding: 12px 0 8px;
         }
-        .hero-mockup-wrap::before {
-          content: "";
+        .hero-mockup-glow {
           position: absolute;
-          width: 72%;
-          aspect-ratio: 1 / 1;
           border-radius: 999px;
-          background: radial-gradient(circle, rgba(124, 58, 237, 0.22), rgba(124, 58, 237, 0));
-          filter: blur(8px);
+          pointer-events: none;
           z-index: 0;
+        }
+        .hero-mockup-glow-a {
+          width: 78%;
+          aspect-ratio: 1 / 1;
+          background: radial-gradient(circle, rgba(167, 139, 250, 0.34), rgba(237, 233, 254, 0.08) 58%, transparent 72%);
+          filter: blur(10px);
+        }
+        .hero-mockup-glow-b {
+          width: 46%;
+          aspect-ratio: 1 / 1;
+          right: 4%;
+          bottom: 8%;
+          background: radial-gradient(circle, rgba(196, 181, 253, 0.42), transparent 70%);
+          filter: blur(16px);
         }
         .hero-phone {
           position: relative;
           z-index: 2;
-          width: min(88vw, 330px);
-          border-radius: 2rem;
-          padding: 0.46rem;
-          background: linear-gradient(145deg, #0f172a 0%, #334155 100%);
+          width: 248px;
+          margin-left: 92px;
+          border-radius: 2.15rem;
+          padding: 0.52rem 0.48rem 0.58rem;
+          background:
+            linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 22%),
+            linear-gradient(160deg, #1e1b4b 0%, #0f172a 48%, #312e81 100%);
           box-shadow:
-            0 34px 60px rgba(15, 23, 42, 0.24),
-            0 0 0 1px rgba(255, 255, 255, 0.14) inset;
+            0 28px 50px rgba(49, 46, 129, 0.28),
+            0 8px 18px rgba(15, 23, 42, 0.16),
+            0 0 0 1px rgba(255, 255, 255, 0.16) inset;
+          animation: heroRise 0.7s ease-out both;
         }
-        .hero-phone-top {
-          height: 22px;
-          display: flex;
-          justify-content: center;
-          align-items: center;
+        .hero-phone-btn {
+          position: absolute;
+          background: #312e81;
+          border-radius: 2px;
         }
-        .hero-phone-notch {
-          width: 68px;
-          height: 6px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.18);
+        .hero-phone-btn-silent {
+          left: -2px;
+          top: 78px;
+          width: 3px;
+          height: 18px;
+        }
+        .hero-phone-btn-vol {
+          left: -2px;
+          top: 108px;
+          width: 3px;
+          height: 36px;
+        }
+        .hero-phone-btn-power {
+          right: -2px;
+          top: 118px;
+          width: 3px;
+          height: 48px;
         }
         .hero-phone-screen {
-          border-radius: 1.4rem;
-          border: 1px solid #e2e8f0;
-          background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-          padding: 1rem 0.9rem 0.95rem;
-          min-height: 320px;
+          position: relative;
+          border-radius: 1.62rem;
+          background: linear-gradient(180deg, #ffffff 0%, #faf8ff 100%);
+          padding: 0.72rem 0.78rem 0.82rem;
+          min-height: 368px;
           display: flex;
           flex-direction: column;
+          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7) inset;
+        }
+        .hero-phone-status {
+          display: grid;
+          grid-template-columns: 1fr auto 1fr;
+          align-items: center;
+          margin-bottom: 0.62rem;
+          color: #312e81;
+          font-size: 0.62rem;
+          font-weight: 740;
+        }
+        .hero-phone-island {
+          width: 72px;
+          height: 16px;
+          border-radius: 999px;
+          background: #0f172a;
+        }
+        .hero-phone-status-icons {
+          display: inline-flex;
+          justify-content: flex-end;
+          gap: 3px;
+        }
+        .hero-phone-status-icons i {
+          display: block;
+          width: 4px;
+          height: 4px;
+          border-radius: 999px;
+          background: #7c3aed;
+          opacity: 0.7;
+        }
+        .hero-phone-brand {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.4rem;
+        }
+        .hero-phone-logo {
+          font-size: 0.68rem;
+          font-weight: 820;
+          letter-spacing: 0.08em;
+          color: #6d28d9;
+        }
+        .hero-phone-live-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.28rem;
+          padding: 0.14rem 0.42rem;
+          border-radius: 999px;
+          background: #f5f3ff;
+          color: #6d28d9;
+          font-size: 0.58rem;
+          font-weight: 760;
+        }
+        .hero-phone-kicker {
+          margin: 0.72rem 0 0;
+          font-size: 0.62rem;
+          font-weight: 760;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          color: #7c3aed;
         }
         .hero-phone-question {
-          margin: 0;
-          font-size: 0.94rem;
-          line-height: 1.35;
-          font-weight: 750;
+          margin: 0.22rem 0 0;
+          font-size: 0.98rem;
+          line-height: 1.28;
+          font-weight: 760;
           color: #0f172a;
         }
         .hero-phone-choices {
-          margin-top: 0.82rem;
+          margin-top: 0.78rem;
           display: grid;
-          gap: 0.45rem;
+          gap: 0.42rem;
         }
         .hero-choice {
+          display: flex;
+          align-items: center;
+          gap: 0.48rem;
           width: 100%;
           text-align: left;
           border: 1px solid #e2e8f0;
           background: #f8fafc;
-          color: #334155;
+          color: #475569;
           border-radius: 12px;
-          padding: 0.54rem 0.62rem;
-          font-size: 0.8rem;
-          font-weight: 640;
+          padding: 0.52rem 0.58rem;
+          font-size: 0.78rem;
+          font-weight: 650;
+        }
+        .hero-choice-radio {
+          width: 14px;
+          height: 14px;
+          border-radius: 999px;
+          border: 2px solid #cbd5e1;
+          background: #fff;
+          flex-shrink: 0;
         }
         .hero-choice-active {
-          border-color: #c4b5fd;
+          border: 2px solid #7c3aed;
           background: #f5f3ff;
           color: #5b21b6;
+          font-weight: 740;
+          padding: 0.48rem 0.54rem;
         }
-        .hero-phone-cta {
-          margin-top: auto;
-          border: 1px solid #6d28d9;
-          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+        .hero-choice-active .hero-choice-radio {
+          border-color: #7c3aed;
+          background: #7c3aed;
+          box-shadow: inset 0 0 0 2.5px #f5f3ff;
+        }
+        .hero-phone-saved {
+          margin: auto 0 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.38rem;
+          border-radius: 999px;
+          border: 1px solid #ddd6fe;
+          background: #f5f3ff;
+          color: #5b21b6;
+          padding: 0.48rem 0.7rem;
+          font-size: 0.76rem;
+          font-weight: 740;
+        }
+        .hero-phone-saved-icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 16px;
+          height: 16px;
+          border-radius: 999px;
+          background: #7c3aed;
           color: #fff;
-          border-radius: 11px;
-          padding: 0.6rem 0.7rem;
-          font-size: 0.83rem;
-          font-weight: 760;
-          box-shadow: 0 10px 22px rgba(124, 58, 237, 0.24);
+          font-size: 0.62rem;
+          line-height: 1;
         }
-        .hero-phone-foot {
-          margin: 0.55rem 0 0;
-          text-align: center;
-          font-size: 0.66rem;
-          color: #94a3b8;
-          line-height: 1.35;
+        .hero-live-anchor {
+          position: absolute;
+          right: 0;
+          bottom: 22px;
+          z-index: 3;
+          width: 186px;
+          animation: heroRise 0.75s ease-out 0.12s both;
         }
         .hero-live-card {
-          position: absolute;
-          right: 2%;
-          top: 56%;
-          transform: translateY(-50%);
-          z-index: 3;
-          width: min(44vw, 200px);
-          border-radius: 14px;
-          background: rgba(255, 255, 255, 0.88);
-          border: 1px solid #e9d5ff;
+          border-radius: 18px;
+          background: rgba(255, 255, 255, 0.94);
+          border: 1px solid rgba(221, 214, 254, 0.95);
           box-shadow:
-            0 24px 46px rgba(91, 33, 182, 0.18),
-            0 0 0 1px rgba(255, 255, 255, 0.45) inset;
-          backdrop-filter: blur(10px);
-          padding: 0.7rem 0.78rem;
-          animation: heroFloat 4.8s ease-in-out infinite;
+            0 22px 42px rgba(76, 29, 149, 0.16),
+            0 0 0 1px rgba(255, 255, 255, 0.55) inset;
+          backdrop-filter: blur(12px);
+          padding: 0.78rem 0.82rem 0.7rem;
+          animation: heroFloat 5.4s ease-in-out 0.9s infinite;
         }
         .hero-live-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.4rem;
+          margin-bottom: 0.58rem;
+        }
+        .hero-live-kicker {
           display: inline-flex;
           align-items: center;
           gap: 0.32rem;
-          margin-bottom: 0.48rem;
           font-size: 0.62rem;
           font-weight: 800;
           color: #6d28d9;
           letter-spacing: 0.08em;
-          text-transform: uppercase;
+        }
+        .hero-live-count {
+          font-size: 0.62rem;
+          font-weight: 680;
+          color: #64748b;
+          white-space: nowrap;
         }
         .hero-live-dot {
-          width: 8px;
-          height: 8px;
+          width: 7px;
+          height: 7px;
           border-radius: 50%;
           background: #ef4444;
-          box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
-          animation: heroPulse 2.4s ease-out infinite;
+          box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+          animation: heroPulse 2.6s ease-out infinite;
         }
         .hero-live-row {
-          margin-bottom: 0.34rem;
-        }
-        .hero-live-row:last-child {
-          margin-bottom: 0;
+          margin-bottom: 0.42rem;
         }
         .hero-live-line {
           display: flex;
           justify-content: space-between;
-          align-items: center;
-          margin-bottom: 3px;
-          font-size: 0.67rem;
-          color: #64748b;
+          align-items: baseline;
+          gap: 0.4rem;
+          margin-bottom: 4px;
+          font-size: 0.68rem;
+          font-weight: 640;
+          color: #475569;
         }
         .hero-live-track {
-          height: 6px;
+          height: 7px;
           border-radius: 999px;
-          background: #f1f5f9;
+          background: #ede9fe;
           overflow: hidden;
         }
         .hero-live-fill {
           height: 100%;
           border-radius: 999px;
-          background: linear-gradient(90deg, #a78bfa 0%, #7c3aed 100%);
-          animation: heroBars 1.2s ease-out;
+          background: linear-gradient(90deg, #c4b5fd 0%, #7c3aed 100%);
+          transform-origin: left center;
+          animation: heroBars 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+          animation-delay: var(--hero-bar-delay, 0.28s);
+        }
+        .hero-live-note {
+          margin: 0.15rem 0 0;
+          font-size: 0.58rem;
+          font-weight: 640;
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+          color: #94a3b8;
         }
         .hero-qr-card {
           position: absolute;
-          left: 4%;
-          top: 8%;
+          left: 0;
+          top: 42px;
           z-index: 4;
-          width: 72px;
-          height: 72px;
-          border-radius: 14px;
-          border: 1px solid #e2e8f0;
+          width: 96px;
+          border-radius: 18px;
+          border: 1px solid #ede9fe;
           background: #fff;
-          box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
-          padding: 0.4rem;
-          opacity: 0.78;
+          box-shadow:
+            0 16px 32px rgba(76, 29, 149, 0.12),
+            0 2px 6px rgba(15, 23, 42, 0.04);
+          padding: 0.48rem 0.48rem 0.42rem;
+          animation: heroRise 0.7s ease-out 0.08s both;
         }
-        .hero-qr-grid {
+        .hero-qr-mark {
+          display: block;
           width: 100%;
-          height: 100%;
-          border-radius: 8px;
-          background:
-            repeating-linear-gradient(90deg, #0f172a 0px, #0f172a 2px, transparent 2px, transparent 5px),
-            repeating-linear-gradient(0deg, #0f172a 0px, #0f172a 2px, transparent 2px, transparent 5px);
-          opacity: 0.88;
+          height: auto;
+          border-radius: 10px;
+        }
+        .hero-qr-caption {
+          display: block;
+          margin-top: 0.32rem;
+          text-align: center;
+          font-size: 0.56rem;
+          font-weight: 720;
+          letter-spacing: 0.03em;
+          color: #6d28d9;
         }
         @keyframes heroPulse {
-          0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
-          70% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
+          0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.42); }
+          70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
           100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
         }
         @keyframes heroFloat {
-          0%, 100% { transform: translateY(-50%); }
-          50% { transform: translateY(-54%); }
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-6px); }
         }
         @keyframes heroBars {
-          from { transform: scaleX(0.25); transform-origin: left center; opacity: 0.6; }
-          to { transform: scaleX(1); transform-origin: left center; opacity: 1; }
+          from { transform: scaleX(0); }
+          to { transform: scaleX(1); }
+        }
+        @keyframes heroRise {
+          from { opacity: 0; transform: translateY(12px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .hero-phone,
+          .hero-qr-card,
+          .hero-live-anchor,
+          .hero-live-card,
+          .hero-live-fill,
+          .hero-live-dot {
+            animation: none !important;
+          }
+          .hero-phone,
+          .hero-qr-card,
+          .hero-live-anchor {
+            opacity: 1;
+            transform: none;
+          }
+          .hero-live-fill {
+            transform: none;
+          }
         }
         @media (min-width: 980px) {
           .landing-hero {
@@ -957,30 +1225,58 @@ export default async function HomePage() {
             justify-content: flex-start;
           }
           .hero-mockup-wrap {
-            min-height: 360px;
+            min-height: 0;
             width: 100%;
-            max-width: 380px;
-            padding-left: 0.8rem;
-            padding-right: 0.8rem;
+            max-width: 360px;
+            display: grid;
+            grid-template-columns: 108px minmax(0, 1fr);
+            grid-template-areas:
+              "phone phone"
+              "qr live";
+            gap: 0.75rem 0.7rem;
+            align-items: start;
+            padding: 0.2rem 0 0.1rem;
+          }
+          .hero-mockup-glow-a {
+            width: 86%;
+            top: 4%;
+          }
+          .hero-mockup-glow-b {
+            display: none;
           }
           .hero-phone {
-            width: min(86vw, 290px);
+            grid-area: phone;
+            width: min(78vw, 268px);
+            margin-left: 0;
+            justify-self: center;
           }
-          .hero-live-card {
-            right: 0;
-            top: auto;
-            bottom: 5%;
-            transform: none;
-            width: min(46vw, 178px);
-            animation: none;
+          .hero-phone-screen {
+            min-height: 0;
           }
           .hero-qr-card {
-            left: 2%;
-            top: 6%;
-            width: 62px;
-            height: 62px;
-            padding: 0.36rem;
-            opacity: 0.72;
+            position: relative;
+            grid-area: qr;
+            left: auto;
+            top: auto;
+            width: 100%;
+            align-self: center;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+          }
+          .hero-live-anchor {
+            position: relative;
+            grid-area: live;
+            right: auto;
+            bottom: auto;
+            width: 100%;
+          }
+          .hero-live-card {
+            animation: none;
+          }
+          .hero-live-count {
+            white-space: normal;
+            text-align: right;
           }
         }
         .how-premium-wrap {
