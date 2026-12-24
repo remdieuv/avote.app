@@ -2,6 +2,7 @@
 
 import {
   advancedQuizStatusLabel,
+  advancedQuizVisibilityLabel,
 } from "@/lib/advancedQuiz";
 import {
   LANDING_ADMIN_PURPLE,
@@ -81,6 +82,8 @@ export function SelfServiceQuizPlaylistCard({
             }}
           >
             {advancedQuizStatusLabel(quiz)}
+            {" · "}
+            {advancedQuizVisibilityLabel(quiz)}
             {" · "}
             {count} question{count > 1 ? "s" : ""}
           </span>

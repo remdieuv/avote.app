@@ -45,6 +45,7 @@ function projectParticipantQuestion(question, reveal) {
       id: option.id,
       label: option.label,
       order: option.order,
+      imageUrl: option.imageUrl ?? null,
     })),
     ...(reveal
       ? {

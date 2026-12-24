@@ -191,7 +191,9 @@ export function AdvancedQuizEditor({
       ? "Modifier la question"
       : "Ajouter une question"
     : persisted
-      ? "Modifier le quiz"
+      ? locked
+        ? "Consulter le quiz"
+        : "Modifier le quiz"
       : "Créer un quiz";
 
   const independent = useMemo(
@@ -1019,7 +1021,11 @@ export function AdvancedQuizEditor({
                     maxLength={160}
                     onChange={(event) => setConfig({ ...config, title: event.target.value })}
                   />
-                  <p className="aq-help">Obligatoire. Le brouillon n’est créé qu’après enregistrement.</p>
+                  {persisted ? (
+                    <p className="aq-help">Obligatoire.</p>
+                  ) : (
+                    <p className="aq-help">Obligatoire. Le brouillon n’est créé qu’après enregistrement.</p>
+                  )}
                 </div>
                 <div className="aq-field">
                   <label className="aq-label" htmlFor="advanced-quiz-description">
@@ -1293,8 +1299,8 @@ export function AdvancedQuizEditor({
               <section className="aq-section" style={landingAdminCardStyle}>
                 <h3 className="aq-section-title">Participation et classement</h3>
                 <p className="aq-help" data-testid="advanced-quiz-future-params">
-                  L’identification et les tentatives s’appliquent au Libre-service lorsque le
-                  jeu est autorisé. Le classement complet reste prévu pour un lot suivant.
+                  L’identification et le nombre de tentatives s’appliquent au Libre-service.
+                  Le classement n’est pas affiché aux participants pour le moment.
                 </p>
                 <div className="aq-field">
                   <div className="aq-label-row">
