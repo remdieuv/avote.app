@@ -320,8 +320,59 @@
     max-height: calc(100dvh - 0.8rem);
   }
 
+  .aq-editor-dialog .qe-dialog-head,
+  .aq-editor-dialog .qe-dialog-foot {
+    padding: 0.5rem 0.85rem;
+    gap: 0.45rem;
+  }
+
+  .aq-editor-dialog .qe-dialog-body {
+    padding: 0.6rem 0.85rem 0.55rem;
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  .aq-editor-dialog .qe-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .aq-editor-dialog .qe-btn {
+    width: auto;
+    flex: 1 1 8.5rem;
+    min-height: 44px;
+  }
+
+  .aq-member-editor {
+    gap: 0.5rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+  }
+
+  .aq-member-editor .qe-editor,
+  .aq-member-editor .qe-editor-split,
+  .aq-member-editor .qe-editor-main {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
   .aq-member-editor .qe-editor-split {
     display: grid;
+    gap: 0.7rem;
+  }
+
+  .aq-member-editor .qe-field {
+    margin-top: 0.6rem;
+  }
+
+  .aq-member-editor .qe-options {
+    margin-top: 0.65rem;
   }
 }
 

@@ -100,7 +100,12 @@ test("source — composant d’aide générique, clavier, portail, sans dépenda
   const help = read("components/help/ContextualHelp.jsx");
   const css = read("components/help/contextual-help.css");
   const pkg = read("package.json");
-  assert.match(help, /ⓘ/);
+  assert.doesNotMatch(help, /ⓘ/);
+  assert.match(help, /viewBox="0 0 24 24"/);
+  assert.match(help, /strokeWidth="1.75"/);
+  assert.match(help, /<circle/);
+  assert.match(help, /width="16"/);
+  assert.match(help, /height="16"/);
   assert.match(help, /createPortal/);
   assert.match(help, /role="tooltip"/);
   assert.match(help, /aria-expanded/);
@@ -110,7 +115,23 @@ test("source — composant d’aide générique, clavier, portail, sans dépenda
   assert.match(help, /placeContextualHelp/);
   assert.match(css, /z-index:\s*10020/);
   assert.match(css, /#6d28d9/);
-  assert.doesNotMatch(pkg, /@floating-ui|tippy|react-tooltip/);
+  assert.match(css, /background:\s*transparent/);
+  assert.match(css, /border:\s*0/);
+  assert.match(css, /width:\s*16px/);
+  assert.match(css, /height:\s*16px/);
+  assert.match(css, /gap:\s*6px/);
+  assert.match(css, /max-width:\s*min\(300px/);
+  assert.match(css, /font-size:\s*13px/);
+  assert.match(css, /font-weight:\s*400/);
+  assert.match(css, /line-height:\s*1\.5/);
+  assert.match(css, /padding:\s*12px/);
+  assert.match(css, /border-radius:\s*8px/);
+  assert.match(css, /text-align:\s*left/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /pointer:\s*coarse/);
+  assert.match(css, /width:\s*44px/);
+  assert.doesNotMatch(css, /border-radius:\s*999px/);
+  assert.doesNotMatch(pkg, /@floating-ui|tippy|react-tooltip|lucide/);
 });
 
 test("source — aides Configuration, statuts, questions membres", () => {
@@ -166,6 +187,29 @@ test("source — aides non généralisées au Quiz indépendant ni aux autres ty
   assert.match(desc, /helpTip = null/);
   assert.match(options, /Bonne réponse/);
   assert.match(options, /Ajouter en masse/);
+});
+
+test("source — aide Réponses, proximité des cases, pied mobile Quiz avancé", () => {
+  const options = read("components/question-editor/QuestionOptionsEditor.jsx");
+  const css = read("components/help/contextual-help.css");
+  const aqCss = read("components/admin/advanced-quiz-editor.css");
+  const editor = read("components/admin/AdvancedQuizEditor.jsx");
+  const qeCss = read("components/question-editor/question-editor.css");
+  assert.match(options, /qe-label-row/);
+  assert.match(options, /Réponses/);
+  assert.match(options, /\{quizCorrectHelp\}/);
+  assert.doesNotMatch(options, /index === 0 \? quizCorrectHelp/);
+  assert.match(options, /quizCorrectHelp \?/);
+  assert.match(css, /\.aq-check-row \.aq-check\s*\{[^}]*flex:\s*0 1 auto/);
+  assert.match(css, /\.aq-check-row\s*\{[^}]*gap:\s*6px/);
+  assert.match(qeCss, /\.qe-option-row\.has-quiz\s*\{[^}]*align-items:\s*center/);
+  assert.match(aqCss, /\.aq-editor-dialog \.qe-actions\s*\{[^}]*flex-direction:\s*row/);
+  assert.match(aqCss, /\.aq-editor-dialog \.qe-btn\s*\{[^}]*min-height:\s*44px/);
+  assert.match(aqCss, /@media \(max-width: 899px\)[\s\S]*\.aq-member-editor\s*\{[^}]*overflow-y:\s*auto/);
+  assert.match(editor, /QuestionEditorCloseConfirm/);
+  assert.match(editor, /is-member-editing/);
+  assert.match(editor, /Mélanger les réponses/);
+  assert.match(editor, /Mélanger les questions en Libre-service/);
 });
 
 test("source — isolation, playEnabled false, pas de migration, pas de Lancer", () => {

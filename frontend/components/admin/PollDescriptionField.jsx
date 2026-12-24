@@ -44,7 +44,7 @@ export function PollDescriptionField({
           display: "flex",
           alignItems: "center",
           flexWrap: "wrap",
-          gap: "0.35rem",
+          gap: "6px",
         }}
       >
         <label
