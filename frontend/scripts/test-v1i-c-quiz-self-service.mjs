@@ -1,0 +1,44 @@
+/**
+ * V1I.C — sources UI du parcours participant et du Libre-service.
+ * node frontend/scripts/test-v1i-c-quiz-self-service.mjs
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..");
+const read = (rel) => readFileSync(join(root, rel), "utf8");
+
+const joinHub = read("components/JoinLiveHub.jsx");
+const catalog = read("components/SelfServiceJoinCatalog.jsx");
+const play = read("components/AdvancedQuizParticipantPlay.jsx");
+const editor = read("components/admin/AdvancedQuizEditor.jsx");
+const regie = read("components/admin/SelfServiceRegieWorkspace.jsx");
+const help = read("lib/advancedQuizHelp.js");
+const contextual = read("components/help/ContextualHelp.jsx");
+const server = readFileSync(join(root, "../backend/server.js"), "utf8");
+
+assert.match(joinHub, /AdvancedQuizParticipantPlay/);
+assert.match(joinHub, /catalogQuizzes/);
+assert.match(catalog, /self-service-quiz-catalog/);
+assert.match(catalog, /onSelectQuiz/);
+assert.match(play, /advanced-quiz-home/);
+assert.match(play, /Commencer/);
+assert.match(play, /Reprendre/);
+assert.match(play, /Valider/);
+assert.doesNotMatch(play, /classement|podium/i);
+assert.match(editor, /playEnabled \?/);
+assert.match(editor, /advanced-quiz-launch-disabled/);
+assert.match(editor, /Ouverture programmée/);
+assert.match(editor, /Fermer les participations/);
+assert.match(regie, /self-service-advanced-quizzes/);
+assert.match(help, /scheduledOpen/);
+assert.match(help, /scheduledClose/);
+assert.match(contextual, /export function ContextualHelp/);
+assert.match(server, /advancedQuizPlayEnabled: false/);
+assert.match(server, /catalogQuizzes/);
+assert.doesNotMatch(play, /qrcode|QR quiz/i);
+
+console.log("OK — V1I.C sources participant / Libre-service");

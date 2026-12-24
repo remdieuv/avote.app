@@ -96,7 +96,12 @@ async function participantExistsOnEvent(tx, eventId, voterSessionId) {
     where: { voterSessionId, poll: { eventId } },
     select: { id: true },
   });
-  return Boolean(contribution);
+  if (contribution) return true;
+  const attempt = await tx.advancedQuizAttempt.findFirst({
+    where: { voterSessionId, quiz: { eventId } },
+    select: { id: true },
+  });
+  return Boolean(attempt);
 }
 
 /**

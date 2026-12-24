@@ -1870,6 +1870,10 @@ model AdvancedQuiz {
   participationClosedAt DateTime?
   /** Fin du délai de 15 min après fermeture des participations SS. */
   finalizeDeadlineAt DateTime?
+  /** Libre-service : participations ouvertes pour ce quiz. */
+  participationOpen Boolean         @default(false)
+  scheduledOpenAt DateTime?
+  scheduledCloseAt DateTime?
   startedAt   DateTime?
   finishedAt  DateTime?
   createdAt   DateTime           @default(now())
@@ -1934,6 +1938,8 @@ model AdvancedQuizAttempt {
   isTest          Boolean  @default(true)
   participantKey  String
   displayName     String?
+  voterSessionId  String?
+  userId          String?
   identityMode    AdvancedQuizIdentityMode @default(GENERATED_PSEUDO)
   attemptNumber   Int
   status          AdvancedQuizAttemptStatus @default(IN_PROGRESS)
@@ -1960,6 +1966,8 @@ model AdvancedQuizAttempt {
   @@unique([quizId, participantKey, attemptNumber, isTest])
   @@index([quizId, isTest, status])
   @@index([quizId, official])
+  @@index([voterSessionId])
+  @@index([userId])
 }
 
 model AdvancedQuizAnswer {

@@ -166,6 +166,8 @@ export function emptyAdvancedQuizDraft() {
     allowTrainingAttempts: false,
     rankingVisibility: "PARTICIPANTS",
     rankingPublishMode: "AUTO",
+    scheduledOpenAt: "",
+    scheduledCloseAt: "",
     questions: [],
     questionCount: 0,
     locked: false,
@@ -204,6 +206,8 @@ export function snapshotAdvancedQuizConfig(config) {
     allowTrainingAttempts: Boolean(config?.allowTrainingAttempts),
     rankingVisibility: textOrEmpty(config?.rankingVisibility || "PRIVATE"),
     rankingPublishMode: textOrEmpty(config?.rankingPublishMode || "MANUAL"),
+    scheduledOpenAt: textOrEmpty(config?.scheduledOpenAt),
+    scheduledCloseAt: textOrEmpty(config?.scheduledCloseAt),
   };
 }
 
@@ -226,6 +230,12 @@ export function advancedQuizConfigPayload(config) {
     allowTrainingAttempts: snap.allowTrainingAttempts,
     rankingVisibility: snap.rankingVisibility,
     rankingPublishMode: snap.rankingPublishMode,
+    scheduledOpenAt: snap.scheduledOpenAt
+      ? new Date(snap.scheduledOpenAt).toISOString()
+      : null,
+    scheduledCloseAt: snap.scheduledCloseAt
+      ? new Date(snap.scheduledCloseAt).toISOString()
+      : null,
   };
 }
 

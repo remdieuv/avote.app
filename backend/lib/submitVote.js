@@ -197,6 +197,13 @@ async function submitVote(prisma, input) {
           poll: { eventId },
         },
         select: { id: true },
+      })) ||
+      (await tx.advancedQuizAttempt.findFirst({
+        where: {
+          voterSessionId: input.voterSessionId,
+          quiz: { eventId },
+        },
+        select: { id: true },
       }));
 
     let claimedSlot = false;

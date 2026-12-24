@@ -39,6 +39,14 @@ export const ADVANCED_QUIZ_HELP = Object.freeze({
   statusReady: "Quiz configuré et validé, prêt pour un futur lancement.",
   markReady: "Vérifier que le quiz est correctement configuré.",
   backToDraft: "Revenir à la phase de préparation.",
+  scheduledOpen:
+    "Ouverture automatique du quiz en Libre-service, selon l’heure locale de saisie.",
+  scheduledClose:
+    "Fermeture automatique : plus de nouvelle tentative, puis 15 minutes pour terminer une tentative déjà commencée.",
+  selfServiceOpen:
+    "Ouvre les participations de ce quiz. Les autres quiz de l’événement restent indépendants.",
+  selfServiceClose:
+    "Ferme les nouvelles participations. Les tentatives commencées disposent d’au plus 15 minutes.",
 });
 
 export const ADVANCED_QUIZ_PLAY_MODE_HELP = Object.freeze({
