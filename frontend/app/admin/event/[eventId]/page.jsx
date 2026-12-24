@@ -212,6 +212,13 @@ import {
 } from "@/lib/regieTelecommande";
 import { RegieTelecommande } from "@/components/admin/RegieTelecommande";
 import { SelfServiceRegieWorkspace } from "@/components/admin/SelfServiceRegieWorkspace";
+import { SelfServiceQuizPlaylistCard } from "@/components/admin/SelfServiceQuizPlaylistCard";
+import { AdvancedQuizEditor } from "@/components/admin/AdvancedQuizEditor";
+import {
+  eventHasRunningAdvancedQuiz,
+  mergeLandingPlaylist,
+  swapLandingPlaylistItems,
+} from "@/lib/advancedQuiz";
 import {
   TelecommandeIcon,
   TelecommandeQrModal,
@@ -4834,6 +4841,9 @@ export default function RegieEventPage() {
   const [autoRotateQuestionSec, setAutoRotateQuestionSec] = useState(10);
   const [autoRotateResultsSec, setAutoRotateResultsSec] = useState(5);
   const [addQuestionModalOpen, setAddQuestionModalOpen] = useState(false);
+  const [quizEditor, setQuizEditor] = useState(
+    /** @type {null | { quiz: Record<string, unknown> }} */ (null),
+  );
   /** LOT-3 QA — sélection playlist (consultation) ; jamais liée aux sockets / antenne. */
   const [selectedPollId, setSelectedPollId] = useState(/** @type {string | null} */ (null));
   const [toastNotif, setToastNotif] = useState(/** @type {string | null} */ (null));
@@ -7678,17 +7688,51 @@ export default function RegieEventPage() {
       setBusy(true);
       setActionError(null);
       try {
-        const res = await adminFetch(
-          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/polls/reorder`,
-          {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ pollId, direction }),
-          },
-        );
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(mapApiError(body, res.status));
+        const quizzes = Array.isArray(eventData?.advancedQuizzes)
+          ? eventData.advancedQuizzes
+          : [];
+        const mixed =
+          isSelfServiceMode(eventData) && quizzes.length > 0;
+        if (mixed) {
+          if (eventHasRunningAdvancedQuiz(quizzes)) {
+            throw new Error("Un quiz en cours ne peut plus être réordonné.");
+          }
+          const playlist = mergeLandingPlaylist(
+            sortPollsByPlaylistOrder(eventData?.polls),
+            quizzes,
+          );
+          const index = playlist.findIndex((row) => String(row.id) === String(pollId));
+          const items = swapLandingPlaylistItems(
+            playlist,
+            index,
+            direction === "up" ? -1 : 1,
+          );
+          if (!items) return;
+          const res = await adminFetch(
+            `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/questions-playlist/reorder`,
+            {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ items }),
+            },
+          );
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(mapApiError(body, res.status));
+          }
+        } else {
+          const res = await adminFetch(
+            `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/polls/reorder`,
+            {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pollId, direction }),
+            },
+          );
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(mapApiError(body, res.status));
+          }
         }
         await fetchEvent({ silent: true });
       } catch (e) {
@@ -7697,7 +7741,7 @@ export default function RegieEventPage() {
         setBusy(false);
       }
     },
-    [eventId, busy, eventLocked, fetchEvent],
+    [eventId, busy, eventLocked, fetchEvent, eventData],
   );
 
   const handlePlaylistDelete = useCallback(
@@ -7882,7 +7926,7 @@ export default function RegieEventPage() {
           color: "#64748b",
         }}
       >
-        File de questions
+        {isSelfServiceRegie ? "File des activités" : "File de questions"}
       </p>
       {eventId ? (
         <Link
@@ -7933,7 +7977,47 @@ export default function RegieEventPage() {
           gap: "4px",
         }}
       >
-        {pollsOrdonnes.map((poll, index) => (
+        {(isSelfServiceRegie
+          ? mergeLandingPlaylist(
+              pollsOrdonnes,
+              Array.isArray(eventData?.advancedQuizzes)
+                ? eventData.advancedQuizzes
+                : [],
+            )
+          : pollsOrdonnes.map((poll) => ({
+              kind: "poll",
+              id: String(poll.id),
+              poll,
+            }))
+        ).map((item, index, playlist) => {
+          const mixedSs =
+            isSelfServiceRegie &&
+            Array.isArray(eventData?.advancedQuizzes) &&
+            eventData.advancedQuizzes.length > 0;
+          const reorderLocked =
+            busy ||
+            eventLocked ||
+            (mixedSs && eventHasRunningAdvancedQuiz(eventData.advancedQuizzes));
+          if (item.kind === "quiz") {
+            return (
+              <SelfServiceQuizPlaylistCard
+                key={`quiz-${item.id}`}
+                quiz={item.quiz}
+                index={index}
+                total={playlist.length}
+                busy={busy}
+                canMove={!reorderLocked}
+                canMoveUp={!reorderLocked && index > 0}
+                canMoveDown={!reorderLocked && index < playlist.length - 1}
+                locked={eventLocked || Boolean(item.quiz?.locked)}
+                onMoveUp={(id) => handlePlaylistMove(id, "up")}
+                onMoveDown={(id) => handlePlaylistMove(id, "down")}
+                onOpen={(quiz) => setQuizEditor({ quiz })}
+              />
+            );
+          }
+          const poll = item.poll;
+          return (
           <PollCard
             key={poll.id}
             poll={poll}
@@ -7955,7 +8039,7 @@ export default function RegieEventPage() {
             }
             questionNumberLabel={getRegieQuestionNumberLabel(
               index,
-              pollsOrdonnes.length,
+              playlist.length,
             )}
             busy={busy}
             liveState={liveState}
@@ -7972,7 +8056,7 @@ export default function RegieEventPage() {
             editActionLabel={playlistEditActionLabel}
             contestDrawSummary={pollDrawSummary[String(poll.id)]}
             playlistIndex={index}
-            playlistTotal={pollsOrdonnes.length}
+            playlistTotal={playlist.length}
             isLocked={eventLocked}
             isLiveConsumed={eventData?.isLiveConsumed}
             consultationMode={eventData?.consultationMode}
@@ -7982,7 +8066,8 @@ export default function RegieEventPage() {
             onMoveDown={(id) => handlePlaylistMove(id, "down")}
             onDelete={handlePlaylistDelete}
           />
-        ))}
+          );
+        })}
       </div>
     </nav>
   );
@@ -8385,6 +8470,27 @@ export default function RegieEventPage() {
         </div>
       ) : null}
 
+      {eventId && quizEditor?.quiz ? (
+        <AdvancedQuizEditor
+          open
+          creating={false}
+          eventId={eventId}
+          quiz={
+            (Array.isArray(eventData?.advancedQuizzes)
+              ? eventData.advancedQuizzes.find(
+                  (quiz) => String(quiz.id) === String(quizEditor.quiz?.id),
+                )
+              : null) || quizEditor.quiz
+          }
+          independentQuizzes={(eventData?.polls || []).filter(
+            (poll) => String(poll.type || "").toUpperCase() === "QUIZ",
+          )}
+          onClose={() => setQuizEditor(null)}
+          onChanged={async () => {
+            await fetchEvent({ silent: true });
+          }}
+        />
+      ) : null}
       {eventId ? (
         <AjouterQuestionLiveModal
           open={addQuestionModalOpen}
@@ -9861,6 +9967,7 @@ export default function RegieEventPage() {
                 onChanged={() => fetchEvent({ silent: true })}
                 onAddQuestion={() => setAddQuestionModalOpen(true)}
                 onRequestFinish={() => setFinishModalOpen(true)}
+                onOpenQuiz={(quiz) => setQuizEditor({ quiz })}
                 desktop={desktop}
                 rehearsalToken={
                   typeof eventData.rehearsalAccessToken === "string"

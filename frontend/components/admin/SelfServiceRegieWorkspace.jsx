@@ -9,6 +9,18 @@ import { getRegiePollTypeLabel, resolveRegiePollType } from "@/lib/regieDesktopL
 import { QuestionTypeIcon } from "@/components/question-editor/QuestionTypeIcon";
 import { SelfServiceResultsModal } from "@/components/admin/SelfServiceResultsModal";
 import { withRehearsalQuery } from "@/lib/publicTestParticipation";
+import {
+  advancedQuizPlayModeLabel,
+  advancedQuizSelfServiceActions,
+  advancedQuizStatusLabel,
+  formatAdvancedQuizScheduleLabel,
+  mergeLandingPlaylist,
+} from "@/lib/advancedQuiz";
+import {
+  LANDING_ADMIN_PURPLE,
+  LANDING_ADMIN_PURPLE_BORDER,
+  LANDING_ADMIN_PURPLE_SOFT,
+} from "@/lib/landingAdminTheme";
 
 /**
  * Espace central régie — Libre-service (remplace le pilotage live).
@@ -33,8 +45,10 @@ import { withRehearsalQuery } from "@/lib/publicTestParticipation";
  *   onChanged?: () => void | Promise<void>;
  *   onAddQuestion?: () => void;
  *   onRequestFinish?: () => void;
+ *   onOpenQuiz?: (quiz: Record<string, unknown>) => void;
  *   desktop?: boolean;
  *   rehearsalToken?: string | null;
+ *   advancedQuizzes?: Array<Record<string, unknown>> | null;
  * }} props
  */
 export function SelfServiceRegieWorkspace({
@@ -48,6 +62,7 @@ export function SelfServiceRegieWorkspace({
   onChanged,
   onAddQuestion,
   onRequestFinish,
+  onOpenQuiz,
   desktop = true,
   rehearsalToken = null,
   advancedQuizzes = [],
@@ -68,6 +83,11 @@ export function SelfServiceRegieWorkspace({
           isSelfServiceCatalogType(p.type),
       ),
     [polls],
+  );
+
+  const activities = useMemo(
+    () => mergeLandingPlaylist(eligiblePolls, quizRows),
+    [eligiblePolls, quizRows],
   );
 
   const openIds = useMemo(
@@ -159,6 +179,13 @@ export function SelfServiceRegieWorkspace({
         : null,
     [eligiblePolls, resultsPollId],
   );
+  const visibleCount = openIds.size + quizRows.filter((quiz) => {
+    const status = String(quiz?.status || "").toUpperCase();
+    return (
+      (status === "RUNNING" || status === "FINISHED") &&
+      Boolean(quiz?.participationOpen)
+    );
+  }).length;
 
   return (
     <div
@@ -309,8 +336,12 @@ export function SelfServiceRegieWorkspace({
         </div>
       </section>
 
-      {/* Questions */}
-      <section style={cardStyle} aria-label="Questions proposées au public">
+      {/* Activités */}
+      <section
+        style={cardStyle}
+        aria-label="Activités proposées au public"
+        data-testid="self-service-activities"
+      >
         <div
           style={{
             display: "flex",
@@ -323,12 +354,12 @@ export function SelfServiceRegieWorkspace({
         >
           <div style={{ display: "grid", gap: "0.28rem", minWidth: 0, flex: "1 1 16rem" }}>
             <h3 style={titleStyle}>
-              Questions proposées au public ({openIds.size}/{eligiblePolls.length}{" "}
+              Activités proposées au public ({visibleCount}/{activities.length}{" "}
               visibles)
             </h3>
             <p style={{ ...mutedStyle, margin: 0 }}>
               Décochez une question pour la masquer aux participants. Les votes et
-              résultats sont conservés.
+              résultats sont conservés. Un Quiz avancé se pilote comme un bloc.
             </p>
           </div>
           <button
@@ -350,13 +381,14 @@ export function SelfServiceRegieWorkspace({
           </button>
         </div>
 
-        {eligiblePolls.length === 0 ? (
+        {activities.length === 0 ? (
           <p style={{ ...mutedStyle, margin: 0 }}>
-            Aucune question éligible. Ajoutez un sondage, QCM ou quiz (les
+            Aucune activité éligible. Ajoutez un sondage, QCM ou quiz (les
             concours et nuages sont exclus du Libre-service V1).
           </p>
         ) : (
           <ul
+            data-testid="self-service-activities-list"
             style={{
               listStyle: "none",
               margin: 0,
@@ -365,7 +397,28 @@ export function SelfServiceRegieWorkspace({
               gap: "0.55rem",
             }}
           >
-            {eligiblePolls.map((p) => {
+            {activities.map((item) => {
+              if (item.kind === "quiz") {
+                return (
+                  <li key={`quiz-${item.id}`}>
+                    <SelfServiceQuizRegieCard
+                      quiz={item.quiz}
+                      disabled={disabled}
+                      finished={finished}
+                      pending={pending}
+                      busy={busy}
+                      onOpenQuiz={onOpenQuiz}
+                      onOpen={() =>
+                        void runQuizAction(item.id, "/self-service/open")
+                      }
+                      onClose={() =>
+                        void runQuizAction(item.id, "/self-service/close")
+                      }
+                    />
+                  </li>
+                );
+              }
+              const p = item.poll;
               const selected = openIds.has(p.id);
               const label =
                 (typeof p.question === "string" && p.question.trim()) ||
@@ -379,6 +432,7 @@ export function SelfServiceRegieWorkspace({
               return (
                 <li
                   key={p.id}
+                  data-testid={`self-service-poll-card-${p.id}`}
                   style={{
                     display: "flex",
                     flexWrap: "wrap",
@@ -566,78 +620,6 @@ export function SelfServiceRegieWorkspace({
         </div>
       </section>
 
-      {quizRows.length > 0 ? (
-        <section
-          data-testid="self-service-advanced-quizzes"
-          aria-label="Quiz avancés"
-          style={cardStyle}
-        >
-          <h3 style={titleStyle}>Quiz avancés</h3>
-          <p style={mutedStyle}>
-            Ouverture et fermeture par quiz, sans régie supplémentaire. Le Live
-            animé reste fermé.
-          </p>
-          <ul style={{ listStyle: "none", margin: "0.75rem 0 0", padding: 0 }}>
-            {quizRows.map((quiz) => (
-              <li
-                key={quiz.id}
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: "0.5rem 0.75rem",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: "0.65rem 0",
-                  borderTop: "1px solid #e2e8f0",
-                }}
-              >
-                <div>
-                  <strong>{quiz.title || "Quiz"}</strong>
-                  <div style={{ fontSize: "0.8rem", color: "#64748b" }}>
-                    {quiz.statusLabel || quiz.status}
-                    {" · "}
-                    {quiz.participationOpen ? "Participations ouvertes" : "Participations fermées"}
-                    {" · "}
-                    {Number(quiz.startedAttempts || 0)} commencée
-                    {Number(quiz.startedAttempts || 0) > 1 ? "s" : ""}
-                    {" · "}
-                    {Number(quiz.completedAttempts || 0)} terminée
-                    {Number(quiz.completedAttempts || 0) > 1 ? "s" : ""}
-                  </div>
-                </div>
-                {!eventLocked && !eventFinished ? (
-                  <div style={{ display: "flex", gap: "0.4rem" }}>
-                    {quiz.status === "READY" ||
-                    (quiz.status === "RUNNING" && !quiz.participationOpen) ? (
-                      <button
-                        type="button"
-                        disabled={pending || busy || Boolean(quiz.participationClosedAt)}
-                        onClick={() =>
-                          void runQuizAction(quiz.id, "/self-service/open")
-                        }
-                      >
-                        Ouvrir
-                      </button>
-                    ) : null}
-                    {quiz.status === "RUNNING" && quiz.participationOpen ? (
-                      <button
-                        type="button"
-                        disabled={pending || busy}
-                        onClick={() =>
-                          void runQuizAction(quiz.id, "/self-service/close")
-                        }
-                      >
-                        Fermer
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       {error ? (
         <p
           role="alert"
@@ -653,6 +635,146 @@ export function SelfServiceRegieWorkspace({
         onClose={() => setResultsPollId(null)}
       />
     </div>
+  );
+}
+
+function SelfServiceQuizRegieCard({
+  quiz,
+  disabled,
+  finished,
+  pending,
+  busy,
+  onOpenQuiz,
+  onOpen,
+  onClose,
+}) {
+  const title = String(quiz?.title || "").trim() || "Quiz sans titre";
+  const count = Number(quiz?.questionCount ?? quiz?.questions?.length ?? 0) || 0;
+  const started = Number(quiz?.startedAttempts || 0) || 0;
+  const completed = Number(quiz?.completedAttempts || 0) || 0;
+  const locked = Boolean(quiz?.locked);
+  const actions = advancedQuizSelfServiceActions(quiz);
+  const openAt = formatAdvancedQuizScheduleLabel(quiz?.scheduledOpenAt);
+  const closeAt = formatAdvancedQuizScheduleLabel(quiz?.scheduledCloseAt);
+  const participationOpen = Boolean(quiz?.participationOpen);
+
+  return (
+    <article
+      data-testid={`self-service-quiz-card-${quiz.id}`}
+      style={{
+        display: "grid",
+        gap: "0.55rem",
+        padding: "0.8rem 0.9rem",
+        borderRadius: "12px",
+        border: `1px solid ${LANDING_ADMIN_PURPLE_BORDER}`,
+        background: LANDING_ADMIN_PURPLE_SOFT,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: "0.45rem 0.75rem",
+        }}
+      >
+        <div style={{ minWidth: 0, flex: "1 1 14rem" }}>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              color: LANDING_ADMIN_PURPLE,
+              fontSize: "0.74rem",
+              fontWeight: 800,
+            }}
+          >
+            Quiz avancé
+          </span>
+          <strong
+            style={{
+              display: "block",
+              marginTop: "0.15rem",
+              color: "#0f172a",
+              fontSize: "0.95rem",
+              lineHeight: 1.35,
+            }}
+          >
+            {title}
+          </strong>
+          <span
+            style={{
+              display: "block",
+              marginTop: "0.2rem",
+              fontSize: "0.76rem",
+              color: "#5b21b6",
+              fontWeight: 650,
+            }}
+          >
+            {advancedQuizPlayModeLabel(quiz)}
+            {" · "}
+            {count} question{count > 1 ? "s" : ""}
+          </span>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+          <span style={quizBadgeStyle}>{advancedQuizStatusLabel(quiz)}</span>
+          <span style={quizBadgeStyle}>
+            {participationOpen ? "Participations ouvertes" : "Participations fermées"}
+          </span>
+        </div>
+      </div>
+      <p style={{ margin: 0, fontSize: "0.78rem", color: "#5b21b6", fontWeight: 650 }}>
+        {started} commencée{started > 1 ? "s" : ""}
+        {" · "}
+        {completed} terminée{completed > 1 ? "s" : ""}
+      </p>
+      {openAt || closeAt ? (
+        <p
+          data-testid={`self-service-quiz-schedule-${quiz.id}`}
+          style={{ margin: 0, fontSize: "0.76rem", color: "#6d28d9", fontWeight: 600 }}
+        >
+          {openAt ? `Ouverture programmée : ${openAt}` : null}
+          {openAt && closeAt ? " · " : null}
+          {closeAt ? `Fermeture programmée : ${closeAt}` : null}
+        </p>
+      ) : null}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+        <button
+          type="button"
+          data-testid={`self-service-quiz-config-${quiz.id}`}
+          onClick={() => onOpenQuiz?.(quiz)}
+          style={quizActionStyle}
+        >
+          {locked || finished ? "Consulter" : "Configuration"}
+        </button>
+        {!finished ? (
+          <>
+            {actions.canOpen ? (
+              <button
+                type="button"
+                disabled={disabled || pending || busy}
+                data-testid={`self-service-quiz-open-${quiz.id}`}
+                onClick={onOpen}
+                style={quizActionStyle}
+              >
+                Ouvrir
+              </button>
+            ) : null}
+            {actions.canClose ? (
+              <button
+                type="button"
+                disabled={disabled || pending || busy}
+                data-testid={`self-service-quiz-close-${quiz.id}`}
+                onClick={onClose}
+                style={quizActionStyle}
+              >
+                Fermer
+              </button>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </article>
   );
 }
 
@@ -697,4 +819,27 @@ const primaryBtnStyle = {
   whiteSpace: "nowrap",
   boxShadow: "0 12px 24px rgba(15, 23, 42, 0.12)",
   flexShrink: 0,
+};
+
+const quizBadgeStyle = {
+  display: "inline-flex",
+  alignItems: "center",
+  padding: "0.18rem 0.5rem",
+  borderRadius: "999px",
+  border: `1px solid ${LANDING_ADMIN_PURPLE_BORDER}`,
+  background: "#fff",
+  color: LANDING_ADMIN_PURPLE,
+  fontSize: "0.7rem",
+  fontWeight: 800,
+};
+
+const quizActionStyle = {
+  fontSize: "0.78rem",
+  fontWeight: 700,
+  color: "#5b21b6",
+  padding: "0.35rem 0.55rem",
+  borderRadius: "8px",
+  border: `1px solid ${LANDING_ADMIN_PURPLE_BORDER}`,
+  background: "#fff",
+  cursor: "pointer",
 };

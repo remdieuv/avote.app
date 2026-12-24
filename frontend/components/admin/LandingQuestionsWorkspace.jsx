@@ -71,8 +71,12 @@ import { AdvancedQuizBlock } from "@/components/admin/AdvancedQuizBlock";
 import { AdvancedQuizEditor } from "@/components/admin/AdvancedQuizEditor";
 import {
   ADVANCED_QUIZ_TYPE,
+  applyLandingPlaylistPreview,
+  landingPlaylistKeys,
   mergeLandingPlaylist,
+  moveLandingPlaylistKeys,
   quizMatchesSearch,
+  validateLandingPlaylistPermutation,
 } from "@/lib/advancedQuiz";
 import "./landing-questions.css";
 
@@ -153,6 +157,9 @@ export function LandingQuestionsWorkspace({
   const [usedOptionIdsByField, setUsedOptionIdsByField] = useState({});
   const [reorderSaving, setReorderSaving] = useState(false);
   const [previewIds, setPreviewIds] = useState(/** @type {string[] | null} */ (null));
+  const [previewPlaylistKeys, setPreviewPlaylistKeys] = useState(
+    /** @type {string[] | null} */ (null),
+  );
   const [dragFrom, setDragFrom] = useState(/** @type {number | null} */ (null));
   const [dragOver, setDragOver] = useState(/** @type {number | null} */ (null));
   const dragReferenceRef = useRef(/** @type {string[] | null} */ (null));
@@ -184,13 +191,26 @@ export function LandingQuestionsWorkspace({
   const hasQuery = query.trim().length > 0;
   const filtersDefault = landingQuestionFiltersAreDefault(filters);
   const viewFiltered = landingQuestionsViewIsFiltered(query, filters);
+  const mixedView = quizList.length > 0 && !viewFiltered;
+  const mergedPlaylist = useMemo(
+    () => (mixedView ? mergeLandingPlaylist(ordered, quizList) : []),
+    [mixedView, ordered, quizList],
+  );
+  const playlistKeys = useMemo(
+    () => landingPlaylistKeys(mergedPlaylist),
+    [mergedPlaylist],
+  );
+  const renderedMixedPlaylist = useMemo(
+    () => applyLandingPlaylistPreview(mergedPlaylist, previewPlaylistKeys),
+    [mergedPlaylist, previewPlaylistKeys],
+  );
   const canCreate = Boolean(eventId) && !eventLocked && !busy && !reorderSaving;
   const orderIds = useMemo(() => landingQuestionOrderIds(ordered), [ordered]);
   const reorder = landingQuestionReorderAvailability({
     locked: eventLocked,
     searchActive: hasQuery,
     filterActive: !filtersDefault,
-    count: ordered.length,
+    count: ordered.length + quizList.length,
     busy: busy || reorderSaving,
   });
 
@@ -317,15 +337,17 @@ export function LandingQuestionsWorkspace({
   useEffect(() => {
     const reference = dragReferenceRef.current;
     if (!reference || reorderSaving) return;
-    if (reference.join("\n") === orderIds.join("\n")) return;
+    const current = mixedView ? playlistKeys : orderIds;
+    if (reference.join("\n") === current.join("\n")) return;
     dragReferenceRef.current = null;
     setPreviewIds(null);
+    setPreviewPlaylistKeys(null);
     setDragFrom(null);
     setDragOver(null);
     setActionError(
       "L’ordre de la playlist a changé. Rechargez puis réessayez.",
     );
-  }, [orderIds, reorderSaving]);
+  }, [mixedView, orderIds, playlistKeys, reorderSaving]);
 
   const refreshOrWarn = useCallback(async () => {
     const nextPolls = await refresh();
@@ -619,10 +641,55 @@ export function LandingQuestionsWorkspace({
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(readApiError(payload, res.status));
         setPreviewIds(null);
+        setPreviewPlaylistKeys(null);
         await refreshOrWarn();
         if (typeof window !== "undefined") window.scrollTo(0, scrollY);
       } catch (e) {
         setPreviewIds(null);
+        setPreviewPlaylistKeys(null);
+        setActionError(e?.message || "Réordonnancement échoué.");
+        await refresh();
+        if (typeof window !== "undefined") window.scrollTo(0, scrollY);
+      } finally {
+        busyRef.current = false;
+        reorderSavingRef.current = false;
+        setReorderSaving(false);
+        dragReferenceRef.current = null;
+        setDragFrom(null);
+        setDragOver(null);
+      }
+    },
+    [eventId, reorder.canMove, reorderSaving, refresh, refreshOrWarn],
+  );
+
+  const persistMixedOrder = useCallback(
+    async (items) => {
+      if (!eventId || busyRef.current || reorderSaving || !reorder.canMove) {
+        return;
+      }
+      const scrollY = typeof window !== "undefined" ? window.scrollY : 0;
+      busyRef.current = true;
+      reorderSavingRef.current = true;
+      setReorderSaving(true);
+      setActionError(null);
+      try {
+        const res = await adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/questions-playlist/reorder`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ items }),
+          },
+        );
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(readApiError(payload, res.status));
+        setPreviewIds(null);
+        setPreviewPlaylistKeys(null);
+        await refreshOrWarn();
+        if (typeof window !== "undefined") window.scrollTo(0, scrollY);
+      } catch (e) {
+        setPreviewIds(null);
+        setPreviewPlaylistKeys(null);
         setActionError(e?.message || "Réordonnancement échoué.");
         await refresh();
         if (typeof window !== "undefined") window.scrollTo(0, scrollY);
@@ -1035,17 +1102,113 @@ export function LandingQuestionsWorkspace({
             gap: "0.7rem",
           }}
         >
-          {(quizList.length > 0 && !viewFiltered
-            ? mergeLandingPlaylist(ordered, quizList)
+          {(mixedView
+            ? renderedMixedPlaylist
             : typeFilter === ADVANCED_QUIZ_TYPE
               ? quizList
                   .filter((quiz) => quizMatchesSearch(quiz, query))
                   .map((quiz) => ({ kind: "quiz", id: quiz.id, quiz }))
               : displayed.map((poll) => ({ kind: "poll", id: String(poll.id), poll }))
           ).map((item, index, playlist) => {
+            const dropIndex = mixedView
+              ? index
+              : orderIds.findIndex((id) => id === String(item.id));
+            const mixedDropHandlers = {
+              className:
+                dragOver === dropIndex && dragFrom !== dropIndex
+                  ? "landing-question-drop"
+                  : undefined,
+              onDragOver: (event) => {
+                if (!reorder.canMove || dragFrom == null) return;
+                event.preventDefault();
+                setDragOver(dropIndex);
+              },
+              onDrop: (event) => {
+                if (!reorder.canMove || dragFrom == null) return;
+                event.preventDefault();
+                if (mixedView) {
+                  const reference = dragReferenceRef.current || playlistKeys;
+                  const proposed = moveLandingPlaylistKeys(
+                    reference,
+                    dragFrom,
+                    dropIndex,
+                  );
+                  const valid = validateLandingPlaylistPermutation(
+                    reference,
+                    playlistKeys,
+                    proposed,
+                  );
+                  setDragFrom(null);
+                  setDragOver(null);
+                  if (!valid.ok || !proposed) {
+                    dragReferenceRef.current = null;
+                    setPreviewPlaylistKeys(null);
+                    setActionError(
+                      valid.error ||
+                        "L’ordre de la playlist a changé. Rechargez puis réessayez.",
+                    );
+                    void refresh();
+                    return;
+                  }
+                  if (proposed.join("\n") === playlistKeys.join("\n")) {
+                    dragReferenceRef.current = null;
+                    setPreviewPlaylistKeys(null);
+                    return;
+                  }
+                  setPreviewPlaylistKeys(proposed);
+                  void persistMixedOrder(valid.items);
+                  return;
+                }
+                const reference = dragReferenceRef.current || orderIds;
+                const proposed = moveLandingQuestionIds(
+                  reference,
+                  dragFrom,
+                  dropIndex,
+                );
+                const valid = validateLandingQuestionPermutation(
+                  reference,
+                  orderIds,
+                  proposed,
+                );
+                setDragFrom(null);
+                setDragOver(null);
+                if (!valid.ok || !proposed) {
+                  dragReferenceRef.current = null;
+                  setPreviewIds(null);
+                  setActionError(
+                    valid.error ||
+                      "L’ordre de la playlist a changé. Rechargez puis réessayez.",
+                  );
+                  void refresh();
+                  return;
+                }
+                if (proposed.join("\n") === orderIds.join("\n")) {
+                  dragReferenceRef.current = null;
+                  setPreviewIds(null);
+                  return;
+                }
+                setPreviewIds(proposed);
+                void persistOrder({ pollIds: valid.pollIds });
+              },
+            };
+            const startDrag = (fromIndex, reference) => (event) => {
+              if (!reorder.canMove) return;
+              dragReferenceRef.current = reference.slice();
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", String(fromIndex));
+              setDragFrom(fromIndex);
+            };
+            const endDrag = () => {
+              if (reorderSavingRef.current) return;
+              dragReferenceRef.current = null;
+              setPreviewIds(null);
+              setPreviewPlaylistKeys(null);
+              setDragFrom(null);
+              setDragOver(null);
+            };
             if (item.kind === "quiz") {
               return (
-                <li key={`quiz-${item.id}`}>
+                <li key={`quiz-${item.id}`} {...mixedDropHandlers}>
                   <AdvancedQuizBlock
                     quiz={item.quiz}
                     locked={eventLocked}
@@ -1055,6 +1218,17 @@ export function LandingQuestionsWorkspace({
                     canMoveUp={!eventLocked && !viewFiltered && index > 0}
                     canMoveDown={
                       !eventLocked && !viewFiltered && index < playlist.length - 1
+                    }
+                    reorderHandle={
+                      mixedView && reorder.enabled ? (
+                        <LandingQuestionDragHandle
+                          canDrag={reorder.canMove}
+                          position={index + 1}
+                          label={`Déplacer le quiz ${index + 1}`}
+                          onDragStart={startDrag(index, playlistKeys)}
+                          onDragEnd={endDrag}
+                        />
+                      ) : null
                     }
                     onOpen={() => setQuizEditor({ mode: "edit", quiz: item.quiz })}
                     onDuplicate={() => void quizAction(item.id, "/duplicate", "POST")}
@@ -1066,9 +1240,11 @@ export function LandingQuestionsWorkspace({
               );
             }
             const poll = item.poll;
-            const playlistIndex = orderIds.findIndex(
+            const mixedPlaylist = mixedView;
+            const pollOrderIndex = orderIds.findIndex(
               (id) => id === String(poll.id),
             );
+            const playlistIndex = mixedPlaylist ? index : pollOrderIndex;
             const actions = getRegiePlaylistActionState({
               isLocked: event?.isLocked,
               isLiveConsumed: event?.isLiveConsumed,
@@ -1083,7 +1259,7 @@ export function LandingQuestionsWorkspace({
               selfServiceOpen: event?.selfServiceOpen,
               selectedPollIds: event?.selfServiceSelectedPollIds,
               articleReferenced: poll.articleReferenced === true,
-              indexZeroBased: playlistIndex >= 0 ? playlistIndex : index,
+              indexZeroBased: pollOrderIndex >= 0 ? pollOrderIndex : index,
               totalPolls: ordered.length,
               voteCount: poll.voteCount,
               status: poll.status,
@@ -1092,63 +1268,20 @@ export function LandingQuestionsWorkspace({
               contestWinnersCount: poll.contestWinnersCount,
               quizRevealed: poll.quizRevealed,
             });
-            const up = landingQuestionDirectionState(
-              orderIds,
-              String(poll.id),
-              "up",
-            );
-            const down = landingQuestionDirectionState(
-              orderIds,
-              String(poll.id),
-              "down",
-            );
+            const up = mixedPlaylist
+              ? { allowed: index > 0 }
+              : landingQuestionDirectionState(orderIds, String(poll.id), "up");
+            const down = mixedPlaylist
+              ? { allowed: index < playlist.length - 1 }
+              : landingQuestionDirectionState(
+                  orderIds,
+                  String(poll.id),
+                  "down",
+                );
             return (
               <li
                 key={String(poll.id || poll.landingPosition)}
-                className={
-                  dragOver === playlistIndex && dragFrom !== playlistIndex
-                    ? "landing-question-drop"
-                    : undefined
-                }
-                onDragOver={(event) => {
-                  if (!reorder.canMove || dragFrom == null) return;
-                  event.preventDefault();
-                  setDragOver(playlistIndex);
-                }}
-                onDrop={(event) => {
-                  if (!reorder.canMove || dragFrom == null) return;
-                  event.preventDefault();
-                  const reference = dragReferenceRef.current || orderIds;
-                  const proposed = moveLandingQuestionIds(
-                    reference,
-                    dragFrom,
-                    playlistIndex,
-                  );
-                  const valid = validateLandingQuestionPermutation(
-                    reference,
-                    orderIds,
-                    proposed,
-                  );
-                  setDragFrom(null);
-                  setDragOver(null);
-                  if (!valid.ok || !proposed) {
-                    dragReferenceRef.current = null;
-                    setPreviewIds(null);
-                    setActionError(
-                      valid.error ||
-                        "L’ordre de la playlist a changé. Rechargez puis réessayez.",
-                    );
-                    void refresh();
-                    return;
-                  }
-                  if (proposed.join("\n") === orderIds.join("\n")) {
-                    dragReferenceRef.current = null;
-                    setPreviewIds(null);
-                    return;
-                  }
-                  setPreviewIds(proposed);
-                  void persistOrder({ pollIds: valid.pollIds });
-                }}
+                {...mixedDropHandlers}
               >
                 <LandingQuestionCard
                   poll={poll}
@@ -1158,23 +1291,11 @@ export function LandingQuestionsWorkspace({
                       <LandingQuestionDragHandle
                         canDrag={reorder.canMove}
                         position={playlistIndex + 1}
-                        onDragStart={(event) => {
-                          if (!reorder.canMove) return;
-                          dragReferenceRef.current = orderIds.slice();
-                          event.dataTransfer.effectAllowed = "move";
-                          event.dataTransfer.setData(
-                            "text/plain",
-                            String(playlistIndex),
-                          );
-                          setDragFrom(playlistIndex);
-                        }}
-                        onDragEnd={() => {
-                          if (reorderSavingRef.current) return;
-                          dragReferenceRef.current = null;
-                          setPreviewIds(null);
-                          setDragFrom(null);
-                          setDragOver(null);
-                        }}
+                        onDragStart={startDrag(
+                          mixedView ? index : pollOrderIndex,
+                          mixedView ? playlistKeys : orderIds,
+                        )}
+                        onDragEnd={endDrag}
                       />
                     ) : null
                   }
@@ -1184,8 +1305,16 @@ export function LandingQuestionsWorkspace({
                         canMove={reorder.canMove}
                         canUp={reorder.canMove && up.allowed}
                         canDown={reorder.canMove && down.allowed}
-                        onUp={() => moveByDirection(String(poll.id), "up")}
-                        onDown={() => moveByDirection(String(poll.id), "down")}
+                        onUp={() =>
+                          mixedPlaylist
+                            ? void movePlaylistItem(playlist, index, -1)
+                            : moveByDirection(String(poll.id), "up")
+                        }
+                        onDown={() =>
+                          mixedPlaylist
+                            ? void movePlaylistItem(playlist, index, 1)
+                            : moveByDirection(String(poll.id), "down")
+                        }
                       />
                     ) : null
                   }
@@ -1806,17 +1935,19 @@ export function LandingQuestionCard({
 function LandingQuestionDragHandle({
   canDrag,
   position,
+  label,
   onDragStart,
   onDragEnd,
 }) {
+  const handleLabel = label || `Déplacer la question ${position}`;
   return (
     <button
       type="button"
       className="landing-question-drag-handle"
       draggable={canDrag}
       disabled={!canDrag}
-      aria-label={`Déplacer la question ${position}`}
-      title={`Déplacer la question ${position}`}
+      aria-label={handleLabel}
+      title={handleLabel}
       data-testid="landing-question-drag-handle"
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}

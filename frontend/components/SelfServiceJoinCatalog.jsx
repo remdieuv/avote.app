@@ -1,5 +1,7 @@
 "use client";
 
+import { mergeLandingPlaylist } from "@/lib/advancedQuiz";
+
 /**
  * Catalogue libre-service dans `/join`.
  * Couleurs dérivées de la palette salle (clair / sombre / auto).
@@ -12,6 +14,7 @@
  *     type?: string;
  *     open?: boolean;
  *     votable?: boolean;
+ *     order?: number;
  *   }>;
  *   votedPollIds: Set<string> | Record<string, boolean>;
  *   slug?: string;
@@ -35,6 +38,8 @@
  *     questionCount?: number;
  *     playModeLabel?: string;
  *     participationOpen?: boolean;
+ *     order?: number;
+ *     playlistOrder?: number;
  *   }>;
  *   onSelectQuiz?: (quizId: string) => void;
  * }} props
@@ -64,6 +69,11 @@ export function SelfServiceJoinCatalog({
 
   const openPolls = (catalogPolls || []).filter((p) => p.open || p.votable);
   const closedPolls = (catalogPolls || []).filter((p) => !(p.open || p.votable));
+  const visibleQuizzes = Array.isArray(catalogQuizzes) ? catalogQuizzes : [];
+  const mixedCatalog =
+    visibleQuizzes.length > 0
+      ? mergeLandingPlaylist(catalogPolls || [], visibleQuizzes)
+      : null;
 
   const fg = palette?.fg || (isDark ? "#f8fafc" : "#0f172a");
   const fg2 = palette?.fg2 || (isDark ? "#e2e8f0" : "#334155");
@@ -151,65 +161,155 @@ export function SelfServiceJoinCatalog({
         </p>
       )}
 
-      {(catalogQuizzes || []).length > 0 ? (
+      {mixedCatalog ? (
         <ul
-          data-testid="self-service-quiz-catalog"
+          data-testid="self-service-mixed-catalog"
           style={{
             listStyle: "none",
-            margin: "0 0 1rem",
+            margin: 0,
             padding: 0,
             display: "flex",
             flexDirection: "column",
             gap: "0.65rem",
           }}
         >
-          {catalogQuizzes.map((quiz) => (
-            <li key={quiz.id}>
-              <button
-                type="button"
-                onClick={() => onSelectQuiz?.(quiz.id)}
-                style={{
-                  width: "100%",
-                  textAlign: "left",
-                  padding: "0.95rem 1rem",
-                  borderRadius: "12px",
-                  border: `1px solid ${optionBorder}`,
-                  background: optionBg,
-                  cursor: "pointer",
-                }}
-              >
-                <span
+          {mixedCatalog.map((item) => {
+            if (item.kind === "quiz") {
+              const quiz = item.quiz;
+              return (
+                <li key={`quiz-${quiz.id}`} data-testid="self-service-quiz-catalog">
+                  <button
+                    type="button"
+                    onClick={() => onSelectQuiz?.(quiz.id)}
+                    style={{
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "0.95rem 1rem",
+                      borderRadius: "12px",
+                      border: `1px solid ${optionBorder}`,
+                      background: optionBg,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: "block",
+                        fontWeight: 700,
+                        color: fg,
+                        fontSize: "0.98rem",
+                      }}
+                    >
+                      {quiz.title || "Quiz"}
+                    </span>
+                    <span
+                      style={{
+                        display: "inline-block",
+                        marginTop: "0.4rem",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        color: accent,
+                      }}
+                    >
+                      Quiz avancé
+                      {quiz.questionCount
+                        ? ` · ${quiz.questionCount} question${quiz.questionCount > 1 ? "s" : ""}`
+                        : ""}
+                      {quiz.playModeLabel ? ` · ${quiz.playModeLabel}` : ""}
+                    </span>
+                  </button>
+                </li>
+              );
+            }
+            const p = item.poll;
+            const open = Boolean(p.open || p.votable);
+            const done = votedSet.has(p.id);
+            const selected = selectedPollId === p.id;
+            if (!open) {
+              return (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectPoll?.(p.id)}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "0.7rem 0.85rem",
+                      borderRadius: "10px",
+                      border: `1px solid ${closedBorder}`,
+                      background: closedBg,
+                      color: fg2,
+                      fontWeight: 600,
+                      fontSize: "0.9rem",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {p.label}
+                    <span
+                      style={{
+                        display: "block",
+                        marginTop: "0.2rem",
+                        fontSize: "0.75rem",
+                        fontWeight: 600,
+                        color: muted,
+                      }}
+                    >
+                      {done ? "Répondu · résultats" : "Résultats"}
+                    </span>
+                  </button>
+                </li>
+              );
+            }
+            return (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelectPoll?.(p.id)}
                   style={{
-                    display: "block",
-                    fontWeight: 700,
-                    color: fg,
-                    fontSize: "0.98rem",
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "0.95rem 1rem",
+                    borderRadius: "12px",
+                    border: selected
+                      ? `2px solid ${accent}`
+                      : `1px solid ${optionBorder}`,
+                    background: selected ? optionBgSelected : optionBg,
+                    cursor: "pointer",
+                    boxShadow: isDark
+                      ? "0 4px 14px rgba(0, 0, 0, 0.28)"
+                      : "0 4px 14px rgba(15, 23, 42, 0.04)",
                   }}
                 >
-                  {quiz.title || "Quiz"}
-                </span>
-                <span
-                  style={{
-                    display: "inline-block",
-                    marginTop: "0.4rem",
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    color: accent,
-                  }}
-                >
-                  Quiz avancé
-                  {quiz.questionCount
-                    ? ` · ${quiz.questionCount} question${quiz.questionCount > 1 ? "s" : ""}`
-                    : ""}
-                  {quiz.playModeLabel ? ` · ${quiz.playModeLabel}` : ""}
-                </span>
-              </button>
-            </li>
-          ))}
+                  <span
+                    style={{
+                      display: "block",
+                      fontWeight: 700,
+                      color: fg,
+                      fontSize: "0.98rem",
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    {p.label}
+                  </span>
+                  <span
+                    style={{
+                      display: "inline-block",
+                      marginTop: "0.4rem",
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      color: done ? doneColor : accent,
+                    }}
+                  >
+                    {done ? "Répondu" : "À répondre"}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
 
-      {(catalogPolls || []).length === 0 && (catalogQuizzes || []).length === 0 ? (
+      {(catalogPolls || []).length === 0 && visibleQuizzes.length === 0 ? (
         <div
           role="status"
           data-testid="self-service-no-visible-questions"
@@ -237,7 +337,7 @@ export function SelfServiceJoinCatalog({
             instant.
           </p>
         </div>
-      ) : openPolls.length > 0 ? (
+      ) : mixedCatalog ? null : openPolls.length > 0 ? (
         <ul
           style={{
             listStyle: "none",
@@ -311,7 +411,7 @@ export function SelfServiceJoinCatalog({
         </p>
       ) : null}
 
-      {closedPolls.length > 0 ? (
+      {!mixedCatalog && closedPolls.length > 0 ? (
         <div style={{ marginTop: "1.75rem" }}>
           <p
             style={{
