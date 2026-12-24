@@ -37,6 +37,10 @@ const {
 } = require("./participantCapacity");
 const { transitionAdvancedQuiz, loadQuizForOwner, serializeQuiz } = require("./advancedQuizService");
 
+const GRACE_EXPIRED_MESSAGE =
+  "Le délai pour terminer cette tentative est écoulé.";
+const SESSION_REQUIRED_MESSAGE = "Session de participation requise.";
+
 const LIVE_DISABLED_MESSAGE =
   "Le Quiz avancé en Live animé n’est pas encore ouvert.";
 
@@ -251,8 +255,52 @@ function participantCanContinueAttempt(quiz, attempt, now = new Date()) {
     return false;
   }
   const deadline = attempt.finalizeDeadlineAt || quiz.finalizeDeadlineAt;
-  if (deadline && now.getTime() > new Date(deadline).getTime()) return false;
+  if (deadline && now.getTime() >= new Date(deadline).getTime()) return false;
   return String(quiz.status) === "RUNNING" || Boolean(deadline);
+}
+
+/**
+ * Condition unique de grâce SS. Après expiration : tentative INCOMPLETE,
+ * plus de question, plus de réponse, plus de point.
+ */
+async function enforceAttemptGrace(db, quiz, attempt, now = new Date()) {
+  const quizRow = await applyAdvancedQuizSchedule(db, quiz, now);
+  let current = await db.advancedQuizAttempt.findUnique({
+    where: { id: attempt.id },
+    include: { answers: true },
+  });
+  if (!current) {
+    return { ok: false, status: 404, error: "Tentative introuvable.", quiz: quizRow };
+  }
+  if (
+    current.status === "IN_PROGRESS" &&
+    !participantCanContinueAttempt(quizRow, current, now)
+  ) {
+    await finalizeExpiredIncompleteAttempts(db, { quizId: quizRow.id, now });
+    current = await db.advancedQuizAttempt.findUnique({
+      where: { id: current.id },
+      include: { answers: true },
+    });
+    return {
+      ok: false,
+      expired: true,
+      status: 409,
+      error: GRACE_EXPIRED_MESSAGE,
+      quiz: quizRow,
+      attempt: current,
+    };
+  }
+  if (current.status === "INCOMPLETE") {
+    return {
+      ok: false,
+      expired: true,
+      status: 409,
+      error: GRACE_EXPIRED_MESSAGE,
+      quiz: quizRow,
+      attempt: current,
+    };
+  }
+  return { ok: true, expired: false, quiz: quizRow, attempt: current };
 }
 
 function resolveParticipantIdentity(quiz, input, account) {
@@ -276,7 +324,7 @@ function resolveParticipantIdentity(quiz, input, account) {
       voterSessionId: sessionId || null,
     };
   }
-  if (!sessionId) return fail(400, "Session de participation requise.");
+  if (!sessionId) return fail(400, SESSION_REQUIRED_MESSAGE);
   if (identityMode === "CHOSEN_PSEUDO") {
     const chosen = normalizePublicDisplayName(input.chosenPseudo);
     if (!chosen.ok) {
@@ -339,6 +387,11 @@ async function sessionAlreadyCountedOnEvent(tx, eventId, voterSessionId, userId)
     if (attempt) return true;
   }
   if (userId) {
+    const participation = await tx.eventParticipation.findFirst({
+      where: { userId, eventId },
+      select: { id: true },
+    });
+    if (participation) return true;
     const byUser = await tx.advancedQuizAttempt.findFirst({
       where: { userId, quiz: { eventId } },
       select: { id: true },
@@ -348,23 +401,65 @@ async function sessionAlreadyCountedOnEvent(tx, eventId, voterSessionId, userId)
   return false;
 }
 
-async function claimCapacityIfNeeded(db, event, identity) {
-  if (!identity.voterSessionId) return { ok: true };
-  return db.$transaction(async (tx) => {
-    await lockParticipantSession(tx, event.id, identity.voterSessionId);
-    const exists = await sessionAlreadyCountedOnEvent(
-      tx,
-      event.id,
-      identity.voterSessionId,
-      identity.userId,
-    );
-    if (exists) return { ok: true, reused: true };
-    const claim = await claimParticipantSlot(tx, event.id);
-    if (!claim.ok) {
-      return fail(409, "Limite de participants atteinte", { code: "LIMIT_REACHED" });
-    }
-    return { ok: true, claimed: true };
-  });
+async function lockCapacityKeys(tx, eventId, identity) {
+  const sessionId = String(identity?.voterSessionId || "").trim();
+  const userId = String(identity?.userId || "").trim();
+  if (sessionId) await lockParticipantSession(tx, eventId, sessionId);
+  if (userId) await lockParticipantSession(tx, eventId, `user:${userId}`);
+}
+
+/**
+ * Claim de capacité et création de tentative dans la même transaction.
+ * Sans session : jamais de contournement, même pour un compte vérifié.
+ */
+async function claimAndCreateAttempt(db, event, identity, startInput) {
+  const sessionId = String(identity?.voterSessionId || "").trim();
+  if (!sessionId) {
+    return fail(400, SESSION_REQUIRED_MESSAGE);
+  }
+  try {
+    return await db.$transaction(async (tx) => {
+      await lockCapacityKeys(tx, event.id, identity);
+      const inProgress = await tx.advancedQuizAttempt.findFirst({
+        where: {
+          quizId: startInput.quizId,
+          isTest: startInput.isTest,
+          status: "IN_PROGRESS",
+          OR: [
+            { participantKey: identity.participantKey },
+            identity.userId ? { userId: identity.userId } : undefined,
+            { voterSessionId: sessionId },
+          ].filter(Boolean),
+        },
+        include: { answers: true },
+      });
+      if (inProgress) {
+        return { ok: true, resumed: true, attempt: inProgress };
+      }
+      const exists = await sessionAlreadyCountedOnEvent(
+        tx,
+        event.id,
+        sessionId,
+        identity.userId,
+      );
+      if (!exists) {
+        const claim = await claimParticipantSlot(tx, event.id);
+        if (!claim.ok) {
+          return fail(409, "Limite de participants atteinte", { code: "LIMIT_REACHED" });
+        }
+      }
+      const started = await startOrResumeAttempt(tx, startInput);
+      if (!started.ok) {
+        const err = new Error(started.error || "Création de tentative impossible.");
+        err.playResult = started;
+        throw err;
+      }
+      return started;
+    });
+  } catch (error) {
+    if (error && error.playResult) return error.playResult;
+    throw error;
+  }
 }
 
 function homeActions({ quiz, event, attempts, now }) {
@@ -523,8 +618,14 @@ async function buildPlayState(db, quiz, attempt, now) {
     }
   }
 
+  if (attempt.status === "INCOMPLETE") {
+    payload.graceExpired = true;
+    payload.graceMessage = GRACE_EXPIRED_MESSAGE;
+    payload.endMessage = GRACE_EXPIRED_MESSAGE;
+  }
+
   if (finished) {
-    payload.endMessage = quiz.endMessage || "Merci pour votre participation.";
+    payload.endMessage = payload.endMessage || quiz.endMessage || "Merci pour votre participation.";
     const reveal = correctionVisible(quiz, attempt, true);
     if (reveal) {
       payload.corrections = [];
@@ -659,6 +760,33 @@ async function getParticipantQuizHome(db, input) {
       isTest,
     );
   }
+  const inProgress = attempts.find((row) => row.status === "IN_PROGRESS");
+  if (inProgress) {
+    await enforceAttemptGrace(db, quiz, inProgress, now);
+    if (String(graph.identityMode) === "VERIFIED_ACCOUNT" && account?.id) {
+      attempts = await findParticipantAttempts(
+        db,
+        quiz.id,
+        {
+          participantKey: `user:${account.id}`,
+          userId: account.id,
+          voterSessionId: input.voterSessionId,
+        },
+        isTest,
+      );
+    } else if (input.voterSessionId) {
+      attempts = await findParticipantAttempts(
+        db,
+        quiz.id,
+        {
+          participantKey: `session:${String(input.voterSessionId).trim()}`,
+          voterSessionId: String(input.voterSessionId).trim(),
+          userId: account?.id || null,
+        },
+        isTest,
+      );
+    }
+  }
   return {
     ok: true,
     home: serializeHome(graph, event, attempts, now),
@@ -691,9 +819,9 @@ async function startParticipantAttempt(db, input) {
   const intent = String(input.intent || "start").toLowerCase();
 
   if (inProgress) {
-    if (!participantCanContinueAttempt(quiz, inProgress, now)) {
-      await finalizeExpiredIncompleteAttempts(db, { quizId: quiz.id, now });
-      return fail(409, "Cette tentative ne peut plus être reprise.");
+    const grace = await enforceAttemptGrace(db, quiz, inProgress, now);
+    if (!grace.ok) {
+      return fail(grace.status || 409, grace.error || GRACE_EXPIRED_MESSAGE);
     }
     const opened = await openCurrentQuestion(db, { attemptId: inProgress.id, now });
     if (!opened.ok) return opened;
@@ -720,10 +848,7 @@ async function startParticipantAttempt(db, input) {
     return fail(409, "Une tentative existe déjà. Reprenez-la ou rejouez explicitement.");
   }
 
-  const capacity = await claimCapacityIfNeeded(db, event, identity);
-  if (!capacity.ok) return capacity;
-
-  const started = await startOrResumeAttempt(db, {
+  const started = await claimAndCreateAttempt(db, event, identity, {
     quizId: quiz.id,
     participantKey: identity.participantKey,
     displayName: identity.displayName,
@@ -735,6 +860,12 @@ async function startParticipantAttempt(db, input) {
     clockScope: "ATTEMPT",
   });
   if (!started.ok) return started;
+  if (started.resumed) {
+    const grace = await enforceAttemptGrace(db, quiz, started.attempt, now);
+    if (!grace.ok) {
+      return fail(grace.status || 409, grace.error || GRACE_EXPIRED_MESSAGE);
+    }
+  }
   const opened = await openCurrentQuestion(db, { attemptId: started.attempt.id, now });
   if (!opened.ok) return opened;
   const play = await buildPlayState(db, opened.quiz, opened.attempt, now);
@@ -780,29 +911,24 @@ async function getParticipantPlay(db, input) {
   const loaded = await loadOwnedAttempt(db, input);
   if (!loaded.ok) return loaded;
   const now = input.now instanceof Date ? input.now : new Date();
-  let quizRow = await applyAdvancedQuizSchedule(db, loaded.attempt.quiz, now);
-  let attempt = await db.advancedQuizAttempt.findUnique({
-    where: { id: loaded.attempt.id },
-    include: { answers: true },
-  });
+  const grace = await enforceAttemptGrace(db, loaded.attempt.quiz, loaded.attempt, now);
+  let quizRow = grace.quiz;
+  let attempt = grace.attempt;
+  if (grace.expired) {
+    const quiz = await loadQuizGraph(db, loaded.attempt.quizId);
+    const play = await buildPlayState(db, quiz, attempt, now);
+    return { ok: true, expired: true, play };
+  }
   if (attempt.status === "IN_PROGRESS") {
-    if (!participantCanContinueAttempt(quizRow, attempt, now)) {
-      await finalizeExpiredIncompleteAttempts(db, { quizId: quizRow.id, now });
-      attempt = await db.advancedQuizAttempt.findUnique({
-        where: { id: attempt.id },
-        include: { answers: true },
-      });
-    } else {
-      const waitingCorrection =
-        !attempt.questionOpenedAt &&
-        attempt.currentIndex > 0 &&
-        String(quizRow.correctionPolicy) === "AFTER_EACH_QUESTION";
-      if (!waitingCorrection) {
-        const opened = await openCurrentQuestion(db, { attemptId: attempt.id, now });
-        if (opened.ok) {
-          attempt = opened.attempt;
-          attempt = await syncExpiredQuestion(db, attempt, now);
-        }
+    const waitingCorrection =
+      !attempt.questionOpenedAt &&
+      attempt.currentIndex > 0 &&
+      String(quizRow.correctionPolicy) === "AFTER_EACH_QUESTION";
+    if (!waitingCorrection) {
+      const opened = await openCurrentQuestion(db, { attemptId: attempt.id, now });
+      if (opened.ok) {
+        attempt = opened.attempt;
+        attempt = await syncExpiredQuestion(db, attempt, now);
       }
     }
   }
@@ -815,10 +941,9 @@ async function submitParticipantAnswer(db, input) {
   const loaded = await loadOwnedAttempt(db, input);
   if (!loaded.ok) return loaded;
   const now = input.now instanceof Date ? input.now : new Date();
-  const quizRow = await applyAdvancedQuizSchedule(db, loaded.attempt.quiz, now);
-  if (!participantCanContinueAttempt(quizRow, loaded.attempt, now) && loaded.attempt.status === "IN_PROGRESS") {
-    await finalizeExpiredIncompleteAttempts(db, { quizId: quizRow.id, now });
-    return fail(409, "Le délai pour terminer cette tentative est écoulé.");
+  const grace = await enforceAttemptGrace(db, loaded.attempt.quiz, loaded.attempt, now);
+  if (!grace.ok) {
+    return fail(grace.status || 409, grace.error || GRACE_EXPIRED_MESSAGE);
   }
   const opened = await openCurrentQuestion(db, { attemptId: loaded.attempt.id, now });
   if (!opened.ok && loaded.attempt.status === "IN_PROGRESS") return opened;
@@ -864,7 +989,11 @@ async function continueParticipantPlay(db, input) {
   const loaded = await loadOwnedAttempt(db, input);
   if (!loaded.ok) return loaded;
   const now = input.now instanceof Date ? input.now : new Date();
-  let attempt = loaded.attempt;
+  const grace = await enforceAttemptGrace(db, loaded.attempt.quiz, loaded.attempt, now);
+  if (!grace.ok) {
+    return fail(grace.status || 409, grace.error || GRACE_EXPIRED_MESSAGE);
+  }
+  let attempt = grace.attempt;
   if (attempt.status === "IN_PROGRESS") {
     const opened = await openCurrentQuestion(db, { attemptId: attempt.id, now });
     if (opened.ok) {
@@ -952,5 +1081,7 @@ module.exports = {
   openSelfServiceQuiz,
   closeSelfServiceQuiz,
   sessionAlreadyCountedOnEvent,
+  enforceAttemptGrace,
   quizMaxPoints,
+  GRACE_EXPIRED_MESSAGE,
 };
