@@ -102,7 +102,8 @@ test("source — cartes Quiz avancé alignées sur GQ, libellés visibles", () =
   assert.doesNotMatch(css, /\.landing-quiz-card button/);
   assert.match(workspace, /mergeLandingPlaylist/);
   assert.match(workspace, /canMoveUp=/);
-  assert.match(workspace, /position=\{viewFiltered \? null : index \+ 1\}/);
+  assert.match(workspace, /landingActivityDisplayPosition/);
+  assert.match(workspace, /position=\{quizPosition\}/);
 });
 
 test("source — parcours modal unique, pied cohérent, enregistrement config", () => {

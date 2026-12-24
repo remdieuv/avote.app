@@ -72,6 +72,8 @@ import { AdvancedQuizEditor } from "@/components/admin/AdvancedQuizEditor";
 import {
   ADVANCED_QUIZ_TYPE,
   applyLandingPlaylistPreview,
+  landingActivityDisplayPosition,
+  landingPlaylistDisplayPositionMap,
   landingPlaylistKeys,
   mergeLandingPlaylist,
   moveLandingPlaylistKeys,
@@ -204,6 +206,17 @@ export function LandingQuestionsWorkspace({
     () => applyLandingPlaylistPreview(mergedPlaylist, previewPlaylistKeys),
     [mergedPlaylist, previewPlaylistKeys],
   );
+  const generalPlaylist = useMemo(
+    () => mergeLandingPlaylist(ordered, quizList),
+    [ordered, quizList],
+  );
+  const generalActivityPositions = useMemo(() => {
+    const source =
+      mixedView && previewPlaylistKeys
+        ? applyLandingPlaylistPreview(generalPlaylist, previewPlaylistKeys)
+        : generalPlaylist;
+    return landingPlaylistDisplayPositionMap(source);
+  }, [generalPlaylist, mixedView, previewPlaylistKeys]);
   const canCreate = Boolean(eventId) && !eventLocked && !busy && !reorderSaving;
   const orderIds = useMemo(() => landingQuestionOrderIds(ordered), [ordered]);
   const reorder = landingQuestionReorderAvailability({
@@ -1206,14 +1219,23 @@ export function LandingQuestionsWorkspace({
               setDragFrom(null);
               setDragOver(null);
             };
+            const activityPosition =
+              quizList.length > 0
+                ? landingActivityDisplayPosition(
+                    generalActivityPositions,
+                    item.kind,
+                    item.id,
+                  )
+                : null;
             if (item.kind === "quiz") {
+              const quizPosition = activityPosition ?? (mixedView ? index + 1 : null);
               return (
                 <li key={`quiz-${item.id}`} {...mixedDropHandlers}>
                   <AdvancedQuizBlock
                     quiz={item.quiz}
                     locked={eventLocked}
                     busy={busy || reorderSaving}
-                    position={viewFiltered ? null : index + 1}
+                    position={quizPosition}
                     canMove={!eventLocked && !viewFiltered}
                     canMoveUp={!eventLocked && !viewFiltered && index > 0}
                     canMoveDown={
@@ -1223,8 +1245,8 @@ export function LandingQuestionsWorkspace({
                       mixedView && reorder.enabled ? (
                         <LandingQuestionDragHandle
                           canDrag={reorder.canMove}
-                          position={index + 1}
-                          label={`Déplacer le quiz ${index + 1}`}
+                          position={quizPosition ?? index + 1}
+                          label={`Déplacer le quiz ${quizPosition ?? index + 1}`}
                           onDragStart={startDrag(index, playlistKeys)}
                           onDragEnd={endDrag}
                         />
@@ -1239,12 +1261,17 @@ export function LandingQuestionsWorkspace({
                 </li>
               );
             }
-            const poll = item.poll;
+            const poll =
+              activityPosition != null
+                ? { ...item.poll, landingPosition: activityPosition }
+                : item.poll;
             const mixedPlaylist = mixedView;
             const pollOrderIndex = orderIds.findIndex(
               (id) => id === String(poll.id),
             );
             const playlistIndex = mixedPlaylist ? index : pollOrderIndex;
+            const handlePosition =
+              activityPosition != null ? activityPosition : playlistIndex + 1;
             const actions = getRegiePlaylistActionState({
               isLocked: event?.isLocked,
               isLiveConsumed: event?.isLiveConsumed,
@@ -1290,7 +1317,7 @@ export function LandingQuestionsWorkspace({
                     reorder.enabled ? (
                       <LandingQuestionDragHandle
                         canDrag={reorder.canMove}
-                        position={playlistIndex + 1}
+                        position={handlePosition}
                         onDragStart={startDrag(
                           mixedView ? index : pollOrderIndex,
                           mixedView ? playlistKeys : orderIds,
