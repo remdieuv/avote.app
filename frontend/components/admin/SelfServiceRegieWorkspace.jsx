@@ -50,7 +50,9 @@ export function SelfServiceRegieWorkspace({
   onRequestFinish,
   desktop = true,
   rehearsalToken = null,
+  advancedQuizzes = [],
 }) {
+  const quizRows = Array.isArray(advancedQuizzes) ? advancedQuizzes : [];
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [resultsPollId, setResultsPollId] = useState(
@@ -117,6 +119,20 @@ export function SelfServiceRegieWorkspace({
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ pollIds: [...next] }),
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
+    });
+
+  const runQuizAction = (quizId, suffix) =>
+    run(async () => {
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/advanced-quizzes/${encodeURIComponent(quizId)}${suffix}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
         },
       );
       const body = await res.json().catch(() => ({}));
@@ -549,6 +565,78 @@ export function SelfServiceRegieWorkspace({
           </div>
         </div>
       </section>
+
+      {quizRows.length > 0 ? (
+        <section
+          data-testid="self-service-advanced-quizzes"
+          aria-label="Quiz avancés"
+          style={cardStyle}
+        >
+          <h3 style={titleStyle}>Quiz avancés</h3>
+          <p style={mutedStyle}>
+            Ouverture et fermeture par quiz, sans régie supplémentaire. Le Live
+            animé reste fermé.
+          </p>
+          <ul style={{ listStyle: "none", margin: "0.75rem 0 0", padding: 0 }}>
+            {quizRows.map((quiz) => (
+              <li
+                key={quiz.id}
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "0.5rem 0.75rem",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "0.65rem 0",
+                  borderTop: "1px solid #e2e8f0",
+                }}
+              >
+                <div>
+                  <strong>{quiz.title || "Quiz"}</strong>
+                  <div style={{ fontSize: "0.8rem", color: "#64748b" }}>
+                    {quiz.statusLabel || quiz.status}
+                    {" · "}
+                    {quiz.participationOpen ? "Participations ouvertes" : "Participations fermées"}
+                    {" · "}
+                    {Number(quiz.startedAttempts || 0)} commencée
+                    {Number(quiz.startedAttempts || 0) > 1 ? "s" : ""}
+                    {" · "}
+                    {Number(quiz.completedAttempts || 0)} terminée
+                    {Number(quiz.completedAttempts || 0) > 1 ? "s" : ""}
+                  </div>
+                </div>
+                {!eventLocked && !eventFinished ? (
+                  <div style={{ display: "flex", gap: "0.4rem" }}>
+                    {quiz.status === "READY" ||
+                    (quiz.status === "RUNNING" && !quiz.participationOpen) ? (
+                      <button
+                        type="button"
+                        disabled={pending || busy || Boolean(quiz.participationClosedAt)}
+                        onClick={() =>
+                          void runQuizAction(quiz.id, "/self-service/open")
+                        }
+                      >
+                        Ouvrir
+                      </button>
+                    ) : null}
+                    {quiz.status === "RUNNING" && quiz.participationOpen ? (
+                      <button
+                        type="button"
+                        disabled={pending || busy}
+                        onClick={() =>
+                          void runQuizAction(quiz.id, "/self-service/close")
+                        }
+                      >
+                        Fermer
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {error ? (
         <p

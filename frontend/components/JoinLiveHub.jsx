@@ -47,6 +47,7 @@ import { ExperienceHeader } from "@/components/navigation/ExperienceHeader";
 import { PollExperience } from "@/components/PollExperience";
 import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { SelfServiceJoinCatalog } from "@/components/SelfServiceJoinCatalog";
+import { AdvancedQuizParticipantPlay } from "@/components/AdvancedQuizParticipantPlay";
 import {
   leadDraftStorageKey,
   leadSubmittedStorageKey,
@@ -239,8 +240,11 @@ export function JoinLiveHub({ slug }) {
   const [selfServiceOpen, setSelfServiceOpen] = useState(false);
   /** @type {Array<{ id: string; label: string; type?: string; open?: boolean; votable?: boolean }>} */
   const [catalogPolls, setCatalogPolls] = useState([]);
+  const [catalogQuizzes, setCatalogQuizzes] = useState([]);
   /** Question choisie dans le catalogue libre-service (null = vue catalogue). */
   const [selectedSelfServicePollId, setSelectedSelfServicePollId] =
+    useState(/** @type {string | null} */ (null));
+  const [selectedSelfServiceQuizId, setSelectedSelfServiceQuizId] =
     useState(/** @type {string | null} */ (null));
   const [votedPollIdsTick, setVotedPollIdsTick] = useState(0);
   const [prefersDark, setPrefersDark] = useState(true);
@@ -387,6 +391,7 @@ export function JoinLiveHub({ slug }) {
       if (nextMode !== "self_service") {
         setSelectedSelfServicePollId(null);
         selectedSelfServicePollIdRef.current = null;
+        setSelectedSelfServiceQuizId(null);
       }
     }
     setSelfServiceOpen(Boolean(data.selfServiceOpen));
@@ -407,6 +412,25 @@ export function JoinLiveHub({ slug }) {
       );
     } else {
       setCatalogPolls([]);
+    }
+    if (Array.isArray(data.catalogQuizzes)) {
+      setCatalogQuizzes(
+        data.catalogQuizzes
+          .filter((x) => x && typeof x.id === "string" && x.id.trim())
+          .map((x) => ({
+            id: x.id.trim(),
+            title:
+              typeof x.title === "string" && x.title.trim()
+                ? x.title.trim()
+                : "Quiz",
+            questionCount: Number(x.questionCount) || 0,
+            playModeLabel:
+              typeof x.playModeLabel === "string" ? x.playModeLabel : "",
+            participationOpen: Boolean(x.participationOpen),
+          })),
+      );
+    } else {
+      setCatalogQuizzes([]);
     }
     setAutoRevealShowResultsAt(
       typeof data.autoRevealShowResultsAt === "string"
@@ -1042,6 +1066,15 @@ export function JoinLiveHub({ slug }) {
     selfServiceHub &&
     !roomIsFull &&
     Boolean(selectedSelfServicePollId) &&
+    !selectedSelfServiceQuizId &&
+    !loading &&
+    !error &&
+    Boolean(eventId);
+  const embedSelfServiceQuiz =
+    !participationLocked &&
+    selfServiceHub &&
+    !roomIsFull &&
+    Boolean(selectedSelfServiceQuizId) &&
     !loading &&
     !error &&
     Boolean(eventId);
@@ -1110,15 +1143,24 @@ export function JoinLiveHub({ slug }) {
   }, [selfServiceHub, catalogPolls]);
 
   const handleSelectSelfServicePoll = useCallback((pollId) => {
+    setSelectedSelfServiceQuizId(null);
     setSelectedSelfServicePollId(pollId);
     selectedSelfServicePollIdRef.current = pollId;
     setEmbeddedPollSnapshot(null);
     setVotedPollIdsTick((n) => n + 1);
   }, []);
 
+  const handleSelectSelfServiceQuiz = useCallback((quizId) => {
+    setSelectedSelfServicePollId(null);
+    selectedSelfServicePollIdRef.current = null;
+    setSelectedSelfServiceQuizId(quizId);
+    setEmbeddedPollSnapshot(null);
+  }, []);
+
   const handleBackToSelfServiceCatalog = useCallback(() => {
     setSelectedSelfServicePollId(null);
     selectedSelfServicePollIdRef.current = null;
+    setSelectedSelfServiceQuizId(null);
     setEmbeddedPollSnapshot(null);
     setVotedPollIdsTick((n) => n + 1);
   }, []);
@@ -1869,7 +1911,21 @@ export function JoinLiveHub({ slug }) {
               gap: "0.75rem",
             }}
           >
-            {embedSelfServicePoll ? (
+            {embedSelfServiceQuiz ? (
+              <AdvancedQuizParticipantPlay
+                slug={slug}
+                quizId={selectedSelfServiceQuizId}
+                rehearsalToken={
+                  typeof window !== "undefined"
+                    ? resolveRehearsalTokenForSlug(slug, window.location.search)
+                    : null
+                }
+                accent={accent}
+                isDark={isDark}
+                palette={palette}
+                onBack={handleBackToSelfServiceCatalog}
+              />
+            ) : embedSelfServicePoll ? (
               <>
                 <button
                   type="button"
@@ -1962,6 +2018,8 @@ export function JoinLiveHub({ slug }) {
                   palette={palette}
                   onSelectPoll={handleSelectSelfServicePoll}
                   selectedPollId={selectedSelfServicePollId}
+                  catalogQuizzes={catalogQuizzes}
+                  onSelectQuiz={handleSelectSelfServiceQuiz}
                 />
               </div>
             )}

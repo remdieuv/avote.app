@@ -29,6 +29,14 @@
  *   } | null;
  *   onSelectPoll?: (pollId: string) => void;
  *   selectedPollId?: string | null;
+ *   catalogQuizzes?: Array<{
+ *     id: string;
+ *     title?: string;
+ *     questionCount?: number;
+ *     playModeLabel?: string;
+ *     participationOpen?: boolean;
+ *   }>;
+ *   onSelectQuiz?: (quizId: string) => void;
  * }} props
  */
 export function SelfServiceJoinCatalog({
@@ -42,6 +50,8 @@ export function SelfServiceJoinCatalog({
   palette = null,
   onSelectPoll,
   selectedPollId = null,
+  catalogQuizzes = [],
+  onSelectQuiz,
 }) {
   const votedSet =
     votedPollIds instanceof Set
@@ -141,7 +151,65 @@ export function SelfServiceJoinCatalog({
         </p>
       )}
 
-      {(catalogPolls || []).length === 0 ? (
+      {(catalogQuizzes || []).length > 0 ? (
+        <ul
+          data-testid="self-service-quiz-catalog"
+          style={{
+            listStyle: "none",
+            margin: "0 0 1rem",
+            padding: 0,
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.65rem",
+          }}
+        >
+          {catalogQuizzes.map((quiz) => (
+            <li key={quiz.id}>
+              <button
+                type="button"
+                onClick={() => onSelectQuiz?.(quiz.id)}
+                style={{
+                  width: "100%",
+                  textAlign: "left",
+                  padding: "0.95rem 1rem",
+                  borderRadius: "12px",
+                  border: `1px solid ${optionBorder}`,
+                  background: optionBg,
+                  cursor: "pointer",
+                }}
+              >
+                <span
+                  style={{
+                    display: "block",
+                    fontWeight: 700,
+                    color: fg,
+                    fontSize: "0.98rem",
+                  }}
+                >
+                  {quiz.title || "Quiz"}
+                </span>
+                <span
+                  style={{
+                    display: "inline-block",
+                    marginTop: "0.4rem",
+                    fontSize: "0.78rem",
+                    fontWeight: 700,
+                    color: accent,
+                  }}
+                >
+                  Quiz avancé
+                  {quiz.questionCount
+                    ? ` · ${quiz.questionCount} question${quiz.questionCount > 1 ? "s" : ""}`
+                    : ""}
+                  {quiz.playModeLabel ? ` · ${quiz.playModeLabel}` : ""}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {(catalogPolls || []).length === 0 && (catalogQuizzes || []).length === 0 ? (
         <div
           role="status"
           data-testid="self-service-no-visible-questions"
