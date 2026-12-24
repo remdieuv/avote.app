@@ -2741,7 +2741,14 @@ registerEventCommentRoutes(app, {
   resolveLandingSouvenirAccess,
 });
 
-registerAdvancedQuizRoutes(app, { prisma, requireAuth, optionalAuth });
+registerAdvancedQuizRoutes(app, {
+  prisma,
+  requireAuth,
+  optionalAuth,
+  notifyEventLive: (eventId) => {
+    if (liveIo && eventId) void emitEventLiveUpdated(liveIo, eventId);
+  },
+});
 
 app.use("/uploads", express.static(UPLOAD_ROOT));
 
@@ -8093,6 +8100,8 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
         ? await listParticipantQuizzes(prisma, {
             slug: eventApres.slug,
             req,
+            voterSessionId: req.query?.voterSessionId,
+            userId: req.userId || null,
           })
         : { quizzes: [] };
     const catalogQuizzes = Array.isArray(catalogQuizzesResult.quizzes)

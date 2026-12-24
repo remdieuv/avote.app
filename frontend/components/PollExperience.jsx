@@ -2616,6 +2616,11 @@ export function PollExperience({
         </>
       ) : null}
       <ShellTag
+        className={
+          !embedded && (eventMode.isTestMode || eventModeFromSocket.isTestMode)
+            ? "poll-mode-test-shell"
+            : undefined
+        }
         style={
           embedded
             ? {
@@ -2634,6 +2639,9 @@ export function PollExperience({
       >
         <style>{`
           @media (max-width: 640px) {
+            .poll-mode-test-shell .experience-header-inner {
+              padding-top: 1.85rem;
+            }
             .poll-live-zone {
               padding: 0.8rem 0.8rem max(1.35rem, env(safe-area-inset-bottom, 0px)) !important;
             }

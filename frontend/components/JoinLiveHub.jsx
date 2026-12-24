@@ -274,8 +274,12 @@ export function JoinLiveHub({ slug }) {
       typeof window !== "undefined"
         ? resolveRehearsalTokenForSlug(slug, window.location.search)
         : null;
+    const sessionId = getOrCreateVoterSessionId();
+    const slugQuery = sessionId
+      ? `?voterSessionId=${encodeURIComponent(sessionId)}`
+      : "";
     const res = await fetch(
-      `${API_URL}/events/slug/${encodeURIComponent(slug)}`,
+      `${API_URL}/events/slug/${encodeURIComponent(slug)}${slugQuery}`,
       participantFetchInit(reh, { cache: "no-store" }),
     );
     if (res.status === 404) {
@@ -428,6 +432,13 @@ export function JoinLiveHub({ slug }) {
             playModeLabel:
               typeof x.playModeLabel === "string" ? x.playModeLabel : "",
             participationOpen: Boolean(x.participationOpen),
+            catalogStatus:
+              typeof x.catalogStatus === "string" ? x.catalogStatus : "",
+            canStart: Boolean(x.canStart),
+            canResume: Boolean(x.canResume),
+            canConsultResult: Boolean(x.canConsultResult),
+            lastScore: typeof x.lastScore === "number" ? x.lastScore : null,
+            status: typeof x.status === "string" ? x.status : "",
             order: Number.isFinite(Number(x.order ?? x.playlistOrder))
               ? Number(x.order ?? x.playlistOrder)
               : 0,
@@ -1517,7 +1528,7 @@ export function JoinLiveHub({ slug }) {
   ) : null;
 
   const progressionBlock =
-    !loading && !error && progressionLigne ? (
+    !loading && !error && progressionLigne && !embedSelfServiceQuiz ? (
       <p
         data-testid="join-progress-counter"
         style={{
@@ -1707,13 +1718,19 @@ export function JoinLiveHub({ slug }) {
           />
         </>
       ) : null}
-      <main style={shell}>
+      <main
+        style={shell}
+        className={!loading && !error && isLiveConsumed === false ? "join-mode-test-shell" : undefined}
+      >
       <style>{`
         @keyframes join-hub-glow {
           0%, 100% { opacity: 0.55; }
           50% { opacity: 1; }
         }
         @media (max-width: 640px) {
+          .join-mode-test-shell .experience-header-inner {
+            padding-top: 1.85rem;
+          }
           .join-live-zone {
             padding: 0.75rem 0.8rem max(1.25rem, env(safe-area-inset-bottom, 0px)) !important;
           }
@@ -1930,6 +1947,7 @@ export function JoinLiveHub({ slug }) {
                 accent={accent}
                 isDark={isDark}
                 palette={palette}
+                liveRevision={liveSyncRevision}
                 onBack={handleBackToSelfServiceCatalog}
               />
             ) : embedSelfServicePoll ? (

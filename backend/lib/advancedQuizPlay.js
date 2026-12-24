@@ -219,15 +219,27 @@ async function applyEventQuizSchedules(db, eventId, now = new Date()) {
   }
 }
 
-function quizVisibleToParticipant(quiz, event) {
-  if (!quiz || !event) return false;
+function quizCatalogVisible(quiz) {
+  if (!quiz) return false;
   const status = String(quiz.status || "");
   if (status === "DRAFT" || status === "READY") return false;
+  if (quiz.selfServiceVisible === false) return false;
+  return status === "RUNNING" || status === "FINISHED";
+}
+
+function quizVisibleToParticipant(quiz, event) {
+  if (!quiz || !event) return false;
+  return quizCatalogVisible(quiz);
+}
+
+function quizStatusAllowsParticipantAccess(quiz) {
+  const status = String(quiz?.status || "");
   return status === "RUNNING" || status === "FINISHED";
 }
 
 function participantCanStartNewAttempt(quiz, event, now = new Date()) {
   if (!quiz || String(quiz.status) !== "RUNNING") return false;
+  if (quiz.selfServiceVisible === false) return false;
   if (!quiz.participationOpen) return false;
   if (quiz.participationClosedAt) return false;
   if (!event.selfServiceOpen) return false;
@@ -236,6 +248,32 @@ function participantCanStartNewAttempt(quiz, event, now = new Date()) {
     return false;
   }
   return true;
+}
+
+function catalogStatusForParticipant({ quiz, event, attempts, now }) {
+  const inProgress = (attempts || []).find((row) => row.status === "IN_PROGRESS");
+  const finishedAttempt = (attempts || []).find(
+    (row) => row.status === "COMPLETED" || row.status === "INCOMPLETE",
+  );
+  if (inProgress && participantCanContinueAttempt(quiz, inProgress, now)) {
+    return "IN_PROGRESS";
+  }
+  if (finishedAttempt) return "COMPLETED_BY_PARTICIPANT";
+  if (String(quiz.status) === "FINISHED") return "FINISHED";
+  if (
+    quiz.scheduledOpenAt &&
+    new Date(quiz.scheduledOpenAt).getTime() > now.getTime() &&
+    !quiz.participationOpen
+  ) {
+    return "UPCOMING";
+  }
+  const open =
+    Boolean(quiz.participationOpen) &&
+    Boolean(event.selfServiceOpen) &&
+    !quiz.participationClosedAt &&
+    String(quiz.status) === "RUNNING";
+  if (!open) return "CLOSED";
+  return "AVAILABLE";
 }
 
 function participantCanContinueAttempt(quiz, attempt, now = new Date()) {
@@ -467,18 +505,32 @@ function homeActions({ quiz, event, attempts, now }) {
     completed.length > 0 &&
     attempts.length < maxAttempts &&
     Boolean(quiz.allowTrainingAttempts);
+  const lastFinished =
+    [...attempts]
+      .reverse()
+      .find((row) => row.status === "COMPLETED" || row.status === "INCOMPLETE") || null;
+  const canConsultResult = Boolean(lastFinished);
   return {
     canStart,
     canResume,
     canReplay,
+    canConsultResult,
     attemptsUsed: attempts.length,
     attemptsMax: maxAttempts,
     inProgressAttemptId: inProgress?.id || null,
+    lastAttemptId: lastFinished?.id || inProgress?.id || null,
+    lastAttemptOfficial: lastFinished ? Boolean(lastFinished.official) : null,
+    lastAttemptTraining: lastFinished ? Number(lastFinished.attemptNumber) > 1 : false,
   };
 }
 
 function serializeHome(quiz, event, attempts, now) {
   const actions = homeActions({ quiz, event, attempts, now });
+  const lastFinished =
+    [...attempts]
+      .reverse()
+      .find((row) => row.status === "COMPLETED" || row.status === "INCOMPLETE") || null;
+  const revealLastScore = lastFinished ? scoreVisible(quiz, lastFinished) : false;
   return {
     id: quiz.id,
     title: quiz.title,
@@ -498,7 +550,12 @@ function serializeHome(quiz, event, attempts, now) {
     allowTrainingAttempts: Boolean(quiz.allowTrainingAttempts),
     status: quiz.status,
     participationOpen: Boolean(quiz.participationOpen),
+    participationClosed: Boolean(quiz.participationClosedAt),
     consultationOpen: Boolean(event.selfServiceOpen),
+    selfServiceVisible: quiz.selfServiceVisible !== false,
+    catalogStatus: catalogStatusForParticipant({ quiz, event, attempts, now }),
+    lastScore: revealLastScore ? lastFinished.score : null,
+    lastCorrectCount: revealLastScore ? lastFinished.correctCount : null,
     conditions: [
       identityModeLabel(quiz.identityMode),
       quiz.allowTrainingAttempts
@@ -629,8 +686,16 @@ async function buildPlayState(db, quiz, attempt, now) {
           selectedOptionIds: answer?.optionIds || [],
           correct: Boolean(answer?.correct),
           expired: Boolean(answer?.expired),
+          points: Number(answer?.points) || 0,
+          bonus: Number(answer?.bonus) || 0,
         });
       }
+      const answers = Array.isArray(attempt.answers) ? attempt.answers : [];
+      payload.basePoints = answers.reduce(
+        (sum, row) => sum + (Number(row.points) || 0) - (Number(row.bonus) || 0),
+        0,
+      );
+      payload.bonusPoints = answers.reduce((sum, row) => sum + (Number(row.bonus) || 0), 0);
     }
     return payload;
   }
@@ -672,6 +737,34 @@ async function buildPlayState(db, quiz, attempt, now) {
   return payload;
 }
 
+async function loadCatalogAttempts(db, quizIds, input, isTest) {
+  const ids = Array.isArray(quizIds) ? quizIds.filter(Boolean) : [];
+  if (!ids.length) return new Map();
+  const sessionId = String(input.voterSessionId || "").trim();
+  const userId = String(input.userId || "").trim();
+  if (!sessionId && !userId) return new Map();
+  const rows = await db.advancedQuizAttempt.findMany({
+    where: {
+      quizId: { in: ids },
+      isTest,
+      OR: [
+        sessionId ? { voterSessionId: sessionId } : undefined,
+        sessionId ? { participantKey: `session:${sessionId}` } : undefined,
+        userId ? { userId } : undefined,
+        userId ? { participantKey: `user:${userId}` } : undefined,
+      ].filter(Boolean),
+    },
+    orderBy: { attemptNumber: "asc" },
+  });
+  const byQuiz = new Map();
+  for (const row of rows) {
+    const list = byQuiz.get(row.quizId) || [];
+    list.push(row);
+    byQuiz.set(row.quizId, list);
+  }
+  return byQuiz;
+}
+
 async function listParticipantQuizzes(db, input) {
   const event = await loadEventBySlug(db, input.slug);
   const denied = eventAccessDenied(event, input.req);
@@ -686,9 +779,23 @@ async function listParticipantQuizzes(db, input) {
     orderBy: { playlistOrder: "asc" },
     include: { _count: { select: { questions: true } } },
   });
-  const quizzes = rows
-    .filter((quiz) => quizVisibleToParticipant(quiz, event, now))
-    .map((quiz) => ({
+  const visibleRows = rows.filter((quiz) => quizVisibleToParticipant(quiz, event, now));
+  const isTest = !event.isLiveConsumed;
+  const attemptsByQuiz = await loadCatalogAttempts(
+    db,
+    visibleRows.map((quiz) => quiz.id),
+    input,
+    isTest,
+  );
+  const quizzes = visibleRows.map((quiz) => {
+    const attempts = attemptsByQuiz.get(quiz.id) || [];
+    const actions = homeActions({ quiz, event, attempts, now });
+    const lastFinished =
+      [...attempts]
+        .reverse()
+        .find((row) => row.status === "COMPLETED" || row.status === "INCOMPLETE") || null;
+    const revealScore = lastFinished ? scoreVisible(quiz, lastFinished) : false;
+    return {
       id: quiz.id,
       title: quiz.title,
       questionCount: quiz._count.questions,
@@ -702,7 +809,14 @@ async function listParticipantQuizzes(db, input) {
         ? Number(quiz.playlistOrder)
         : 0,
       participationOpen: Boolean(quiz.participationOpen) && Boolean(event.selfServiceOpen),
-    }));
+      participationClosed: Boolean(quiz.participationClosedAt),
+      catalogStatus: catalogStatusForParticipant({ quiz, event, attempts, now }),
+      canStart: actions.canStart,
+      canResume: actions.canResume,
+      canConsultResult: actions.canConsultResult,
+      lastScore: revealScore ? lastFinished.score : null,
+    };
+  });
   return {
     ok: true,
     quizzes,
@@ -723,7 +837,7 @@ async function getParticipantQuizHome(db, input) {
   });
   if (!quiz) return fail(404, "Quiz introuvable.");
   quiz = await applyAdvancedQuizSchedule(db, quiz, now);
-  if (!quizVisibleToParticipant(quiz, event, now) || quiz.status === "DRAFT" || quiz.status === "READY") {
+  if (!quizStatusAllowsParticipantAccess(quiz) || quiz.status === "DRAFT" || quiz.status === "READY") {
     return fail(404, "Quiz introuvable.");
   }
   const graph = await loadQuizGraph(db, quiz.id);
@@ -780,6 +894,9 @@ async function getParticipantQuizHome(db, input) {
       );
     }
   }
+  if (!quizCatalogVisible(quiz) && attempts.length === 0) {
+    return fail(404, "Quiz introuvable.");
+  }
   return {
     ok: true,
     home: serializeHome(graph, event, attempts, now),
@@ -800,6 +917,9 @@ async function startParticipantAttempt(db, input) {
   if (!quiz) return fail(404, "Quiz introuvable.");
   quiz = await applyAdvancedQuizSchedule(db, quiz, now);
   if (quiz.status === "DRAFT" || quiz.status === "READY") {
+    return fail(404, "Quiz introuvable.");
+  }
+  if (!quizStatusAllowsParticipantAccess(quiz)) {
     return fail(404, "Quiz introuvable.");
   }
   const graph = await loadQuizGraph(db, quiz.id);
@@ -827,6 +947,9 @@ async function startParticipantAttempt(db, input) {
 
   if (intent === "resume") {
     return fail(409, "Aucune tentative en cours à reprendre.");
+  }
+  if (!quizCatalogVisible(quiz)) {
+    return fail(404, "Quiz introuvable.");
   }
   if (!participantCanStartNewAttempt(quiz, event, now)) {
     return fail(409, "Ce quiz n’accepte pas de nouvelle tentative.");
@@ -1032,6 +1155,20 @@ async function openSelfServiceQuiz(db, input) {
   return { ok: true, quiz: serializeQuiz(refreshed, { includeQuestions: true }) };
 }
 
+async function setSelfServiceQuizVisible(db, input) {
+  const quiz = await db.advancedQuiz.findFirst({
+    where: { id: input.quizId, eventId: input.eventId },
+  });
+  if (!quiz) return fail(404, "Quiz introuvable.");
+  const visible = Boolean(input.visible);
+  const updated = await db.advancedQuiz.update({
+    where: { id: quiz.id },
+    data: { selfServiceVisible: visible },
+  });
+  const refreshed = await loadQuizForOwner(db, input.eventId, updated.id);
+  return { ok: true, quiz: serializeQuiz(refreshed, { includeQuestions: true }) };
+}
+
 async function closeSelfServiceQuiz(db, input) {
   const quiz = await db.advancedQuiz.findFirst({
     where: { id: input.quizId, eventId: input.eventId },
@@ -1070,6 +1207,8 @@ module.exports = {
   continueParticipantPlay,
   openSelfServiceQuiz,
   closeSelfServiceQuiz,
+  setSelfServiceQuizVisible,
+  quizCatalogVisible,
   sessionAlreadyCountedOnEvent,
   enforceAttemptGrace,
   quizMaxPoints,

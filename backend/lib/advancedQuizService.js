@@ -109,6 +109,7 @@ function serializeQuiz(quiz, { includeQuestions = false, revealCorrect = true } 
       ? new Date(quiz.finalizeDeadlineAt).toISOString()
       : null,
     participationOpen: Boolean(quiz.participationOpen),
+    selfServiceVisible: quiz.selfServiceVisible !== false,
     scheduledOpenAt: quiz.scheduledOpenAt
       ? new Date(quiz.scheduledOpenAt).toISOString()
       : null,
@@ -966,6 +967,7 @@ async function resetAdvancedQuizzesOnStartReal(tx, eventId) {
       participationClosedAt: null,
       finalizeDeadlineAt: null,
       participationOpen: false,
+      selfServiceVisible: true,
     },
   });
   await tx.poll.updateMany({

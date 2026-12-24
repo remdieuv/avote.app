@@ -10,9 +10,11 @@ import { QuestionTypeIcon } from "@/components/question-editor/QuestionTypeIcon"
 import { SelfServiceResultsModal } from "@/components/admin/SelfServiceResultsModal";
 import { withRehearsalQuery } from "@/lib/publicTestParticipation";
 import {
+  advancedQuizCatalogVisible,
   advancedQuizPlayModeLabel,
   advancedQuizSelfServiceActions,
   advancedQuizStatusLabel,
+  advancedQuizVisibilityLabel,
   formatAdvancedQuizScheduleLabel,
   mergeLandingPlaylist,
 } from "@/lib/advancedQuiz";
@@ -145,18 +147,18 @@ export function SelfServiceRegieWorkspace({
       if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
     });
 
-  const runQuizAction = (quizId, suffix) =>
+  const runQuizAction = (quizId, suffix, body = {}) =>
     run(async () => {
       const res = await adminFetch(
         `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/advanced-quizzes/${encodeURIComponent(quizId)}${suffix}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: "{}",
+          body: JSON.stringify(body),
         },
       );
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload.error || `Erreur ${res.status}`);
     });
 
   const finished = eventFinished || eventLocked;
@@ -179,13 +181,8 @@ export function SelfServiceRegieWorkspace({
         : null,
     [eligiblePolls, resultsPollId],
   );
-  const visibleCount = openIds.size + quizRows.filter((quiz) => {
-    const status = String(quiz?.status || "").toUpperCase();
-    return (
-      (status === "RUNNING" || status === "FINISHED") &&
-      Boolean(quiz?.participationOpen)
-    );
-  }).length;
+  const visibleCount =
+    openIds.size + quizRows.filter((quiz) => advancedQuizCatalogVisible(quiz)).length;
 
   return (
     <div
@@ -358,8 +355,8 @@ export function SelfServiceRegieWorkspace({
               visibles)
             </h3>
             <p style={{ ...mutedStyle, margin: 0 }}>
-              Décochez une question pour la masquer aux participants. Les votes et
-              résultats sont conservés. Un Quiz avancé se pilote comme un bloc.
+              Décochez une activité pour la masquer aux participants. Les votes,
+              réponses et résultats sont conservés. Un Quiz avancé se pilote comme un bloc.
             </p>
           </div>
           <button
@@ -413,6 +410,11 @@ export function SelfServiceRegieWorkspace({
                       }
                       onClose={() =>
                         void runQuizAction(item.id, "/self-service/close")
+                      }
+                      onToggleVisible={(visible) =>
+                        void runQuizAction(item.id, "/self-service/visibility", {
+                          visible,
+                        })
                       }
                     />
                   </li>
@@ -647,6 +649,7 @@ function SelfServiceQuizRegieCard({
   onOpenQuiz,
   onOpen,
   onClose,
+  onToggleVisible,
 }) {
   const title = String(quiz?.title || "").trim() || "Quiz sans titre";
   const count = Number(quiz?.questionCount ?? quiz?.questions?.length ?? 0) || 0;
@@ -657,6 +660,10 @@ function SelfServiceQuizRegieCard({
   const openAt = formatAdvancedQuizScheduleLabel(quiz?.scheduledOpenAt);
   const closeAt = formatAdvancedQuizScheduleLabel(quiz?.scheduledCloseAt);
   const participationOpen = Boolean(quiz?.participationOpen);
+  const catalogVisible = advancedQuizCatalogVisible(quiz);
+  const canToggleVisibility = ["RUNNING", "FINISHED"].includes(
+    String(quiz?.status || "").toUpperCase(),
+  );
 
   return (
     <article
@@ -718,11 +725,48 @@ function SelfServiceQuizRegieCard({
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
           <span style={quizBadgeStyle}>{advancedQuizStatusLabel(quiz)}</span>
+          <span
+            style={quizBadgeStyle}
+            data-testid={`self-service-quiz-visibility-${quiz.id}`}
+          >
+            {advancedQuizVisibilityLabel(quiz)}
+          </span>
           <span style={quizBadgeStyle}>
             {participationOpen ? "Participations ouvertes" : "Participations fermées"}
           </span>
         </div>
       </div>
+      {canToggleVisibility ? (
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.45rem",
+            fontSize: "0.78rem",
+            fontWeight: 700,
+            color: "#5b21b6",
+            cursor: disabled ? "not-allowed" : "pointer",
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={catalogVisible}
+            disabled={disabled}
+            data-testid={`self-service-quiz-visible-${quiz.id}`}
+            onChange={(event) => onToggleVisible?.(event.target.checked)}
+            aria-label={
+              catalogVisible
+                ? `Masquer « ${title} »`
+                : `Afficher « ${title} »`
+            }
+          />
+          {catalogVisible ? "Affiché dans la salle publique" : "Masqué aux participants"}
+        </label>
+      ) : (
+        <p style={{ margin: 0, fontSize: "0.76rem", color: "#6d28d9", fontWeight: 650 }}>
+          Masqué tant que le quiz n’est pas ouvert aux participants.
+        </p>
+      )}
       <p style={{ margin: 0, fontSize: "0.78rem", color: "#5b21b6", fontWeight: 650 }}>
         {started} commencée{started > 1 ? "s" : ""}
         {" · "}

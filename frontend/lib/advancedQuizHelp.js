@@ -36,7 +36,7 @@ export const ADVANCED_QUIZ_HELP = Object.freeze({
   questionPoints: "Barème de cette question, ou celui du quiz.",
   questionTimer: "Durée de cette question, ou celle du quiz.",
   statusDraft: "Quiz en préparation.",
-  statusReady: "Quiz configuré et validé, prêt pour un futur lancement.",
+  statusReady: "Quiz configuré et validé. Vous pourrez ouvrir les participations en Libre-service.",
   markReady: "Vérifier que le quiz est correctement configuré.",
   backToDraft: "Revenir à la phase de préparation.",
   scheduledOpen:
@@ -47,6 +47,8 @@ export const ADVANCED_QUIZ_HELP = Object.freeze({
     "Ouvre les participations de ce quiz. Les autres quiz de l’événement restent indépendants.",
   selfServiceClose:
     "Ferme les nouvelles participations. Les tentatives commencées disposent d’au plus 15 minutes.",
+  selfServiceVisibility:
+    "Affiche ou masque le quiz dans la salle publique. Masquer ne ferme pas les participations et conserve les tentatives déjà commencées.",
 });
 
 export const ADVANCED_QUIZ_PLAY_MODE_HELP = Object.freeze({

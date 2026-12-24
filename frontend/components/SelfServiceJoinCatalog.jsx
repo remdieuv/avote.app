@@ -1,6 +1,9 @@
 "use client";
 
-import { mergeLandingPlaylist } from "@/lib/advancedQuiz";
+import {
+  advancedQuizCatalogStatusLabel,
+  mergeLandingPlaylist,
+} from "@/lib/advancedQuiz";
 
 /**
  * Catalogue libre-service dans `/join`.
@@ -38,6 +41,11 @@ import { mergeLandingPlaylist } from "@/lib/advancedQuiz";
  *     questionCount?: number;
  *     playModeLabel?: string;
  *     participationOpen?: boolean;
+ *     catalogStatus?: string;
+ *     canStart?: boolean;
+ *     canResume?: boolean;
+ *     canConsultResult?: boolean;
+ *     lastScore?: number | null;
  *     order?: number;
  *     playlistOrder?: number;
  *   }>;
@@ -176,6 +184,21 @@ export function SelfServiceJoinCatalog({
           {mixedCatalog.map((item) => {
             if (item.kind === "quiz") {
               const quiz = item.quiz;
+              const statusLabel = advancedQuizCatalogStatusLabel(quiz);
+              const quizBg = isDark
+                ? "color-mix(in srgb, #7c3aed 22%, rgba(15, 23, 42, 0.78))"
+                : "#f3e8ff";
+              const quizBorder = isDark
+                ? "rgba(196, 181, 253, 0.45)"
+                : "#ddd6fe";
+              const quizAccent = isDark ? "#ddd6fe" : "#6d28d9";
+              const actionLabel = quiz.canResume
+                ? "Reprendre le quiz"
+                : quiz.canConsultResult
+                  ? "Consulter mon résultat"
+                  : quiz.canStart
+                    ? "Commencer le quiz"
+                    : null;
               return (
                 <li key={`quiz-${quiz.id}`} data-testid="self-service-quiz-catalog">
                   <button
@@ -186,8 +209,8 @@ export function SelfServiceJoinCatalog({
                       textAlign: "left",
                       padding: "0.95rem 1rem",
                       borderRadius: "12px",
-                      border: `1px solid ${optionBorder}`,
-                      background: optionBg,
+                      border: `1px solid ${quizBorder}`,
+                      background: quizBg,
                       cursor: "pointer",
                     }}
                   >
@@ -207,7 +230,7 @@ export function SelfServiceJoinCatalog({
                         marginTop: "0.4rem",
                         fontSize: "0.78rem",
                         fontWeight: 700,
-                        color: accent,
+                        color: quizAccent,
                       }}
                     >
                       Quiz avancé
@@ -216,6 +239,34 @@ export function SelfServiceJoinCatalog({
                         : ""}
                       {quiz.playModeLabel ? ` · ${quiz.playModeLabel}` : ""}
                     </span>
+                    <span
+                      data-testid={`self-service-quiz-status-${quiz.id}`}
+                      style={{
+                        display: "block",
+                        marginTop: "0.28rem",
+                        fontSize: "0.78rem",
+                        fontWeight: 750,
+                        color: quizAccent,
+                      }}
+                    >
+                      {statusLabel}
+                      {typeof quiz.lastScore === "number"
+                        ? ` · Score : ${quiz.lastScore}`
+                        : ""}
+                    </span>
+                    {actionLabel ? (
+                      <span
+                        style={{
+                          display: "inline-block",
+                          marginTop: "0.45rem",
+                          fontSize: "0.78rem",
+                          fontWeight: 800,
+                          color: quizAccent,
+                        }}
+                      >
+                        {actionLabel}
+                      </span>
+                    ) : null}
                   </button>
                 </li>
               );
