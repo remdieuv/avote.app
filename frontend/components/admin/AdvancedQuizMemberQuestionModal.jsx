@@ -1,7 +1,9 @@
 "use client";
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { ContextualHelp } from "@/components/help/ContextualHelp";
 import { QuestionEditorFields } from "@/components/question-editor/QuestionEditorFields";
+import { ADVANCED_QUIZ_HELP } from "@/lib/advancedQuizHelp";
 import { prepareAdvancedQuizMemberPayload } from "@/lib/advancedQuiz";
 import { snapshotQuestionEditorDraft } from "@/lib/questionEditorCloseGuard";
 import "@/components/question-editor/question-editor.css";
@@ -162,6 +164,24 @@ export const AdvancedQuizMemberQuestionModal = forwardRef(
           showPreview
           previewCollapsible
           previewLabel="Aperçu organisateur — avec correction"
+          descriptionHelp={
+            <ContextualHelp
+              text={ADVANCED_QUIZ_HELP.description}
+              label="Description facultative"
+            />
+          }
+          quizCorrectHelp={
+            <ContextualHelp
+              text={ADVANCED_QUIZ_HELP.correctAnswer}
+              label="Bonne réponse"
+            />
+          }
+          bulkOptionsHelp={
+            <ContextualHelp
+              text={ADVANCED_QUIZ_HELP.bulkOptions}
+              label="Ajouter en masse"
+            />
+          }
           notices={
             localError || error ? (
               <p className="qe-error" role="alert">
@@ -175,9 +195,15 @@ export const AdvancedQuizMemberQuestionModal = forwardRef(
           }
           quizExtra={
             <div className="qe-params">
-              <label className="qe-label" htmlFor="advanced-quiz-member-explanation">
-                Explication après correction
-              </label>
+              <div className="qe-label-row">
+                <label className="qe-label" htmlFor="advanced-quiz-member-explanation">
+                  Explication après correction
+                </label>
+                <ContextualHelp
+                  text={ADVANCED_QUIZ_HELP.explanation}
+                  label="Explication après correction"
+                />
+              </div>
               <textarea
                 id="advanced-quiz-member-explanation"
                 className="qe-textarea"
@@ -186,9 +212,15 @@ export const AdvancedQuizMemberQuestionModal = forwardRef(
                 onChange={(event) => patch({ explanation: event.target.value })}
               />
               <p className="qe-help">Facultative. Affichée selon la politique de correction.</p>
-              <label className="qe-label" htmlFor="advanced-quiz-member-points">
-                Points de la question
-              </label>
+              <div className="qe-label-row">
+                <label className="qe-label" htmlFor="advanced-quiz-member-points">
+                  Points de la question
+                </label>
+                <ContextualHelp
+                  text={ADVANCED_QUIZ_HELP.questionPoints}
+                  label="Points de la question"
+                />
+              </div>
               <input
                 id="advanced-quiz-member-points"
                 className="qe-input"
@@ -204,9 +236,15 @@ export const AdvancedQuizMemberQuestionModal = forwardRef(
               </p>
               {timerVisible ? (
                 <>
-                  <label className="qe-label" htmlFor="advanced-quiz-member-timer">
-                    Chronomètre de la question (secondes)
-                  </label>
+                  <div className="qe-label-row">
+                    <label className="qe-label" htmlFor="advanced-quiz-member-timer">
+                      Chronomètre de la question (secondes)
+                    </label>
+                    <ContextualHelp
+                      text={ADVANCED_QUIZ_HELP.questionTimer}
+                      label="Chronomètre de la question"
+                    />
+                  </div>
                   <input
                     id="advanced-quiz-member-timer"
                     className="qe-input"

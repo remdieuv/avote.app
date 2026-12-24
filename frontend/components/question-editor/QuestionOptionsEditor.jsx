@@ -43,6 +43,8 @@ function nextOptionKey(idPrefix) {
  *   leadTriggerOrder?: number;
  *   onQuizCorrectOrderChange?: (value: number) => void;
  *   onLeadTriggerOrderChange?: (value: number) => void;
+ *   quizCorrectHelp?: import("react").ReactNode;
+ *   bulkHelp?: import("react").ReactNode;
  * }} props
  */
 export function QuestionOptionsEditor({
@@ -65,6 +67,8 @@ export function QuestionOptionsEditor({
   leadTriggerOrder = 0,
   onQuizCorrectOrderChange,
   onLeadTriggerOrderChange,
+  quizCorrectHelp = null,
+  bulkHelp = null,
 }) {
   const selectedOrders = Array.isArray(quizCorrectOrders)
     ? quizCorrectOrders
@@ -260,29 +264,32 @@ export function QuestionOptionsEditor({
                 className="qe-input"
               />
               {quizCorrect ? (
-                <label className="qe-quiz-pick">
-                  <input
-                    type={quizMultiCorrect ? "checkbox" : "radio"}
-                    name={`${idPrefix}-quiz-correct`}
-                    checked={
-                      quizMultiCorrect
-                        ? selectedOrders.includes(index)
-                        : selectedQuiz === index
-                    }
-                    disabled={disabled || quizCorrectDisabled}
-                    onChange={() => {
-                      if (!quizMultiCorrect) {
-                        onQuizCorrectOrderChange?.(index);
-                        return;
+                <div className="qe-quiz-pick-row">
+                  <label className="qe-quiz-pick">
+                    <input
+                      type={quizMultiCorrect ? "checkbox" : "radio"}
+                      name={`${idPrefix}-quiz-correct`}
+                      checked={
+                        quizMultiCorrect
+                          ? selectedOrders.includes(index)
+                          : selectedQuiz === index
                       }
-                      const next = selectedOrders.includes(index)
-                        ? selectedOrders.filter((order) => order !== index)
-                        : [...selectedOrders, index];
-                      onQuizCorrectOrdersChange?.(next);
-                    }}
-                  />
-                  <span>Bonne réponse</span>
-                </label>
+                      disabled={disabled || quizCorrectDisabled}
+                      onChange={() => {
+                        if (!quizMultiCorrect) {
+                          onQuizCorrectOrderChange?.(index);
+                          return;
+                        }
+                        const next = selectedOrders.includes(index)
+                          ? selectedOrders.filter((order) => order !== index)
+                          : [...selectedOrders, index];
+                        onQuizCorrectOrdersChange?.(next);
+                      }}
+                    />
+                    <span>Bonne réponse</span>
+                  </label>
+                  {index === 0 ? quizCorrectHelp : null}
+                </div>
               ) : null}
               <div className="qe-option-move">
                 <button
@@ -341,14 +348,17 @@ export function QuestionOptionsEditor({
           >
             Ajouter une réponse
           </button>
-          <button
-            type="button"
-            className="qe-add-btn qe-bulk-btn"
-            disabled={!canBulk}
-            onClick={openBulk}
-          >
-            Ajouter en masse
-          </button>
+          <span className="qe-bulk-help">
+            <button
+              type="button"
+              className="qe-add-btn qe-bulk-btn"
+              disabled={!canBulk}
+              onClick={openBulk}
+            >
+              Ajouter en masse
+            </button>
+            {bulkHelp}
+          </span>
         </div>
       )}
       {!fixedContest && remainingBulk === 0 ? (

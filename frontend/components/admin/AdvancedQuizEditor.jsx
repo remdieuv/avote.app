@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AdvancedQuizMemberQuestionModal } from "@/components/admin/AdvancedQuizMemberQuestionModal";
+import { ContextualHelp } from "@/components/help/ContextualHelp";
 import { QuestionEditorCloseConfirm } from "@/components/question-editor/QuestionEditorCloseConfirm";
 import { QuestionEditorDialog } from "@/components/question-editor/QuestionEditorDialog";
 import { QuestionParticipantPreview } from "@/components/question-editor/QuestionParticipantPreview";
@@ -25,6 +26,10 @@ import {
   isAdvancedQuizTimerPreset,
   snapshotAdvancedQuizConfig,
 } from "@/lib/advancedQuiz";
+import {
+  ADVANCED_QUIZ_HELP,
+  ADVANCED_QUIZ_PLAY_MODE_HELP,
+} from "@/lib/advancedQuizHelp";
 import {
   LANDING_PHOTO_TOO_HEAVY_MESSAGE,
   prepareLandingPhotoForUpload,
@@ -558,8 +563,22 @@ export function AdvancedQuizEditor({
                   <p className="aq-editor-kicker">Quiz avancé</p>
                   <h3 className="aq-editor-title">{previewTitle}</h3>
                   <div className="aq-editor-meta">
-                    <span className="aq-badge">
-                      {persisted ? advancedQuizStatusLabel(liveQuiz) : "Nouveau brouillon"}
+                    <span className="aq-status-help">
+                      <span className="aq-badge">
+                        {persisted ? advancedQuizStatusLabel(liveQuiz) : "Nouveau brouillon"}
+                      </span>
+                      {!persisted || liveQuiz.status === "DRAFT" ? (
+                        <ContextualHelp
+                          text={ADVANCED_QUIZ_HELP.statusDraft}
+                          label="Brouillon"
+                        />
+                      ) : null}
+                      {liveQuiz?.status === "READY" ? (
+                        <ContextualHelp
+                          text={ADVANCED_QUIZ_HELP.statusReady}
+                          label="Prêt"
+                        />
+                      ) : null}
                     </span>
                     <span className="aq-badge">
                       {count} question{count > 1 ? "s" : ""}
@@ -570,30 +589,42 @@ export function AdvancedQuizEditor({
                 {persisted ? (
                   <div className="aq-editor-actions">
                     {liveQuiz.status === "DRAFT" ? (
-                      <button
-                        type="button"
-                        className="qe-btn qe-btn-primary"
-                        disabled={busy || saving}
-                        onClick={() => void markReady()}
-                      >
-                        Marquer prêt
-                      </button>
+                      <span className="aq-action-help">
+                        <button
+                          type="button"
+                          className="qe-btn qe-btn-primary"
+                          disabled={busy || saving}
+                          onClick={() => void markReady()}
+                        >
+                          Marquer prêt
+                        </button>
+                        <ContextualHelp
+                          text={ADVANCED_QUIZ_HELP.markReady}
+                          label="Marquer prêt"
+                        />
+                      </span>
                     ) : null}
                     {liveQuiz.status === "READY" ? (
                       <>
-                        <button
-                          type="button"
-                          className="qe-btn qe-btn-secondary"
-                          disabled={busy || saving}
-                          onClick={() =>
-                            void call("/transition", {
-                              method: "POST",
-                              body: JSON.stringify({ action: "DRAFT" }),
-                            })
-                          }
-                        >
-                          Revenir en brouillon
-                        </button>
+                        <span className="aq-action-help">
+                          <button
+                            type="button"
+                            className="qe-btn qe-btn-secondary"
+                            disabled={busy || saving}
+                            onClick={() =>
+                              void call("/transition", {
+                                method: "POST",
+                                body: JSON.stringify({ action: "DRAFT" }),
+                              })
+                            }
+                          >
+                            Revenir en brouillon
+                          </button>
+                          <ContextualHelp
+                            text={ADVANCED_QUIZ_HELP.backToDraft}
+                            label="Revenir en brouillon"
+                          />
+                        </span>
                         {playEnabled ? (
                           <button
                             type="button"
@@ -1020,16 +1051,28 @@ export function AdvancedQuizEditor({
                             });
                           }}
                         />
-                        <strong>{mode.label}</strong>
+                        <span className="aq-mode-card-title">
+                          <strong>{mode.label}</strong>
+                          <ContextualHelp
+                            text={ADVANCED_QUIZ_PLAY_MODE_HELP[mode.id]}
+                            label={mode.label}
+                          />
+                        </span>
                         <span>{mode.help}</span>
                       </label>
                     );
                   })}
                 </div>
                 <div className="aq-field">
-                  <label className="aq-label" htmlFor="advanced-quiz-points">
-                    Points par bonne réponse
-                  </label>
+                  <div className="aq-label-row">
+                    <label className="aq-label" htmlFor="advanced-quiz-points">
+                      Points par bonne réponse
+                    </label>
+                    <ContextualHelp
+                      text={ADVANCED_QUIZ_HELP.defaultPoints}
+                      label="Points par bonne réponse"
+                    />
+                  </div>
                   <input
                     id="advanced-quiz-points"
                     className="aq-input"
@@ -1048,9 +1091,15 @@ export function AdvancedQuizEditor({
                 {timed ? (
                   <>
                     <div className="aq-field">
-                      <label className="aq-label" htmlFor="advanced-quiz-timer">
-                        Durée du chronomètre
-                      </label>
+                      <div className="aq-label-row">
+                        <label className="aq-label" htmlFor="advanced-quiz-timer">
+                          Durée du chronomètre
+                        </label>
+                        <ContextualHelp
+                          text={ADVANCED_QUIZ_HELP.timerDuration}
+                          label="Durée du chronomètre"
+                        />
+                      </div>
                       <select
                         id="advanced-quiz-timer"
                         className="aq-select"
@@ -1070,9 +1119,15 @@ export function AdvancedQuizEditor({
                     </div>
                     {showCustomTimer ? (
                       <div className="aq-field">
-                        <label className="aq-label" htmlFor="advanced-quiz-timer-custom">
-                          Durée personnalisée (secondes)
-                        </label>
+                        <div className="aq-label-row">
+                          <label className="aq-label" htmlFor="advanced-quiz-timer-custom">
+                            Durée personnalisée (secondes)
+                          </label>
+                          <ContextualHelp
+                            text={ADVANCED_QUIZ_HELP.timerCustom}
+                            label="Durée personnalisée"
+                          />
+                        </div>
                         <input
                           id="advanced-quiz-timer-custom"
                           className="aq-input"
@@ -1094,32 +1149,50 @@ export function AdvancedQuizEditor({
 
               <section className="aq-section" style={landingAdminCardStyle}>
                 <h3 className="aq-section-title">Progression et corrections</h3>
-                <label className="aq-check">
-                  <input
-                    type="checkbox"
-                    disabled={locked}
-                    checked={Boolean(config.shuffleAnswers)}
-                    onChange={(event) =>
-                      setConfig({ ...config, shuffleAnswers: event.target.checked })
-                    }
-                  />
-                  <span>Mélanger les réponses</span>
-                </label>
-                <label className="aq-check">
-                  <input
-                    type="checkbox"
-                    disabled={locked}
-                    checked={Boolean(config.shuffleQuestions)}
-                    onChange={(event) =>
-                      setConfig({ ...config, shuffleQuestions: event.target.checked })
-                    }
-                  />
-                  <span>Mélanger les questions en Libre-service</span>
-                </label>
-                <div className="aq-field">
-                  <label className="aq-label" htmlFor="advanced-quiz-correction">
-                    Politique de correction
+                <div className="aq-check-row">
+                  <label className="aq-check">
+                    <input
+                      type="checkbox"
+                      disabled={locked}
+                      checked={Boolean(config.shuffleAnswers)}
+                      onChange={(event) =>
+                        setConfig({ ...config, shuffleAnswers: event.target.checked })
+                      }
+                    />
+                    <span>Mélanger les réponses</span>
                   </label>
+                  <ContextualHelp
+                    text={ADVANCED_QUIZ_HELP.shuffleAnswers}
+                    label="Mélanger les réponses"
+                  />
+                </div>
+                <div className="aq-check-row">
+                  <label className="aq-check">
+                    <input
+                      type="checkbox"
+                      disabled={locked}
+                      checked={Boolean(config.shuffleQuestions)}
+                      onChange={(event) =>
+                        setConfig({ ...config, shuffleQuestions: event.target.checked })
+                      }
+                    />
+                    <span>Mélanger les questions en Libre-service</span>
+                  </label>
+                  <ContextualHelp
+                    text={ADVANCED_QUIZ_HELP.shuffleQuestions}
+                    label="Mélanger les questions en Libre-service"
+                  />
+                </div>
+                <div className="aq-field">
+                  <div className="aq-label-row">
+                    <label className="aq-label" htmlFor="advanced-quiz-correction">
+                      Politique de correction
+                    </label>
+                    <ContextualHelp
+                      text={ADVANCED_QUIZ_HELP.correctionPolicy}
+                      label="Politique de correction"
+                    />
+                  </div>
                   <select
                     id="advanced-quiz-correction"
                     className="aq-select"
@@ -1150,9 +1223,15 @@ export function AdvancedQuizEditor({
                   opérationnels côté participants.
                 </p>
                 <div className="aq-field">
-                  <label className="aq-label" htmlFor="advanced-quiz-identity">
-                    Identification
-                  </label>
+                  <div className="aq-label-row">
+                    <label className="aq-label" htmlFor="advanced-quiz-identity">
+                      Identification
+                    </label>
+                    <ContextualHelp
+                      text={ADVANCED_QUIZ_HELP.identityMode}
+                      label="Identification"
+                    />
+                  </div>
                   <select
                     id="advanced-quiz-identity"
                     className="aq-select"
@@ -1170,9 +1249,15 @@ export function AdvancedQuizEditor({
                   </select>
                 </div>
                 <div className="aq-field">
-                  <label className="aq-label" htmlFor="advanced-quiz-attempts">
-                    Nombre de tentatives
-                  </label>
+                  <div className="aq-label-row">
+                    <label className="aq-label" htmlFor="advanced-quiz-attempts">
+                      Nombre de tentatives
+                    </label>
+                    <ContextualHelp
+                      text={ADVANCED_QUIZ_HELP.maxAttempts}
+                      label="Nombre de tentatives"
+                    />
+                  </div>
                   <input
                     id="advanced-quiz-attempts"
                     className="aq-input"
@@ -1186,24 +1271,36 @@ export function AdvancedQuizEditor({
                     }
                   />
                 </div>
-                <label className="aq-check">
-                  <input
-                    type="checkbox"
-                    disabled={locked}
-                    checked={Boolean(config.allowTrainingAttempts)}
-                    onChange={(event) =>
-                      setConfig({
-                        ...config,
-                        allowTrainingAttempts: event.target.checked,
-                      })
-                    }
-                  />
-                  <span>Tentatives d’entraînement en Libre-service</span>
-                </label>
-                <div className="aq-field">
-                  <label className="aq-label" htmlFor="advanced-quiz-ranking-visibility">
-                    Visibilité du classement
+                <div className="aq-check-row">
+                  <label className="aq-check">
+                    <input
+                      type="checkbox"
+                      disabled={locked}
+                      checked={Boolean(config.allowTrainingAttempts)}
+                      onChange={(event) =>
+                        setConfig({
+                          ...config,
+                          allowTrainingAttempts: event.target.checked,
+                        })
+                      }
+                    />
+                    <span>Tentatives d’entraînement en Libre-service</span>
                   </label>
+                  <ContextualHelp
+                    text={ADVANCED_QUIZ_HELP.trainingAttempts}
+                    label="Tentatives d’entraînement"
+                  />
+                </div>
+                <div className="aq-field">
+                  <div className="aq-label-row">
+                    <label className="aq-label" htmlFor="advanced-quiz-ranking-visibility">
+                      Visibilité du classement
+                    </label>
+                    <ContextualHelp
+                      text={ADVANCED_QUIZ_HELP.rankingVisibility}
+                      label="Visibilité du classement"
+                    />
+                  </div>
                   <select
                     id="advanced-quiz-ranking-visibility"
                     className="aq-select"
@@ -1221,9 +1318,15 @@ export function AdvancedQuizEditor({
                   </select>
                 </div>
                 <div className="aq-field">
-                  <label className="aq-label" htmlFor="advanced-quiz-ranking-publish">
-                    Publication du classement
-                  </label>
+                  <div className="aq-label-row">
+                    <label className="aq-label" htmlFor="advanced-quiz-ranking-publish">
+                      Publication du classement
+                    </label>
+                    <ContextualHelp
+                      text={ADVANCED_QUIZ_HELP.rankingPublish}
+                      label="Publication du classement"
+                    />
+                  </div>
                   <select
                     id="advanced-quiz-ranking-publish"
                     className="aq-select"

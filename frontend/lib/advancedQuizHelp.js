@@ -1,0 +1,48 @@
+/**
+ * V1I.A+B.5 — aides contextuelles du Quiz avancé uniquement.
+ * Textes courts, alignés sur les règles réellement configurables.
+ */
+
+export const ADVANCED_QUIZ_HELP = Object.freeze({
+  playModeKnowledge:
+    "Les participants répondent sans limite de temps. Seules les bonnes réponses rapportent des points.",
+  playModeTimed:
+    "Les participants doivent répondre avant la fin du chronomètre. La rapidité ne rapporte pas de points supplémentaires.",
+  playModeCompetition:
+    "Une bonne réponse rapporte des points et un bonus de rapidité pouvant atteindre 50 % des points de la question.",
+  defaultPoints:
+    "Nombre de points attribués pour une réponse entièrement correcte. Une mauvaise réponse ne rapporte aucun point.",
+  timerDuration: "Temps accordé pour répondre à chaque question.",
+  timerCustom: "Permet de définir une durée différente des durées proposées.",
+  shuffleAnswers: "Présenter les propositions dans un ordre aléatoire.",
+  shuffleQuestions:
+    "Ordre différent selon les participants. Sans effet en Live animé.",
+  correctionPolicy:
+    "Quand les participants pourront découvrir les bonnes réponses et leurs explications.",
+  identityMode:
+    "Pseudo généré automatiquement, pseudo choisi par le participant, ou compte AVOTE avec adresse e-mail vérifiée.",
+  maxAttempts: "Nombre de participations autorisées.",
+  trainingAttempts:
+    "Rejouer sans modifier le score officiel du classement.",
+  rankingVisibility: "Qui peut consulter le classement.",
+  rankingPublish:
+    "Publication automatique du classement final, ou manuelle par l’organisateur.",
+  description: "Contexte ou précision avant la réponse.",
+  correctAnswer:
+    "Identifier les réponses correctes. Si plusieurs sont correctes, le participant doit toutes les sélectionner, sans réponse incorrecte, pour obtenir les points.",
+  bulkOptions: "Plusieurs propositions en une opération.",
+  explanation:
+    "Pourquoi une réponse est correcte, selon la politique de correction.",
+  questionPoints: "Barème de cette question, ou celui du quiz.",
+  questionTimer: "Durée de cette question, ou celle du quiz.",
+  statusDraft: "Quiz en préparation.",
+  statusReady: "Quiz configuré et validé, prêt pour un futur lancement.",
+  markReady: "Vérifier que le quiz est correctement configuré.",
+  backToDraft: "Revenir à la phase de préparation.",
+});
+
+export const ADVANCED_QUIZ_PLAY_MODE_HELP = Object.freeze({
+  KNOWLEDGE: ADVANCED_QUIZ_HELP.playModeKnowledge,
+  TIMED: ADVANCED_QUIZ_HELP.playModeTimed,
+  COMPETITION: ADVANCED_QUIZ_HELP.playModeCompetition,
+});
