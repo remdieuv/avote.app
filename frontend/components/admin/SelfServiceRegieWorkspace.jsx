@@ -51,10 +51,8 @@ export function SelfServiceRegieWorkspace({
   desktop = true,
   rehearsalToken = null,
   advancedQuizzes = [],
-  advancedQuizPlayEnabled = false,
 }) {
   const quizRows = Array.isArray(advancedQuizzes) ? advancedQuizzes : [];
-  const selfServicePlayEnabled = quizRows.some((quiz) => quiz?.selfServicePlayEnabled);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [resultsPollId, setResultsPollId] = useState(
@@ -579,12 +577,6 @@ export function SelfServiceRegieWorkspace({
             Ouverture et fermeture par quiz, sans régie supplémentaire. Le Live
             animé reste fermé.
           </p>
-          {!selfServicePlayEnabled && !advancedQuizPlayEnabled ? (
-            <p style={mutedStyle}>
-              Le jeu participant n’est pas encore activé. Les quiz restent
-              inaccessibles tant que l’autorisation Libre-service n’est pas donnée.
-            </p>
-          ) : null}
           <ul style={{ listStyle: "none", margin: "0.75rem 0 0", padding: 0 }}>
             {quizRows.map((quiz) => (
               <li
@@ -613,7 +605,7 @@ export function SelfServiceRegieWorkspace({
                     {Number(quiz.completedAttempts || 0) > 1 ? "s" : ""}
                   </div>
                 </div>
-                {selfServicePlayEnabled && !eventLocked && !eventFinished ? (
+                {!eventLocked && !eventFinished ? (
                   <div style={{ display: "flex", gap: "0.4rem" }}>
                     {quiz.status === "READY" ||
                     (quiz.status === "RUNNING" && !quiz.participationOpen) ? (

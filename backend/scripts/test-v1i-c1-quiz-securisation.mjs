@@ -105,7 +105,7 @@ async function correctOptionId(questionId) {
 }
 
 async function main() {
-  process.env.AVOTE_ADVANCED_QUIZ_SS_PLAY = "1";
+  delete process.env.AVOTE_ADVANCED_QUIZ_SS_PLAY;
 
   const owner = await prisma.user.create({
     data: { email: `v1ic1-owner-${stamp}@example.test` },
@@ -549,8 +549,7 @@ async function main() {
   assert.equal(homeExpired.ok, true);
   assert.equal(homeExpired.home.canResume, false);
 
-  delete process.env.AVOTE_ADVANCED_QUIZ_SS_PLAY;
-  const flagOff = await continueParticipantPlay(prisma, {
+  const afterGrace = await continueParticipantPlay(prisma, {
     slug: graceEvent.slug,
     quizId: graceQuiz,
     attemptId: graceStart.play.attemptId,
@@ -558,17 +557,7 @@ async function main() {
     now: afterDeadline,
     req: reqFor(),
   });
-  assert.equal(flagOff.ok, false);
-  process.env.AVOTE_ADVANCED_QUIZ_SS_PLAY = "1";
-  const flagOn = await continueParticipantPlay(prisma, {
-    slug: graceEvent.slug,
-    quizId: graceQuiz,
-    attemptId: graceStart.play.attemptId,
-    voterSessionId: "sess-grace",
-    now: afterDeadline,
-    req: reqFor(),
-  });
-  assert.equal(flagOn.ok, false);
+  assert.equal(afterGrace.ok, false);
   const afterFlag = await prisma.advancedQuizAttempt.findUnique({
     where: { id: graceStart.play.attemptId },
   });
