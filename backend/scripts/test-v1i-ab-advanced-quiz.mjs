@@ -269,6 +269,15 @@ async function main() {
   });
   assert.equal(created.ok, true);
   assert.equal(created.quiz.correctionPolicy, "AFTER_EACH_QUESTION");
+  assert.equal(created.quiz.playMode, "KNOWLEDGE");
+  assert.equal(created.quiz.defaultPoints, 100);
+  assert.equal(created.quiz.timerEnabled, false);
+  assert.equal(created.quiz.shuffleAnswers, false);
+  assert.equal(created.quiz.shuffleQuestions, false);
+  assert.equal(created.quiz.maxAttempts, 1);
+  assert.equal(created.quiz.allowTrainingAttempts, false);
+  assert.equal(created.quiz.rankingVisibility, "PARTICIPANTS");
+  assert.equal(created.quiz.rankingPublishMode, "AUTO");
   const quizId = created.quiz.id;
 
   const savedPolicy = await updateAdvancedQuiz(prisma, {
@@ -339,12 +348,20 @@ async function main() {
   });
   assert.equal(ready.ok, true);
 
-  const launched = await transitionAdvancedQuiz(prisma, {
+  const launchedBlocked = await transitionAdvancedQuiz(prisma, {
     eventId: event.id,
     quizId,
     action: "LAUNCH",
   });
-  assert.equal(launched.ok, true);
+  assert.equal(launchedBlocked.ok, false);
+  assert.equal(launchedBlocked.status, 403);
+  assert.equal(launchedBlocked.code, "ADVANCED_QUIZ_PLAY_DISABLED");
+  const stillReady = await prisma.advancedQuiz.findUnique({ where: { id: quizId } });
+  assert.equal(stillReady.status, "READY");
+  await prisma.advancedQuiz.update({
+    where: { id: quizId },
+    data: { status: "RUNNING", startedAt: new Date(), stoppedEarly: false },
+  });
 
   const locked = await updateAdvancedQuiz(prisma, {
     eventId: event.id,
@@ -574,10 +591,15 @@ async function main() {
     quizId: expireQuiz.quiz.id,
     action: "READY",
   });
-  await transitionAdvancedQuiz(prisma, {
+  const timedLaunchBlocked = await transitionAdvancedQuiz(prisma, {
     eventId: event.id,
     quizId: expireQuiz.quiz.id,
     action: "LAUNCH",
+  });
+  assert.equal(timedLaunchBlocked.ok, false);
+  await prisma.advancedQuiz.update({
+    where: { id: expireQuiz.quiz.id },
+    data: { status: "RUNNING", startedAt: new Date(), stoppedEarly: false },
   });
   const timedAttempt = await startOrResumeAttempt(prisma, {
     quizId: expireQuiz.quiz.id,

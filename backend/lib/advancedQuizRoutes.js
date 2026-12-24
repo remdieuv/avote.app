@@ -42,7 +42,9 @@ function registerAdvancedQuizRoutes(app, deps) {
 
   function send(res, result) {
     if (!result.ok) {
-      return res.status(result.status || 400).json({ error: result.error });
+      const payload = { error: result.error };
+      if (result.code) payload.code = result.code;
+      return res.status(result.status || 400).json(payload);
     }
     return res.json(result);
   }
@@ -267,12 +269,19 @@ function registerAdvancedQuizRoutes(app, deps) {
       try {
         const eventId = await owned(req, res);
         if (!eventId) return;
+        const action = String(req.body?.action || "").toUpperCase();
+        if (action === "LAUNCH") {
+          return res.status(403).json({
+            error: PLAY_DISABLED_MESSAGE,
+            code: "ADVANCED_QUIZ_PLAY_DISABLED",
+          });
+        }
         return send(
           res,
           await transitionAdvancedQuiz(prisma, {
             eventId,
             quizId: req.params.quizId,
-            action: req.body?.action,
+            action,
           }),
         );
       } catch (error) {

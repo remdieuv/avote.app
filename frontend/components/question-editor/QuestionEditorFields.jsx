@@ -63,6 +63,7 @@ import "./question-editor.css";
  *   errors?: Record<string, string | undefined>;
  *   showPreview?: boolean;
  *   previewCollapsible?: boolean;
+ *   previewLabel?: string;
  *   quizExtra?: import("react").ReactNode;
  *   notices?: import("react").ReactNode;
  *   usedFieldIds?: Iterable<string> | null;
@@ -104,6 +105,7 @@ export function QuestionEditorFields({
   errors = {},
   showPreview = true,
   previewCollapsible = false,
+  previewLabel,
   quizExtra = null,
   notices = null,
   usedFieldIds = null,
@@ -382,12 +384,13 @@ export function QuestionEditorFields({
         {showPreview ? (
           <>
             <div className="qe-preview-desktop">
-              <QuestionParticipantPreview question={previewQuestion} />
+              <QuestionParticipantPreview question={previewQuestion} label={previewLabel} />
             </div>
             <div className="qe-preview-mobile">
               <QuestionParticipantPreview
                 question={previewQuestion}
                 collapsible={previewCollapsible}
+                label={previewLabel}
               />
             </div>
           </>
