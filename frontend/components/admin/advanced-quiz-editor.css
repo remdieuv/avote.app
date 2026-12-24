@@ -354,17 +354,54 @@
     overscroll-behavior: contain;
   }
 
-  .aq-member-editor .qe-editor,
-  .aq-member-editor .qe-editor-split,
-  .aq-member-editor .qe-editor-main {
+  /*
+   * question-editor.css est importé après ce fichier et réapplique
+   * .qe-dialog .qe-editor { height: 100% } ainsi que
+   * .qe-dialog .qe-editor-split { flex: 1 1 auto; min-height: 0 }.
+   * Ces sélecteurs plus spécifiques rétablissent le flux mobile.
+   */
+  .aq-editor-dialog.qe-dialog .aq-member-editor .qe-editor {
+    flex: 0 0 auto;
     height: auto;
-    min-height: 0;
+    max-height: none;
+    min-height: auto;
     overflow: visible;
   }
 
-  .aq-member-editor .qe-editor-split {
-    display: grid;
+  .aq-editor-dialog.qe-dialog .aq-member-editor .qe-editor-split {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    flex: 0 0 auto;
+    height: auto;
+    max-height: none;
+    min-height: auto;
+    overflow: visible;
     gap: 0.7rem;
+  }
+
+  .aq-editor-dialog.qe-dialog .aq-member-editor .qe-editor-main,
+  .aq-editor-dialog.qe-dialog .aq-member-editor .qe-preview-mobile {
+    flex: 0 0 auto;
+    height: auto;
+    max-height: none;
+    min-height: auto;
+    min-width: 0;
+    overflow: visible;
+    position: static;
+  }
+
+  .aq-editor-dialog.qe-dialog .aq-member-editor .qe-preview-desktop {
+    display: none;
+  }
+
+  .aq-editor-dialog.qe-dialog .aq-member-editor .qe-preview-mobile {
+    display: block;
+    width: 100%;
+  }
+
+  .aq-editor-dialog.qe-dialog .aq-member-editor .qe-preview-fold {
+    position: static;
   }
 
   .aq-member-editor .qe-field {
