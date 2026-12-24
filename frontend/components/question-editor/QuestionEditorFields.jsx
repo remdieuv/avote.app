@@ -73,6 +73,9 @@ import "./question-editor.css";
  *   quizMultiCorrect?: boolean;
  *   quizCorrectOrders?: number[] | null;
  *   onQuizCorrectOrdersChange?: (orders: number[]) => void;
+ *   descriptionHelp?: import("react").ReactNode;
+ *   quizCorrectHelp?: import("react").ReactNode;
+ *   bulkOptionsHelp?: import("react").ReactNode;
  * }} props
  */
 export function QuestionEditorFields({
@@ -115,6 +118,9 @@ export function QuestionEditorFields({
   quizMultiCorrect = false,
   quizCorrectOrders = null,
   onQuizCorrectOrdersChange,
+  descriptionHelp = null,
+  quizCorrectHelp = null,
+  bulkOptionsHelp = null,
 }) {
   const contest = isContestEntryQuestion(draft.type);
   const quiz = draft.type === "QUIZ";
@@ -178,6 +184,7 @@ export function QuestionEditorFields({
             disabled={disabled || !canEditDescription}
             error={errors.description || null}
             blockedReason={descriptionBlockedReason}
+            helpTip={descriptionHelp}
           />
           {rating || contribution ? null : (
           <QuestionOptionsEditor
@@ -205,6 +212,8 @@ export function QuestionEditorFields({
             onQuizCorrectOrdersChange={
               quizMultiCorrect ? onQuizCorrectOrdersChange : undefined
             }
+            quizCorrectHelp={quizCorrectHelp}
+            bulkHelp={bulkOptionsHelp}
             quizCorrectDisabled={!canEditQuizCorrect}
             leadTriggerOrder={draft.leadTriggerOrder}
             onQuizCorrectOrderChange={onQuizCorrectOrderChange}

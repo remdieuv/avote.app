@@ -19,6 +19,7 @@ import {
  *   labelStyle?: React.CSSProperties;
  *   textareaStyle?: React.CSSProperties;
  *   helpStyle?: React.CSSProperties;
+ *   helpTip?: import("react").ReactNode;
  * }} props
  */
 export function PollDescriptionField({
@@ -31,24 +32,35 @@ export function PollDescriptionField({
   labelStyle,
   textareaStyle,
   helpStyle,
+  helpTip = null,
 }) {
   const length = typeof value === "string" ? value.length : 0;
   const over = length > POLL_DESCRIPTION_MAX_LENGTH;
 
   return (
     <div data-testid="poll-description-field" style={{ marginTop: "0.62rem" }}>
-      <label
-        htmlFor={id}
+      <div
         style={{
-          display: "block",
-          fontSize: "0.78rem",
-          fontWeight: 700,
-          color: "#475569",
-          ...labelStyle,
+          display: "flex",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "0.35rem",
         }}
       >
-        {POLL_DESCRIPTION_LABEL}
-      </label>
+        <label
+          htmlFor={id}
+          style={{
+            display: "block",
+            fontSize: "0.78rem",
+            fontWeight: 700,
+            color: "#475569",
+            ...labelStyle,
+          }}
+        >
+          {POLL_DESCRIPTION_LABEL}
+        </label>
+        {helpTip}
+      </div>
       <textarea
         id={id}
         value={value}
