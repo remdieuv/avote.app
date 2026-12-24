@@ -12,6 +12,8 @@
 .aq-editor {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   gap: 0.85rem;
   min-width: 0;
   min-height: 0;
@@ -128,7 +130,9 @@
 
 .aq-section {
   display: grid;
-  gap: 0.85rem;
+  align-content: start;
+  align-items: start;
+  gap: 0.75rem;
   min-width: 0;
 }
 
@@ -149,7 +153,7 @@
 
 .aq-empty {
   margin: 0;
-  padding: 1rem 1.05rem;
+  padding: 0.7rem 0.85rem;
   border: 1px dashed #ddd6fe;
   border-radius: 14px;
   background: #faf8ff;
@@ -275,6 +279,24 @@
   max-height: 180px;
   object-fit: cover;
   border-radius: 12px;
+}
+
+.aq-preview-card {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.9rem 1rem;
+}
+
+.aq-editor .qe-preview {
+  min-height: 0;
+  height: auto;
+}
+
+.aq-editor .event-preview-phone,
+.aq-editor .event-preview-card {
+  min-height: 0;
 }
 
 .aq-alert {

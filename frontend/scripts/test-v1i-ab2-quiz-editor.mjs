@@ -114,6 +114,7 @@ test("source — création sans prompt, éditeur dédié, trois onglets", () => 
   assert.match(editor, /advanced-quiz-questions-empty/);
   assert.match(editor, /advanced-quiz-preview-empty/);
   assert.match(editor, /QuestionParticipantPreview/);
+  assert.match(editor, /Aperçu organisateur — avec correction/);
   assert.match(editor, /Informations générales/);
   assert.match(editor, /Règles de jeu/);
   assert.match(editor, /Progression et corrections/);

@@ -1050,7 +1050,12 @@ export function LandingQuestionsWorkspace({
                     quiz={item.quiz}
                     locked={eventLocked}
                     busy={busy || reorderSaving}
-                    canMove={!eventLocked && !viewFiltered && quizList.length > 0}
+                    position={viewFiltered ? null : index + 1}
+                    canMove={!eventLocked && !viewFiltered}
+                    canMoveUp={!eventLocked && !viewFiltered && index > 0}
+                    canMoveDown={
+                      !eventLocked && !viewFiltered && index < playlist.length - 1
+                    }
                     onOpen={() => setQuizEditor({ mode: "edit", quiz: item.quiz })}
                     onDuplicate={() => void quizAction(item.id, "/duplicate", "POST")}
                     onDelete={() => void quizAction(item.id, "", "DELETE")}
@@ -1259,6 +1264,7 @@ export function LandingQuestionsWorkspace({
           onChanged={async () => {
             await refresh();
           }}
+          onNotice={notify}
         />
       ) : null}
 

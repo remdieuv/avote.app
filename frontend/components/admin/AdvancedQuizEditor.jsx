@@ -18,8 +18,11 @@ import {
   advancedQuizConfigPayload,
   advancedQuizDefaultTab,
   advancedQuizStatusLabel,
+  advancedQuizTimerSelectValue,
   emptyAdvancedQuizDraft,
   isAdvancedQuizConfigDirty,
+  isAdvancedQuizCustomTimer,
+  isAdvancedQuizTimerPreset,
   snapshotAdvancedQuizConfig,
 } from "@/lib/advancedQuiz";
 import {
@@ -33,6 +36,8 @@ import {
 import "./advanced-quiz-editor.css";
 import "@/components/question-editor/question-editor.css";
 import "./landing-questions.css";
+
+const ORGANIZER_PREVIEW_LABEL = "Aperçu organisateur — avec correction";
 
 function readApiError(body, status) {
   if (body && typeof body === "object" && typeof body.error === "string") {
@@ -64,6 +69,73 @@ function quizBaseUrl(eventId, quizId) {
   return `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/advanced-quizzes/${encodeURIComponent(quizId)}`;
 }
 
+function LandingQuestionIcon({ children }) {
+  return (
+    <svg
+      className="landing-question-icon"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {children}
+    </svg>
+  );
+}
+
+function ArrowUpIcon() {
+  return (
+    <LandingQuestionIcon>
+      <path d="M12 19V5" />
+      <path d="M6 11l6-6 6 6" />
+    </LandingQuestionIcon>
+  );
+}
+
+function ArrowDownIcon() {
+  return (
+    <LandingQuestionIcon>
+      <path d="M12 5v14" />
+      <path d="M6 13l6 6 6-6" />
+    </LandingQuestionIcon>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <LandingQuestionIcon>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+    </LandingQuestionIcon>
+  );
+}
+
+function DuplicateIcon() {
+  return (
+    <LandingQuestionIcon>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M4 16V6a2 2 0 0 1 2-2h10" />
+    </LandingQuestionIcon>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <LandingQuestionIcon>
+      <path d="M4 7h16" />
+      <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+      <path d="M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </LandingQuestionIcon>
+  );
+}
+
 /**
  * Éditeur unique du Quiz avancé : création et modification dans la même modale.
  */
@@ -76,10 +148,12 @@ export function AdvancedQuizEditor({
   onClose,
   onChanged,
   onCreated,
+  onNotice,
 }) {
   const seed = quiz?.id ? quiz : emptyAdvancedQuizDraft();
   const [tab, setTab] = useState(() => advancedQuizDefaultTab(creating || !quiz?.id));
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [memberOpen, setMemberOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
@@ -89,7 +163,12 @@ export function AdvancedQuizEditor({
   const [persistedQuiz, setPersistedQuiz] = useState(quiz?.id ? quiz : null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState(null);
+  const [timerCustom, setTimerCustom] = useState(() =>
+    isAdvancedQuizCustomTimer(seed.defaultTimerSec),
+  );
   const wasOpenRef = useRef(false);
+  const saveLockRef = useRef(false);
+  const memberEditorRef = useRef(null);
 
   const liveQuiz = persistedQuiz?.id ? persistedQuiz : quiz?.id ? quiz : null;
   const persisted = Boolean(liveQuiz?.id);
@@ -99,6 +178,7 @@ export function AdvancedQuizEditor({
   const timed = String(config.playMode || liveQuiz?.playMode || "KNOWLEDGE") !== "KNOWLEDGE";
   const configDirty = isAdvancedQuizConfigDirty(baseline, config);
   const unsaved = memberOpen ? memberDirty : configDirty;
+  const playEnabled = Boolean(liveQuiz?.playEnabled);
   const dialogTitle = memberOpen
     ? editingQuestion?.id
       ? "Modifier la question"
@@ -122,6 +202,7 @@ export function AdvancedQuizEditor({
     const nextSeed = quiz?.id ? quiz : emptyAdvancedQuizDraft();
     setTab(advancedQuizDefaultTab(creating || !quiz?.id));
     setBusy(false);
+    setSaving(false);
     setError(null);
     setMemberOpen(false);
     setEditingQuestion(null);
@@ -131,6 +212,8 @@ export function AdvancedQuizEditor({
     setPersistedQuiz(quiz?.id ? quiz : null);
     setConfirmClose(false);
     setConfirmTarget(null);
+    setTimerCustom(isAdvancedQuizCustomTimer(nextSeed.defaultTimerSec));
+    saveLockRef.current = false;
   }, [open, creating, quiz]);
 
   useEffect(() => {
@@ -143,7 +226,7 @@ export function AdvancedQuizEditor({
   }, []);
 
   const requestClose = useCallback(() => {
-    if (busy) return;
+    if (busy || saving) return;
     if (confirmClose) {
       setConfirmClose(false);
       setConfirmTarget(null);
@@ -160,10 +243,10 @@ export function AdvancedQuizEditor({
       return;
     }
     onClose();
-  }, [busy, confirmClose, memberOpen, onClose, unsaved]);
+  }, [busy, confirmClose, memberOpen, onClose, saving, unsaved]);
 
   const requestMemberBack = useCallback(() => {
-    if (busy) return;
+    if (busy || saving) return;
     if (memberDirty) {
       setConfirmTarget("member");
       setConfirmClose(true);
@@ -172,15 +255,18 @@ export function AdvancedQuizEditor({
     setMemberOpen(false);
     setEditingQuestion(null);
     setMemberDirty(false);
-  }, [busy, memberDirty]);
+  }, [busy, memberDirty, saving]);
 
-  async function persistConfig() {
+  async function persistConfig({ notifySuccess = false } = {}) {
+    if (saveLockRef.current || saving) return null;
     const payload = advancedQuizConfigPayload(config);
     if (!payload.title) {
       setError(ADVANCED_QUIZ_TITLE_REQUIRED);
       setTab("config");
       return null;
     }
+    saveLockRef.current = true;
+    setSaving(true);
     setBusy(true);
     setError(null);
     let nextQuiz = liveQuiz;
@@ -215,8 +301,12 @@ export function AdvancedQuizEditor({
       setPersistedQuiz(saved);
       setConfig({ ...saved });
       setBaseline(snapshotAdvancedQuizConfig(saved));
+      setTimerCustom(isAdvancedQuizCustomTimer(saved.defaultTimerSec));
       if (creatingNow) onCreated?.(saved);
       await onChanged?.();
+      if (notifySuccess && typeof onNotice === "function") {
+        onNotice("Configuration enregistrée");
+      }
       return saved;
     } catch (e) {
       if (creatingNow && nextQuiz?.id) {
@@ -224,8 +314,10 @@ export function AdvancedQuizEditor({
         await onChanged?.();
       }
       setError(e?.message || "Enregistrement impossible.");
-      return nextQuiz?.id ? nextQuiz : null;
+      return null;
     } finally {
+      saveLockRef.current = false;
+      setSaving(false);
       setBusy(false);
     }
   }
@@ -331,6 +423,17 @@ export function AdvancedQuizEditor({
     setTab("questions");
   }
 
+  async function markReady() {
+    if (configDirty) {
+      const saved = await persistConfig();
+      if (!saved?.id) return;
+    }
+    await call("/transition", {
+      method: "POST",
+      body: JSON.stringify({ action: "READY" }),
+    });
+  }
+
   function moveQuestion(questionId, direction) {
     const ids = questions.map((row) => row.id);
     const from = ids.indexOf(questionId);
@@ -346,9 +449,39 @@ export function AdvancedQuizEditor({
     });
   }
 
+  function applyTimerSelect(value) {
+    if (value === "custom") {
+      setTimerCustom(true);
+      return;
+    }
+    setTimerCustom(false);
+    setConfig({
+      ...config,
+      defaultTimerSec: value ? Number(value) : null,
+    });
+  }
+
+  function applyCustomTimer(raw) {
+    if (raw === "" || raw == null) {
+      setTimerCustom(true);
+      setConfig({ ...config, defaultTimerSec: null });
+      return;
+    }
+    const n = Number(raw);
+    if (isAdvancedQuizTimerPreset(n)) {
+      setTimerCustom(false);
+      setConfig({ ...config, defaultTimerSec: n });
+      return;
+    }
+    setTimerCustom(true);
+    setConfig({ ...config, defaultTimerSec: n });
+  }
+
   const coverSrc = resolveApiAssetUrl(config.coverUrl || liveQuiz?.coverUrl || "");
   const previewCoverSrc = resolveApiAssetUrl(liveQuiz?.coverUrl || config.coverUrl || "");
   const previewTitle = config.title || liveQuiz?.title || "Quiz sans titre";
+  const timerSelectValue = advancedQuizTimerSelectValue(config.defaultTimerSec, timerCustom);
+  const showCustomTimer = timed && timerSelectValue === "custom";
 
   return (
     <>
@@ -356,7 +489,7 @@ export function AdvancedQuizEditor({
         open={open}
         title={dialogTitle}
         onClose={requestClose}
-        busy={busy}
+        busy={busy || saving}
         className={`aq-editor-dialog${memberOpen ? " is-member-editing" : ""}`}
         testId="advanced-quiz-editor"
         footer={
@@ -365,32 +498,48 @@ export function AdvancedQuizEditor({
               <button
                 type="button"
                 className="qe-btn qe-btn-secondary"
-                disabled={busy}
+                disabled={busy || saving}
                 onClick={requestMemberBack}
+                data-testid="advanced-quiz-member-back"
               >
                 Retour aux questions
               </button>
+              {locked ? null : (
+                <button
+                  type="button"
+                  className="qe-btn qe-btn-primary"
+                  disabled={busy || saving}
+                  onClick={() => void memberEditorRef.current?.submit()}
+                  data-testid="advanced-quiz-member-save"
+                >
+                  {busy
+                    ? "Enregistrement…"
+                    : editingQuestion?.id
+                      ? "Enregistrer"
+                      : "Ajouter la question"}
+                </button>
+              )}
             </div>
           ) : (
             <div className="qe-actions">
               <button
                 type="button"
                 className="qe-btn qe-btn-secondary"
-                disabled={busy}
+                disabled={busy || saving}
                 onClick={requestClose}
                 data-testid="advanced-quiz-back"
               >
                 Fermer
               </button>
-              {!locked ? (
+              {!locked && tab === "config" ? (
                 <button
                   type="button"
                   className="qe-btn qe-btn-primary"
-                  disabled={busy}
-                  onClick={() => void persistConfig()}
+                  disabled={busy || saving}
+                  onClick={() => void persistConfig({ notifySuccess: true })}
                   data-testid="advanced-quiz-save-config"
                 >
-                  {busy
+                  {saving || busy
                     ? "Enregistrement…"
                     : persisted
                       ? "Enregistrer la configuration"
@@ -424,13 +573,8 @@ export function AdvancedQuizEditor({
                       <button
                         type="button"
                         className="qe-btn qe-btn-primary"
-                        disabled={busy}
-                        onClick={() =>
-                          void call("/transition", {
-                            method: "POST",
-                            body: JSON.stringify({ action: "READY" }),
-                          })
-                        }
+                        disabled={busy || saving}
+                        onClick={() => void markReady()}
                       >
                         Marquer prêt
                       </button>
@@ -440,7 +584,7 @@ export function AdvancedQuizEditor({
                         <button
                           type="button"
                           className="qe-btn qe-btn-secondary"
-                          disabled={busy}
+                          disabled={busy || saving}
                           onClick={() =>
                             void call("/transition", {
                               method: "POST",
@@ -450,26 +594,32 @@ export function AdvancedQuizEditor({
                         >
                           Revenir en brouillon
                         </button>
-                        <button
-                          type="button"
-                          className="qe-btn qe-btn-primary"
-                          disabled={busy}
-                          onClick={() =>
-                            void call("/transition", {
-                              method: "POST",
-                              body: JSON.stringify({ action: "LAUNCH" }),
-                            })
-                          }
-                        >
-                          Lancer
-                        </button>
+                        {playEnabled ? (
+                          <button
+                            type="button"
+                            className="qe-btn qe-btn-primary"
+                            disabled={busy || saving}
+                            onClick={() =>
+                              void call("/transition", {
+                                method: "POST",
+                                body: JSON.stringify({ action: "LAUNCH" }),
+                              })
+                            }
+                          >
+                            Lancer
+                          </button>
+                        ) : (
+                          <p className="aq-help" data-testid="advanced-quiz-launch-disabled">
+                            Le lancement n’est pas encore disponible.
+                          </p>
+                        )}
                       </>
                     ) : null}
                     {liveQuiz.status === "RUNNING" ? (
                       <button
                         type="button"
                         className="qe-btn qe-btn-secondary"
-                        disabled={busy}
+                        disabled={busy || saving}
                         onClick={() =>
                           void call("/transition", {
                             method: "POST",
@@ -514,6 +664,7 @@ export function AdvancedQuizEditor({
 
           {memberOpen ? (
             <AdvancedQuizMemberQuestionModal
+              ref={memberEditorRef}
               open={memberOpen}
               busy={busy}
               locked={locked}
@@ -541,7 +692,7 @@ export function AdvancedQuizEditor({
                     type="button"
                     className="qe-btn qe-btn-primary"
                     data-testid="advanced-quiz-add-question"
-                    disabled={busy}
+                    disabled={busy || saving}
                     onClick={() => void openMemberEditor(null)}
                   >
                     Ajouter une question
@@ -564,12 +715,17 @@ export function AdvancedQuizEditor({
                     <li key={question.id}>
                       <article
                         className="landing-question-card"
-                        style={{ ...landingAdminCardStyle, padding: "0.9rem 1rem" }}
+                        style={{
+                          ...landingAdminCardStyle,
+                          padding: "0.9rem 1rem",
+                          minWidth: 0,
+                        }}
                         data-testid="advanced-quiz-question-card"
                       >
                         <div className="landing-question-card-head">
                           <span
                             style={{
+                              flex: "0 0 auto",
                               minWidth: "1.8rem",
                               height: "1.8rem",
                               borderRadius: 999,
@@ -585,6 +741,10 @@ export function AdvancedQuizEditor({
                           </span>
                           <span
                             style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              minWidth: 0,
+                              flex: "1 1 auto",
                               color: LANDING_ADMIN_PURPLE,
                               fontSize: "0.78rem",
                               fontWeight: 750,
@@ -592,6 +752,32 @@ export function AdvancedQuizEditor({
                           >
                             Quiz
                           </span>
+                          {!locked ? (
+                            <div className="landing-question-card-moves">
+                              <div className="landing-question-reorder">
+                                <button
+                                  type="button"
+                                  className="landing-question-move"
+                                  disabled={busy || saving || index === 0}
+                                  aria-label="Monter la question"
+                                  title="Monter la question"
+                                  onClick={() => moveQuestion(question.id, -1)}
+                                >
+                                  <ArrowUpIcon />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="landing-question-move"
+                                  disabled={busy || saving || index === questions.length - 1}
+                                  aria-label="Descendre la question"
+                                  title="Descendre la question"
+                                  onClick={() => moveQuestion(question.id, 1)}
+                                >
+                                  <ArrowDownIcon />
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
                         </div>
                         <h3
                           style={{
@@ -599,6 +785,8 @@ export function AdvancedQuizEditor({
                             fontSize: "1rem",
                             fontWeight: 750,
                             color: "#0f172a",
+                            lineHeight: 1.4,
+                            overflowWrap: "anywhere",
                           }}
                         >
                           {question.question || "Question"}
@@ -617,56 +805,54 @@ export function AdvancedQuizEditor({
                             ? "s"
                             : ""}
                         </p>
-                        <div className="aq-card-actions">
-                          <button
-                            type="button"
-                            className="landing-question-action"
-                            disabled={busy || locked}
-                            onClick={() => void openMemberEditor(question)}
-                          >
-                            Modifier
-                          </button>
-                          <button
-                            type="button"
-                            className="landing-question-action"
-                            disabled={busy || locked || index === 0}
-                            onClick={() => moveQuestion(question.id, -1)}
-                          >
-                            Monter
-                          </button>
-                          <button
-                            type="button"
-                            className="landing-question-action"
-                            disabled={busy || locked || index === questions.length - 1}
-                            onClick={() => moveQuestion(question.id, 1)}
-                          >
-                            Descendre
-                          </button>
-                          <button
-                            type="button"
-                            className="landing-question-action"
-                            disabled={busy || locked}
-                            onClick={() =>
-                              void call(`/questions/${encodeURIComponent(question.id)}/duplicate`, {
-                                method: "POST",
-                                body: "{}",
-                              })
-                            }
-                          >
-                            Dupliquer
-                          </button>
-                          <button
-                            type="button"
-                            className="landing-question-action"
-                            disabled={busy || locked}
-                            onClick={() =>
-                              void call(`/questions/${encodeURIComponent(question.id)}`, {
-                                method: "DELETE",
-                              })
-                            }
-                          >
-                            Supprimer
-                          </button>
+                        <div className="landing-question-actions-block">
+                          <div className="landing-question-actions">
+                            <button
+                              type="button"
+                              className="landing-question-action"
+                              disabled={busy || saving || locked}
+                              aria-label="Modifier la question"
+                              title="Modifier la question"
+                              onClick={() => void openMemberEditor(question)}
+                            >
+                              <PencilIcon />
+                              <span>Modifier</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="landing-question-action"
+                              disabled={busy || saving || locked}
+                              aria-label="Dupliquer la question"
+                              title="Dupliquer la question"
+                              onClick={() =>
+                                void call(`/questions/${encodeURIComponent(question.id)}/duplicate`, {
+                                  method: "POST",
+                                  body: "{}",
+                                })
+                              }
+                            >
+                              <DuplicateIcon />
+                              <span>Dupliquer</span>
+                            </button>
+                            <button
+                              type="button"
+                              className={
+                                busy || saving || locked
+                                  ? "landing-question-delete"
+                                  : "landing-question-delete landing-question-delete--active"
+                              }
+                              disabled={busy || saving || locked}
+                              aria-label="Supprimer la question"
+                              title="Supprimer la question"
+                              onClick={() =>
+                                void call(`/questions/${encodeURIComponent(question.id)}`, {
+                                  method: "DELETE",
+                                })
+                              }
+                            >
+                              <TrashIcon />
+                            </button>
+                          </div>
                         </div>
                       </article>
                     </li>
@@ -683,7 +869,7 @@ export function AdvancedQuizEditor({
                     id="advanced-quiz-copy-independent"
                     className="aq-select"
                     defaultValue=""
-                    disabled={busy}
+                    disabled={busy || saving}
                     onChange={(event) => {
                       const pollId = event.target.value;
                       if (!pollId) return;
@@ -752,7 +938,7 @@ export function AdvancedQuizEditor({
                     className="aq-input"
                     type="file"
                     accept="image/jpeg,image/png,image/gif,image/webp"
-                    disabled={locked || busy}
+                    disabled={locked || busy || saving}
                     onChange={(event) => {
                       const file = event.target.files?.[0];
                       event.target.value = "";
@@ -820,14 +1006,19 @@ export function AdvancedQuizEditor({
                           name="advanced-quiz-play-mode"
                           checked={selected}
                           disabled={locked}
-                          onChange={() =>
+                          onChange={() => {
+                            setTimerCustom(
+                              mode.id === "KNOWLEDGE"
+                                ? false
+                                : isAdvancedQuizCustomTimer(config.defaultTimerSec),
+                            );
                             setConfig({
                               ...config,
                               playMode: mode.id,
                               defaultTimerSec:
                                 mode.id === "KNOWLEDGE" ? null : config.defaultTimerSec,
-                            })
-                          }
+                            });
+                          }}
                         />
                         <strong>{mode.label}</strong>
                         <span>{mode.help}</span>
@@ -863,16 +1054,10 @@ export function AdvancedQuizEditor({
                       <select
                         id="advanced-quiz-timer"
                         className="aq-select"
-                        value={config.defaultTimerSec || ""}
+                        data-testid="advanced-quiz-timer"
+                        value={timerSelectValue}
                         disabled={locked}
-                        onChange={(event) =>
-                          setConfig({
-                            ...config,
-                            defaultTimerSec: event.target.value
-                              ? Number(event.target.value)
-                              : null,
-                          })
-                        }
+                        onChange={(event) => applyTimerSelect(event.target.value)}
                       >
                         <option value="">Non définie</option>
                         {ADVANCED_QUIZ_TIMER_PRESETS.map((sec) => (
@@ -880,30 +1065,27 @@ export function AdvancedQuizEditor({
                             {sec} s
                           </option>
                         ))}
+                        <option value="custom">Durée personnalisée</option>
                       </select>
                     </div>
-                    <div className="aq-field">
-                      <label className="aq-label" htmlFor="advanced-quiz-timer-custom">
-                        Durée personnalisée (secondes)
-                      </label>
-                      <input
-                        id="advanced-quiz-timer-custom"
-                        className="aq-input"
-                        type="number"
-                        min={5}
-                        max={600}
-                        disabled={locked}
-                        value={config.defaultTimerSec || ""}
-                        onChange={(event) =>
-                          setConfig({
-                            ...config,
-                            defaultTimerSec: event.target.value
-                              ? Number(event.target.value)
-                              : null,
-                          })
-                        }
-                      />
-                    </div>
+                    {showCustomTimer ? (
+                      <div className="aq-field">
+                        <label className="aq-label" htmlFor="advanced-quiz-timer-custom">
+                          Durée personnalisée (secondes)
+                        </label>
+                        <input
+                          id="advanced-quiz-timer-custom"
+                          className="aq-input"
+                          data-testid="advanced-quiz-timer-custom"
+                          type="number"
+                          min={5}
+                          max={600}
+                          disabled={locked}
+                          value={config.defaultTimerSec || ""}
+                          onChange={(event) => applyCustomTimer(event.target.value)}
+                        />
+                      </div>
+                    ) : null}
                   </>
                 ) : (
                   <p className="aq-help">Le mode Connaissances n’utilise pas de chronomètre.</p>
@@ -1025,7 +1207,7 @@ export function AdvancedQuizEditor({
                   <select
                     id="advanced-quiz-ranking-visibility"
                     className="aq-select"
-                    value={config.rankingVisibility || "PRIVATE"}
+                    value={config.rankingVisibility || "PARTICIPANTS"}
                     disabled={locked}
                     onChange={(event) =>
                       setConfig({ ...config, rankingVisibility: event.target.value })
@@ -1045,7 +1227,7 @@ export function AdvancedQuizEditor({
                   <select
                     id="advanced-quiz-ranking-publish"
                     className="aq-select"
-                    value={config.rankingPublishMode || "MANUAL"}
+                    value={config.rankingPublishMode || "AUTO"}
                     disabled={locked}
                     onChange={(event) =>
                       setConfig({ ...config, rankingPublishMode: event.target.value })
@@ -1065,10 +1247,10 @@ export function AdvancedQuizEditor({
           {!memberOpen && tab === "preview" ? (
             <section className="aq-section aq-editor-scroll" data-testid="advanced-quiz-preview">
               <p className="aq-help">
-                Aperçu organisateur. Aucune participation, aucune réponse et aucune
-                capacité participant ne sont enregistrées.
+                Aperçu organisateur — avec correction. Aucune participation, aucune réponse et
+                aucune capacité participant ne sont enregistrées.
               </p>
-              <article style={landingAdminCardStyle}>
+              <article className="aq-preview-card" style={landingAdminCardStyle}>
                 {previewCoverSrc ? (
                   <img className="aq-preview-cover" src={previewCoverSrc} alt="" />
                 ) : null}
@@ -1092,6 +1274,7 @@ export function AdvancedQuizEditor({
                   <QuestionParticipantPreview
                     key={question.id}
                     question={previewQuestionFromMember(question, index)}
+                    label={ORGANIZER_PREVIEW_LABEL}
                   />
                 ))
               )}

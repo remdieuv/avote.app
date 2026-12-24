@@ -164,8 +164,8 @@ export function emptyAdvancedQuizDraft() {
     identityMode: "GENERATED_PSEUDO",
     maxAttempts: 1,
     allowTrainingAttempts: false,
-    rankingVisibility: "PRIVATE",
-    rankingPublishMode: "MANUAL",
+    rankingVisibility: "PARTICIPANTS",
+    rankingPublishMode: "AUTO",
     questions: [],
     questionCount: 0,
     locked: false,
@@ -239,6 +239,24 @@ export function isAdvancedQuizConfigDirty(baseline, current) {
   } catch {
     return false;
   }
+}
+
+export function isAdvancedQuizTimerPreset(seconds) {
+  const n = Math.trunc(Number(seconds));
+  return ADVANCED_QUIZ_TIMER_PRESETS.includes(n);
+}
+
+export function isAdvancedQuizCustomTimer(seconds) {
+  if (seconds == null || seconds === "") return false;
+  const n = Math.trunc(Number(seconds));
+  return Number.isFinite(n) && !isAdvancedQuizTimerPreset(n);
+}
+
+export function advancedQuizTimerSelectValue(seconds, customChosen = false) {
+  if (customChosen || isAdvancedQuizCustomTimer(seconds)) return "custom";
+  if (seconds == null || seconds === "") return "";
+  const n = Math.trunc(Number(seconds));
+  return isAdvancedQuizTimerPreset(n) ? String(n) : "";
 }
 
 export function quizMatchesSearch(quiz, query) {

@@ -327,16 +327,6 @@
   opacity: 0.55;
 }
 
-.landing-quiz-card button {
-  min-height: 40px;
-  padding: 0.4rem 0.7rem;
-  border-radius: 8px;
-  border: 1px solid #d8d0eb;
-  background: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-
 @media (max-width: 720px) {
   .landing-question-card {
     padding: 0.75rem 0.8rem;
