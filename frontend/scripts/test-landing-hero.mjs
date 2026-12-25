@@ -1,14 +1,17 @@
 /**
- * Hero landing — copy + catégories = features réellement créables.
+ * Hero landing — copy, pastilles HOME.11.2 et illustration définitive.
  * Exécution : node frontend/scripts/test-landing-hero.mjs
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   HERO_EYEBROW,
   HERO_FEATURE_CATEGORIES,
+  HERO_ILLUSTRATION_HEIGHT,
+  HERO_ILLUSTRATION_SRC,
+  HERO_ILLUSTRATION_WIDTH,
   HERO_SUPPORT_TEXT,
   HERO_TITLE,
   HERO_TITLE_LINE_1,
@@ -50,23 +53,52 @@ test("Titre Hero lifting (plateforme événementielle)", () => {
   assert.match(HERO_EYEBROW, /plateforme événementielle interactive/i);
 });
 
-test("Quatre catégories opérationnelles uniquement", () => {
-  assert.equal(HERO_FEATURE_CATEGORIES.length, 4);
-  const ids = HERO_FEATURE_CATEGORIES.map((c) => c.id);
-  assert.deepEqual(ids, ["poll", "quiz", "contest", "lead"]);
+test("Pastilles définitives HOME.11.2", () => {
+  assert.deepEqual(
+    HERO_FEATURE_CATEGORIES.map((c) => c.label),
+    [
+      "Votes & sondages",
+      "Quiz & challenges",
+      "Nuages de mots",
+      "Concours",
+      "Consultations",
+      "Collecte de contacts",
+    ],
+  );
+  assert.deepEqual(
+    HERO_FEATURE_CATEGORIES.map((c) => c.icon),
+    ["poll", "quiz", "wordcloud", "contest", "consult", "lead"],
+  );
   assert.ok(CREATE_TYPES.has("SINGLE_CHOICE") || CREATE_TYPES.has("MULTIPLE_CHOICE"));
   assert.ok(CREATE_TYPES.has("QUIZ"));
+  assert.ok(CREATE_TYPES.has("WORD_CLOUD"));
   assert.ok(CREATE_TYPES.has("CONTEST_ENTRY"));
   assert.ok(CREATE_TYPES.has("LEAD"));
 });
 
-test("Texte support Hero lifting", () => {
+test("Texte descriptif définitif du Hero", () => {
   assert.equal(
     HERO_SUPPORT_TEXT,
-    "Sondages, quiz, consultations et mini-sites interactifs. Engagez votre public avant, pendant et après votre événement.",
+    "Créez des événements interactifs, en direct ou à votre rythme, pour toutes vos occasions : professionnelles, associatives ou privées.",
   );
-  assert.match(HERO_SUPPORT_TEXT, /mini-sites/i);
-  assert.match(HERO_SUPPORT_TEXT, /consultations/i);
+});
+
+test("Illustration Hero fournie, sans reconstruction HTML", () => {
+  assert.equal(HERO_ILLUSTRATION_SRC, "/marketing/home-hero-premium.webp");
+  assert.equal(HERO_ILLUSTRATION_WIDTH, 1448);
+  assert.equal(HERO_ILLUSTRATION_HEIGHT, 1086);
+  const file = join(root, "public/marketing/home-hero-premium.webp");
+  assert.equal(existsSync(file), true);
+  const bytes = readFileSync(file);
+  assert.equal(bytes.subarray(0, 4).toString("ascii"), "RIFF");
+  assert.equal(bytes.subarray(8, 12).toString("ascii"), "WEBP");
+  const src = read("app/page.js");
+  assert.match(src, /HERO_ILLUSTRATION_SRC/);
+  assert.match(src, /hero-illustration-img/);
+  assert.match(src, /hero-illustration-glow/);
+  assert.match(src, /prefers-reduced-motion/);
+  assert.match(src, /object-fit:\s*contain/);
+  assert.doesNotMatch(src, /hero-phone|hero-mockup-wrap|hero-qr-card|hero-live-card/);
 });
 
 test("buildHeroSupportText (fallback catégories + QR) reste disponible", () => {
@@ -75,8 +107,8 @@ test("buildHeroSupportText (fallback catégories + QR) reste disponible", () => 
   assert.match(text, /QR code/i);
   const three = HERO_FEATURE_CATEGORIES.filter((c) => c.id !== "quiz");
   const adapted = buildHeroSupportText(three);
-  assert.doesNotMatch(adapted, /quiz/i);
-  assert.match(adapted, /Sondages/i);
+  assert.doesNotMatch(adapted, /quiz & challenges/i);
+  assert.match(adapted, /Votes & sondages/i);
 });
 
 test("page.js branche le Hero sur landingHero + bandeau", () => {
