@@ -172,21 +172,26 @@ async function attachAttemptStats(db, quizzes) {
   });
 }
 
-async function listEventQuizzes(db, eventId) {
+async function listEventQuizzes(db, eventId, opts = {}) {
+  const includeQuestions = opts.includeQuestions !== false;
   const rows = await db.advancedQuiz.findMany({
     where: { eventId },
     orderBy: { playlistOrder: "asc" },
-    include: {
-      questions: {
-        orderBy: { position: "asc" },
-        include: { poll: { include: { options: { orderBy: { order: "asc" } } } } },
-      },
-      _count: { select: { questions: true, attempts: true } },
-    },
+    include: includeQuestions
+      ? {
+          questions: {
+            orderBy: { position: "asc" },
+            include: { poll: { include: { options: { orderBy: { order: "asc" } } } } },
+          },
+          _count: { select: { questions: true, attempts: true } },
+        }
+      : {
+          _count: { select: { questions: true, attempts: true } },
+        },
   });
   return attachAttemptStats(
     db,
-    rows.map((row) => serializeQuiz(row, { includeQuestions: true })),
+    rows.map((row) => serializeQuiz(row, { includeQuestions })),
   );
 }
 

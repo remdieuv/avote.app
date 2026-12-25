@@ -475,6 +475,61 @@ function resolveVoteCountsFromPoll(poll) {
   return { voteCounts, votersCount: uniqueVoterSessions.size };
 }
 
+/**
+ * Compteurs ranking par poll, sans charger chaque ligne de classement.
+ * @param {{ $queryRaw: Function }} db
+ * @param {string} eventId
+ * @returns {Promise<Map<string, number>>}
+ */
+async function fetchEventRankingParticipantCounts(db, eventId) {
+  const id = String(eventId || "").trim();
+  /** @type {Map<string, number>} */
+  const out = new Map();
+  if (!id) return out;
+  const rows = await db.$queryRaw`
+    SELECT r."pollId" AS "pollId",
+           COUNT(DISTINCT r."voterSessionId")::int AS "count"
+    FROM "PollRanking" r
+    INNER JOIN "Poll" p ON p."id" = r."pollId"
+    WHERE p."eventId" = ${id}
+    GROUP BY r."pollId"
+  `;
+  if (Array.isArray(rows)) {
+    for (const row of rows) {
+      const pollId = row?.pollId != null ? String(row.pollId) : "";
+      if (!pollId) continue;
+      out.set(pollId, Number(row.count) || 0);
+    }
+  }
+  return out;
+}
+
+/**
+ * Compteurs de contributions par poll, sans agrégats détaillés.
+ * @param {{ pollContribution?: { groupBy: Function } }} db
+ * @param {string} eventId
+ * @returns {Promise<Map<string, number>>}
+ */
+async function fetchEventContributionParticipantCounts(db, eventId) {
+  const id = String(eventId || "").trim();
+  /** @type {Map<string, number>} */
+  const out = new Map();
+  if (!id || typeof db?.pollContribution?.groupBy !== "function") return out;
+  const rows = await db.pollContribution.groupBy({
+    by: ["pollId"],
+    where: { poll: { eventId: id } },
+    _count: { _all: true },
+  });
+  if (Array.isArray(rows)) {
+    for (const row of rows) {
+      const pollId = row?.pollId != null ? String(row.pollId) : "";
+      if (!pollId) continue;
+      out.set(pollId, Number(row._count?._all) || 0);
+    }
+  }
+  return out;
+}
+
 module.exports = {
   countDistinctParticipantsForEvent,
   fetchPollVoteAggregates,
@@ -482,6 +537,8 @@ module.exports = {
   fetchAnalyticsParticipantsByPoll,
   fetchAnalyticsVoteTimelineMinutes,
   fetchEventVoteParticipantCounts,
+  fetchEventRankingParticipantCounts,
+  fetchEventContributionParticipantCounts,
   attachVoteAggregatesToPoll,
   resolveVoteCountsFromPoll,
 };

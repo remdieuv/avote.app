@@ -28,6 +28,10 @@ import {
 } from "@/lib/landingAdminSections";
 import { closedLandingPollsFromEventPolls } from "@/lib/landingQuestions";
 import { createLandingQuestionsRefreshController } from "@/lib/landingQuestionsSync";
+import {
+  mergeLivePollsPreservingDetails,
+  mergeLiveQuizzesPreservingQuestions,
+} from "@/lib/regieEventLoad";
 import { fetchExchangesOrgaSettings } from "@/lib/exchangesOrgaApi";
 import {
   LIVE_ADMIN_DEFAULT_SECTION,
@@ -1174,8 +1178,13 @@ export function EventCustomizationEditor({ mode = "live" }) {
 
   const applyLandingQuestionsSnapshot = useCallback((data) => {
     const pollsRaw = Array.isArray(data?.polls) ? data.polls : [];
-    setLandingPolls(pollsRaw);
-    setLandingQuizzes(Array.isArray(data?.advancedQuizzes) ? data.advancedQuizzes : []);
+    setLandingPolls((prev) => mergeLivePollsPreservingDetails(prev, pollsRaw));
+    setLandingQuizzes((prev) =>
+      mergeLiveQuizzesPreservingQuestions(
+        prev,
+        Array.isArray(data?.advancedQuizzes) ? data.advancedQuizzes : [],
+      ),
+    );
     setClosedLandingPolls(closedLandingPollsFromEventPolls(pollsRaw));
     setEventRecord((prev) => ({
       ...prev,

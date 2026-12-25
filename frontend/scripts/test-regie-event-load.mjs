@@ -8,6 +8,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   assertRegieUsableAfterStartReal,
+  createLiveReconcileController,
+  mergeLivePollsPreservingDetails,
+  mergeLiveQuizzesPreservingQuestions,
   mergeRegieLiveScopeEvent,
   REGIE_LIVE_REFETCH_DEBOUNCE_MS,
   resolveRegieSocketPollIdsKey,
@@ -159,7 +162,94 @@ test("P2 : pas de refetch après poll_updated ; debounce event_live", () => {
   assert.match(pageSrc, /REGIE_LIVE_REFETCH_DEBOUNCE_MS/);
   assert.match(pageSrc, /scope=live/);
   assert.match(pageSrc, /joinedPollRoomsRef/);
+  assert.match(pageSrc, /createLiveReconcileController/);
+  assert.match(pageSrc, /liveReconcileRef\.current\?\.schedule/);
 });
+
+test("merge live conserve ranking, contributions, questions et mini-site", () => {
+  const mergedPolls = mergeLivePollsPreservingDetails(
+    [
+      {
+        id: "p1",
+        voteCount: 2,
+        rankingResults: { participantCount: 2, ranking: [{ optionId: "a" }] },
+        openTextResults: { contributionCount: 4 },
+        articleReferenced: true,
+      },
+    ],
+    [{ id: "p1", voteCount: 5, status: "ACTIVE" }],
+  );
+  assert.equal(mergedPolls[0].voteCount, 5);
+  assert.equal(mergedPolls[0].rankingResults.participantCount, 2);
+  assert.equal(mergedPolls[0].openTextResults.contributionCount, 4);
+  assert.equal(mergedPolls[0].articleReferenced, true);
+
+  const mergedQuizzes = mergeLiveQuizzesPreservingQuestions(
+    [{ id: "q1", questionCount: 2, questions: [{ id: "qq1" }] }],
+    [{ id: "q1", questionCount: 2, startedAttempts: 3 }],
+  );
+  assert.equal(mergedQuizzes[0].startedAttempts, 3);
+  assert.equal(mergedQuizzes[0].questions[0].id, "qq1");
+
+  const merged = mergeRegieLiveScopeEvent(
+    {
+      id: "e1",
+      description: "Texte mini-site",
+      landingPhotos: [{ id: "ph1" }],
+      aboutPartners: [{ id: "ap1" }],
+      polls: [{ id: "p1", rankingResults: { ranking: [1] } }],
+      advancedQuizzes: [{ id: "q1", questions: [{ id: "qq1" }] }],
+    },
+    {
+      id: "e1",
+      participantsUsed: 4,
+      landingPhotos: [],
+      aboutPartners: [],
+      polls: [{ id: "p1", voteCount: 9 }],
+      advancedQuizzes: [{ id: "q1", startedAttempts: 1 }],
+    },
+  );
+  assert.equal(merged.description, "Texte mini-site");
+  assert.equal(merged.landingPhotos[0].id, "ph1");
+  assert.equal(merged.aboutPartners[0].id, "ap1");
+  assert.equal(merged.polls[0].voteCount, 9);
+  assert.equal(merged.polls[0].rankingResults.ranking[0], 1);
+  assert.equal(merged.advancedQuizzes[0].questions[0].id, "qq1");
+});
+
+async function testReconcile() {
+  const name = "réconciliation live : un GET à la fois puis suivi si dirty";
+  try {
+    let calls = 0;
+    /** @type {() => void} */
+    let release = () => {};
+    const controller = createLiveReconcileController({
+      debounceMs: 20,
+      runFetch: () =>
+        new Promise((resolve) => {
+          calls += 1;
+          release = resolve;
+        }),
+    });
+    controller.schedule();
+    controller.schedule();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(calls, 1);
+    controller.schedule();
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(calls, 2);
+    release();
+    controller.cancel();
+    console.log(`ok — ${name}`);
+  } catch (e) {
+    failed += 1;
+    console.error(`FAIL — ${name}`);
+    console.error(e);
+  }
+}
+
+await testReconcile();
 
 if (failed > 0) {
   console.error(`\n${failed} test(s) en échec`);

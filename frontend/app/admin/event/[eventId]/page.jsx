@@ -53,6 +53,7 @@ import {
   parseParticipantPackSize,
 } from "@/lib/participantPacks";
 import {
+  createLiveReconcileController,
   mergeRegieLiveScopeEvent,
   REGIE_LIVE_REFETCH_DEBOUNCE_MS,
   resolveRegieSocketPollIdsKey,
@@ -4937,6 +4938,9 @@ export default function RegieEventPage() {
   /** Rooms poll actuellement jointes (socket stable — pas de reconnect). */
   const joinedPollRoomsRef = useRef(/** @type {string[]} */ ([]));
   const liveRefetchTimerRef = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
+  const liveReconcileRef = useRef(
+    /** @type {ReturnType<typeof createLiveReconcileController> | null} */ (null),
+  );
 
   useEffect(() => {
     return () => {
@@ -5021,6 +5025,13 @@ export default function RegieEventPage() {
     }
   }, [eventId]);
   fetchEventRef.current = fetchEvent;
+  if (!liveReconcileRef.current) {
+    liveReconcileRef.current = createLiveReconcileController({
+      debounceMs: REGIE_LIVE_REFETCH_DEBOUNCE_MS,
+      runFetch: () =>
+        fetchEventRef.current({ silent: true, liveScope: true }),
+    });
+  }
 
   const fetchMeCredits = useCallback(async () => {
     try {
@@ -5636,14 +5647,9 @@ export default function RegieEventPage() {
       );
       // Force clear spinner si un GET initial était encore « loading ».
       setLoading(false);
-      // Debounce : un vote SS peut émettre event_live — ne pas GET ×N.
-      if (liveRefetchTimerRef.current) {
-        clearTimeout(liveRefetchTimerRef.current);
-      }
-      liveRefetchTimerRef.current = setTimeout(() => {
-        liveRefetchTimerRef.current = null;
-        void fetchEventRef.current({ silent: true, liveScope: true });
-      }, REGIE_LIVE_REFETCH_DEBOUNCE_MS);
+      // Debounce + file unique : mutation et socket du même changement
+      // partagent une réconciliation ; un changement pendant le GET relance ensuite.
+      liveReconcileRef.current?.schedule();
     }
 
     function onPollUpdated(data) {
@@ -5738,6 +5744,7 @@ export default function RegieEventPage() {
     socket.on("screen:update", onScreenUpdate);
 
     return () => {
+      liveReconcileRef.current?.cancel();
       if (liveRefetchTimerRef.current) {
         clearTimeout(liveRefetchTimerRef.current);
         liveRefetchTimerRef.current = null;
@@ -9969,7 +9976,7 @@ export default function RegieEventPage() {
                   if (patch) {
                     setEventData((prev) => applySelfServiceRegiePatch(prev, patch));
                   }
-                  void fetchEvent({ silent: true, liveScope: true });
+                  liveReconcileRef.current?.schedule();
                 }}
                 onAddQuestion={() => setAddQuestionModalOpen(true)}
                 onRequestFinish={() => setFinishModalOpen(true)}

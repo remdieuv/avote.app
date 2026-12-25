@@ -58,6 +58,74 @@ export function resolveRegieSocketPollIdsKey(input = {}) {
 }
 
 /**
+ * Conserve le détail déjà chargé lorsqu’une réponse live l’omet.
+ * @param {unknown} prevPolls
+ * @param {unknown} nextPolls
+ */
+export function mergeLivePollsPreservingDetails(prevPolls, nextPolls) {
+  if (!Array.isArray(nextPolls)) {
+    return Array.isArray(prevPolls) ? prevPolls : nextPolls;
+  }
+  const prevById = new Map(
+    (Array.isArray(prevPolls) ? prevPolls : [])
+      .filter((poll) => poll && typeof poll === "object" && poll.id != null)
+      .map((poll) => [String(poll.id), poll]),
+  );
+  return nextPolls.map((poll) => {
+    if (!poll || typeof poll !== "object" || poll.id == null) return poll;
+    const prev = prevById.get(String(poll.id));
+    if (!prev || typeof prev !== "object") return poll;
+    return {
+      ...prev,
+      ...poll,
+      rankingResults:
+        poll.rankingResults !== undefined
+          ? poll.rankingResults
+          : prev.rankingResults,
+      openTextResults:
+        poll.openTextResults !== undefined
+          ? poll.openTextResults
+          : prev.openTextResults,
+      wordCloudResults:
+        poll.wordCloudResults !== undefined
+          ? poll.wordCloudResults
+          : prev.wordCloudResults,
+      articleReferenced:
+        poll.articleReferenced !== undefined
+          ? poll.articleReferenced
+          : prev.articleReferenced,
+    };
+  });
+}
+
+/**
+ * Conserve les questions déjà chargées si la réponse live ne les renvoie pas.
+ * @param {unknown} prevQuizzes
+ * @param {unknown} nextQuizzes
+ */
+export function mergeLiveQuizzesPreservingQuestions(prevQuizzes, nextQuizzes) {
+  if (!Array.isArray(nextQuizzes)) {
+    return Array.isArray(prevQuizzes) ? prevQuizzes : nextQuizzes;
+  }
+  const prevById = new Map(
+    (Array.isArray(prevQuizzes) ? prevQuizzes : [])
+      .filter((quiz) => quiz && typeof quiz === "object" && quiz.id != null)
+      .map((quiz) => [String(quiz.id), quiz]),
+  );
+  return nextQuizzes.map((quiz) => {
+    if (!quiz || typeof quiz !== "object" || quiz.id == null) return quiz;
+    const prev = prevById.get(String(quiz.id));
+    if (!prev || typeof prev !== "object") return quiz;
+    const nextHasQuestions = Array.isArray(quiz.questions);
+    return {
+      ...prev,
+      ...quiz,
+      questions: nextHasQuestions ? quiz.questions : prev.questions,
+    };
+  });
+}
+
+/**
  * Merge silent `scope=live` : ne pas écraser les blocs landing déjà en mémoire.
  * @param {Record<string, unknown> | null | undefined} prev
  * @param {Record<string, unknown> | null | undefined} next
@@ -65,7 +133,7 @@ export function resolveRegieSocketPollIdsKey(input = {}) {
 export function mergeRegieLiveScopeEvent(prev, next) {
   if (!next || typeof next !== "object") return prev ?? null;
   if (!prev || typeof prev !== "object") return next;
-  return {
+  const merged = {
     ...prev,
     ...next,
     landingPhotos: Array.isArray(prev.landingPhotos)
@@ -77,7 +145,72 @@ export function mergeRegieLiveScopeEvent(prev, next) {
     landingProgramItems: Array.isArray(prev.landingProgramItems)
       ? prev.landingProgramItems
       : next.landingProgramItems,
+    aboutPartners: Array.isArray(prev.aboutPartners)
+      ? prev.aboutPartners
+      : next.aboutPartners,
   };
+  if (Array.isArray(next.polls) || Array.isArray(prev.polls)) {
+    merged.polls = mergeLivePollsPreservingDetails(prev.polls, next.polls);
+  }
+  if (Array.isArray(next.advancedQuizzes) || Array.isArray(prev.advancedQuizzes)) {
+    merged.advancedQuizzes = mergeLiveQuizzesPreservingQuestions(
+      prev.advancedQuizzes,
+      next.advancedQuizzes,
+    );
+  }
+  return merged;
+}
+
+/**
+ * File d’actualisation live : une requête à la fois, puis une réconciliation
+ * finale si un autre changement est arrivé pendant le GET.
+ * Le debounce coalesce les rafales, sans ignorer une notification.
+ *
+ * @param {{
+ *   debounceMs?: number;
+ *   runFetch: () => Promise<void> | void;
+ * }} opts
+ */
+export function createLiveReconcileController(opts) {
+  const debounceMs = Number(opts?.debounceMs) || 0;
+  const runFetch = opts.runFetch;
+  let dirty = false;
+  let inFlight = false;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let timer = null;
+
+  async function flush() {
+    timer = null;
+    if (inFlight || !dirty) return;
+    dirty = false;
+    inFlight = true;
+    try {
+      await runFetch();
+    } finally {
+      inFlight = false;
+      if (dirty) {
+        void flush();
+      }
+    }
+  }
+
+  function schedule() {
+    dirty = true;
+    if (inFlight) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      void flush();
+    }, debounceMs);
+  }
+
+  function cancel() {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }
+
+  return { schedule, cancel, flush };
 }
 
 /**
