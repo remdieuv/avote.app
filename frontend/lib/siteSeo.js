@@ -11,6 +11,14 @@ export const DEFAULT_SITE_TITLE =
 export const DEFAULT_SITE_DESCRIPTION =
   "Créez gratuitement vos événements participatifs avec AVOTE : votes, sondages, quiz, concours et mini-sites événementiels. Faites participer votre public.";
 
+/** Image officielle de partage de la page d’accueil. URL toujours absolue sur www. */
+export const HOME_OPEN_GRAPH_IMAGE_PATH = "/marketing/avote-open-graph.jpg";
+export const HOME_OPEN_GRAPH_IMAGE_URL = `${CANONICAL_SITE_ORIGIN}${HOME_OPEN_GRAPH_IMAGE_PATH}`;
+export const HOME_OPEN_GRAPH_IMAGE_WIDTH = 1200;
+export const HOME_OPEN_GRAPH_IMAGE_HEIGHT = 630;
+export const HOME_OPEN_GRAPH_IMAGE_ALT =
+  "AVOTE — Faites participer votre public. Faites vivre votre événement.";
+
 /**
  * Origine API côté serveur (SSR, sitemap, métadonnées).
  * Aligné sur le proxy `/api/backend` : BACKEND_URL avant NEXT_PUBLIC_API_URL.

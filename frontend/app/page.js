@@ -34,6 +34,10 @@ import {
   canonicalUrl,
   DEFAULT_SITE_DESCRIPTION,
   DEFAULT_SITE_TITLE,
+  HOME_OPEN_GRAPH_IMAGE_ALT,
+  HOME_OPEN_GRAPH_IMAGE_HEIGHT,
+  HOME_OPEN_GRAPH_IMAGE_URL,
+  HOME_OPEN_GRAPH_IMAGE_WIDTH,
 } from "@/lib/siteSeo";
 
 const HOME_TITLE = DEFAULT_SITE_TITLE;
@@ -52,11 +56,21 @@ export const metadata = {
     url: HOME_CANONICAL,
     siteName: "AVOTE",
     locale: "fr_FR",
+    images: [
+      {
+        url: HOME_OPEN_GRAPH_IMAGE_URL,
+        width: HOME_OPEN_GRAPH_IMAGE_WIDTH,
+        height: HOME_OPEN_GRAPH_IMAGE_HEIGHT,
+        alt: HOME_OPEN_GRAPH_IMAGE_ALT,
+        type: "image/jpeg",
+      },
+    ],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: HOME_TITLE,
     description: HOME_DESCRIPTION,
+    images: [HOME_OPEN_GRAPH_IMAGE_URL],
   },
 };
 

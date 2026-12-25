@@ -70,6 +70,22 @@ test("accueil : metadata + canonical www déclarés", () => {
   assert.match(page, /alternates:\s*\{\s*canonical/);
 });
 
+test("accueil : image Open Graph absolue www, mini-sites inchangés", () => {
+  const page = read("app/page.js");
+  const seo = read("lib/siteSeo.js");
+  const eventPage = read("app/e/[slug]/page.jsx");
+  assert.match(seo, /HOME_OPEN_GRAPH_IMAGE_URL/);
+  assert.match(seo, /https:\/\/www\.avote\.app|CANONICAL_SITE_ORIGIN/);
+  assert.match(seo, /\/marketing\/avote-open-graph\.jpg/);
+  assert.match(page, /HOME_OPEN_GRAPH_IMAGE_URL/);
+  assert.match(page, /summary_large_image/);
+  assert.match(page, /width:\s*HOME_OPEN_GRAPH_IMAGE_WIDTH/);
+  assert.match(page, /height:\s*HOME_OPEN_GRAPH_IMAGE_HEIGHT/);
+  assert.doesNotMatch(eventPage, /avote-open-graph|HOME_OPEN_GRAPH_IMAGE/);
+  assert.match(eventPage, /publicHttpsImageUrl\(data\.coverUrl\)/);
+  assert.match(eventPage, /openGraph\.images/);
+});
+
 test("pricing : metadata + canonical www", () => {
   const page = read("app/pricing/page.js");
   assert.match(page, /export const metadata/);
