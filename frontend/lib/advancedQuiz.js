@@ -120,6 +120,37 @@ export function advancedQuizStatusLabel(quiz) {
   return ADVANCED_QUIZ_STATUS_LABELS[status] || status || "Brouillon";
 }
 
+export function advancedQuizCatalogVisible(quiz) {
+  const status = String(quiz?.status || "").toUpperCase();
+  if (status !== "RUNNING" && status !== "FINISHED") return false;
+  return quiz?.selfServiceVisible !== false;
+}
+
+export function advancedQuizVisibilityLabel(quiz) {
+  return advancedQuizCatalogVisible(quiz) ? "Visible" : "Masqué";
+}
+
+export const ADVANCED_QUIZ_CATALOG_STATUS_LABELS = Object.freeze({
+  UPCOMING: "À venir",
+  AVAILABLE: "Disponible",
+  IN_PROGRESS: "Participation en cours",
+  COMPLETED_BY_PARTICIPANT: "Quiz terminé",
+  CLOSED: "Participations fermées",
+  FINISHED: "Quiz terminé définitivement",
+});
+
+export function advancedQuizCatalogStatusLabel(quiz) {
+  const key = String(quiz?.catalogStatus || "").toUpperCase();
+  if (ADVANCED_QUIZ_CATALOG_STATUS_LABELS[key]) {
+    return ADVANCED_QUIZ_CATALOG_STATUS_LABELS[key];
+  }
+  if (String(quiz?.status || "").toUpperCase() === "FINISHED") {
+    return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.FINISHED;
+  }
+  if (quiz?.participationOpen) return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.AVAILABLE;
+  return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.CLOSED;
+}
+
 /**
  * Fusionne questions indépendantes et quiz dans l’ordre général.
  * @param {unknown} polls

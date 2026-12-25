@@ -1872,6 +1872,12 @@ model AdvancedQuiz {
   finalizeDeadlineAt DateTime?
   /** Libre-service : participations ouvertes pour ce quiz. */
   participationOpen Boolean         @default(false)
+  /**
+   * Libre-service : visibilité catalogue public, indépendante de participationOpen.
+   * false = masqué (absent du catalogue, aucune nouvelle tentative).
+   * Les tentatives déjà commencées et les résultats autorisés restent accessibles.
+   */
+  selfServiceVisible Boolean        @default(true)
   scheduledOpenAt DateTime?
   scheduledCloseAt DateTime?
   startedAt   DateTime?

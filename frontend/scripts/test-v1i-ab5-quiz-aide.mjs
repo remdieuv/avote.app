@@ -92,7 +92,7 @@ test("exécuté — catalogue des aides Quiz avancé", () => {
   assert.match(ADVANCED_QUIZ_PLAY_MODE_HELP.COMPETITION, /50 %/);
   assert.match(ADVANCED_QUIZ_HELP.shuffleQuestions, /Live animé/);
   assert.match(ADVANCED_QUIZ_HELP.correctAnswer, /toutes les sélectionner/);
-  assert.match(ADVANCED_QUIZ_HELP.statusReady, /futur lancement/);
+  assert.match(ADVANCED_QUIZ_HELP.statusReady, /Libre-service/);
   assert.doesNotMatch(ADVANCED_QUIZ_HELP.statusReady, /Lancer le quiz/);
 });
 

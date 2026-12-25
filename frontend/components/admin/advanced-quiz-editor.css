@@ -315,6 +315,38 @@
 }
 
 @media (max-width: 899px) {
+  .aq-editor {
+    gap: 0.55rem;
+  }
+
+  .aq-editor-head {
+    gap: 0.45rem 0.6rem;
+  }
+
+  .aq-editor-title {
+    font-size: 1.08rem;
+  }
+
+  .aq-editor-actions .qe-btn,
+  .aq-editor-actions .aq-action-help .qe-btn {
+    min-height: 40px;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.86rem;
+  }
+
+  .aq-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .aq-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0.4rem 0.45rem;
+    font-size: 0.86rem;
+    white-space: nowrap;
+  }
+
   .aq-editor-dialog.qe-dialog {
     height: min(900px, calc(100dvh - 0.8rem));
     max-height: calc(100dvh - 0.8rem);

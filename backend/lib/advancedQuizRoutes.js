@@ -32,6 +32,7 @@ const {
   continueParticipantPlay,
   openSelfServiceQuiz,
   closeSelfServiceQuiz,
+  setSelfServiceQuizVisible,
   LIVE_DISABLED_MESSAGE,
 } = require("./advancedQuizPlay");
 
@@ -40,8 +41,24 @@ const {
  * @param {{ prisma: object; requireAuth: Function }} deps
  */
 function registerAdvancedQuizRoutes(app, deps) {
-  const { prisma, requireAuth, optionalAuth } = deps;
+  const { prisma, requireAuth, optionalAuth, notifyEventLive } = deps;
   const maybeAuth = optionalAuth || ((_req, _res, next) => next());
+
+  function pingLive(eventId) {
+    if (typeof notifyEventLive === "function" && eventId) {
+      void notifyEventLive(eventId);
+    }
+  }
+
+  async function pingLiveBySlug(slug) {
+    const value = String(slug || "").trim();
+    if (!value) return;
+    const event = await prisma.event.findUnique({
+      where: { slug: value },
+      select: { id: true },
+    });
+    if (event?.id) pingLive(event.id);
+  }
 
   async function owned(req, res) {
     const eventId = String(req.params.eventId || "").trim();
@@ -394,13 +411,12 @@ function registerAdvancedQuizRoutes(app, deps) {
       try {
         const eventId = await owned(req, res);
         if (!eventId) return;
-        return send(
-          res,
-          await openSelfServiceQuiz(prisma, {
-            eventId,
-            quizId: req.params.quizId,
-          }),
-        );
+        const result = await openSelfServiceQuiz(prisma, {
+          eventId,
+          quizId: req.params.quizId,
+        });
+        if (result.ok) pingLive(eventId);
+        return send(res, result);
       } catch (error) {
         console.error("open advanced-quiz SS", error);
         return res.status(500).json({ error: "Erreur serveur." });
@@ -415,15 +431,35 @@ function registerAdvancedQuizRoutes(app, deps) {
       try {
         const eventId = await owned(req, res);
         if (!eventId) return;
-        return send(
-          res,
-          await closeSelfServiceQuiz(prisma, {
-            eventId,
-            quizId: req.params.quizId,
-          }),
-        );
+        const result = await closeSelfServiceQuiz(prisma, {
+          eventId,
+          quizId: req.params.quizId,
+        });
+        if (result.ok) pingLive(eventId);
+        return send(res, result);
       } catch (error) {
         console.error("close advanced-quiz SS", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/advanced-quizzes/:quizId/self-service/visibility",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        const result = await setSelfServiceQuizVisible(prisma, {
+          eventId,
+          quizId: req.params.quizId,
+          visible: req.body?.visible,
+        });
+        if (result.ok) pingLive(eventId);
+        return send(res, result);
+      } catch (error) {
+        console.error("visibility advanced-quiz SS", error);
         return res.status(500).json({ error: "Erreur serveur." });
       }
     },
@@ -475,7 +511,9 @@ function registerAdvancedQuizRoutes(app, deps) {
     maybeAuth,
     async (req, res) => {
       try {
-        return send(res, await startParticipantAttempt(prisma, playInput(req)));
+        const result = await startParticipantAttempt(prisma, playInput(req));
+        if (result.ok) await pingLiveBySlug(req.params.slug);
+        return send(res, result);
       } catch (error) {
         console.error("POST participant advanced-quiz attempt", error);
         return res.status(500).json({ error: "Erreur serveur." });
@@ -501,7 +539,9 @@ function registerAdvancedQuizRoutes(app, deps) {
     maybeAuth,
     async (req, res) => {
       try {
-        return send(res, await submitParticipantAnswer(prisma, playInput(req)));
+        const result = await submitParticipantAnswer(prisma, playInput(req));
+        if (result.ok && result.play?.finished) await pingLiveBySlug(req.params.slug);
+        return send(res, result);
       } catch (error) {
         console.error("POST participant advanced-quiz answer", error);
         return res.status(500).json({ error: "Erreur serveur." });
