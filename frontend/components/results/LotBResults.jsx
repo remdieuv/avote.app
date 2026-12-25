@@ -355,7 +355,17 @@ export function OpenContributionRegiePanel({ poll, apiBase, onChanged }) {
     void loadReports();
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [poll?.id, type, poll?.voteCount, filter]);
+  }, [
+    poll?.id,
+    type,
+    poll?.voteCount,
+    poll?.contributionLiveSeq,
+    poll?.openTextResults?.contributionCount,
+    poll?.openTextResults?.pendingCount,
+    poll?.wordCloudResults?.participantCount,
+    poll?.wordCloudResults?.pendingCount,
+    filter,
+  ]);
 
   if (type !== "OPEN_TEXT" && type !== "WORD_CLOUD") return null;
 

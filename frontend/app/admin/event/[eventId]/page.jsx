@@ -53,8 +53,12 @@ import {
   parseParticipantPackSize,
 } from "@/lib/participantPacks";
 import {
+  createLiveReconcileController,
   mergeRegieLiveScopeEvent,
+  mergeRegiePollUpdated,
+  protectLiveMergeAgainstStaleGet,
   REGIE_LIVE_REFETCH_DEBOUNCE_MS,
+  REGIE_LIVE_REFETCH_MAX_WAIT_MS,
   resolveRegieSocketPollIdsKey,
   shouldClearRegieEventLoadingAfterFetch,
   shouldRefetchRegieAfterPollUpdated,
@@ -4937,6 +4941,18 @@ export default function RegieEventPage() {
   /** Rooms poll actuellement jointes (socket stable — pas de reconnect). */
   const joinedPollRoomsRef = useRef(/** @type {string[]} */ ([]));
   const liveRefetchTimerRef = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
+  const liveReconcileRef = useRef(
+    /** @type {ReturnType<typeof createLiveReconcileController> | null} */ (null),
+  );
+  const liveEventTouchedAtRef = useRef(0);
+  const livePollTouchedAtRef = useRef(/** @type {Map<string, number>} */ (new Map()));
+  const socketHasConnectedRef = useRef(false);
+
+  useEffect(() => {
+    liveEventTouchedAtRef.current = 0;
+    livePollTouchedAtRef.current = new Map();
+    socketHasConnectedRef.current = false;
+  }, [eventId]);
 
   useEffect(() => {
     return () => {
@@ -4958,6 +4974,7 @@ export default function RegieEventPage() {
     /** Socket / réconciliation live : payload allégé (sans landing). */
     const liveScope = opts.liveScope === true;
     if (!eventId) return;
+    const fetchStartedAt = Date.now();
     const generation = ++fetchEventGenerationRef.current;
     const ac = new AbortController();
     loadPollAbortRef.current?.abort();
@@ -4995,13 +5012,19 @@ export default function RegieEventPage() {
       ) {
         return;
       }
-      if (liveScope) {
-        setEventData((prev) =>
-          /** @type {any} */ (mergeRegieLiveScopeEvent(prev, data)),
-        );
-      } else {
-        setEventData(data);
-      }
+      setEventData((prev) =>
+        /** @type {any} */ (
+          protectLiveMergeAgainstStaleGet(
+            prev,
+            liveScope ? mergeRegieLiveScopeEvent(prev, data) : data,
+            {
+              fetchStartedAt,
+              eventTouchedAt: liveEventTouchedAtRef.current,
+              pollTouchedAt: livePollTouchedAtRef.current,
+            },
+          )
+        ),
+      );
     } catch (e) {
       if (e?.name === "AbortError") return;
       if (generation !== fetchEventGenerationRef.current) return;
@@ -5021,6 +5044,14 @@ export default function RegieEventPage() {
     }
   }, [eventId]);
   fetchEventRef.current = fetchEvent;
+  if (!liveReconcileRef.current) {
+    liveReconcileRef.current = createLiveReconcileController({
+      debounceMs: REGIE_LIVE_REFETCH_DEBOUNCE_MS,
+      maxWaitMs: REGIE_LIVE_REFETCH_MAX_WAIT_MS,
+      runFetch: () =>
+        fetchEventRef.current({ silent: true, liveScope: true }),
+    });
+  }
 
   const fetchMeCredits = useCallback(async () => {
     try {
@@ -5574,6 +5605,7 @@ export default function RegieEventPage() {
 
     function onLive(payload) {
       if (!payload || String(payload.eventId) !== String(eventId)) return;
+      liveEventTouchedAtRef.current = Date.now();
       // N’abort plus le GET régie ici : le silent fetch suit ; abort+loading
       // coincé vidait toute la page après start-real / join_event snapshot.
       setEventData((prev) =>
@@ -5636,14 +5668,9 @@ export default function RegieEventPage() {
       );
       // Force clear spinner si un GET initial était encore « loading ».
       setLoading(false);
-      // Debounce : un vote SS peut émettre event_live — ne pas GET ×N.
-      if (liveRefetchTimerRef.current) {
-        clearTimeout(liveRefetchTimerRef.current);
-      }
-      liveRefetchTimerRef.current = setTimeout(() => {
-        liveRefetchTimerRef.current = null;
-        void fetchEventRef.current({ silent: true, liveScope: true });
-      }, REGIE_LIVE_REFETCH_DEBOUNCE_MS);
+      // Debounce + file unique : mutation et socket du même changement
+      // partagent une réconciliation ; un changement pendant le GET relance ensuite.
+      liveReconcileRef.current?.schedule();
     }
 
     function onPollUpdated(data) {
@@ -5651,6 +5678,7 @@ export default function RegieEventPage() {
       if (!eventPollIdsRef.current.has(String(data.id))) return;
       // Merge immédiat pour « Réponses en direct » — pas de GET complet.
       // En TEST+RESULTS, pollToJson peut masker : ne pas écraser les totaux régie.
+      livePollTouchedAtRef.current.set(String(data.id), Date.now());
       setEventData((prev) => {
         if (!prev?.polls) return prev;
         const inTestResults =
@@ -5661,41 +5689,12 @@ export default function RegieEventPage() {
           ...prev,
           polls: prev.polls.map((p) => {
             if (String(p.id) !== String(data.id)) return p;
-            const opts = normalizePollOptions(data.options);
-            const ranking =
-              String(data.type || p.type || "").toUpperCase() === "RANKING";
-            return {
-              ...p,
-              type: data.type || p.type,
-              options: opts,
-              quizRevealed:
-                typeof data.quizRevealed === "boolean"
-                  ? data.quizRevealed
-                  : p.quizRevealed,
-              ratingScale: data.ratingScale ?? p.ratingScale,
-              ratingMinLabel: data.ratingMinLabel ?? p.ratingMinLabel,
-              ratingMaxLabel: data.ratingMaxLabel ?? p.ratingMaxLabel,
-              rankingShuffle:
-                typeof data.rankingShuffle === "boolean"
-                  ? data.rankingShuffle
-                  : p.rankingShuffle,
-              ratingResults: data.ratingResults ?? p.ratingResults,
-              rankingResults: data.rankingResults ?? p.rankingResults,
-              voteCount: ranking
-                ? Math.max(
-                    0,
-                    Number(
-                      data.votersCount ??
-                        data.rankingResults?.participantCount ??
-                        0,
-                    ) || 0,
-                  )
-                : opts.reduce((a, o) => a + optionVoteCount(o), 0),
-              contestWinnersCount:
-                data.contestWinnersCount != null
-                  ? Math.max(0, Number(data.contestWinnersCount) || 0)
-                  : p.contestWinnersCount,
-            };
+            return mergeRegiePollUpdated(
+              p,
+              data,
+              normalizePollOptions,
+              optionVoteCount,
+            );
           }),
         };
       });
@@ -5708,6 +5707,13 @@ export default function RegieEventPage() {
       setSocketConnected(true);
       setSocketReconnecting(false);
       joinSalles();
+      // Reconnexion : le snapshot join_event ne renvoie pas poll_updated.
+      // Un GET complet restaure ranking / contributions omis par scope=live.
+      if (socketHasConnectedRef.current) {
+        liveEventTouchedAtRef.current = Date.now();
+        void fetchEventRef.current({ silent: true });
+      }
+      socketHasConnectedRef.current = true;
     }
     function onSocketDisconnect() {
       setSocketConnected(false);
@@ -5730,6 +5736,7 @@ export default function RegieEventPage() {
       setSocketConnected(true);
       setSocketReconnecting(false);
       joinSalles();
+      socketHasConnectedRef.current = true;
     }
     socket.on("event_live_updated", onLive);
     socket.on("poll_updated", onPollUpdated);
@@ -5738,6 +5745,8 @@ export default function RegieEventPage() {
     socket.on("screen:update", onScreenUpdate);
 
     return () => {
+      socketHasConnectedRef.current = false;
+      liveReconcileRef.current?.cancel();
       if (liveRefetchTimerRef.current) {
         clearTimeout(liveRefetchTimerRef.current);
         liveRefetchTimerRef.current = null;
@@ -9967,9 +9976,10 @@ export default function RegieEventPage() {
                 eventFinished={eventFinished}
                 onChanged={(patch) => {
                   if (patch) {
+                    liveEventTouchedAtRef.current = Date.now();
                     setEventData((prev) => applySelfServiceRegiePatch(prev, patch));
                   }
-                  void fetchEvent({ silent: true, liveScope: true });
+                  liveReconcileRef.current?.schedule();
                 }}
                 onAddQuestion={() => setAddQuestionModalOpen(true)}
                 onRequestFinish={() => setFinishModalOpen(true)}

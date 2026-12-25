@@ -461,6 +461,8 @@ const {
   countDistinctParticipantsForEvent,
   fetchPollVoteAggregates,
   fetchEventOptionVoteCounts,
+  fetchEventRankingParticipantCounts,
+  fetchEventContributionParticipantCounts,
   fetchAnalyticsParticipantsByPoll,
   fetchAnalyticsVoteTimelineMinutes,
   fetchEventVoteParticipantCounts,
@@ -9366,27 +9368,54 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       }
     }
     /** Régie : totaux option + participants en parallèle. */
-    const [participantsUsed, optionVoteCounts, rankingRows] = await Promise.all([
-      countDistinctParticipantsForEvent(prisma, event.id),
-      fetchEventOptionVoteCounts(prisma, event.id),
-      fetchEventRankingRows(prisma, event.id),
-    ]);
-    const rankingByPoll = rankingResultsByPollId(event.polls, rankingRows);
+    const rankingPolls = event.polls.filter(
+      (p) => String(p.type || "").toUpperCase() === "RANKING",
+    );
     const contributionPolls = event.polls.filter((p) =>
       isContributionPollType(p.type),
     );
+    const [participantsUsed, optionVoteCounts, rankingPayload] = await Promise.all([
+      countDistinctParticipantsForEvent(prisma, event.id),
+      fetchEventOptionVoteCounts(prisma, event.id),
+      scopeLive
+        ? rankingPolls.length > 0
+          ? fetchEventRankingParticipantCounts(prisma, event.id)
+          : Promise.resolve(new Map())
+        : fetchEventRankingRows(prisma, event.id),
+    ]);
+    const rankingByPoll = scopeLive
+      ? new Map()
+      : rankingResultsByPollId(event.polls, rankingPayload);
+    const rankingCountByPoll = scopeLive
+      ? rankingPayload
+      : new Map();
     const contributionResults = new Map();
-    for (const poll of contributionPolls) {
-      const attached = await attachLotBResults(
-        { id: poll.id, type: poll.type, openTextPublic: poll.openTextPublic },
-        { publicView: false },
-      );
-      contributionResults.set(String(poll.id), attached);
+    /** @type {Map<string, number>} */
+    let contributionCountByPoll = new Map();
+    if (scopeLive) {
+      if (contributionPolls.length > 0) {
+        contributionCountByPoll = await fetchEventContributionParticipantCounts(
+          prisma,
+          event.id,
+        );
+      }
+    } else {
+      for (const poll of contributionPolls) {
+        const attached = await attachLotBResults(
+          { id: poll.id, type: poll.type, openTextPublic: poll.openTextPublic },
+          { publicView: false },
+        );
+        contributionResults.set(String(poll.id), attached);
+      }
     }
     return res.json({
       id: event.id,
       title: event.title,
-      ...eventCustomizationJson(event),
+      ...(scopeLive
+        ? {
+            landingKeepResultsAfter: event.landingKeepResultsAfter !== false,
+          }
+        : eventCustomizationJson(event)),
       slug: event.slug,
       status: event.status,
       ...visibilityApiFields(event.visibility),
@@ -9425,11 +9454,13 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       autoRevealShowResultsAt:
         event.autoRevealShowResultsAt?.toISOString() ?? null,
       questionTimer: questionTimerSnapshot(event),
-      advancedQuizzes: await listEventQuizzes(prisma, event.id),
+      advancedQuizzes: await listEventQuizzes(prisma, event.id, {
+        includeQuestions: !scopeLive,
+      }),
       advancedQuizPlayEnabled: false,
       // GQ.1.1 — mapRegieEventPollJson inclut description (sinon formulaire régie vide).
-      polls: event.polls.map((p) =>
-        mapRegieEventPollJson(
+      polls: event.polls.map((p) => {
+        const mapped = mapRegieEventPollJson(
           {
             ...p,
             articleReferenced: articleReferencedPollIds.has(String(p.id)),
@@ -9440,8 +9471,19 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
               contributionResults.get(String(p.id))?._wordCloudResults || null,
           },
           optionVoteCounts,
-        ),
-      ),
+        );
+        if (!scopeLive) return mapped;
+        const type = String(mapped.type || "").toUpperCase();
+        if (type === "RANKING") {
+          mapped.voteCount = rankingCountByPoll.get(String(p.id)) || 0;
+          delete mapped.rankingResults;
+        } else if (type === "OPEN_TEXT" || type === "WORD_CLOUD") {
+          mapped.voteCount = contributionCountByPoll.get(String(p.id)) || 0;
+          delete mapped.openTextResults;
+          delete mapped.wordCloudResults;
+        }
+        return mapped;
+      }),
       landingPhotos: scopeLive
         ? []
         : (event.landingPhotos || []).map((ph) => ({
