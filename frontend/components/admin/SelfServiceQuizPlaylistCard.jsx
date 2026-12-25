@@ -2,7 +2,7 @@
 
 import {
   advancedQuizCatalogVisible,
-  advancedQuizStatusLabel,
+  advancedQuizRegieStatusLabel,
   advancedQuizVisibilityLabel,
 } from "@/lib/advancedQuiz";
 import {
@@ -85,7 +85,7 @@ export function SelfServiceQuizPlaylistCard({
               color: "#6d28d9",
             }}
           >
-            {advancedQuizStatusLabel(quiz)}
+            {advancedQuizRegieStatusLabel(quiz)}
             {" · "}
             <span
               style={{

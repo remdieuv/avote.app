@@ -1,9 +1,7 @@
 "use client";
 
 import {
-  advancedQuizAttemptsLabel,
-  advancedQuizCatalogStatusLabel,
-  advancedQuizParticipantClosedMessage,
+  advancedQuizCatalogCardPresentation,
   mergeLandingPlaylist,
 } from "@/lib/advancedQuiz";
 
@@ -186,24 +184,14 @@ export function SelfServiceJoinCatalog({
           {mixedCatalog.map((item) => {
             if (item.kind === "quiz") {
               const quiz = item.quiz;
-              const statusLabel = advancedQuizCatalogStatusLabel(quiz);
+              const card = advancedQuizCatalogCardPresentation(quiz);
               const quizBg = isDark
-                ? "color-mix(in srgb, #7c3aed 22%, rgba(15, 23, 42, 0.78))"
+                ? "color-mix(in srgb, #7c3aed 16%, rgba(15, 23, 42, 0.78))"
                 : "#f3e8ff";
               const quizBorder = isDark
-                ? "rgba(196, 181, 253, 0.45)"
+                ? "rgba(196, 181, 253, 0.38)"
                 : "#ddd6fe";
               const quizAccent = isDark ? "#ddd6fe" : "#6d28d9";
-              const actionLabel = quiz.canResume
-                ? "Reprendre le quiz"
-                : quiz.canConsultResult
-                  ? "Consulter mon résultat"
-                  : quiz.canStart
-                    ? "Commencer le quiz"
-                    : null;
-              const closedMessage = quiz.canStart
-                ? null
-                : advancedQuizParticipantClosedMessage(quiz);
               return (
                 <li key={`quiz-${quiz.id}`} data-testid="self-service-quiz-catalog">
                   <button
@@ -217,86 +205,75 @@ export function SelfServiceJoinCatalog({
                       border: `1px solid ${quizBorder}`,
                       background: quizBg,
                       cursor: "pointer",
+                      boxShadow: isDark
+                        ? "0 4px 14px rgba(0, 0, 0, 0.28)"
+                        : "0 4px 14px rgba(15, 23, 42, 0.04)",
                     }}
                   >
+                    {card.kicker ? (
+                      <span
+                        data-testid={`self-service-quiz-status-${quiz.id}`}
+                        style={{
+                          display: "block",
+                          marginBottom: "0.28rem",
+                          fontSize: "0.72rem",
+                          fontWeight: 750,
+                          letterSpacing: "0.03em",
+                          textTransform: "uppercase",
+                          color: quizAccent,
+                        }}
+                      >
+                        {card.kicker}
+                      </span>
+                    ) : (
+                      <span
+                        data-testid={`self-service-quiz-status-${quiz.id}`}
+                        hidden
+                      >
+                        {card.secondary}
+                      </span>
+                    )}
                     <span
                       style={{
                         display: "block",
                         fontWeight: 700,
                         color: fg,
                         fontSize: "0.98rem",
+                        lineHeight: 1.35,
                       }}
                     >
-                      {quiz.title || "Quiz"}
+                      {card.title}
                     </span>
-                    <span
-                      style={{
-                        display: "inline-block",
-                        marginTop: "0.4rem",
-                        fontSize: "0.78rem",
-                        fontWeight: 700,
-                        color: quizAccent,
-                      }}
-                    >
-                      Quiz avancé
-                      {quiz.questionCount
-                        ? ` · ${quiz.questionCount} question${quiz.questionCount > 1 ? "s" : ""}`
-                        : ""}
-                      {quiz.playModeLabel ? ` · ${quiz.playModeLabel}` : ""}
-                    </span>
-                    <span
-                      data-testid={`self-service-quiz-status-${quiz.id}`}
-                      style={{
-                        display: "block",
-                        marginTop: "0.28rem",
-                        fontSize: "0.78rem",
-                        fontWeight: 750,
-                        color: quizAccent,
-                      }}
-                    >
-                      {statusLabel}
-                      {typeof quiz.lastScore === "number"
-                        ? ` · Score : ${quiz.lastScore}`
-                        : ""}
-                    </span>
-                    <span
-                      data-testid={`self-service-quiz-attempts-${quiz.id}`}
-                      style={{
-                        display: "block",
-                        marginTop: "0.2rem",
-                        fontSize: "0.74rem",
-                        fontWeight: 650,
-                        color: quizAccent,
-                      }}
-                    >
-                      {advancedQuizAttemptsLabel(quiz)}
-                    </span>
-                    {actionLabel ? (
+                    {card.secondary ? (
+                      <span
+                        data-testid={
+                          card.action
+                            ? undefined
+                            : `self-service-quiz-closed-${quiz.id}`
+                        }
+                        style={{
+                          display: "block",
+                          marginTop: "0.35rem",
+                          fontSize: "0.8rem",
+                          fontWeight: 600,
+                          color: muted,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {card.secondary}
+                      </span>
+                    ) : null}
+                    {card.action ? (
                       <span
                         style={{
                           display: "inline-block",
-                          marginTop: "0.45rem",
-                          fontSize: "0.78rem",
+                          marginTop: "0.5rem",
+                          fontSize: "0.82rem",
                           fontWeight: 800,
                           color: quizAccent,
                         }}
                       >
-                        {actionLabel}
-                      </span>
-                    ) : null}
-                    {!actionLabel || closedMessage ? (
-                      <span
-                        data-testid={`self-service-quiz-closed-${quiz.id}`}
-                        style={{
-                          display: "block",
-                          marginTop: "0.45rem",
-                          fontSize: "0.78rem",
-                          fontWeight: 800,
-                          color: quizAccent,
-                        }}
-                      >
-                        {closedMessage ||
-                          "Les participations à ce quiz sont terminées."}
+                        {card.action}
                       </span>
                     ) : null}
                   </button>

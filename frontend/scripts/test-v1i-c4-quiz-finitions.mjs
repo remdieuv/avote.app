@@ -43,11 +43,11 @@ test("exécuté — visibilité catalogue indépendante de l’ouverture", () =>
   assert.equal(advancedQuizVisibilityLabel({ status: "FINISHED", selfServiceVisible: true }), "Visible");
   assert.equal(
     advancedQuizCatalogStatusLabel({ catalogStatus: "CLOSED" }),
-    "Les participations à ce quiz sont terminées.",
+    "Participations terminées",
   );
   assert.equal(
     advancedQuizCatalogStatusLabel({ catalogStatus: "PAUSED" }),
-    "Les participations sont temporairement suspendues.",
+    "Participations temporairement suspendues",
   );
   assert.equal(
     advancedQuizCatalogStatusLabel({ catalogStatus: "COMPLETED_BY_PARTICIPANT" }),
@@ -62,10 +62,10 @@ test("source — régie : case visibilité, compteur, fond violet conservé", ()
   assert.match(regie, /self-service\/visibility/);
   assert.match(regie, /self-service-quiz-visible-/);
   assert.match(regie, /LANDING_ADMIN_PURPLE_SOFT/);
-  assert.match(regie, /Participations ouvertes/);
-  assert.match(regie, /Participations fermées/);
+  assert.match(regie, /advancedQuizRegieStatusLabel/);
   assert.match(regie, /#f8fafc/);
   assert.match(regie, /#dcfce7/);
+  assert.match(regie, /#ede9fe/);
   assert.doesNotMatch(regie, /participationOpen\)\s*&&\s*Boolean\(quiz\?\.participationOpen\)/);
   assert.match(card, /advancedQuizVisibilityLabel/);
 });
@@ -74,11 +74,12 @@ test("source — salle publique, intro, jeu, résultat, consultation", () => {
   const catalog = read("components/SelfServiceJoinCatalog.jsx");
   const play = read("components/AdvancedQuizParticipantPlay.jsx");
   const joinHub = read("components/JoinLiveHub.jsx");
+  const catalogHelpers = read("lib/advancedQuiz.js");
   assert.match(catalog, /#f3e8ff/);
-  assert.match(catalog, /Commencer le quiz/);
-  assert.match(catalog, /Reprendre le quiz/);
-  assert.match(catalog, /Consulter mon résultat/);
-  assert.match(catalog, /advancedQuizCatalogStatusLabel/);
+  assert.match(catalogHelpers, /Commencer le quiz/);
+  assert.match(catalogHelpers, /Reprendre le quiz/);
+  assert.match(catalogHelpers, /Consulter mon résultat/);
+  assert.match(catalog, /advancedQuizCatalogCardPresentation/);
   assert.match(play, /Commencer le quiz/);
   assert.match(play, /Reprendre le quiz/);
   assert.match(play, /Consulter mon résultat/);

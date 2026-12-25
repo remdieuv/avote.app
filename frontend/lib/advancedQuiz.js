@@ -155,14 +155,103 @@ export function advancedQuizVisibilityLabel(quiz) {
   return advancedQuizCatalogVisible(quiz) ? "Visible" : "Masqué";
 }
 
+/**
+ * Statut opérationnel unique de la régie Libre-service.
+ * Distinct de Visible/Masqué, et des libellés de préparation GQ.
+ * @param {Record<string, unknown> | null | undefined} quiz
+ * @param {Date} [now]
+ */
+export function advancedQuizRegieStatusLabel(quiz, now = new Date()) {
+  if (quiz?.stoppedEarly) return "Terminé";
+  const status = String(quiz?.status || "").toUpperCase();
+  if (status === "FINISHED") return "Terminé";
+  const deadlineRaw = quiz?.finalizeDeadlineAt;
+  if (deadlineRaw) {
+    const deadline = new Date(deadlineRaw);
+    if (!Number.isNaN(deadline.getTime()) && deadline.getTime() > now.getTime()) {
+      return "Clôture en cours";
+    }
+    return "Terminé";
+  }
+  if (status === "RUNNING" && quiz?.participationOpen) return "Ouvert";
+  if (
+    advancedQuizIsPaused(quiz) ||
+    (status === "RUNNING" && !quiz?.participationOpen)
+  ) {
+    return "En pause";
+  }
+  if (advancedQuizIsReady(quiz)) return "Prêt";
+  return "Incomplet";
+}
+
+/**
+ * Applique immédiatement la réponse serveur d’une action de régie Libre-service.
+ * @param {Record<string, unknown> | null | undefined} prev
+ * @param {{
+ *   selfServiceOpen?: boolean;
+ *   quiz?: Record<string, unknown> | null;
+ *   openPollIds?: unknown;
+ * } | null | undefined} patch
+ */
+export function applySelfServiceRegiePatch(prev, patch) {
+  if (!prev || typeof prev !== "object" || !patch || typeof patch !== "object") {
+    return prev;
+  }
+  let next = prev;
+  const assign = (partial) => {
+    next = next === prev ? { ...prev, ...partial } : { ...next, ...partial };
+  };
+  if (typeof patch.selfServiceOpen === "boolean") {
+    assign({ selfServiceOpen: patch.selfServiceOpen });
+  }
+  if (patch.quiz && typeof patch.quiz === "object" && patch.quiz.id) {
+    const quizzes = Array.isArray(next.advancedQuizzes) ? next.advancedQuizzes : [];
+    assign({
+      advancedQuizzes: quizzes.map((quiz) =>
+        String(quiz?.id) === String(patch.quiz.id)
+          ? {
+              ...quiz,
+              ...patch.quiz,
+              questions: Array.isArray(patch.quiz.questions)
+                ? patch.quiz.questions
+                : quiz.questions,
+            }
+          : quiz,
+      ),
+    });
+  }
+  if (Array.isArray(patch.openPollIds)) {
+    const open = new Set(patch.openPollIds.map((id) => String(id)));
+    const polls = Array.isArray(next.polls) ? next.polls : [];
+    assign({
+      polls: polls.map((poll) => {
+        if (String(poll?.status || "").toUpperCase() === "ARCHIVED") return poll;
+        return {
+          ...poll,
+          status: open.has(String(poll.id)) ? "ACTIVE" : "CLOSED",
+        };
+      }),
+      selfServiceSelectedPollIds: [...open],
+    });
+  }
+  return next;
+}
+
+export function formatAdvancedQuizProgressLabel(current, total) {
+  const count = Math.max(0, Math.trunc(Number(total) || 0));
+  const index = Math.max(1, Math.trunc(Number(current) || 1));
+  if (count <= 0) return "Question";
+  return `Question ${Math.min(index, count)} sur ${count}`;
+}
+
 export const ADVANCED_QUIZ_CATALOG_STATUS_LABELS = Object.freeze({
   UPCOMING: "À venir",
-  AVAILABLE: "Disponible",
+  AVAILABLE: "Quiz disponible",
   IN_PROGRESS: "Participation en cours",
   COMPLETED_BY_PARTICIPANT: "Quiz terminé",
-  PAUSED: "Les participations sont temporairement suspendues.",
-  CLOSED: "Les participations à ce quiz sont terminées.",
-  FINISHED: "Les participations à ce quiz sont terminées.",
+  PAUSED: "Participations temporairement suspendues",
+  CLOSED: "Participations terminées",
+  FINISHED: "Participations terminées",
 });
 
 export function advancedQuizCatalogStatusLabel(quiz) {
@@ -178,19 +267,79 @@ export function advancedQuizCatalogStatusLabel(quiz) {
 }
 
 export function advancedQuizParticipantClosedMessage(quiz) {
-  if (typeof quiz?.participationMessage === "string" && quiz.participationMessage.trim()) {
-    return quiz.participationMessage.trim();
-  }
   const status = String(quiz?.catalogStatus || quiz?.status || "").toUpperCase();
   if (status === "PAUSED") return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.PAUSED;
   if (status === "CLOSED" || status === "FINISHED") {
     return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.CLOSED;
+  }
+  if (typeof quiz?.participationMessage === "string" && quiz.participationMessage.trim()) {
+    const raw = quiz.participationMessage.trim();
+    if (/temporairement suspendues/i.test(raw)) {
+      return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.PAUSED;
+    }
+    if (/terminées/i.test(raw)) {
+      return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.CLOSED;
+    }
+    return raw;
   }
   if (quiz?.participationOpen) return null;
   if (String(quiz?.status || "").toUpperCase() === "RUNNING") {
     return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.PAUSED;
   }
   return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.CLOSED;
+}
+
+/**
+ * Présentation compacte d’une carte quiz dans la salle publique.
+ * @param {Record<string, unknown> | null | undefined} quiz
+ */
+export function advancedQuizCatalogCardPresentation(quiz) {
+  const title = String(quiz?.title || "").trim() || "Quiz";
+  const count = Math.max(0, Number(quiz?.questionCount) || 0);
+  const mode = String(quiz?.playModeLabel || "").trim();
+  const metaParts = [];
+  if (count > 0) metaParts.push(`${count} question${count > 1 ? "s" : ""}`);
+  if (mode) metaParts.push(mode);
+  const questionsMeta = metaParts.join(" · ");
+  const scoreVisible =
+    typeof quiz?.lastScore === "number" && Number.isFinite(quiz.lastScore);
+  const scoreLabel = scoreVisible
+    ? typeof quiz?.maxPoints === "number" && Number.isFinite(quiz.maxPoints)
+      ? `Score : ${quiz.lastScore}/${quiz.maxPoints}`
+      : `Score : ${quiz.lastScore}`
+    : null;
+
+  if (quiz?.canResume) {
+    return {
+      kicker: "Participation en cours",
+      title,
+      secondary: questionsMeta,
+      action: "Reprendre le quiz",
+    };
+  }
+  if (quiz?.canConsultResult) {
+    return {
+      kicker: null,
+      title,
+      secondary: scoreLabel ? `Quiz terminé · ${scoreLabel}` : "Quiz terminé",
+      action: "Consulter mon résultat",
+    };
+  }
+  if (quiz?.canStart) {
+    return {
+      kicker: "Quiz disponible",
+      title,
+      secondary: questionsMeta,
+      action: "Commencer le quiz",
+    };
+  }
+  const closed = advancedQuizParticipantClosedMessage(quiz);
+  return {
+    kicker: null,
+    title,
+    secondary: closed || questionsMeta || "Participations terminées",
+    action: null,
+  };
 }
 
 export function advancedQuizAttemptsLabel(quiz) {

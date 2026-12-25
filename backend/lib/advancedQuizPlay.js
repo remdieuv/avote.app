@@ -675,8 +675,8 @@ async function buildPlayState(db, quiz, attempt, now) {
     currentIndex: attempt.currentIndex,
     questionCount: total,
     progressLabel: finished
-      ? `${total} / ${total}`
-      : `${Math.min(attempt.currentIndex + 1, total)} / ${total}`,
+      ? `Question ${total} sur ${total}`
+      : `Question ${Math.min(attempt.currentIndex + 1, total)} sur ${total}`,
     serverNow: now.toISOString(),
     finished,
     incomplete: attempt.status === "INCOMPLETE",
@@ -836,7 +836,10 @@ async function listParticipantQuizzes(db, input) {
   const rows = await db.advancedQuiz.findMany({
     where: { eventId: event.id, status: { in: ["RUNNING", "FINISHED"] } },
     orderBy: { playlistOrder: "asc" },
-    include: { _count: { select: { questions: true } } },
+    include: {
+      _count: { select: { questions: true } },
+      questions: { select: { points: true } },
+    },
   });
   const visibleRows = rows.filter((quiz) => quizVisibleToParticipant(quiz, event, now));
   const isTest = !event.isLiveConsumed;
@@ -878,6 +881,7 @@ async function listParticipantQuizzes(db, input) {
       canResume: actions.canResume,
       canConsultResult: actions.canConsultResult,
       lastScore: revealScore ? lastFinished.score : null,
+      maxPoints: quizMaxPoints(quiz),
     };
   });
   return {

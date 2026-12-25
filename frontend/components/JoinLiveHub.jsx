@@ -444,6 +444,7 @@ export function JoinLiveHub({ slug }) {
             canResume: Boolean(x.canResume),
             canConsultResult: Boolean(x.canConsultResult),
             lastScore: typeof x.lastScore === "number" ? x.lastScore : null,
+            maxPoints: typeof x.maxPoints === "number" ? x.maxPoints : null,
             status: typeof x.status === "string" ? x.status : "",
             order: Number.isFinite(Number(x.order ?? x.playlistOrder))
               ? Number(x.order ?? x.playlistOrder)
