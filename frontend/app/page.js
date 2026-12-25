@@ -492,7 +492,7 @@ export default async function HomePage() {
           <div className="live-premium-wrap">
             <div className="live-premium-head">
               <p className="live-eyebrow">Fiabilité produit</p>
-              <h2 className="live-title">Pensé pour le live</h2>
+              <h2 className="live-title">Deux façons de faire participer votre public.</h2>
               <p className="live-subtitle">
                 Animez en Live animé pour le temps réel, ou laissez votre public
                 participer en autonomie avec le Libre-service — sans friction.
