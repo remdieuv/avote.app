@@ -5,6 +5,9 @@ import { PublicSiteFooter } from "@/components/landing/PublicSiteFooter";
 import {
   HERO_EYEBROW,
   HERO_FEATURE_CATEGORIES,
+  HERO_ILLUSTRATION_HEIGHT,
+  HERO_ILLUSTRATION_SRC,
+  HERO_ILLUSTRATION_WIDTH,
   HERO_SUPPORT_TEXT,
   HERO_TITLE_LINE_1,
   HERO_TITLE_LINE_2,
@@ -143,7 +146,25 @@ function HeroCategoryIcon({ name }) {
       </svg>
     );
   }
-  // poll / sondages
+  if (name === "wordcloud") {
+    return (
+      <svg {...common}>
+        <path d="M7.5 17a4 4 0 0 1 .3-8 5.2 5.2 0 0 1 9.9 1.4A3.6 3.6 0 0 1 18 17H7.5z" />
+        <path d="M9 20h.01" />
+        <path d="M12 20h3.5" />
+      </svg>
+    );
+  }
+  if (name === "consult") {
+    return (
+      <svg {...common}>
+        <path d="M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 19 16.5H10l-4.5 3v-3H5A1.5 1.5 0 0 1 3.5 15V8A1.5 1.5 0 0 1 5 6.5z" />
+        <path d="M8 10.5h8" />
+        <path d="M8 13.5h5" />
+      </svg>
+    );
+  }
+  // poll / votes et sondages
   return (
     <svg {...common}>
       <path d="M4 19V9" />
@@ -172,55 +193,18 @@ function HeroFeatureStrip() {
 
 function HeroMockup() {
   return (
-    <div className="hero-mockup-wrap" aria-hidden>
-      <div className="hero-qr-card">
-        <div className="hero-qr-grid" />
-      </div>
-
-      <div className="hero-phone">
-        <div className="hero-phone-top">
-          <div className="hero-phone-notch" />
-        </div>
-        <div className="hero-phone-screen">
-          <p className="hero-phone-question">
-            Quel sujet voulez-vous aborder maintenant ?
-          </p>
-          <div className="hero-phone-choices">
-            <button type="button" className="hero-choice hero-choice-active">
-              Produit
-            </button>
-            <button type="button" className="hero-choice">Marketing</button>
-            <button type="button" className="hero-choice">IA</button>
-          </div>
-          <button type="button" className="hero-phone-cta">Tester en live</button>
-          <p className="hero-phone-foot">
-            Sans application. Sans inscription pour voter.
-          </p>
-        </div>
-      </div>
-
-      <div className="hero-live-card">
-        <div className="hero-live-head">
-          <span className="hero-live-dot" />
-          LIVE
-        </div>
-        {[
-          { label: "Produit", pct: 42, w: "42%" },
-          { label: "Marketing", pct: 33, w: "33%" },
-          { label: "IA", pct: 25, w: "25%" },
-        ].map((row) => (
-          <div key={row.label} className="hero-live-row">
-            <div className="hero-live-line">
-              <span>{row.label}</span>
-              <span>{row.pct}%</span>
-            </div>
-            <div className="hero-live-track">
-              <div className="hero-live-fill" style={{ width: row.w }} />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+    <figure className="hero-illustration-wrap">
+      <span className="hero-illustration-glow" aria-hidden="true" />
+      <Image
+        src={HERO_ILLUSTRATION_SRC}
+        alt="Illustration AVOTE : un participant vote sur smartphone sans application, et les résultats s’affichent en direct."
+        width={HERO_ILLUSTRATION_WIDTH}
+        height={HERO_ILLUSTRATION_HEIGHT}
+        className="hero-illustration-img"
+        sizes="(max-width: 979px) 92vw, 680px"
+        priority
+      />
+    </figure>
   );
 }
 
@@ -656,7 +640,7 @@ export default async function HomePage() {
           display: flex;
           flex-wrap: wrap;
           gap: 0.45rem;
-          max-width: 36rem;
+          max-width: 40rem;
         }
         .hero-feature-chip {
           display: inline-flex;
@@ -723,208 +707,58 @@ export default async function HomePage() {
         }
         .landing-hero-visual {
           width: 100%;
+          min-width: 0;
         }
-        .hero-mockup-wrap {
+        .hero-illustration-wrap {
           position: relative;
-          min-height: 420px;
-          width: min(100%, 520px);
-          margin-left: auto;
-          margin-right: auto;
-          display: flex;
-          align-items: center;
-          justify-content: center;
+          width: min(100%, 680px);
+          margin: 0 auto;
           isolation: isolate;
         }
-        .hero-mockup-wrap::before {
-          content: "";
+        .hero-illustration-glow {
           position: absolute;
-          width: 72%;
-          aspect-ratio: 1 / 1;
-          border-radius: 999px;
-          background: radial-gradient(circle, rgba(124, 58, 237, 0.22), rgba(124, 58, 237, 0));
-          filter: blur(8px);
+          inset: -22% -18%;
           z-index: 0;
+          pointer-events: none;
+          background: radial-gradient(
+            ellipse 66% 60% at 52% 50%,
+            rgba(167, 139, 250, 0.62) 0%,
+            rgba(196, 181, 253, 0.34) 34%,
+            rgba(237, 233, 254, 0.12) 58%,
+            transparent 78%
+          );
+          filter: blur(36px);
         }
-        .hero-phone {
+        .hero-illustration-img {
           position: relative;
-          z-index: 2;
-          width: min(88vw, 330px);
-          border-radius: 2rem;
-          padding: 0.46rem;
-          background: linear-gradient(145deg, #0f172a 0%, #334155 100%);
-          box-shadow:
-            0 34px 60px rgba(15, 23, 42, 0.24),
-            0 0 0 1px rgba(255, 255, 255, 0.14) inset;
-        }
-        .hero-phone-top {
-          height: 22px;
-          display: flex;
-          justify-content: center;
-          align-items: center;
-        }
-        .hero-phone-notch {
-          width: 68px;
-          height: 6px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.18);
-        }
-        .hero-phone-screen {
-          border-radius: 1.4rem;
-          border: 1px solid #e2e8f0;
-          background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-          padding: 1rem 0.9rem 0.95rem;
-          min-height: 320px;
-          display: flex;
-          flex-direction: column;
-        }
-        .hero-phone-question {
-          margin: 0;
-          font-size: 0.94rem;
-          line-height: 1.35;
-          font-weight: 750;
-          color: #0f172a;
-        }
-        .hero-phone-choices {
-          margin-top: 0.82rem;
-          display: grid;
-          gap: 0.45rem;
-        }
-        .hero-choice {
+          z-index: 1;
+          display: block;
           width: 100%;
-          text-align: left;
-          border: 1px solid #e2e8f0;
-          background: #f8fafc;
-          color: #334155;
-          border-radius: 12px;
-          padding: 0.54rem 0.62rem;
-          font-size: 0.8rem;
-          font-weight: 640;
+          height: auto;
+          object-fit: contain;
+          animation: heroIllustrationIn 0.8s ease-out both;
         }
-        .hero-choice-active {
-          border-color: #c4b5fd;
-          background: #f5f3ff;
-          color: #5b21b6;
+        @keyframes heroIllustrationIn {
+          from { opacity: 0; transform: translateY(10px); }
+          to { opacity: 1; transform: translateY(0); }
         }
-        .hero-phone-cta {
-          margin-top: auto;
-          border: 1px solid #6d28d9;
-          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
-          color: #fff;
-          border-radius: 11px;
-          padding: 0.6rem 0.7rem;
-          font-size: 0.83rem;
-          font-weight: 760;
-          box-shadow: 0 10px 22px rgba(124, 58, 237, 0.24);
-        }
-        .hero-phone-foot {
-          margin: 0.55rem 0 0;
-          text-align: center;
-          font-size: 0.66rem;
-          color: #94a3b8;
-          line-height: 1.35;
-        }
-        .hero-live-card {
-          position: absolute;
-          right: 2%;
-          top: 56%;
-          transform: translateY(-50%);
-          z-index: 3;
-          width: min(44vw, 200px);
-          border-radius: 14px;
-          background: rgba(255, 255, 255, 0.88);
-          border: 1px solid #e9d5ff;
-          box-shadow:
-            0 24px 46px rgba(91, 33, 182, 0.18),
-            0 0 0 1px rgba(255, 255, 255, 0.45) inset;
-          backdrop-filter: blur(10px);
-          padding: 0.7rem 0.78rem;
-          animation: heroFloat 4.8s ease-in-out infinite;
-        }
-        .hero-live-head {
-          display: inline-flex;
-          align-items: center;
-          gap: 0.32rem;
-          margin-bottom: 0.48rem;
-          font-size: 0.62rem;
-          font-weight: 800;
-          color: #6d28d9;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-        }
-        .hero-live-dot {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          background: #ef4444;
-          box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
-          animation: heroPulse 2.4s ease-out infinite;
-        }
-        .hero-live-row {
-          margin-bottom: 0.34rem;
-        }
-        .hero-live-row:last-child {
-          margin-bottom: 0;
-        }
-        .hero-live-line {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 3px;
-          font-size: 0.67rem;
-          color: #64748b;
-        }
-        .hero-live-track {
-          height: 6px;
-          border-radius: 999px;
-          background: #f1f5f9;
-          overflow: hidden;
-        }
-        .hero-live-fill {
-          height: 100%;
-          border-radius: 999px;
-          background: linear-gradient(90deg, #a78bfa 0%, #7c3aed 100%);
-          animation: heroBars 1.2s ease-out;
-        }
-        .hero-qr-card {
-          position: absolute;
-          left: 4%;
-          top: 8%;
-          z-index: 4;
-          width: 72px;
-          height: 72px;
-          border-radius: 14px;
-          border: 1px solid #e2e8f0;
-          background: #fff;
-          box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
-          padding: 0.4rem;
-          opacity: 0.78;
-        }
-        .hero-qr-grid {
-          width: 100%;
-          height: 100%;
-          border-radius: 8px;
-          background:
-            repeating-linear-gradient(90deg, #0f172a 0px, #0f172a 2px, transparent 2px, transparent 5px),
-            repeating-linear-gradient(0deg, #0f172a 0px, #0f172a 2px, transparent 2px, transparent 5px);
-          opacity: 0.88;
-        }
-        @keyframes heroPulse {
-          0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
-          70% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
-          100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
-        }
-        @keyframes heroFloat {
-          0%, 100% { transform: translateY(-50%); }
-          50% { transform: translateY(-54%); }
-        }
-        @keyframes heroBars {
-          from { transform: scaleX(0.25); transform-origin: left center; opacity: 0.6; }
-          to { transform: scaleX(1); transform-origin: left center; opacity: 1; }
+        @media (prefers-reduced-motion: reduce) {
+          .hero-illustration-img {
+            animation: none !important;
+            opacity: 1;
+            transform: none;
+          }
         }
         @media (min-width: 980px) {
           .landing-hero {
-            grid-template-columns: minmax(0, 1fr) minmax(420px, 520px);
-            gap: clamp(2.4rem, 4vw, 3.6rem);
+            grid-template-columns: minmax(0, 0.92fr) minmax(500px, 1.18fr);
+            gap: clamp(1.6rem, 3vw, 2.8rem);
+          }
+          .hero-illustration-wrap {
+            width: 100%;
+            max-width: 700px;
+            margin-left: auto;
+            margin-right: 0;
           }
         }
         @media (max-width: 979px) {
@@ -933,6 +767,9 @@ export default async function HomePage() {
           }
           .hero-title {
             max-width: 18ch;
+          }
+          .hero-illustration-wrap {
+            width: min(100%, 620px);
           }
         }
         @media (max-width: 760px) {
@@ -956,31 +793,13 @@ export default async function HomePage() {
           .hero-cta-row {
             justify-content: flex-start;
           }
-          .hero-mockup-wrap {
-            min-height: 360px;
+          .hero-illustration-wrap {
             width: 100%;
-            max-width: 380px;
-            padding-left: 0.8rem;
-            padding-right: 0.8rem;
+            max-width: 100%;
           }
-          .hero-phone {
-            width: min(86vw, 290px);
-          }
-          .hero-live-card {
-            right: 0;
-            top: auto;
-            bottom: 5%;
-            transform: none;
-            width: min(46vw, 178px);
-            animation: none;
-          }
-          .hero-qr-card {
-            left: 2%;
-            top: 6%;
-            width: 62px;
-            height: 62px;
-            padding: 0.36rem;
-            opacity: 0.72;
+          .hero-illustration-glow {
+            inset: -16% -10%;
+            filter: blur(26px);
           }
         }
         .how-premium-wrap {

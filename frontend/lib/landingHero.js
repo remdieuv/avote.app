@@ -1,20 +1,21 @@
 /**
- * Contenu Hero landing — uniquement features métier réellement créables
- * (voir QUESTION_TYPE_META / PollType côté création d’événement).
+ * Contenu Hero landing — pastilles éditoriales HOME.11.2
+ * et texte descriptif définitif.
  */
 
-/** @typedef {{ id: string; label: string; icon: "poll" | "quiz" | "contest" | "lead" }} HeroFeatureCategory */
+/** @typedef {{ id: string; label: string; icon: "poll" | "quiz" | "wordcloud" | "contest" | "consult" | "lead" }} HeroFeatureCategory */
 
 /**
- * Features opérationnelles en création d’événement / live.
- * Adapter la liste si un type disparaît du produit.
+ * Pastilles du Hero, dans l’ordre validé.
  *
  * @type {readonly HeroFeatureCategory[]}
  */
 export const HERO_FEATURE_CATEGORIES = Object.freeze([
-  { id: "poll", label: "Sondages", icon: "poll" },
-  { id: "quiz", label: "Quiz", icon: "quiz" },
+  { id: "poll", label: "Votes & sondages", icon: "poll" },
+  { id: "quiz", label: "Quiz & challenges", icon: "quiz" },
+  { id: "wordcloud", label: "Nuages de mots", icon: "wordcloud" },
   { id: "contest", label: "Concours", icon: "contest" },
+  { id: "consult", label: "Consultations", icon: "consult" },
   { id: "lead", label: "Collecte de contacts", icon: "lead" },
 ]);
 
@@ -27,7 +28,11 @@ export const HERO_TITLE_LINE_1 = "Faites participer votre public.";
 export const HERO_TITLE_LINE_2 = "Faites vivre votre événement.";
 
 export const HERO_SUPPORT_TEXT =
-  "Sondages, quiz, consultations et mini-sites interactifs. Engagez votre public avant, pendant et après votre événement.";
+  "Créez des événements interactifs, en direct ou à votre rythme, pour toutes vos occasions : professionnelles, associatives ou privées.";
+
+export const HERO_ILLUSTRATION_SRC = "/marketing/home-hero-premium.webp";
+export const HERO_ILLUSTRATION_WIDTH = 1448;
+export const HERO_ILLUSTRATION_HEIGHT = 1086;
 
 /**
  * Texte support dérivé des catégories affichées + promesse QR (fallback / tests).

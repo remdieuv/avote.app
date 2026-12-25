@@ -50,6 +50,7 @@ test("hero et sections de production conservés", () => {
   const page = read("app/page.js");
   assert.match(page, /id="hero"/);
   assert.match(page, /HeroMockup/);
+  assert.match(page, /home-hero-premium\.webp|HERO_ILLUSTRATION_SRC/);
   assert.match(page, /hero-feature-strip/);
   assert.match(page, /HERO_TITLE_LINE_1/);
   assert.match(page, /HERO_TITLE_LINE_2/);
