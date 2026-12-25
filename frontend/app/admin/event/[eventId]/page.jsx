@@ -215,6 +215,7 @@ import { SelfServiceRegieWorkspace } from "@/components/admin/SelfServiceRegieWo
 import { SelfServiceQuizPlaylistCard } from "@/components/admin/SelfServiceQuizPlaylistCard";
 import { AdvancedQuizEditor } from "@/components/admin/AdvancedQuizEditor";
 import {
+  applySelfServiceRegiePatch,
   eventHasRunningAdvancedQuiz,
   mergeLandingPlaylist,
   swapLandingPlaylistItems,
@@ -9964,7 +9965,12 @@ export default function RegieEventPage() {
                 busy={busy}
                 eventLocked={eventLocked}
                 eventFinished={eventFinished}
-                onChanged={() => fetchEvent({ silent: true })}
+                onChanged={(patch) => {
+                  if (patch) {
+                    setEventData((prev) => applySelfServiceRegiePatch(prev, patch));
+                  }
+                  void fetchEvent({ silent: true, liveScope: true });
+                }}
                 onAddQuestion={() => setAddQuestionModalOpen(true)}
                 onRequestFinish={() => setFinishModalOpen(true)}
                 onOpenQuiz={(quiz) => setQuizEditor({ quiz })}

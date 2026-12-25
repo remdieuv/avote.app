@@ -13,8 +13,8 @@ import { ContextualHelp } from "@/components/help/ContextualHelp";
 import {
   advancedQuizCatalogVisible,
   advancedQuizPlayModeLabel,
+  advancedQuizRegieStatusLabel,
   advancedQuizSelfServiceActions,
-  advancedQuizStatusLabel,
   advancedQuizVisibilityLabel,
   formatAdvancedQuizScheduleLabel,
   mergeLandingPlaylist,
@@ -77,6 +77,9 @@ export function SelfServiceRegieWorkspace({
   const [resultsPollId, setResultsPollId] = useState(
     /** @type {string | null} */ (null),
   );
+  const [finishQuizId, setFinishQuizId] = useState(
+    /** @type {string | null} */ (null),
+  );
 
   const eligiblePolls = useMemo(
     () =>
@@ -110,8 +113,8 @@ export function SelfServiceRegieWorkspace({
       setPending(true);
       setError(null);
       try {
-        await fn();
-        if (onChanged) await onChanged();
+        const patch = await fn();
+        if (onChanged) onChanged(patch || null);
       } catch (e) {
         setError(e?.message || "Action impossible.");
       } finally {
@@ -130,6 +133,10 @@ export function SelfServiceRegieWorkspace({
       );
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
+      return {
+        selfServiceOpen:
+          typeof body.selfServiceOpen === "boolean" ? body.selfServiceOpen : open,
+      };
     });
 
   const togglePollOpen = (pollId, wantOpen) =>
@@ -147,6 +154,9 @@ export function SelfServiceRegieWorkspace({
       );
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
+      return {
+        openPollIds: Array.isArray(body.openPollIds) ? body.openPollIds : [...next],
+      };
     });
 
   const runQuizAction = (quizId, suffix, body = {}) =>
@@ -161,6 +171,7 @@ export function SelfServiceRegieWorkspace({
       );
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(payload.error || `Erreur ${res.status}`);
+      return payload?.quiz ? { quiz: payload.quiz } : null;
     });
 
   const finished = eventFinished || eventLocked;
@@ -413,13 +424,7 @@ export function SelfServiceRegieWorkspace({
                       onPause={() =>
                         void runQuizAction(item.id, "/self-service/pause")
                       }
-                      onFinish={() => {
-                        const ok = window.confirm(
-                          "Terminer définitivement ce quiz ? Cette action est irréversible. Les nouvelles participations seront fermées. Les tentatives déjà commencées disposent de 15 minutes pour se terminer.",
-                        );
-                        if (!ok) return;
-                        void runQuizAction(item.id, "/self-service/finish");
-                      }}
+                      onFinish={() => setFinishQuizId(item.id)}
                       onToggleVisible={(visible) =>
                         void runQuizAction(item.id, "/self-service/visibility", {
                           visible,
@@ -645,6 +650,125 @@ export function SelfServiceRegieWorkspace({
         poll={resultsPoll}
         onClose={() => setResultsPollId(null)}
       />
+
+      {finishQuizId ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="avote-quiz-finish-modal-title"
+          data-testid="self-service-quiz-finish-modal"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 90,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1rem",
+            background: "rgba(15, 23, 42, 0.45)",
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !pending) setFinishQuizId(null);
+          }}
+        >
+          <div
+            style={{
+              width: "min(480px, 100%)",
+              borderRadius: "14px",
+              background: "#fff",
+              border: "1px solid #e2e8f0",
+              boxShadow: "0 18px 50px rgba(15, 23, 42, 0.22)",
+              padding: "1.15rem 1.2rem 1.05rem",
+              boxSizing: "border-box",
+            }}
+          >
+            <h3
+              id="avote-quiz-finish-modal-title"
+              style={{
+                margin: "0 0 0.7rem",
+                fontSize: "1.1rem",
+                fontWeight: 780,
+                color: "#0f172a",
+                letterSpacing: "-0.02em",
+              }}
+            >
+              Terminer définitivement le quiz ?
+            </h3>
+            <div
+              style={{
+                margin: "0 0 1rem",
+                color: "#475569",
+                fontSize: "0.9rem",
+                lineHeight: 1.5,
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.65rem",
+              }}
+            >
+              <p style={{ margin: 0 }}>
+                Le quiz ne pourra pas être rouvert. Les nouvelles participations
+                seront fermées.
+              </p>
+              <p style={{ margin: 0 }}>
+                Les participants ayant déjà commencé disposent de 15 minutes pour
+                terminer leur tentative.
+              </p>
+              <p style={{ margin: 0 }}>Les résultats sont conservés.</p>
+              <p style={{ margin: 0, fontWeight: 700, color: "#991b1b" }}>
+                Cette action est irréversible.
+              </p>
+            </div>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                flexWrap: "wrap",
+                gap: "0.5rem",
+              }}
+            >
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => setFinishQuizId(null)}
+                style={{
+                  padding: "0.55rem 0.9rem",
+                  fontSize: "0.88rem",
+                  fontWeight: 650,
+                  borderRadius: "10px",
+                  border: "1px solid #cbd5e1",
+                  background: "#fff",
+                  color: "#334155",
+                  cursor: pending ? "not-allowed" : "pointer",
+                }}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                data-testid="self-service-quiz-finish-confirm"
+                onClick={() => {
+                  const quizId = finishQuizId;
+                  setFinishQuizId(null);
+                  if (quizId) void runQuizAction(quizId, "/self-service/finish");
+                }}
+                style={{
+                  padding: "0.55rem 0.95rem",
+                  fontSize: "0.88rem",
+                  fontWeight: 750,
+                  borderRadius: "10px",
+                  border: "none",
+                  background: pending ? "#fca5a5" : "#dc2626",
+                  color: "#fff",
+                  cursor: pending ? "not-allowed" : "pointer",
+                }}
+              >
+                Terminer le quiz
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -669,7 +793,6 @@ function SelfServiceQuizRegieCard({
   const actions = advancedQuizSelfServiceActions(quiz);
   const openAt = formatAdvancedQuizScheduleLabel(quiz?.scheduledOpenAt);
   const closeAt = formatAdvancedQuizScheduleLabel(quiz?.scheduledCloseAt);
-  const participationOpen = Boolean(quiz?.participationOpen);
   const catalogVisible = advancedQuizCatalogVisible(quiz);
   const canToggleVisibility = ["RUNNING", "FINISHED"].includes(
     String(quiz?.status || "").toUpperCase(),
@@ -749,15 +872,17 @@ function SelfServiceQuizRegieCard({
           borderRadius: "999px",
           fontSize: "0.72rem",
           fontWeight: 800,
-          background: selected ? "#dcfce7" : "#e2e8f0",
-          color: selected ? "#166534" : "#475569",
+          background: selected ? "#ede9fe" : "#e2e8f0",
+          color: selected ? "#5b21b6" : "#475569",
         }}
       >
         {advancedQuizVisibilityLabel(quiz)}
       </span>
-      <span style={quizBadgeStyle}>{advancedQuizStatusLabel(quiz)}</span>
-      <span style={quizBadgeStyle}>
-        {participationOpen ? "Participations ouvertes" : "Participations fermées"}
+      <span
+        data-testid={`self-service-quiz-status-${quiz.id}`}
+        style={quizBadgeStyle}
+      >
+        {advancedQuizRegieStatusLabel(quiz)}
       </span>
       <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", fontWeight: 650 }}>
         {started} commencée{started > 1 ? "s" : ""}

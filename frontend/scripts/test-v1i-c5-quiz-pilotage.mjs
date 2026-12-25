@@ -39,11 +39,11 @@ test("exécuté — détection prêt / incomplet et messages participant", () =>
   assert.equal(advancedQuizStatusLabel({ status: "DRAFT", ready: false }), "Brouillon");
   assert.equal(
     advancedQuizCatalogStatusLabel({ catalogStatus: "PAUSED" }),
-    "Les participations sont temporairement suspendues.",
+    "Participations temporairement suspendues",
   );
   assert.equal(
     advancedQuizParticipantClosedMessage({ catalogStatus: "FINISHED" }),
-    "Les participations à ce quiz sont terminées.",
+    "Participations terminées",
   );
   assert.equal(
     advancedQuizAttemptsLabel({ attemptsMax: 1, attemptsUsed: 0 }),
@@ -92,14 +92,14 @@ test("source — éditeur sans pilotage, régie avec commandes, participant expl
   assert.match(regie, /Mettre en pause/);
   assert.match(regie, /Reprendre les participations/);
   assert.match(regie, /Terminer le quiz/);
-  assert.match(regie, /window.confirm/);
+  assert.doesNotMatch(regie, /window.confirm/);
+  assert.match(regie, /Terminer définitivement le quiz/);
   assert.match(regie, /LANDING_ADMIN_PURPLE_SOFT/);
   assert.match(regie, /#f8fafc/);
   assert.match(playlist, /#f8fafc/);
-  assert.match(catalog, /advancedQuizParticipantClosedMessage/);
+  assert.match(catalog, /advancedQuizCatalogCardPresentation/);
   assert.match(catalog, /self-service-quiz-closed-/);
-  assert.match(catalog, /Les participations à ce quiz sont terminées/);
-  assert.match(play, /Tentatives autorisées par participant/);
+  assert.match(play, /advancedQuizAttemptsLabel/);
   assert.match(play, /advanced-quiz-closed-message/);
   assert.match(help, /selfServicePause/);
   assert.match(help, /selfServiceFinish/);
