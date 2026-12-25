@@ -31,7 +31,12 @@ const {
   lockParticipantSession,
   claimParticipantSlot,
 } = require("./participantCapacity");
-const { transitionAdvancedQuiz, loadQuizForOwner, serializeQuiz } = require("./advancedQuizService");
+const {
+  transitionAdvancedQuiz,
+  loadQuizForOwner,
+  serializeQuiz,
+  validateReady,
+} = require("./advancedQuizService");
 
 const GRACE_EXPIRED_MESSAGE =
   "Le délai pour terminer cette tentative est écoulé.";
@@ -164,18 +169,21 @@ async function applyAdvancedQuizSchedule(db, quiz, now = new Date()) {
   if (!quiz) return quiz;
   let current = quiz;
   if (
-    current.status === "READY" &&
+    (current.status === "READY" || current.status === "DRAFT") &&
     current.scheduledOpenAt &&
     new Date(current.scheduledOpenAt).getTime() <= now.getTime()
   ) {
-    const launched = await transitionAdvancedQuiz(db, {
-      eventId: current.eventId,
-      quizId: current.id,
-      action: "LAUNCH",
-      allowLaunch: true,
-    });
-    if (launched.ok) {
-      current = await db.advancedQuiz.findUnique({ where: { id: current.id } });
+    const graph = await loadQuizForOwner(db, current.eventId, current.id);
+    if (graph && validateReady(graph) == null) {
+      const launched = await transitionAdvancedQuiz(db, {
+        eventId: current.eventId,
+        quizId: current.id,
+        action: "LAUNCH",
+        allowLaunch: true,
+      });
+      if (launched.ok) {
+        current = await db.advancedQuiz.findUnique({ where: { id: current.id } });
+      }
     }
   }
   if (
@@ -194,8 +202,8 @@ async function applyAdvancedQuizSchedule(db, quiz, now = new Date()) {
   if (
     current &&
     current.status === "RUNNING" &&
-    current.participationOpen &&
     current.scheduledCloseAt &&
+    !current.finalizeDeadlineAt &&
     new Date(current.scheduledCloseAt).getTime() <= now.getTime()
   ) {
     await closeSelfServiceQuiz(db, {
@@ -237,11 +245,42 @@ function quizStatusAllowsParticipantAccess(quiz) {
   return status === "RUNNING" || status === "FINISHED";
 }
 
+function participantClosedMessage(quiz, event) {
+  if (!quiz) return null;
+  if (quizParticipationClosedForever(quiz) || String(quiz.status) === "FINISHED") {
+    return "Les participations à ce quiz sont terminées.";
+  }
+  if (
+    quizParticipationPaused(quiz) ||
+    (String(quiz.status) === "RUNNING" && !quiz.participationOpen) ||
+    (Boolean(quiz.participationOpen) && event && !event.selfServiceOpen)
+  ) {
+    return "Les participations sont temporairement suspendues.";
+  }
+  return null;
+}
+
+function quizParticipationPaused(quiz) {
+  return (
+    String(quiz?.status || "") === "RUNNING" &&
+    !quiz.participationOpen &&
+    Boolean(quiz.participationClosedAt) &&
+    !quiz.finalizeDeadlineAt
+  );
+}
+
+function quizParticipationClosedForever(quiz) {
+  if (!quiz) return false;
+  if (String(quiz.status || "") === "FINISHED") return true;
+  return Boolean(quiz.finalizeDeadlineAt);
+}
+
 function participantCanStartNewAttempt(quiz, event, now = new Date()) {
   if (!quiz || String(quiz.status) !== "RUNNING") return false;
   if (quiz.selfServiceVisible === false) return false;
   if (!quiz.participationOpen) return false;
   if (quiz.participationClosedAt) return false;
+  if (quizParticipationPaused(quiz) || quizParticipationClosedForever(quiz)) return false;
   if (!event.selfServiceOpen) return false;
   if (event.isLocked) return false;
   if (quiz.scheduledOpenAt && new Date(quiz.scheduledOpenAt).getTime() > now.getTime()) {
@@ -263,16 +302,34 @@ function catalogStatusForParticipant({ quiz, event, attempts, now }) {
   if (
     quiz.scheduledOpenAt &&
     new Date(quiz.scheduledOpenAt).getTime() > now.getTime() &&
-    !quiz.participationOpen
+    !quiz.participationOpen &&
+    !quiz.participationClosedAt
   ) {
     return "UPCOMING";
+  }
+  if (
+    quizParticipationPaused(quiz) ||
+    (!quiz.participationOpen &&
+      !quizParticipationClosedForever(quiz) &&
+      String(quiz.status) === "RUNNING")
+  ) {
+    return "PAUSED";
   }
   const open =
     Boolean(quiz.participationOpen) &&
     Boolean(event.selfServiceOpen) &&
     !quiz.participationClosedAt &&
     String(quiz.status) === "RUNNING";
-  if (!open) return "CLOSED";
+  if (!open) {
+    if (
+      Boolean(quiz.participationOpen) &&
+      !event.selfServiceOpen &&
+      String(quiz.status) === "RUNNING"
+    ) {
+      return "PAUSED";
+    }
+    return "CLOSED";
+  }
   return "AVAILABLE";
 }
 
@@ -551,7 +608,9 @@ function serializeHome(quiz, event, attempts, now) {
     status: quiz.status,
     participationOpen: Boolean(quiz.participationOpen),
     participationClosed: Boolean(quiz.participationClosedAt),
+    participationPaused: quizParticipationPaused(quiz),
     consultationOpen: Boolean(event.selfServiceOpen),
+    participationMessage: participantClosedMessage(quiz, event),
     selfServiceVisible: quiz.selfServiceVisible !== false,
     catalogStatus: catalogStatusForParticipant({ quiz, event, attempts, now }),
     lastScore: revealLastScore ? lastFinished.score : null,
@@ -810,7 +869,11 @@ async function listParticipantQuizzes(db, input) {
         : 0,
       participationOpen: Boolean(quiz.participationOpen) && Boolean(event.selfServiceOpen),
       participationClosed: Boolean(quiz.participationClosedAt),
+      participationPaused: quizParticipationPaused(quiz),
       catalogStatus: catalogStatusForParticipant({ quiz, event, attempts, now }),
+      participationMessage: participantClosedMessage(quiz, event),
+      attemptsMax: maxAttemptsFor(quiz),
+      attemptsUsed: attempts.length,
       canStart: actions.canStart,
       canResume: actions.canResume,
       canConsultResult: actions.canConsultResult,
@@ -1133,7 +1196,7 @@ async function openSelfServiceQuiz(db, input) {
   }
   const quiz = await loadQuizForOwner(db, input.eventId, input.quizId);
   if (!quiz) return fail(404, "Quiz introuvable.");
-  if (quiz.status === "READY") {
+  if (quiz.status === "READY" || quiz.status === "DRAFT") {
     const launched = await transitionAdvancedQuiz(db, {
       eventId: input.eventId,
       quizId: input.quizId,
@@ -1142,14 +1205,14 @@ async function openSelfServiceQuiz(db, input) {
     });
     if (!launched.ok) return launched;
   } else if (quiz.status !== "RUNNING") {
-    return fail(409, "Seul un quiz Prêt ou En cours peut être ouvert.");
+    return fail(409, "Seul un quiz correctement configuré ou en cours peut être ouvert.");
   }
-  if (quiz.participationClosedAt) {
-    return fail(409, "Ce quiz est déjà fermé.");
+  if (quizParticipationClosedForever(quiz) || quiz.status === "FINISHED") {
+    return fail(409, "Ce quiz est déjà terminé.");
   }
   const updated = await db.advancedQuiz.update({
     where: { id: input.quizId },
-    data: { participationOpen: true },
+    data: { participationOpen: true, participationClosedAt: null },
   });
   const refreshed = await loadQuizForOwner(db, input.eventId, updated.id);
   return { ok: true, quiz: serializeQuiz(refreshed, { includeQuestions: true }) };
@@ -1167,6 +1230,63 @@ async function setSelfServiceQuizVisible(db, input) {
   });
   const refreshed = await loadQuizForOwner(db, input.eventId, updated.id);
   return { ok: true, quiz: serializeQuiz(refreshed, { includeQuestions: true }) };
+}
+
+async function pauseSelfServiceQuiz(db, input) {
+  const quiz = await db.advancedQuiz.findFirst({
+    where: { id: input.quizId, eventId: input.eventId },
+  });
+  if (!quiz) return fail(404, "Quiz introuvable.");
+  if (quiz.status !== "RUNNING") {
+    return fail(409, "Seul un quiz en cours peut être mis en pause.");
+  }
+  if (quizParticipationClosedForever(quiz)) {
+    return fail(409, "Ce quiz est déjà terminé.");
+  }
+  const now = input.now instanceof Date ? input.now : new Date();
+  await db.advancedQuiz.update({
+    where: { id: quiz.id },
+    data: {
+      participationOpen: false,
+      participationClosedAt: quiz.participationClosedAt || now,
+    },
+  });
+  const refreshed = await loadQuizForOwner(db, input.eventId, quiz.id);
+  return { ok: true, quiz: serializeQuiz(refreshed, { includeQuestions: true }) };
+}
+
+async function finishSelfServiceQuiz(db, input) {
+  const quiz = await db.advancedQuiz.findFirst({
+    where: { id: input.quizId, eventId: input.eventId },
+  });
+  if (!quiz) return fail(404, "Quiz introuvable.");
+  if (quiz.status === "FINISHED") {
+    return fail(409, "Ce quiz est déjà terminé.");
+  }
+  if (quiz.status !== "RUNNING") {
+    return fail(409, "Seul un quiz en cours peut être terminé.");
+  }
+  const now = input.now instanceof Date ? input.now : new Date();
+  if (!quiz.finalizeDeadlineAt) {
+    await closeQuizParticipation(db, { quizId: quiz.id, now });
+  }
+  await db.advancedQuiz.update({
+    where: { id: quiz.id },
+    data: { participationOpen: false },
+  });
+  const finished = await transitionAdvancedQuiz(db, {
+    eventId: input.eventId,
+    quizId: quiz.id,
+    action: "FINISH",
+  });
+  if (!finished.ok) return finished;
+  await finalizeExpiredIncompleteAttempts(db, { quizId: quiz.id, now });
+  const refreshed = await loadQuizForOwner(db, input.eventId, quiz.id);
+  return {
+    ok: true,
+    quiz: serializeQuiz(refreshed, { includeQuestions: true }),
+    graceMs: SS_FINALIZE_GRACE_MS,
+  };
 }
 
 async function closeSelfServiceQuiz(db, input) {
@@ -1206,6 +1326,8 @@ module.exports = {
   submitParticipantAnswer,
   continueParticipantPlay,
   openSelfServiceQuiz,
+  pauseSelfServiceQuiz,
+  finishSelfServiceQuiz,
   closeSelfServiceQuiz,
   setSelfServiceQuizVisible,
   quizCatalogVisible,

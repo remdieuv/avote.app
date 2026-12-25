@@ -41,7 +41,14 @@ test("exécuté — visibilité catalogue indépendante de l’ouverture", () =>
   assert.equal(advancedQuizCatalogVisible({ status: "DRAFT" }), false);
   assert.equal(advancedQuizVisibilityLabel({ status: "RUNNING", selfServiceVisible: false }), "Masqué");
   assert.equal(advancedQuizVisibilityLabel({ status: "FINISHED", selfServiceVisible: true }), "Visible");
-  assert.equal(advancedQuizCatalogStatusLabel({ catalogStatus: "CLOSED" }), "Participations fermées");
+  assert.equal(
+    advancedQuizCatalogStatusLabel({ catalogStatus: "CLOSED" }),
+    "Les participations à ce quiz sont terminées.",
+  );
+  assert.equal(
+    advancedQuizCatalogStatusLabel({ catalogStatus: "PAUSED" }),
+    "Les participations sont temporairement suspendues.",
+  );
   assert.equal(
     advancedQuizCatalogStatusLabel({ catalogStatus: "COMPLETED_BY_PARTICIPANT" }),
     "Quiz terminé",
@@ -54,10 +61,11 @@ test("source — régie : case visibilité, compteur, fond violet conservé", ()
   assert.match(regie, /advancedQuizCatalogVisible/);
   assert.match(regie, /self-service\/visibility/);
   assert.match(regie, /self-service-quiz-visible-/);
-  assert.match(regie, /Affiché dans la salle publique/);
   assert.match(regie, /LANDING_ADMIN_PURPLE_SOFT/);
   assert.match(regie, /Participations ouvertes/);
   assert.match(regie, /Participations fermées/);
+  assert.match(regie, /#f8fafc/);
+  assert.match(regie, /#dcfce7/);
   assert.doesNotMatch(regie, /participationOpen\)\s*&&\s*Boolean\(quiz\?\.participationOpen\)/);
   assert.match(card, /advancedQuizVisibilityLabel/);
 });

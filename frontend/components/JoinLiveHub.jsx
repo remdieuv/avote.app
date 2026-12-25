@@ -434,6 +434,12 @@ export function JoinLiveHub({ slug }) {
             participationOpen: Boolean(x.participationOpen),
             catalogStatus:
               typeof x.catalogStatus === "string" ? x.catalogStatus : "",
+            participationMessage:
+              typeof x.participationMessage === "string"
+                ? x.participationMessage
+                : "",
+            attemptsMax: Number(x.attemptsMax) || 1,
+            attemptsUsed: Number(x.attemptsUsed) || 0,
             canStart: Boolean(x.canStart),
             canResume: Boolean(x.canResume),
             canConsultResult: Boolean(x.canConsultResult),

@@ -9,6 +9,7 @@ import { getRegiePollTypeLabel, resolveRegiePollType } from "@/lib/regieDesktopL
 import { QuestionTypeIcon } from "@/components/question-editor/QuestionTypeIcon";
 import { SelfServiceResultsModal } from "@/components/admin/SelfServiceResultsModal";
 import { withRehearsalQuery } from "@/lib/publicTestParticipation";
+import { ContextualHelp } from "@/components/help/ContextualHelp";
 import {
   advancedQuizCatalogVisible,
   advancedQuizPlayModeLabel,
@@ -18,6 +19,7 @@ import {
   formatAdvancedQuizScheduleLabel,
   mergeLandingPlaylist,
 } from "@/lib/advancedQuiz";
+import { ADVANCED_QUIZ_HELP } from "@/lib/advancedQuizHelp";
 import {
   LANDING_ADMIN_PURPLE,
   LANDING_ADMIN_PURPLE_BORDER,
@@ -408,9 +410,16 @@ export function SelfServiceRegieWorkspace({
                       onOpen={() =>
                         void runQuizAction(item.id, "/self-service/open")
                       }
-                      onClose={() =>
-                        void runQuizAction(item.id, "/self-service/close")
+                      onPause={() =>
+                        void runQuizAction(item.id, "/self-service/pause")
                       }
+                      onFinish={() => {
+                        const ok = window.confirm(
+                          "Terminer définitivement ce quiz ? Cette action est irréversible. Les nouvelles participations seront fermées. Les tentatives déjà commencées disposent de 15 minutes pour se terminer.",
+                        );
+                        if (!ok) return;
+                        void runQuizAction(item.id, "/self-service/finish");
+                      }}
                       onToggleVisible={(visible) =>
                         void runQuizAction(item.id, "/self-service/visibility", {
                           visible,
@@ -648,7 +657,8 @@ function SelfServiceQuizRegieCard({
   busy,
   onOpenQuiz,
   onOpen,
-  onClose,
+  onPause,
+  onFinish,
   onToggleVisible,
 }) {
   const title = String(quiz?.title || "").trim() || "Quiz sans titre";
@@ -664,110 +674,92 @@ function SelfServiceQuizRegieCard({
   const canToggleVisibility = ["RUNNING", "FINISHED"].includes(
     String(quiz?.status || "").toUpperCase(),
   );
+  const selected = catalogVisible;
 
   return (
     <article
       data-testid={`self-service-quiz-card-${quiz.id}`}
       style={{
-        display: "grid",
-        gap: "0.55rem",
-        padding: "0.8rem 0.9rem",
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: "0.55rem 0.75rem",
+        padding: "0.75rem 0.85rem",
         borderRadius: "12px",
-        border: `1px solid ${LANDING_ADMIN_PURPLE_BORDER}`,
-        background: LANDING_ADMIN_PURPLE_SOFT,
+        border: selected
+          ? `1px solid ${LANDING_ADMIN_PURPLE_BORDER}`
+          : "1px solid #e2e8f0",
+        background: selected ? LANDING_ADMIN_PURPLE_SOFT : "#f8fafc",
       }}
     >
-      <div
+      <label
         style={{
           display: "flex",
-          flexWrap: "wrap",
           alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: "0.45rem 0.75rem",
+          gap: "0.55rem",
+          flex: "1 1 14rem",
+          minWidth: 0,
+          cursor: disabled || !canToggleVisibility ? "not-allowed" : "pointer",
         }}
       >
-        <div style={{ minWidth: 0, flex: "1 1 14rem" }}>
+        <input
+          type="checkbox"
+          checked={catalogVisible}
+          disabled={disabled || !canToggleVisibility}
+          data-testid={`self-service-quiz-visible-${quiz.id}`}
+          onChange={(event) => onToggleVisible?.(event.target.checked)}
+          style={{ marginTop: "0.2rem" }}
+          aria-label={
+            catalogVisible ? `Masquer « ${title} »` : `Afficher « ${title} »`
+          }
+        />
+        <span style={{ minWidth: 0 }}>
           <span
             style={{
-              display: "inline-flex",
-              alignItems: "center",
-              color: LANDING_ADMIN_PURPLE,
-              fontSize: "0.74rem",
-              fontWeight: 800,
-            }}
-          >
-            Quiz avancé
-          </span>
-          <strong
-            style={{
               display: "block",
-              marginTop: "0.15rem",
+              fontWeight: 700,
               color: "#0f172a",
-              fontSize: "0.95rem",
+              fontSize: "0.92rem",
               lineHeight: 1.35,
             }}
           >
             {title}
-          </strong>
+          </span>
           <span
             style={{
               display: "block",
               marginTop: "0.2rem",
               fontSize: "0.76rem",
-              color: "#5b21b6",
-              fontWeight: 650,
+              color: "#64748b",
+              fontWeight: 600,
             }}
           >
-            {advancedQuizPlayModeLabel(quiz)}
-            {" · "}
-            {count} question{count > 1 ? "s" : ""}
+            Quiz avancé · {advancedQuizPlayModeLabel(quiz)} · {count} question
+            {count > 1 ? "s" : ""}
           </span>
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-          <span style={quizBadgeStyle}>{advancedQuizStatusLabel(quiz)}</span>
-          <span
-            style={quizBadgeStyle}
-            data-testid={`self-service-quiz-visibility-${quiz.id}`}
-          >
-            {advancedQuizVisibilityLabel(quiz)}
-          </span>
-          <span style={quizBadgeStyle}>
-            {participationOpen ? "Participations ouvertes" : "Participations fermées"}
-          </span>
-        </div>
-      </div>
-      {canToggleVisibility ? (
-        <label
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "0.45rem",
-            fontSize: "0.78rem",
-            fontWeight: 700,
-            color: "#5b21b6",
-            cursor: disabled ? "not-allowed" : "pointer",
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={catalogVisible}
-            disabled={disabled}
-            data-testid={`self-service-quiz-visible-${quiz.id}`}
-            onChange={(event) => onToggleVisible?.(event.target.checked)}
-            aria-label={
-              catalogVisible
-                ? `Masquer « ${title} »`
-                : `Afficher « ${title} »`
-            }
-          />
-          {catalogVisible ? "Affiché dans la salle publique" : "Masqué aux participants"}
-        </label>
-      ) : (
-        <p style={{ margin: 0, fontSize: "0.76rem", color: "#6d28d9", fontWeight: 650 }}>
-          Masqué tant que le quiz n’est pas ouvert aux participants.
-        </p>
-      )}
-      <p style={{ margin: 0, fontSize: "0.78rem", color: "#5b21b6", fontWeight: 650 }}>
+        </span>
+      </label>
+      <span
+        data-testid={`self-service-quiz-visibility-${quiz.id}`}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "0.25rem",
+          padding: "0.2rem 0.5rem",
+          borderRadius: "999px",
+          fontSize: "0.72rem",
+          fontWeight: 800,
+          background: selected ? "#dcfce7" : "#e2e8f0",
+          color: selected ? "#166534" : "#475569",
+        }}
+      >
+        {advancedQuizVisibilityLabel(quiz)}
+      </span>
+      <span style={quizBadgeStyle}>{advancedQuizStatusLabel(quiz)}</span>
+      <span style={quizBadgeStyle}>
+        {participationOpen ? "Participations ouvertes" : "Participations fermées"}
+      </span>
+      <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", fontWeight: 650 }}>
         {started} commencée{started > 1 ? "s" : ""}
         {" · "}
         {completed} terminée{completed > 1 ? "s" : ""}
@@ -782,38 +774,105 @@ function SelfServiceQuizRegieCard({
           {closeAt ? `Fermeture programmée : ${closeAt}` : null}
         </p>
       ) : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-        <button
-          type="button"
-          data-testid={`self-service-quiz-config-${quiz.id}`}
-          onClick={() => onOpenQuiz?.(quiz)}
-          style={quizActionStyle}
-        >
-          {locked || finished ? "Consulter" : "Configuration"}
-        </button>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginLeft: "auto" }}>
+        {actions.canComplete ? (
+          <button
+            type="button"
+            data-testid={`self-service-quiz-complete-${quiz.id}`}
+            onClick={() => onOpenQuiz?.(quiz)}
+            style={quizActionStyle}
+          >
+            Compléter le quiz
+          </button>
+        ) : null}
+        {actions.canConsult || locked || finished ? (
+          <button
+            type="button"
+            data-testid={`self-service-quiz-config-${quiz.id}`}
+            onClick={() => onOpenQuiz?.(quiz)}
+            style={quizActionStyle}
+          >
+            {locked || finished || actions.canConsult ? "Consulter le quiz" : "Configuration"}
+          </button>
+        ) : actions.canOpen ? (
+          <button
+            type="button"
+            data-testid={`self-service-quiz-config-${quiz.id}`}
+            onClick={() => onOpenQuiz?.(quiz)}
+            style={quizActionStyle}
+          >
+            Consulter le quiz
+          </button>
+        ) : null}
         {!finished ? (
           <>
             {actions.canOpen ? (
-              <button
-                type="button"
-                disabled={disabled || pending || busy}
-                data-testid={`self-service-quiz-open-${quiz.id}`}
-                onClick={onOpen}
-                style={quizActionStyle}
-              >
-                Ouvrir
-              </button>
+              <span className="aq-action-help" style={{ display: "inline-flex", gap: "0.25rem" }}>
+                <button
+                  type="button"
+                  disabled={disabled || pending || busy}
+                  data-testid={`self-service-quiz-open-${quiz.id}`}
+                  onClick={onOpen}
+                  style={quizActionStyle}
+                >
+                  Ouvrir les participations
+                </button>
+                <ContextualHelp
+                  text={ADVANCED_QUIZ_HELP.selfServiceOpen}
+                  label="Ouvrir les participations"
+                />
+              </span>
             ) : null}
-            {actions.canClose ? (
-              <button
-                type="button"
-                disabled={disabled || pending || busy}
-                data-testid={`self-service-quiz-close-${quiz.id}`}
-                onClick={onClose}
-                style={quizActionStyle}
-              >
-                Fermer
-              </button>
+            {actions.canPause ? (
+              <span style={{ display: "inline-flex", gap: "0.25rem" }}>
+                <button
+                  type="button"
+                  disabled={disabled || pending || busy}
+                  data-testid={`self-service-quiz-pause-${quiz.id}`}
+                  onClick={onPause}
+                  style={quizActionStyle}
+                >
+                  Mettre en pause
+                </button>
+                <ContextualHelp
+                  text={ADVANCED_QUIZ_HELP.selfServicePause}
+                  label="Mettre en pause"
+                />
+              </span>
+            ) : null}
+            {actions.canResume ? (
+              <span style={{ display: "inline-flex", gap: "0.25rem" }}>
+                <button
+                  type="button"
+                  disabled={disabled || pending || busy}
+                  data-testid={`self-service-quiz-resume-${quiz.id}`}
+                  onClick={onOpen}
+                  style={quizActionStyle}
+                >
+                  Reprendre les participations
+                </button>
+                <ContextualHelp
+                  text={ADVANCED_QUIZ_HELP.selfServiceResume}
+                  label="Reprendre les participations"
+                />
+              </span>
+            ) : null}
+            {actions.canFinish ? (
+              <span style={{ display: "inline-flex", gap: "0.25rem" }}>
+                <button
+                  type="button"
+                  disabled={disabled || pending || busy}
+                  data-testid={`self-service-quiz-finish-${quiz.id}`}
+                  onClick={onFinish}
+                  style={quizActionStyle}
+                >
+                  Terminer le quiz
+                </button>
+                <ContextualHelp
+                  text={ADVANCED_QUIZ_HELP.selfServiceFinish}
+                  label="Terminer le quiz"
+                />
+              </span>
             ) : null}
           </>
         ) : null}

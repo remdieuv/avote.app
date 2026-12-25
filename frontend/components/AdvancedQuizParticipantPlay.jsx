@@ -404,7 +404,7 @@ export function AdvancedQuizParticipantPlay({
             <div>Points max : {home.maxPoints}</div>
             <div>Identification : {home.identityModeLabel}</div>
             <div>
-              Tentatives : {home.attemptsUsed} / {home.attemptsMax}
+              Tentatives autorisées par participant : {home.attemptsUsed} / {home.attemptsMax}
               {home.allowTrainingAttempts ? " (entraînement possible)" : ""}
             </div>
             {typeof home.lastScore === "number" ? <div>Score : {home.lastScore}</div> : null}
@@ -447,6 +447,27 @@ export function AdvancedQuizParticipantPlay({
               </button>
             ) : null}
           </div>
+          {!home.canResume &&
+          !home.canStart &&
+          !home.canConsultResult &&
+          !home.canReplay ? (
+            <p
+              data-testid="advanced-quiz-closed-message"
+              style={{ margin: "0.75rem 0 0", fontWeight: 750, color: quizAccent }}
+            >
+              {home.participationMessage ||
+                (home.participationPaused || home.catalogStatus === "PAUSED"
+                  ? "Les participations sont temporairement suspendues."
+                  : "Les participations à ce quiz sont terminées.")}
+            </p>
+          ) : home.participationMessage && !home.canStart && !home.canResume ? (
+            <p
+              data-testid="advanced-quiz-closed-message"
+              style={{ margin: "0.75rem 0 0", fontWeight: 750, color: quizAccent }}
+            >
+              {home.participationMessage}
+            </p>
+          ) : null}
         </section>
       ) : null}
 

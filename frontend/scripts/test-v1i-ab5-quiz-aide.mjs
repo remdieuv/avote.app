@@ -92,7 +92,7 @@ test("exécuté — catalogue des aides Quiz avancé", () => {
   assert.match(ADVANCED_QUIZ_PLAY_MODE_HELP.COMPETITION, /50 %/);
   assert.match(ADVANCED_QUIZ_HELP.shuffleQuestions, /Live animé/);
   assert.match(ADVANCED_QUIZ_HELP.correctAnswer, /toutes les sélectionner/);
-  assert.match(ADVANCED_QUIZ_HELP.statusReady, /Libre-service/);
+  assert.match(ADVANCED_QUIZ_HELP.statusReady, /régie/);
   assert.doesNotMatch(ADVANCED_QUIZ_HELP.statusReady, /Lancer le quiz/);
 });
 
@@ -147,19 +147,15 @@ test("source — aides Configuration, statuts, questions membres", () => {
   assert.match(editor, /Mélanger les questions en Libre-service/);
   assert.match(editor, /Politique de correction/);
   assert.match(editor, /Identification/);
-  assert.match(editor, /Nombre de tentatives/);
+  assert.match(editor, /Nombre de tentatives par participant/);
   assert.match(editor, /Tentatives d’entraînement/);
   assert.match(editor, /Visibilité du classement/);
   assert.match(editor, /Publication du classement/);
-  assert.match(editor, /statusDraft/);
+  assert.match(editor, /statusIncomplete/);
   assert.match(editor, /statusReady/);
-  assert.match(editor, /markReady/);
-  assert.match(editor, /backToDraft/);
+  assert.doesNotMatch(editor, /Marquer prêt/);
   assert.match(editor, /advanced-quiz-future-params/);
-  assert.match(editor, /pas encore/);
-  assert.match(editor, /advanced-quiz-launch-disabled/);
-  assert.match(editor, /playEnabled \?/);
-  assert.match(editor, /Le lancement n’est pas encore disponible/);
+  assert.match(editor, /Préparez le quiz ici/);
   assert.match(member, /descriptionHelp/);
   assert.match(member, /quizCorrectHelp/);
   assert.match(member, /bulkOptionsHelp/);
@@ -224,7 +220,7 @@ test("source — isolation, playEnabled false, pas de migration, pas de Lancer",
   assert.match(server, /advancedQuizPlayEnabled: false/);
   assert.doesNotMatch(schema, /migration V1I/);
   assert.match(scoring, /SPEED_BONUS_RATIO = 0\.5/);
-  assert.match(editor, /Le lancement n’est pas encore disponible/);
+  assert.doesNotMatch(editor, /Le lancement n’est pas encore disponible/);
 });
 
 if (failed > 0) {
