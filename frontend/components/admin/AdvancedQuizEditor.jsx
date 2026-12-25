@@ -184,8 +184,6 @@ export function AdvancedQuizEditor({
   const timed = String(config.playMode || liveQuiz?.playMode || "KNOWLEDGE") !== "KNOWLEDGE";
   const configDirty = isAdvancedQuizConfigDirty(baseline, config);
   const unsaved = memberOpen ? memberDirty : configDirty;
-  const playEnabled = Boolean(liveQuiz?.playEnabled);
-  const selfServicePlayEnabled = Boolean(liveQuiz?.selfServicePlayEnabled);
   const dialogTitle = memberOpen
     ? editingQuestion?.id
       ? "Modifier la question"
@@ -357,9 +355,9 @@ export function AdvancedQuizEditor({
       await onChanged?.();
       if (body?.quiz) {
         setPersistedQuiz(body.quiz);
-        if (path === "" || path === "/transition") {
+        if (path === "") {
           setConfig((prev) => ({ ...prev, ...body.quiz }));
-          if (path === "") setBaseline(snapshotAdvancedQuizConfig(body.quiz));
+          setBaseline(snapshotAdvancedQuizConfig(body.quiz));
         }
       }
       return body;
@@ -437,16 +435,6 @@ export function AdvancedQuizEditor({
     setTab("questions");
   }
 
-  async function markReady() {
-    if (configDirty) {
-      const saved = await persistConfig();
-      if (!saved?.id) return;
-    }
-    await call("/transition", {
-      method: "POST",
-      body: JSON.stringify({ action: "READY" }),
-    });
-  }
 
   function moveQuestion(questionId, direction) {
     const ids = questions.map((row) => row.id);
@@ -576,13 +564,15 @@ export function AdvancedQuizEditor({
                       <span className="aq-badge">
                         {persisted ? advancedQuizStatusLabel(liveQuiz) : "Nouveau brouillon"}
                       </span>
-                      {!persisted || liveQuiz.status === "DRAFT" ? (
+                      {!persisted ||
+                      (liveQuiz.status === "DRAFT" && !liveQuiz.ready) ? (
                         <ContextualHelp
-                          text={ADVANCED_QUIZ_HELP.statusDraft}
-                          label="Brouillon"
+                          text={ADVANCED_QUIZ_HELP.statusIncomplete}
+                          label="Quiz incomplet"
                         />
                       ) : null}
-                      {liveQuiz?.status === "READY" ? (
+                      {liveQuiz?.status === "READY" ||
+                      (liveQuiz?.status === "DRAFT" && liveQuiz?.ready) ? (
                         <ContextualHelp
                           text={ADVANCED_QUIZ_HELP.statusReady}
                           label="Prêt"
@@ -595,150 +585,11 @@ export function AdvancedQuizEditor({
                     {locked ? <span className="aq-badge">Paramètres verrouillés</span> : null}
                   </div>
                 </div>
-                {persisted ? (
-                  <div className="aq-editor-actions">
-                    {liveQuiz.status === "DRAFT" ? (
-                      <span className="aq-action-help">
-                        <button
-                          type="button"
-                          className="qe-btn qe-btn-primary"
-                          disabled={busy || saving}
-                          onClick={() => void markReady()}
-                        >
-                          Marquer prêt
-                        </button>
-                        <ContextualHelp
-                          text={ADVANCED_QUIZ_HELP.markReady}
-                          label="Marquer prêt"
-                        />
-                      </span>
-                    ) : null}
-                    {liveQuiz.status === "READY" ? (
-                      <>
-                        <span className="aq-action-help">
-                          <button
-                            type="button"
-                            className="qe-btn qe-btn-secondary"
-                            disabled={busy || saving}
-                            onClick={() =>
-                              void call("/transition", {
-                                method: "POST",
-                                body: JSON.stringify({ action: "DRAFT" }),
-                              })
-                            }
-                          >
-                            Revenir en brouillon
-                          </button>
-                          <ContextualHelp
-                            text={ADVANCED_QUIZ_HELP.backToDraft}
-                            label="Revenir en brouillon"
-                          />
-                        </span>
-                        {playEnabled ? (
-                          <button
-                            type="button"
-                            className="qe-btn qe-btn-primary"
-                            disabled={busy || saving}
-                            onClick={() =>
-                              void call("/transition", {
-                                method: "POST",
-                                body: JSON.stringify({ action: "LAUNCH" }),
-                              })
-                            }
-                          >
-                            Lancer
-                          </button>
-                        ) : selfServicePlayEnabled ? (
-                          <span className="aq-action-help">
-                            <button
-                              type="button"
-                              className="qe-btn qe-btn-primary"
-                              disabled={busy || saving}
-                              onClick={() =>
-                                void call("/self-service/open", {
-                                  method: "POST",
-                                  body: "{}",
-                                })
-                              }
-                            >
-                              Ouvrir en Libre-service
-                            </button>
-                            <ContextualHelp
-                              text={ADVANCED_QUIZ_HELP.selfServiceOpen}
-                              label="Ouvrir en Libre-service"
-                            />
-                          </span>
-                        ) : (
-                          <p className="aq-help" data-testid="advanced-quiz-launch-disabled">
-                            Le lancement n’est pas encore disponible.
-                          </p>
-                        )}
-                      </>
-                    ) : null}
-                    {liveQuiz.status === "RUNNING" ? (
-                      <>
-                        <button
-                          type="button"
-                          className="qe-btn qe-btn-secondary"
-                          disabled={busy || saving}
-                          onClick={() =>
-                            void call("/transition", {
-                              method: "POST",
-                              body: JSON.stringify({ action: "STOP" }),
-                            })
-                          }
-                        >
-                          Arrêt anticipé
-                        </button>
-                        {selfServicePlayEnabled ? (
-                          <>
-                            {liveQuiz.participationOpen ? (
-                              <span className="aq-action-help">
-                                <button
-                                  type="button"
-                                  className="qe-btn qe-btn-secondary"
-                                  disabled={busy || saving}
-                                  onClick={() =>
-                                    void call("/self-service/close", {
-                                      method: "POST",
-                                      body: "{}",
-                                    })
-                                  }
-                                >
-                                  Fermer les participations
-                                </button>
-                                <ContextualHelp
-                                  text={ADVANCED_QUIZ_HELP.selfServiceClose}
-                                  label="Fermer les participations"
-                                />
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                className="qe-btn qe-btn-primary"
-                                disabled={busy || saving || Boolean(liveQuiz.participationClosedAt)}
-                                onClick={() =>
-                                  void call("/self-service/open", {
-                                    method: "POST",
-                                    body: "{}",
-                                  })
-                                }
-                              >
-                                Ouvrir les participations
-                              </button>
-                            )}
-                            <p className="aq-help" data-testid="advanced-quiz-ss-counts">
-                              {Number(liveQuiz.startedAttempts || 0)} commencée
-                              {Number(liveQuiz.startedAttempts || 0) > 1 ? "s" : ""}
-                              {" · "}
-                              {Number(liveQuiz.completedAttempts || 0)} terminée
-                              {Number(liveQuiz.completedAttempts || 0) > 1 ? "s" : ""}
-                            </p>
-                          </>
-                        ) : null}
-                      </>
-                    ) : null}
-                  </div>
+                {persisted && !locked ? (
+                  <p className="aq-help" data-testid="advanced-quiz-prep-hint">
+                    Préparez le quiz ici. L’ouverture, la pause et la clôture se
+                    font depuis la régie.
+                  </p>
                 ) : null}
               </div>
 
@@ -1299,8 +1150,8 @@ export function AdvancedQuizEditor({
               <section className="aq-section" style={landingAdminCardStyle}>
                 <h3 className="aq-section-title">Participation et classement</h3>
                 <p className="aq-help" data-testid="advanced-quiz-future-params">
-                  L’identification et le nombre de tentatives s’appliquent au Libre-service.
-                  Le classement n’est pas affiché aux participants pour le moment.
+                  L’identification et le nombre de tentatives s’appliquent à chaque participant
+                  en Libre-service. Le classement n’est pas affiché aux participants.
                 </p>
                 <div className="aq-field">
                   <div className="aq-label-row">
@@ -1331,7 +1182,7 @@ export function AdvancedQuizEditor({
                 <div className="aq-field">
                   <div className="aq-label-row">
                     <label className="aq-label" htmlFor="advanced-quiz-attempts">
-                      Nombre de tentatives
+                      Nombre de tentatives par participant
                     </label>
                     <ContextualHelp
                       text={ADVANCED_QUIZ_HELP.maxAttempts}

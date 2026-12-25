@@ -119,7 +119,7 @@ test("source — création sans prompt, éditeur dédié, trois onglets", () => 
   assert.match(editor, /Règles de jeu/);
   assert.match(editor, /Progression et corrections/);
   assert.match(editor, /Participation et classement/);
-  assert.match(editor, /pas encore/);
+  assert.doesNotMatch(editor, /lot suivant/);
 });
 
 test("source — question membre via éditeur GQ, Quiz indépendant mono-réponse", () => {

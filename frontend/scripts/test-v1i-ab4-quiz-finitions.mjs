@@ -134,8 +134,7 @@ test("source — chronomètre personnalisé, aperçu organisateur, lancement mas
   assert.doesNotMatch(editor, /Aperçu participant/);
   assert.match(preview, /label = "Aperçu participant"/);
   assert.match(fields, /previewLabel/);
-  assert.match(editor, /playEnabled \?/);
-  assert.match(editor, /advanced-quiz-launch-disabled/);
+  assert.doesNotMatch(editor, /Lancer/);
   assert.doesNotMatch(editor, /simulateur/i);
 });
 

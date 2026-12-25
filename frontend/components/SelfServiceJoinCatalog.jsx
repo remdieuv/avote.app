@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  advancedQuizAttemptsLabel,
   advancedQuizCatalogStatusLabel,
+  advancedQuizParticipantClosedMessage,
   mergeLandingPlaylist,
 } from "@/lib/advancedQuiz";
 
@@ -199,6 +201,9 @@ export function SelfServiceJoinCatalog({
                   : quiz.canStart
                     ? "Commencer le quiz"
                     : null;
+              const closedMessage = quiz.canStart
+                ? null
+                : advancedQuizParticipantClosedMessage(quiz);
               return (
                 <li key={`quiz-${quiz.id}`} data-testid="self-service-quiz-catalog">
                   <button
@@ -254,6 +259,18 @@ export function SelfServiceJoinCatalog({
                         ? ` · Score : ${quiz.lastScore}`
                         : ""}
                     </span>
+                    <span
+                      data-testid={`self-service-quiz-attempts-${quiz.id}`}
+                      style={{
+                        display: "block",
+                        marginTop: "0.2rem",
+                        fontSize: "0.74rem",
+                        fontWeight: 650,
+                        color: quizAccent,
+                      }}
+                    >
+                      {advancedQuizAttemptsLabel(quiz)}
+                    </span>
                     {actionLabel ? (
                       <span
                         style={{
@@ -265,6 +282,21 @@ export function SelfServiceJoinCatalog({
                         }}
                       >
                         {actionLabel}
+                      </span>
+                    ) : null}
+                    {!actionLabel || closedMessage ? (
+                      <span
+                        data-testid={`self-service-quiz-closed-${quiz.id}`}
+                        style={{
+                          display: "block",
+                          marginTop: "0.45rem",
+                          fontSize: "0.78rem",
+                          fontWeight: 800,
+                          color: quizAccent,
+                        }}
+                      >
+                        {closedMessage ||
+                          "Les participations à ce quiz sont terminées."}
                       </span>
                     ) : null}
                   </button>

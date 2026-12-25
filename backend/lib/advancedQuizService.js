@@ -120,6 +120,7 @@ function serializeQuiz(quiz, { includeQuestions = false, revealCorrect = true } 
     completedAttempts: Number(quiz.completedAttempts || 0),
     questionCount: questions.length || Number(quiz._count?.questions || 0),
     locked: isLockedStatus(quiz.status),
+    ready: quizIsReady(quiz),
     playEnabled: false,
     selfServicePlayEnabled: true,
     livePlayEnabled: false,
@@ -664,6 +665,21 @@ function validateReady(quiz) {
   return null;
 }
 
+function quizHasLoadedQuestions(quiz) {
+  const questions = Array.isArray(quiz?.questions) ? quiz.questions : [];
+  if (questions.length > 0) {
+    return questions.every((question) => Array.isArray(question?.poll?.options));
+  }
+  return Number(quiz?._count?.questions || 0) === 0 && Array.isArray(quiz?.questions);
+}
+
+function quizIsReady(quiz) {
+  const status = String(quiz?.status || "").toUpperCase();
+  if (status === "RUNNING" || status === "FINISHED") return true;
+  if (quizHasLoadedQuestions(quiz)) return validateReady(quiz) == null;
+  return status === "READY";
+}
+
 async function transitionAdvancedQuiz(db, input) {
   const quiz = await loadQuizForOwner(db, input.eventId, input.quizId);
   if (!quiz) return fail(404, "Quiz introuvable.");
@@ -688,7 +704,9 @@ async function transitionAdvancedQuiz(db, input) {
         code: "ADVANCED_QUIZ_PLAY_DISABLED",
       };
     }
-    if (quiz.status !== "READY") return fail(409, "Seul un quiz Prêt peut être lancé.");
+    if (quiz.status !== "READY" && quiz.status !== "DRAFT") {
+      return fail(409, "Seul un quiz correctement configuré peut être lancé.");
+    }
     const error = validateReady(quiz);
     if (error) return fail(400, error);
     const scheduledOpenAt = quiz.scheduledOpenAt
@@ -999,5 +1017,6 @@ module.exports = {
   resetAdvancedQuizzesOnStartReal,
   nextPlaylistOrder,
   validateReady,
+  quizIsReady,
   attachAttemptStats,
 };

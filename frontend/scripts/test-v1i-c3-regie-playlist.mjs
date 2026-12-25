@@ -102,40 +102,35 @@ test("exécuté — catalogue public conserve l’ordre après filtre", () => {
 });
 
 test("exécuté — commandes quiz selon l’état, sans réouverture définitive", () => {
-  assert.deepEqual(advancedQuizSelfServiceActions({ status: "DRAFT" }), {
-    canOpen: false,
-    canClose: false,
+  const draft = advancedQuizSelfServiceActions({ status: "DRAFT" });
+  assert.equal(draft.canComplete, true);
+  assert.equal(draft.canOpen, false);
+  const ready = advancedQuizSelfServiceActions({ status: "READY", ready: true });
+  assert.equal(ready.canOpen, true);
+  assert.equal(ready.canPause, false);
+  const open = advancedQuizSelfServiceActions({
+    status: "RUNNING",
+    participationOpen: true,
   });
-  assert.deepEqual(advancedQuizSelfServiceActions({ status: "READY" }), {
-    canOpen: true,
-    canClose: false,
+  assert.equal(open.canPause, true);
+  assert.equal(open.canFinish, true);
+  const paused = advancedQuizSelfServiceActions({
+    status: "RUNNING",
+    participationOpen: false,
+    participationClosedAt: "2026-12-24T10:00:00.000Z",
   });
-  assert.deepEqual(
-    advancedQuizSelfServiceActions({
-      status: "RUNNING",
-      participationOpen: true,
-    }),
-    { canOpen: false, canClose: true },
-  );
-  assert.deepEqual(
-    advancedQuizSelfServiceActions({
-      status: "RUNNING",
-      participationOpen: false,
-    }),
-    { canOpen: true, canClose: false },
-  );
-  assert.deepEqual(
-    advancedQuizSelfServiceActions({
-      status: "RUNNING",
-      participationOpen: false,
-      participationClosedAt: "2026-12-24T10:00:00.000Z",
-    }),
-    { canOpen: false, canClose: false },
-  );
-  assert.deepEqual(advancedQuizSelfServiceActions({ status: "FINISHED" }), {
-    canOpen: false,
-    canClose: false,
+  assert.equal(paused.canResume, true);
+  assert.equal(paused.canFinish, true);
+  const closed = advancedQuizSelfServiceActions({
+    status: "RUNNING",
+    participationOpen: false,
+    participationClosedAt: "2026-12-24T10:00:00.000Z",
+    finalizeDeadlineAt: "2026-12-24T10:15:00.000Z",
   });
+  assert.equal(closed.canResume, false);
+  const finished = advancedQuizSelfServiceActions({ status: "FINISHED" });
+  assert.equal(finished.canConsult, true);
+  assert.equal(finished.canFinish, false);
   assert.equal(eventHasRunningAdvancedQuiz([{ status: "READY" }]), false);
   assert.equal(eventHasRunningAdvancedQuiz([{ status: "RUNNING" }]), true);
 });
@@ -153,10 +148,15 @@ test("source — régie SS : ordre unique, aperçu en dernier, pas de bloc sépa
   assert.match(regie, /mergeLandingPlaylist/);
   assert.match(regie, /self-service-quiz-card-/);
   assert.match(regie, /Quiz avancé/);
-  assert.match(regie, /Configuration/);
+  assert.match(regie, /Compléter le quiz/);
+  assert.match(regie, /Ouvrir les participations/);
+  assert.match(regie, /Mettre en pause/);
+  assert.match(regie, /Reprendre les participations/);
+  assert.match(regie, /Terminer le quiz/);
   assert.match(regie, /Ouverture programmée/);
   assert.match(regie, /\/self-service\/open/);
-  assert.match(regie, /\/self-service\/close/);
+  assert.match(regie, /\/self-service\/pause/);
+  assert.match(regie, /\/self-service\/finish/);
   assert.doesNotMatch(regie, /Questions proposées au public/);
   assert.doesNotMatch(regie, /aria-label="Quiz avancés"/);
   assert.doesNotMatch(regie, /Le Live animé reste fermé/);

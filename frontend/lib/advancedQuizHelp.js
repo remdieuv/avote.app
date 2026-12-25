@@ -21,7 +21,7 @@ export const ADVANCED_QUIZ_HELP = Object.freeze({
     "Quand les participants pourront découvrir les bonnes réponses et leurs explications.",
   identityMode:
     "Pseudo généré automatiquement, pseudo choisi par le participant, ou compte AVOTE avec adresse e-mail vérifiée.",
-  maxAttempts: "Nombre de participations autorisées.",
+  maxAttempts: "Nombre de tentatives autorisées par participant.",
   trainingAttempts:
     "Rejouer sans modifier le score officiel du classement.",
   rankingVisibility: "Qui peut consulter le classement.",
@@ -36,17 +36,24 @@ export const ADVANCED_QUIZ_HELP = Object.freeze({
   questionPoints: "Barème de cette question, ou celui du quiz.",
   questionTimer: "Durée de cette question, ou celle du quiz.",
   statusDraft: "Quiz en préparation.",
-  statusReady: "Quiz configuré et validé. Vous pourrez ouvrir les participations en Libre-service.",
-  markReady: "Vérifier que le quiz est correctement configuré.",
-  backToDraft: "Revenir à la phase de préparation.",
+  statusReady: "Quiz correctement configuré. Ouvrez les participations depuis la régie.",
+  statusIncomplete: "Complétez le titre, les questions et les bonnes réponses avant d’ouvrir les participations.",
+  markReady: "AVOTE détecte automatiquement si le quiz est correctement configuré.",
+  backToDraft: "Modifiez le quiz tant qu’il n’est pas lancé.",
   scheduledOpen:
     "Ouverture automatique du quiz en Libre-service, selon l’heure locale de saisie.",
   scheduledClose:
     "Fermeture automatique : plus de nouvelle tentative, puis 15 minutes pour terminer une tentative déjà commencée.",
   selfServiceOpen:
     "Ouvre les participations de ce quiz. Les autres quiz de l’événement restent indépendants.",
+  selfServicePause:
+    "Suspend les nouvelles participations. Les tentatives déjà commencées continuent et les résultats sont conservés.",
+  selfServiceResume:
+    "Autorise de nouveau les participations, dans la limite des tentatives de chaque participant.",
+  selfServiceFinish:
+    "Clôture définitive. Cette action est irréversible. Les tentatives commencées disposent d’au plus 15 minutes.",
   selfServiceClose:
-    "Ferme les nouvelles participations. Les tentatives commencées disposent d’au plus 15 minutes.",
+    "Ferme définitivement les nouvelles participations. Les tentatives commencées disposent d’au plus 15 minutes.",
   selfServiceVisibility:
     "Affiche ou masque le quiz dans la salle publique. Masquer ne ferme pas les participations et conserve les tentatives déjà commencées.",
 });

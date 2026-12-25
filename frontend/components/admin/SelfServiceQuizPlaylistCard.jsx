@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  advancedQuizCatalogVisible,
   advancedQuizStatusLabel,
   advancedQuizVisibilityLabel,
 } from "@/lib/advancedQuiz";
@@ -28,14 +29,17 @@ export function SelfServiceQuizPlaylistCard({
 }) {
   const title = String(quiz?.title || "").trim() || "Quiz sans titre";
   const count = Number(quiz?.questionCount ?? 0) || 0;
+  const visible = advancedQuizCatalogVisible(quiz);
   return (
     <article
       data-testid={`self-service-playlist-quiz-${quiz?.id || "quiz"}`}
       style={{
-        border: `1px solid ${LANDING_ADMIN_PURPLE_BORDER}`,
+        border: visible
+          ? `1px solid ${LANDING_ADMIN_PURPLE_BORDER}`
+          : "1px solid #e2e8f0",
         borderRadius: "14px",
         padding: "0.55rem 0.62rem",
-        background: LANDING_ADMIN_PURPLE_SOFT,
+        background: visible ? LANDING_ADMIN_PURPLE_SOFT : "#f8fafc",
         minWidth: 0,
       }}
     >
@@ -83,7 +87,14 @@ export function SelfServiceQuizPlaylistCard({
           >
             {advancedQuizStatusLabel(quiz)}
             {" · "}
-            {advancedQuizVisibilityLabel(quiz)}
+            <span
+              style={{
+                color: visible ? "#166534" : "#475569",
+                fontWeight: 800,
+              }}
+            >
+              {advancedQuizVisibilityLabel(quiz)}
+            </span>
             {" · "}
             {count} question{count > 1 ? "s" : ""}
           </span>

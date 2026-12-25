@@ -31,6 +31,8 @@ const {
   submitParticipantAnswer,
   continueParticipantPlay,
   openSelfServiceQuiz,
+  pauseSelfServiceQuiz,
+  finishSelfServiceQuiz,
   closeSelfServiceQuiz,
   setSelfServiceQuizVisible,
   LIVE_DISABLED_MESSAGE,
@@ -419,6 +421,46 @@ function registerAdvancedQuizRoutes(app, deps) {
         return send(res, result);
       } catch (error) {
         console.error("open advanced-quiz SS", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/advanced-quizzes/:quizId/self-service/pause",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        const result = await pauseSelfServiceQuiz(prisma, {
+          eventId,
+          quizId: req.params.quizId,
+        });
+        if (result.ok) pingLive(eventId);
+        return send(res, result);
+      } catch (error) {
+        console.error("pause advanced-quiz SS", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/advanced-quizzes/:quizId/self-service/finish",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        const result = await finishSelfServiceQuiz(prisma, {
+          eventId,
+          quizId: req.params.quizId,
+        });
+        if (result.ok) pingLive(eventId);
+        return send(res, result);
+      } catch (error) {
+        console.error("finish advanced-quiz SS", error);
         return res.status(500).json({ error: "Erreur serveur." });
       }
     },

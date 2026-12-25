@@ -107,8 +107,8 @@ test("source — isolation, playEnabled false, pas de Lancer", () => {
   assert.match(routes, /playEnabled: false/);
   assert.match(routes, /action === "LAUNCH"/);
   assert.match(server, /advancedQuizPlayEnabled: false/);
-  assert.match(editor, /advanced-quiz-launch-disabled/);
-  assert.match(editor, /Le lancement n’est pas encore disponible/);
+  assert.doesNotMatch(editor, /Lancer/);
+  assert.match(editor, /Préparez le quiz ici/);
   assert.match(help, /placeContextualHelp/);
 });
 

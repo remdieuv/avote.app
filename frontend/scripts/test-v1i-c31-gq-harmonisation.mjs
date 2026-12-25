@@ -251,7 +251,8 @@ test("source — fond violet des cartes quiz GQ, questions classiques inchangée
   const questionCard = workspace.slice(questionCardStart, questionCardEnd);
   assert.match(block, /background: LANDING_ADMIN_PURPLE_SOFT/);
   assert.match(block, /borderColor: LANDING_ADMIN_PURPLE_BORDER/);
-  assert.match(card, /background: LANDING_ADMIN_PURPLE_SOFT/);
+  assert.match(card, /LANDING_ADMIN_PURPLE_SOFT/);
+  assert.match(card, /#f8fafc/);
   assert.equal(LANDING_ADMIN_PURPLE_SOFT, "#f3e8ff");
   assert.equal(LANDING_ADMIN_PURPLE_BORDER, "#ddd6fe");
   assert.match(block, /reorderHandle/);

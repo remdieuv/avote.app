@@ -114,9 +114,34 @@ export function prepareAdvancedQuizMemberPayload(draft = {}) {
   };
 }
 
+export function advancedQuizIsReady(quiz) {
+  if (quiz?.ready === true) return true;
+  const status = String(quiz?.status || "").toUpperCase();
+  return status === "READY" || status === "RUNNING" || status === "FINISHED";
+}
+
+export function advancedQuizIsPaused(quiz) {
+  const status = String(quiz?.status || "").toUpperCase();
+  return (
+    status === "RUNNING" &&
+    !quiz?.participationOpen &&
+    Boolean(quiz?.participationClosedAt) &&
+    !quiz?.finalizeDeadlineAt
+  );
+}
+
+export function advancedQuizIsClosedForever(quiz) {
+  const status = String(quiz?.status || "").toUpperCase();
+  if (status === "FINISHED") return true;
+  return Boolean(quiz?.finalizeDeadlineAt);
+}
+
 export function advancedQuizStatusLabel(quiz) {
   if (quiz?.stoppedEarly) return "Terminé (arrêt anticipé)";
   const status = String(quiz?.status || "").toUpperCase();
+  if (status === "DRAFT" && advancedQuizIsReady(quiz)) return "Prêt";
+  if (status === "RUNNING" && advancedQuizIsPaused(quiz)) return "En pause";
+  if (status === "RUNNING" && advancedQuizIsClosedForever(quiz)) return "Participations terminées";
   return ADVANCED_QUIZ_STATUS_LABELS[status] || status || "Brouillon";
 }
 
@@ -135,8 +160,9 @@ export const ADVANCED_QUIZ_CATALOG_STATUS_LABELS = Object.freeze({
   AVAILABLE: "Disponible",
   IN_PROGRESS: "Participation en cours",
   COMPLETED_BY_PARTICIPANT: "Quiz terminé",
-  CLOSED: "Participations fermées",
-  FINISHED: "Quiz terminé définitivement",
+  PAUSED: "Les participations sont temporairement suspendues.",
+  CLOSED: "Les participations à ce quiz sont terminées.",
+  FINISHED: "Les participations à ce quiz sont terminées.",
 });
 
 export function advancedQuizCatalogStatusLabel(quiz) {
@@ -149,6 +175,33 @@ export function advancedQuizCatalogStatusLabel(quiz) {
   }
   if (quiz?.participationOpen) return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.AVAILABLE;
   return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.CLOSED;
+}
+
+export function advancedQuizParticipantClosedMessage(quiz) {
+  if (typeof quiz?.participationMessage === "string" && quiz.participationMessage.trim()) {
+    return quiz.participationMessage.trim();
+  }
+  const status = String(quiz?.catalogStatus || quiz?.status || "").toUpperCase();
+  if (status === "PAUSED") return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.PAUSED;
+  if (status === "CLOSED" || status === "FINISHED") {
+    return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.CLOSED;
+  }
+  if (quiz?.participationOpen) return null;
+  if (String(quiz?.status || "").toUpperCase() === "RUNNING") {
+    return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.PAUSED;
+  }
+  return ADVANCED_QUIZ_CATALOG_STATUS_LABELS.CLOSED;
+}
+
+export function advancedQuizAttemptsLabel(quiz) {
+  const max = Math.max(1, Number(quiz?.attemptsMax ?? quiz?.maxAttempts) || 1);
+  const used = Math.max(0, Number(quiz?.attemptsUsed) || 0);
+  if (max === 1) {
+    return used > 0
+      ? "Une tentative autorisée par participant. Vous avez déjà participé."
+      : "Une tentative autorisée par participant.";
+  }
+  return `${used} / ${max} tentatives autorisées par participant.`;
 }
 
 /**
@@ -339,12 +392,21 @@ export function advancedQuizPlayModeLabel(quiz) {
  */
 export function advancedQuizSelfServiceActions(quiz) {
   const status = String(quiz?.status || "").toUpperCase();
-  const closedForever = Boolean(quiz?.participationClosedAt);
+  const ready = advancedQuizIsReady(quiz);
+  const paused = advancedQuizIsPaused(quiz);
+  const closedForever = advancedQuizIsClosedForever(quiz);
   const participationOpen = Boolean(quiz?.participationOpen);
+  const launched = status === "RUNNING" || status === "FINISHED";
   return {
-    canOpen:
+    canComplete: !launched && !ready,
+    canOpen: !launched && ready,
+    canPause: status === "RUNNING" && participationOpen && !closedForever,
+    canResume: paused || (status === "RUNNING" && !participationOpen && !closedForever),
+    canFinish: status === "RUNNING",
+    canConsult: launched,
+    canOpenLegacy:
       (status === "READY" || (status === "RUNNING" && !participationOpen)) &&
-      !closedForever,
+      !Boolean(quiz?.participationClosedAt),
     canClose: status === "RUNNING" && participationOpen,
   };
 }
