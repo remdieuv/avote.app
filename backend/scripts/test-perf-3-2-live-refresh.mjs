@@ -63,5 +63,14 @@ test("chargement initial conserve ranking complet et questions quiz", () => {
   assert.match(block, /eventCustomizationJson\(event\)/);
 });
 
+test("scope=live reste allégé après PERF.3.2.1", () => {
+  const start = serverSrc.indexOf('app.get("/events/:eventId", requireAuth');
+  const end = serverSrc.indexOf('app.patch("/events/:eventId/visibility"');
+  const block = serverSrc.slice(start, end > start ? end : start + 12000);
+  assert.match(block, /includeQuestions: !scopeLive/);
+  assert.match(block, /delete mapped\.rankingResults/);
+  assert.match(block, /delete mapped\.openTextResults/);
+});
+
 if (failed) process.exit(1);
 console.log("all ok");
