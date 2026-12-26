@@ -99,6 +99,9 @@ test("JoinDemoExperience reste participant (hub + poll), distinct du screen", ()
   assert.doesNotMatch(src, /fetch\s*\(|API_URL|socket\.io|adminFetch/);
   assert.doesNotMatch(src, /from ["']@\/components\/Screen(Question|Results|DemoExperience)["']/);
   assert.doesNotMatch(src, /<Screen(Question|Results|DemoExperience)/);
+  assert.match(src, /from ["']@\/components\/landing\/LandingHeader["']/);
+  assert.match(src, /<LandingHeader\s*\/>/);
+  assert.doesNotMatch(src, /join-demo-brand|join-demo-top|join-demo-back/);
 });
 
 test("Route /p/demo + garde /p/[slug] restent participant (pas diffusion)", () => {

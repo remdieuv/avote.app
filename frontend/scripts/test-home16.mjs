@@ -130,7 +130,12 @@ test("la démo reste locale et les deux routes sont harmonisées", () => {
   assert.match(ui, /Recommencer cette expérience/);
   assert.match(lib, /example\.com/);
   assert.match(ui, /JOIN_DEMO_FICTIONAL_CONTACT/);
-  assert.match(ui, /\/avote-wordmark\.png/);
+  assert.match(ui, /from ["']@\/components\/landing\/LandingHeader["']/);
+  assert.match(ui, /<LandingHeader\s*\/>/);
+  assert.doesNotMatch(ui, /join-demo-brand|join-demo-top|join-demo-back|← Accueil/);
+  assert.match(read("components/landing/LandingHeader.jsx"), /SiteHeader/);
+  assert.match(read("components/navigation/SiteHeader.jsx"), /\/avote-wordmark\.png/);
+  assert.match(read("app/page.js"), /<LandingHeader\s*\/>/);
   assert.match(ui, /Quelle animation préférez-vous \?/);
   assert.match(ui, /Quiz en équipe/);
   assert.match(ui, /Blind test/);
