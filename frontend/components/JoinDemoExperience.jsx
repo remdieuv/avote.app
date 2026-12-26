@@ -28,9 +28,9 @@ import {
 } from "@/lib/joinDemo";
 
 const SINGLE_OPTIONS = [
-  { id: "jardin", label: "Un jardin partagé", count: 18 },
-  { id: "atelier", label: "Un atelier cuisine", count: 11 },
-  { id: "visite", label: "Une visite du quartier", count: 7 },
+  { id: "quiz", label: "Quiz en équipe", count: 60 },
+  { id: "blind", label: "Blind test", count: 40 },
+  { id: "defi", label: "Défi surprise", count: 25 },
 ];
 
 const MULTI_OPTIONS = [
@@ -144,10 +144,17 @@ export function JoinDemoExperience({ variant = "hub" } = {}) {
           margin-bottom: 1.4rem;
         }
         .join-demo-brand {
-          font-weight: 800;
-          letter-spacing: -0.03em;
-          color: #4c1d95;
+          display: inline-flex;
+          align-items: center;
           text-decoration: none;
+        }
+        .join-demo-brand img {
+          height: 2rem;
+          width: auto;
+          display: block;
+        }
+        @media (max-width: 640px) {
+          .join-demo-brand img { height: 1.7rem; }
         }
         .join-demo-back {
           color: #5b21b6;
@@ -359,7 +366,9 @@ export function JoinDemoExperience({ variant = "hub" } = {}) {
 
       <div className="join-demo-shell">
         <div className="join-demo-top">
-          <Link href="/" className="join-demo-brand">AVOTE</Link>
+          <Link href="/" className="join-demo-brand" aria-label="AVOTE, retour à l’accueil">
+            <img src="/avote-wordmark.png" alt="AVOTE" />
+          </Link>
           <Link href="/" className="join-demo-back">
             ← Accueil
           </Link>
@@ -524,7 +533,7 @@ function SingleActivity() {
   if (done) {
     return (
       <div>
-        <ResultHeader>Votre réponse est ajoutée à un exemple fictif de consultation.</ResultHeader>
+        <ResultHeader>Votre réponse est ajoutée à un exemple fictif, comme sur l’accueil.</ResultHeader>
         <ChoiceBars rows={rows} mineIds={selected ? [selected] : []} />
         <RestartButton onClick={() => { setSelected(null); setDone(false); }} />
       </div>
@@ -532,8 +541,8 @@ function SingleActivity() {
   }
   return (
     <div>
-      <p className="join-demo-kicker">Choix unique · Consultation citoyenne</p>
-      <h2 className="join-demo-question">Quel projet lancer en premier dans le quartier ?</h2>
+      <p className="join-demo-kicker">Choix unique · Exemple de l’accueil</p>
+      <h2 className="join-demo-question">Quelle animation préférez-vous ?</h2>
       <p className="join-demo-help">Une seule réponse. Le résultat ci-dessous restera fictif.</p>
       {SINGLE_OPTIONS.map((option) => (
         <button

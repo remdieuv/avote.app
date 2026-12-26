@@ -68,6 +68,16 @@ test("les résultats fictifs réagissent à la réponse du visiteur", () => {
   const after = addChoiceVotes([{ id: "a", label: "A", count: 3 }, { id: "b", label: "B", count: 1 }], "b");
   assert.equal(before.find((row) => row.id === "b").count, 1);
   assert.equal(after.find((row) => row.id === "b").count, 2);
+  const hero = addChoiceVotes(
+    [
+      { id: "quiz", label: "Quiz en équipe", count: 60 },
+      { id: "blind", label: "Blind test", count: 40 },
+      { id: "defi", label: "Défi surprise", count: 25 },
+    ],
+    "blind",
+  );
+  assert.equal(hero.find((row) => row.id === "blind").count, 41);
+  assert.equal(hero.find((row) => row.id === "quiz").percent, 47.6);
   const rating = buildRatingResults({ 1: 0, 2: 0, 3: 0, 4: 1, 5: 1 }, 5);
   assert.equal(rating.responseCount, 3);
   assert.equal(rating.distribution.find((row) => row.value === 5).count, 2);
@@ -120,6 +130,12 @@ test("la démo reste locale et les deux routes sont harmonisées", () => {
   assert.match(ui, /Recommencer cette expérience/);
   assert.match(lib, /example\.com/);
   assert.match(ui, /JOIN_DEMO_FICTIONAL_CONTACT/);
+  assert.match(ui, /\/avote-wordmark\.png/);
+  assert.match(ui, /Quelle animation préférez-vous \?/);
+  assert.match(ui, /Quiz en équipe/);
+  assert.match(ui, /Blind test/);
+  assert.match(ui, /Défi surprise/);
+  assert.doesNotMatch(ui, /Quel projet lancer en premier dans le quartier/);
   assert.equal(JOIN_DEMO_FICTIONAL_CONTACT.email.endsWith("@example.com"), true);
   assert.doesNotMatch(ui, /fetch\s*\(|API_URL|socket\.io|adminFetch|PollExperience|AdvancedQuizParticipantPlay/);
   assert.match(home, /href="\/join\/demo"/);
