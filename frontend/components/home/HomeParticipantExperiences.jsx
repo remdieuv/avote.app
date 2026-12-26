@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { QuestionTypeIcon } from "@/components/question-editor/QuestionTypeIcon";
 import { RatingScaleBallot } from "@/components/participant/RatingScaleBallot";
 import { RankingBallot } from "@/components/participant/RankingBallot";
@@ -84,7 +84,7 @@ function CardHead({ iconType, kicker, title, modes }) {
         <Chip tone="slate">Exemple fictif</Chip>
       </div>
       <h3 style={{ margin: 0, fontSize: "1.02rem", fontWeight: 750, color: "#0f172a" }}>{title}</h3>
-      <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", lineHeight: 1.4 }}>{modes}</p>
+      <p style={{ margin: 0, fontSize: "0.78rem", color: "#475569", lineHeight: 1.4 }}>{modes}</p>
     </div>
   );
 }
@@ -110,7 +110,7 @@ function ChoiceList({ options, selectedIndex, multiple = false, correctIndex = n
                   ? "2px solid #7c3aed"
                   : "1px solid #e2e8f0",
               background: correct ? "#f0fdf4" : selected ? "#f5f3ff" : "#f8fafc",
-              color: correct ? "#166534" : selected ? "#5b21b6" : "#64748b",
+              color: correct ? "#166534" : selected ? "#5b21b6" : "#475569",
               fontSize: "0.82rem",
               fontWeight: selected || correct ? 700 : 600,
             }}
@@ -229,6 +229,7 @@ function VotePanel() {
           maxLabel="Tout à fait"
           selectedOptionId="note-4"
           disabled
+          mutedColor="#475569"
         />
         <RatingResultsBlock results={HOME_RATING_RESULTS} />
       </article>
@@ -248,7 +249,7 @@ function ExpressPanel() {
         />
         <p style={questionStyle}>Quelle idée pour animer la place cet été ?</p>
         <OpenContributionBallot type="OPEN_TEXT" disabled onSubmit={() => {}} />
-        <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", lineHeight: 1.45 }}>
+        <p style={{ margin: 0, fontSize: "0.78rem", color: "#475569", lineHeight: 1.45 }}>
           La contribution reste privée par défaut. Une publication publique n’affiche que les textes approuvés.
         </p>
       </article>
@@ -283,7 +284,7 @@ function AnimatePanel() {
         />
         <p style={questionStyle}>Quelle ville accueille le prochain séminaire ?</p>
         <ChoiceList options={["Lyon", "Nantes", "Lille"]} selectedIndex={0} correctIndex={0} />
-        <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", lineHeight: 1.45 }}>
+        <p style={{ margin: 0, fontSize: "0.78rem", color: "#475569", lineHeight: 1.45 }}>
           Après révélation, la bonne réponse apparaît en vert.
         </p>
       </article>
@@ -303,6 +304,7 @@ function AnimatePanel() {
           pollKind="LEAD"
           showTitle
           showRgpdInfo={false}
+          mutedColor="#475569"
         />
       </article>
 
@@ -321,8 +323,9 @@ function AnimatePanel() {
           pollKind="CONTEST_ENTRY"
           showTitle
           showRgpdInfo={false}
+          mutedColor="#475569"
         />
-        <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", lineHeight: 1.45 }}>
+        <p style={{ margin: 0, fontSize: "0.78rem", color: "#475569", lineHeight: 1.45 }}>
           Après le vote « Oui », le participant devient éligible au tirage.
         </p>
       </article>
@@ -391,6 +394,31 @@ function AdvancedPanel() {
 export function HomeParticipantExperiences({ style }) {
   const [tab, setTab] = useState(HOME_PARTICIPANT_DEFAULT_TAB);
   const baseId = useId();
+  const tabRefs = useRef([]);
+
+  function selectTab(nextId, focus = false) {
+    const nextIndex = HOME_PARTICIPANT_TABS.findIndex((item) => item.id === nextId);
+    if (nextIndex < 0) return;
+    setTab(nextId);
+    if (focus) tabRefs.current[nextIndex]?.focus();
+  }
+
+  function onTabKeyDown(event, index) {
+    const last = HOME_PARTICIPANT_TABS.length - 1;
+    let nextIndex = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = index === last ? 0 : index + 1;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = index === 0 ? last : index - 1;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = last;
+    }
+    if (nextIndex == null) return;
+    event.preventDefault();
+    selectTab(HOME_PARTICIPANT_TABS[nextIndex].id, true);
+  }
 
   return (
     <section
@@ -424,6 +452,21 @@ export function HomeParticipantExperiences({ style }) {
           border-color: #7c3aed;
           color: #fff;
         }
+        .home-participant-tab:focus-visible {
+          outline: 2px solid #7c3aed;
+          outline-offset: 3px;
+        }
+        .home-participant-tab[aria-selected="true"]:focus-visible {
+          outline-color: #4c1d95;
+          box-shadow: 0 0 0 2px #fff, 0 0 0 4px #7c3aed;
+        }
+        .home-participant-experiences [data-count] {
+          color: #475569 !important;
+        }
+        .home-participant-experiences [role="tabpanel"]:focus-visible {
+          outline: 2px solid #7c3aed;
+          outline-offset: 4px;
+        }
         .home-participant-grid {
           display: grid;
           gap: 1rem;
@@ -453,6 +496,11 @@ export function HomeParticipantExperiences({ style }) {
           max-width: 100%;
           box-sizing: border-box;
         }
+        .home-participant-experiences input::placeholder,
+        .home-participant-experiences textarea::placeholder {
+          color: #475569;
+          opacity: 1;
+        }
       `}</style>
       <div className="home-participant-experiences">
         <h2
@@ -474,7 +522,7 @@ export function HomeParticipantExperiences({ style }) {
             maxWidth: "46ch",
             textAlign: "center",
             fontSize: "0.92rem",
-            color: "#64748b",
+            color: "#475569",
             lineHeight: 1.5,
           }}
         >
@@ -486,13 +534,18 @@ export function HomeParticipantExperiences({ style }) {
             return (
               <button
                 key={item.id}
+                ref={(node) => {
+                  tabRefs.current[HOME_PARTICIPANT_TABS.indexOf(item)] = node;
+                }}
                 type="button"
                 role="tab"
                 id={`${baseId}-${item.id}`}
                 aria-selected={selected}
                 aria-controls={`${baseId}-panel`}
+                tabIndex={selected ? 0 : -1}
                 className="home-participant-tab"
-                onClick={() => setTab(item.id)}
+                onClick={() => selectTab(item.id)}
+                onKeyDown={(event) => onTabKeyDown(event, HOME_PARTICIPANT_TABS.indexOf(item))}
               >
                 {item.label}
               </button>
@@ -503,6 +556,7 @@ export function HomeParticipantExperiences({ style }) {
           role="tabpanel"
           id={`${baseId}-panel`}
           aria-labelledby={`${baseId}-${tab}`}
+          tabIndex={0}
         >
           {tab === "vote" ? <VotePanel /> : null}
           {tab === "express" ? <ExpressPanel /> : null}
