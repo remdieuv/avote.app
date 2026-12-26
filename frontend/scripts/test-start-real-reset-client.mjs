@@ -10,9 +10,14 @@ import {
   clearParticipantRepetitionMarkers,
   getStartRealConfirmMessage,
   getStartRealFreeConfirmMessage,
+  collectStartRealPollIds,
+  readStoredEventMode,
+  shouldClearParticipantMarkersAfterEventMode,
   shouldClearParticipantMarkersOnStartReal,
   votedOptionsLocalStorageKey,
   votedPollLocalStorageKey,
+  writeStoredEventMode,
+  eventModeStorageKey,
 } from "../lib/startRealResetClient.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -115,11 +120,69 @@ test("Régie source : getStartRealConfirmMessage + free", () => {
   assert.equal(src.includes("données de la répétition (votes, leads, tirages) sont conservées"), false);
 });
 
+test("Clear aussi au retour après transition, sans effacer un RÉEL déjà connu", () => {
+  assert.equal(
+    shouldClearParticipantMarkersAfterEventMode({
+      wasTestMode: false,
+      storedMode: "test",
+      isLiveConsumedNow: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldClearParticipantMarkersAfterEventMode({
+      wasTestMode: false,
+      storedMode: "real",
+      isLiveConsumedNow: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldClearParticipantMarkersAfterEventMode({
+      wasTestMode: false,
+      storedMode: null,
+      isLiveConsumedNow: true,
+    }),
+    false,
+  );
+});
+
+test("collectStartRealPollIds couvre catalogue et historique", () => {
+  assert.deepEqual(
+    collectStartRealPollIds({
+      catalogPolls: [{ id: "c1" }, { id: "c2" }],
+      pastPolls: [{ id: "p1" }],
+      extraIds: ["c1", "a1"],
+    }),
+    ["c1", "c2", "p1", "a1"],
+  );
+});
+
+test("mode événement isolé par eventId", () => {
+  const store = {};
+  const ls = {
+    getItem(k) {
+      return store[k] ?? null;
+    },
+    setItem(k, v) {
+      store[k] = String(v);
+    },
+  };
+  writeStoredEventMode("evt-a", false, ls);
+  writeStoredEventMode("evt-b", true, ls);
+  assert.equal(readStoredEventMode("evt-a", ls), "test");
+  assert.equal(readStoredEventMode("evt-b", ls), "real");
+  assert.equal(store[eventModeStorageKey("evt-a")], "test");
+});
+
 test("Join source : clear marqueurs au start-real", () => {
   const src = readFileSync(join(here, "../components/JoinLiveHub.jsx"), "utf8");
-  assert.ok(src.includes("shouldClearParticipantMarkersOnStartReal"));
+  assert.ok(src.includes("shouldClearParticipantMarkersAfterEventMode"));
   assert.ok(src.includes("clearParticipantRepetitionMarkers"));
+  assert.ok(src.includes("collectStartRealPollIds"));
   assert.ok(src.includes("storageResetRevision"));
+  const pollSrc = readFileSync(join(here, "../components/PollExperience.jsx"), "utf8");
+  assert.ok(pollSrc.includes("shouldClearParticipantMarkersAfterEventMode"));
 });
 
 if (failed > 0) {

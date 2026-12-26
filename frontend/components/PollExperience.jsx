@@ -117,9 +117,12 @@ import { FormRenderer } from "@/components/forms/FormRenderer";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import {
   clearParticipantRepetitionMarkers,
-  shouldClearParticipantMarkersOnStartReal,
+  collectStartRealPollIds,
+  readStoredEventMode,
+  shouldClearParticipantMarkersAfterEventMode,
   votedOptionsLocalStorageKey,
   votedPollLocalStorageKey,
+  writeStoredEventMode,
 } from "@/lib/startRealResetClient";
 import {
   buildJoinPollCardSurfaces,
@@ -1129,6 +1132,42 @@ export function PollExperience({
       setEventId(String(snap.eventId).trim());
     }
     if (axes.isLiveConsumed != null || axes.isLocked != null) {
+      if (typeof axes.isLiveConsumed === "boolean") {
+        const eid =
+          typeof snap.eventId === "string" && snap.eventId.trim()
+            ? snap.eventId.trim()
+            : eventId;
+        const storedMode =
+          typeof window !== "undefined"
+            ? readStoredEventMode(eid, window.localStorage)
+            : null;
+        if (
+          shouldClearParticipantMarkersAfterEventMode({
+            wasTestMode: prevIsLiveConsumedPollRef.current === false,
+            storedMode,
+            isLiveConsumedNow: axes.isLiveConsumed,
+          })
+        ) {
+          clearParticipantRepetitionMarkers({
+            pollIds: collectStartRealPollIds({
+              extraIds: [pollId, pinnedPollId],
+            }),
+            voterSessionId: getOrCreateVoterSessionId(),
+            localStorage:
+              typeof window !== "undefined" ? window.localStorage : null,
+            sessionStorage:
+              typeof window !== "undefined" ? window.sessionStorage : null,
+            leadDraftKeyFn: leadDraftStorageKey,
+            leadSubmittedKeyFn: leadSubmittedStorageKey,
+          });
+          setADejaVoteEnStockage(false);
+          setVotedOptionIdsEnStockage([]);
+        }
+        prevIsLiveConsumedPollRef.current = axes.isLiveConsumed;
+        if (typeof window !== "undefined" && eid) {
+          writeStoredEventMode(eid, axes.isLiveConsumed, window.localStorage);
+        }
+      }
       setEventModeUi((prev) => ({
         isLiveConsumed:
           axes.isLiveConsumed != null ? axes.isLiveConsumed : prev.isLiveConsumed,
@@ -1245,14 +1284,21 @@ export function PollExperience({
 
       if (eventAxes.isLiveConsumed != null || eventAxes.isLocked != null) {
         if (typeof eventAxes.isLiveConsumed === "boolean") {
+          const storedMode =
+            typeof window !== "undefined"
+              ? readStoredEventMode(eventId, window.localStorage)
+              : null;
           if (
-            shouldClearParticipantMarkersOnStartReal({
+            shouldClearParticipantMarkersAfterEventMode({
               wasTestMode: prevIsLiveConsumedPollRef.current === false,
+              storedMode,
               isLiveConsumedNow: eventAxes.isLiveConsumed,
             })
           ) {
             clearParticipantRepetitionMarkers({
-              pollIds: [pollId, payload?.poll?.id, payload?.activePollId],
+              pollIds: collectStartRealPollIds({
+                extraIds: [pollId, payload?.poll?.id, payload?.activePollId],
+              }),
               voterSessionId: getOrCreateVoterSessionId(),
               localStorage:
                 typeof window !== "undefined" ? window.localStorage : null,
@@ -1270,6 +1316,13 @@ export function PollExperience({
             setShowLeadForm(false);
           }
           prevIsLiveConsumedPollRef.current = eventAxes.isLiveConsumed;
+          if (typeof window !== "undefined" && eventId) {
+            writeStoredEventMode(
+              eventId,
+              eventAxes.isLiveConsumed,
+              window.localStorage,
+            );
+          }
         }
         setEventModeUi((prev) => ({
           isLiveConsumed:

@@ -77,6 +77,10 @@ function getReplayTestPollDeletionPlan(poll = {}) {
     deleteVotes: true,
     deleteLeads: lead || contest,
     deleteContestDrawsAndWinners: contest,
+    deleteRankings: true,
+    deleteContributions: true,
+    deleteWordTerms: true,
+    deleteContributionReports: true,
     resetQuizRevealed: quiz || true,
     otherPollsUntouched: true,
   };
