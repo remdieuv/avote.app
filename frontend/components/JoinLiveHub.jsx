@@ -60,6 +60,15 @@ import {
 } from "@/lib/startRealResetClient";
 import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
 import {
+  createJoinMetaReconcileController,
+  joinCatalogPollIds,
+  planJoinParticipationChecks,
+  shouldApplyJoinMetaResponse,
+  shouldJoinFetchMetaOnLiveEvent,
+  shouldJoinFetchMetaOnSocketConnect,
+  shouldKeepJoinLiveAxesFromSocket,
+} from "@/lib/joinParticipantSync";
+import {
   isSelfServiceMode,
   normalizeConsultationModeUi,
 } from "@/lib/consultationMode";
@@ -268,8 +277,22 @@ export function JoinLiveHub({ slug }) {
    * }}
    */
   const [previewCustomization, setPreviewCustomization] = useState(null);
+  const metaFetchGenerationRef = useRef(0);
+  const liveTouchedAtRef = useRef(0);
+  const metaReconcileRef = useRef(
+    /** @type {ReturnType<typeof createJoinMetaReconcileController> | null} */ (
+      null
+    ),
+  );
+  const participationSessionRef = useRef("");
+  const participationCheckedRef = useRef(/** @type {Set<string>} */ (new Set()));
+  const participationFailedRef = useRef(/** @type {Set<string>} */ (new Set()));
+  const participationInvalidatedRef = useRef(false);
+  const [participationEpoch, setParticipationEpoch] = useState(0);
 
   const fetchMeta = useCallback(async () => {
+    const generation = ++metaFetchGenerationRef.current;
+    const fetchStartedAt = Date.now();
     const reh =
       typeof window !== "undefined"
         ? resolveRehearsalTokenForSlug(slug, window.location.search)
@@ -282,6 +305,18 @@ export function JoinLiveHub({ slug }) {
       `${API_URL}/events/slug/${encodeURIComponent(slug)}${slugQuery}`,
       participantFetchInit(reh, { cache: "no-store" }),
     );
+    if (
+      !shouldApplyJoinMetaResponse({
+        generation,
+        currentGeneration: metaFetchGenerationRef.current,
+      })
+    ) {
+      return;
+    }
+    const keepSocketAxes = shouldKeepJoinLiveAxesFromSocket({
+      fetchStartedAt,
+      liveTouchedAt: liveTouchedAtRef.current,
+    });
     if (res.status === 404) {
       setError("Événement introuvable.");
       setEventId(null);
@@ -356,6 +391,14 @@ export function JoinLiveHub({ slug }) {
       return;
     }
     const data = await res.json();
+    if (
+      !shouldApplyJoinMetaResponse({
+        generation,
+        currentGeneration: metaFetchGenerationRef.current,
+      })
+    ) {
+      return;
+    }
     const axes = normalizeLiveAxes(data);
     setError(null);
     const locked = data.participationLocked === true;
@@ -370,15 +413,17 @@ export function JoinLiveHub({ slug }) {
         ? data.message.trim()
         : null,
     );
-    setIsLocked(
-      axes.isLocked != null ? Boolean(axes.isLocked) : Boolean(data.isLocked),
-    );
-    if (typeof data.isLiveConsumed === "boolean") {
-      prevIsLiveConsumedRef.current = data.isLiveConsumed;
-      setIsLiveConsumed(data.isLiveConsumed);
-    } else if (typeof axes.isLiveConsumed === "boolean") {
-      prevIsLiveConsumedRef.current = axes.isLiveConsumed;
-      setIsLiveConsumed(axes.isLiveConsumed);
+    if (!keepSocketAxes) {
+      setIsLocked(
+        axes.isLocked != null ? Boolean(axes.isLocked) : Boolean(data.isLocked),
+      );
+      if (typeof data.isLiveConsumed === "boolean") {
+        prevIsLiveConsumedRef.current = data.isLiveConsumed;
+        setIsLiveConsumed(data.isLiveConsumed);
+      } else if (typeof axes.isLiveConsumed === "boolean") {
+        prevIsLiveConsumedRef.current = axes.isLiveConsumed;
+        setIsLiveConsumed(axes.isLiveConsumed);
+      }
     }
     setEventId(data.id ?? null);
     setEventTitle(
@@ -386,10 +431,10 @@ export function JoinLiveHub({ slug }) {
         ? data.title.trim()
         : null,
     );
-    setLiveState(axes.liveState);
-    setVoteState(axes.voteState);
-    setDisplayState(axes.displayState);
-    {
+    if (!keepSocketAxes) {
+      setLiveState(axes.liveState);
+      setVoteState(axes.voteState);
+      setDisplayState(axes.displayState);
       const nextMode = normalizeConsultationModeUi(data.consultationMode);
       setConsultationMode(nextMode);
       if (nextMode !== "self_service") {
@@ -397,8 +442,8 @@ export function JoinLiveHub({ slug }) {
         selectedSelfServicePollIdRef.current = null;
         setSelectedSelfServiceQuizId(null);
       }
+      setSelfServiceOpen(Boolean(data.selfServiceOpen));
     }
-    setSelfServiceOpen(Boolean(data.selfServiceOpen));
     if (Array.isArray(data.catalogPolls)) {
       setCatalogPolls(
         data.catalogPolls
@@ -457,29 +502,31 @@ export function JoinLiveHub({ slug }) {
     } else {
       setCatalogQuizzes([]);
     }
-    setAutoRevealShowResultsAt(
-      typeof data.autoRevealShowResultsAt === "string"
-        ? data.autoRevealShowResultsAt
-        : null,
-    );
-    setQuestionTimer(
-      data.questionTimer &&
-        typeof data.questionTimer === "object" &&
-        data.questionTimer !== null
-        ? data.questionTimer
-        : null,
-    );
-    setActivePollId(
-      typeof data.activePollId === "string" && data.activePollId.trim()
-        ? data.activePollId.trim()
-        : null,
-    );
-    const aps = data.activePollStatus;
-    setActivePollStatus(
-      typeof aps === "string" && aps.trim()
-        ? String(aps).trim().toUpperCase()
-        : null,
-    );
+    if (!keepSocketAxes) {
+      setAutoRevealShowResultsAt(
+        typeof data.autoRevealShowResultsAt === "string"
+          ? data.autoRevealShowResultsAt
+          : null,
+      );
+      setQuestionTimer(
+        data.questionTimer &&
+          typeof data.questionTimer === "object" &&
+          data.questionTimer !== null
+          ? data.questionTimer
+          : null,
+      );
+      setActivePollId(
+        typeof data.activePollId === "string" && data.activePollId.trim()
+          ? data.activePollId.trim()
+          : null,
+      );
+      const aps = data.activePollStatus;
+      setActivePollStatus(
+        typeof aps === "string" && aps.trim()
+          ? String(aps).trim().toUpperCase()
+          : null,
+      );
+    }
     const pp = data.pollsProgress;
     if (
       pp &&
@@ -583,7 +630,17 @@ export function JoinLiveHub({ slug }) {
     );
     setInfoShowOnFinished(typeof isof === "boolean" ? isof : true);
     setLandingEnabled(Boolean(data.landingEnabled));
+    if (participationFailedRef.current.size > 0) {
+      setParticipationEpoch((n) => n + 1);
+    }
   }, [slug]);
+  const fetchMetaRef = useRef(fetchMeta);
+  fetchMetaRef.current = fetchMeta;
+  if (!metaReconcileRef.current) {
+    metaReconcileRef.current = createJoinMetaReconcileController(() =>
+      fetchMetaRef.current(),
+    );
+  }
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -768,7 +825,10 @@ export function JoinLiveHub({ slug }) {
       socket.emit("join_event", eventId);
       syncPollRoom(activePollIdRef.current);
       setLiveSyncRevision((n) => n + 1);
-      void fetchMeta();
+      // Le snapshot join_event suit et porte la réconciliation catalogue / quiz.
+      if (shouldJoinFetchMetaOnSocketConnect()) {
+        void metaReconcileRef.current?.schedule();
+      }
     }
 
     function onDisconnect() {
@@ -792,6 +852,7 @@ export function JoinLiveHub({ slug }) {
       ) {
         return;
       }
+      liveTouchedAtRef.current = Date.now();
       // A8 — axes live immédiats, puis réconciliation fetchMeta (activePollStatus, pastPolls…).
       if (shouldJoinApplySocketLiveAxesImmediately()) {
         const axes = normalizeLiveAxes(payload);
@@ -889,13 +950,19 @@ export function JoinLiveHub({ slug }) {
             pastPollIdsRef.current = [];
             setPastPolls([]);
             setStorageResetRevision((n) => n + 1);
+            participationCheckedRef.current = new Set();
+            participationFailedRef.current = new Set();
+            participationInvalidatedRef.current = true;
+            setParticipationEpoch((n) => n + 1);
           }
           prevIsLiveConsumedRef.current = payload.isLiveConsumed;
           setIsLiveConsumed(payload.isLiveConsumed);
         }
       }
       setLiveSyncRevision((n) => n + 1);
-      void fetchMeta();
+      if (shouldJoinFetchMetaOnLiveEvent()) {
+        void metaReconcileRef.current?.schedule();
+      }
     }
 
     /** A3 — votes peers via room poll, sans second io(). */
@@ -941,7 +1008,8 @@ export function JoinLiveHub({ slug }) {
         return;
       }
       setLiveSyncRevision((n) => n + 1);
-      void fetchMeta();
+      liveTouchedAtRef.current = Date.now();
+      void metaReconcileRef.current?.schedule();
     }
 
     socket.on("connect", onConnect);
@@ -1131,32 +1199,61 @@ export function JoinLiveHub({ slug }) {
     return set;
   }, [catalogPolls, votedPollIdsTick]);
 
+  const catalogPollIdsKey = joinCatalogPollIds(catalogPolls).slice().sort().join(",");
+
   useEffect(() => {
     if (!selfServiceHub || typeof window === "undefined") return undefined;
     const sessionId = getOrCreateVoterSessionId();
     if (!sessionId) return undefined;
-    let cancelled = false;
-    const missing = (catalogPolls || []).filter((poll) => {
+    const locallyVotedPollIds = [];
+    for (const pollId of joinCatalogPollIds(catalogPolls)) {
       try {
-        return window.localStorage.getItem(votedPollLocalStorageKey(poll.id)) !== "true";
+        if (window.localStorage.getItem(votedPollLocalStorageKey(pollId)) === "true") {
+          locallyVotedPollIds.push(pollId);
+        }
       } catch {
-        return true;
+        // ignore
       }
+    }
+    const sessionChanged =
+      Boolean(participationSessionRef.current) &&
+      participationSessionRef.current !== sessionId;
+    const invalidated = participationInvalidatedRef.current || sessionChanged;
+    if (invalidated) {
+      participationCheckedRef.current = new Set();
+      participationFailedRef.current = new Set();
+    }
+    const needed = planJoinParticipationChecks({
+      sessionId,
+      previousSessionId: participationSessionRef.current,
+      pollIds: joinCatalogPollIds(catalogPolls),
+      checkedPollIds: participationCheckedRef.current,
+      failedPollIds: participationFailedRef.current,
+      locallyVotedPollIds,
+      invalidated,
     });
-    if (missing.length === 0) return undefined;
+    participationSessionRef.current = sessionId;
+    participationInvalidatedRef.current = false;
+    if (needed.length === 0) return undefined;
+    let cancelled = false;
     void Promise.all(
-      missing.map(async (poll) => {
+      needed.map(async (pollId) => {
         try {
           const res = await fetch(
-            `${API_URL}/polls/${encodeURIComponent(poll.id)}/participation-status?voterSessionId=${encodeURIComponent(sessionId)}`,
+            `${API_URL}/polls/${encodeURIComponent(pollId)}/participation-status?voterSessionId=${encodeURIComponent(sessionId)}`,
             { cache: "no-store" },
           );
-          if (!res.ok) return;
+          if (!res.ok) {
+            participationFailedRef.current.add(pollId);
+            return;
+          }
           const body = await res.json().catch(() => null);
+          participationFailedRef.current.delete(pollId);
+          participationCheckedRef.current.add(pollId);
           if (!body?.participated || cancelled) return;
-          window.localStorage.setItem(votedPollLocalStorageKey(poll.id), "true");
+          window.localStorage.setItem(votedPollLocalStorageKey(pollId), "true");
         } catch {
-          // ignore
+          participationFailedRef.current.add(pollId);
         }
       }),
     ).then(() => {
@@ -1165,7 +1262,7 @@ export function JoinLiveHub({ slug }) {
     return () => {
       cancelled = true;
     };
-  }, [selfServiceHub, catalogPolls]);
+  }, [selfServiceHub, catalogPollIdsKey, participationEpoch]);
 
   const handleSelectSelfServicePoll = useCallback((pollId) => {
     setSelectedSelfServiceQuizId(null);
@@ -1854,7 +1951,7 @@ export function JoinLiveHub({ slug }) {
             <button
               type="button"
               onClick={() => {
-                void fetchMeta();
+                void metaReconcileRef.current?.schedule();
               }}
               style={{
                 marginTop: "0.65rem",
