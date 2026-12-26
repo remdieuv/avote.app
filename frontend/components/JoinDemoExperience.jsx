@@ -4,6 +4,7 @@ import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CreateEventCta } from "@/components/auth/CreateEventCta";
+import { LandingHeader } from "@/components/landing/LandingHeader";
 import { OpenContributionBallot } from "@/components/participant/OpenContributionBallot";
 import { RankingBallot } from "@/components/participant/RankingBallot";
 import { RatingScaleBallot } from "@/components/participant/RatingScaleBallot";
@@ -120,8 +121,10 @@ export function JoinDemoExperience({ variant = "hub" } = {}) {
   }
 
   return (
-    <main className="join-demo-page">
-      <style>{`
+    <div className="join-demo-page">
+      <LandingHeader />
+      <main>
+        <style>{`
         .join-demo-page {
           min-height: 100vh;
           color: #0f172a;
@@ -134,35 +137,8 @@ export function JoinDemoExperience({ variant = "hub" } = {}) {
         .join-demo-shell {
           width: min(1120px, calc(100% - 2rem));
           margin: 0 auto;
-          padding: 1.1rem 0 3rem;
+          padding: 1.4rem 0 3rem;
         }
-        .join-demo-top {
-          display: flex;
-          justify-content: space-between;
-          gap: 1rem;
-          align-items: center;
-          margin-bottom: 1.4rem;
-        }
-        .join-demo-brand {
-          display: inline-flex;
-          align-items: center;
-          text-decoration: none;
-        }
-        .join-demo-brand img {
-          height: 2rem;
-          width: auto;
-          display: block;
-        }
-        @media (max-width: 640px) {
-          .join-demo-brand img { height: 1.7rem; }
-        }
-        .join-demo-back {
-          color: #5b21b6;
-          font-weight: 700;
-          text-decoration: none;
-        }
-        .join-demo-back:focus-visible,
-        .join-demo-brand:focus-visible,
         .join-demo-family:focus-visible,
         .join-demo-activity:focus-visible,
         .join-demo-choice:focus-visible,
@@ -365,15 +341,6 @@ export function JoinDemoExperience({ variant = "hub" } = {}) {
       `}</style>
 
       <div className="join-demo-shell">
-        <div className="join-demo-top">
-          <Link href="/" className="join-demo-brand" aria-label="AVOTE, retour à l’accueil">
-            <img src="/avote-wordmark.png" alt="AVOTE" />
-          </Link>
-          <Link href="/" className="join-demo-back">
-            ← Accueil
-          </Link>
-        </div>
-
         <p className="join-demo-kicker">Démonstration interactive</p>
         <h1 className="join-demo-title">{JOIN_DEMO_TITLE}</h1>
         <p className="join-demo-lead">
@@ -478,7 +445,8 @@ export function JoinDemoExperience({ variant = "hub" } = {}) {
           </div>
         </div>
       </div>
-    </main>
+      </main>
+    </div>
   );
 }
 
