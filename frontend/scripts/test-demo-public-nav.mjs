@@ -93,8 +93,10 @@ test("JoinDemoExperience reste participant (hub + poll), distinct du screen", ()
   const src = read("components/JoinDemoExperience.jsx");
   assert.match(src, /variant\s*=\s*["']hub["']/);
   assert.match(src, /isPollVariant/);
-  assert.match(src, /Valider mon choix/);
-  assert.match(src, /Testez l.expérience participant/);
+  assert.match(src, /JOIN_DEMO_TITLE/);
+  assert.match(read("lib/joinDemo.js"), /Essayez AVOTE comme votre public/);
+  assert.match(src, /Créer mon événement gratuitement/);
+  assert.doesNotMatch(src, /fetch\s*\(|API_URL|socket\.io|adminFetch/);
   assert.doesNotMatch(src, /from ["']@\/components\/Screen(Question|Results|DemoExperience)["']/);
   assert.doesNotMatch(src, /<Screen(Question|Results|DemoExperience)/);
 });

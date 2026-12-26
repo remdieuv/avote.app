@@ -37,6 +37,7 @@
     "test:landing-hero": "node scripts/test-landing-hero.mjs",
     "test:home5": "node scripts/test-home5.mjs",
     "test:home91": "node scripts/test-home91.mjs",
+    "test:home16": "node scripts/test-home16.mjs",
     "test:event-landing-nav": "node scripts/test-event-landing-nav.mjs",
     "test:header-auth-cta": "node scripts/test-header-auth-cta.mjs",
     "test:header-mobile": "node scripts/test-header-mobile.mjs",
