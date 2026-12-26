@@ -185,6 +185,7 @@ test("PollExperience conserve participation-status à l’ouverture", () => {
 test("JoinLiveHub conserve la planification PERF.4.2", () => {
   assert.match(joinSrc, /planJoinParticipationChecks/);
   assert.match(joinSrc, /participationEpoch/);
+  assert.match(joinSrc, /shouldReconcileLocalMarkersWithServer/);
 });
 
 test("protections serveur hors de ce lot", () => {

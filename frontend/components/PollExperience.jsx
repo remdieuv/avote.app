@@ -117,9 +117,13 @@ import { FormRenderer } from "@/components/forms/FormRenderer";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import {
   clearParticipantRepetitionMarkers,
-  shouldClearParticipantMarkersOnStartReal,
+  collectStartRealPollIds,
+  readStoredEventMode,
+  shouldClearParticipantMarkersAfterEventMode,
+  shouldReconcileLocalMarkersWithServer,
   votedOptionsLocalStorageKey,
   votedPollLocalStorageKey,
+  writeStoredEventMode,
 } from "@/lib/startRealResetClient";
 import {
   buildJoinPollCardSurfaces,
@@ -821,6 +825,61 @@ export function PollExperience({
     }
   }, [pollId]);
 
+  useEffect(() => {
+    if (!pollId || typeof window === "undefined") return undefined;
+    const storedMode = readStoredEventMode(eventId, window.localStorage);
+    if (
+      !shouldReconcileLocalMarkersWithServer({
+        isLiveConsumedNow: eventModeUi.isLiveConsumed,
+        storedMode,
+      })
+    ) {
+      return undefined;
+    }
+    const sessionId = getOrCreateVoterSessionId();
+    if (!sessionId) return undefined;
+    const rehSlug =
+      (typeof slugPublic === "string" && slugPublic.trim()) || null;
+    const reh = rehSlug
+      ? resolveRehearsalTokenForSlug(rehSlug, window.location.search)
+      : null;
+    let cancelled = false;
+    void fetch(
+      `${API_POLLS}/${encodeURIComponent(pollId)}/participation-status?voterSessionId=${encodeURIComponent(sessionId)}`,
+      participantFetchInit(reh, { cache: "no-store" }),
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (cancelled || !body) return;
+        if (body.participated) {
+          try {
+            window.localStorage.setItem(cleVotePourPoll(pollId), "true");
+          } catch {
+            // ignore
+          }
+          setADejaVoteEnStockage(true);
+          return;
+        }
+        if (body.participated === false) {
+          clearParticipantRepetitionMarkers({
+            pollIds: [pollId],
+            voterSessionId: sessionId,
+            localStorage: window.localStorage,
+            sessionStorage: window.sessionStorage,
+            leadDraftKeyFn: leadDraftStorageKey,
+            leadSubmittedKeyFn: leadSubmittedStorageKey,
+          });
+          setADejaVoteEnStockage(false);
+          setVotedOptionIdsEnStockage([]);
+          setMerciPourVote(false);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pollId, parentLiveRevision, eventModeUi.isLiveConsumed, slugPublic, eventId]);
+
   // LOT-2 — rouvre le form Lead après refresh si vote déclencheur + pas encore soumis.
   useEffect(() => {
     if (!poll || !storageVerifie) return;
@@ -1129,6 +1188,52 @@ export function PollExperience({
       setEventId(String(snap.eventId).trim());
     }
     if (axes.isLiveConsumed != null || axes.isLocked != null) {
+      if (typeof axes.isLiveConsumed === "boolean") {
+        const eid =
+          typeof snap.eventId === "string" && snap.eventId.trim()
+            ? snap.eventId.trim()
+            : eventId;
+        const storedMode =
+          typeof window !== "undefined"
+            ? readStoredEventMode(eid, window.localStorage)
+            : null;
+        if (
+          shouldClearParticipantMarkersAfterEventMode({
+            wasTestMode: prevIsLiveConsumedPollRef.current === false,
+            storedMode,
+            isLiveConsumedNow: axes.isLiveConsumed,
+          })
+        ) {
+          clearParticipantRepetitionMarkers({
+            pollIds: collectStartRealPollIds({
+              extraIds: [pollId, pinnedPollId],
+            }),
+            voterSessionId: getOrCreateVoterSessionId(),
+            localStorage:
+              typeof window !== "undefined" ? window.localStorage : null,
+            sessionStorage:
+              typeof window !== "undefined" ? window.sessionStorage : null,
+            leadDraftKeyFn: leadDraftStorageKey,
+            leadSubmittedKeyFn: leadSubmittedStorageKey,
+          });
+          setADejaVoteEnStockage(false);
+          setVotedOptionIdsEnStockage([]);
+        }
+        prevIsLiveConsumedPollRef.current = axes.isLiveConsumed;
+        if (
+          typeof window !== "undefined" &&
+          eid &&
+          !(
+            axes.isLiveConsumed === true &&
+            shouldReconcileLocalMarkersWithServer({
+              isLiveConsumedNow: true,
+              storedMode,
+            })
+          )
+        ) {
+          writeStoredEventMode(eid, axes.isLiveConsumed, window.localStorage);
+        }
+      }
       setEventModeUi((prev) => ({
         isLiveConsumed:
           axes.isLiveConsumed != null ? axes.isLiveConsumed : prev.isLiveConsumed,
@@ -1245,14 +1350,21 @@ export function PollExperience({
 
       if (eventAxes.isLiveConsumed != null || eventAxes.isLocked != null) {
         if (typeof eventAxes.isLiveConsumed === "boolean") {
+          const storedMode =
+            typeof window !== "undefined"
+              ? readStoredEventMode(eventId, window.localStorage)
+              : null;
           if (
-            shouldClearParticipantMarkersOnStartReal({
+            shouldClearParticipantMarkersAfterEventMode({
               wasTestMode: prevIsLiveConsumedPollRef.current === false,
+              storedMode,
               isLiveConsumedNow: eventAxes.isLiveConsumed,
             })
           ) {
             clearParticipantRepetitionMarkers({
-              pollIds: [pollId, payload?.poll?.id, payload?.activePollId],
+              pollIds: collectStartRealPollIds({
+                extraIds: [pollId, payload?.poll?.id, payload?.activePollId],
+              }),
               voterSessionId: getOrCreateVoterSessionId(),
               localStorage:
                 typeof window !== "undefined" ? window.localStorage : null,
@@ -1270,6 +1382,23 @@ export function PollExperience({
             setShowLeadForm(false);
           }
           prevIsLiveConsumedPollRef.current = eventAxes.isLiveConsumed;
+          if (
+            typeof window !== "undefined" &&
+            eventId &&
+            !(
+              eventAxes.isLiveConsumed === true &&
+              shouldReconcileLocalMarkersWithServer({
+                isLiveConsumedNow: true,
+                storedMode,
+              })
+            )
+          ) {
+            writeStoredEventMode(
+              eventId,
+              eventAxes.isLiveConsumed,
+              window.localStorage,
+            );
+          }
         }
         setEventModeUi((prev) => ({
           isLiveConsumed:

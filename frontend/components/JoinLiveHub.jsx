@@ -55,8 +55,13 @@ import {
 } from "@/lib/leadContestLiveFlow";
 import {
   clearParticipantRepetitionMarkers,
+  collectStartRealPollIds,
+  readStoredEventMode,
+  shouldClearParticipantMarkersAfterEventMode,
   shouldClearParticipantMarkersOnStartReal,
+  shouldReconcileLocalMarkersWithServer,
   votedPollLocalStorageKey,
+  writeStoredEventMode,
 } from "@/lib/startRealResetClient";
 import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
 import {
@@ -216,6 +221,7 @@ export function JoinLiveHub({ slug }) {
   /** Remount Poll après clear localStorage TEST→RÉEL. */
   const [storageResetRevision, setStorageResetRevision] = useState(0);
   const prevIsLiveConsumedRef = useRef(/** @type {boolean | null} */ (null));
+  const pendingLegacyMarkerReconcileRef = useRef(false);
   const pastPollIdsRef = useRef(/** @type {string[]} */ ([]));
   /** Snapshot `poll_updated` relayé (peers) — même io Join, pas de 2ᵉ socket. */
   const [embeddedPollSnapshot, setEmbeddedPollSnapshot] = useState(
@@ -292,6 +298,7 @@ export function JoinLiveHub({ slug }) {
   const participationFailedRef = useRef(/** @type {Set<string>} */ (new Set()));
   const participationInvalidatedRef = useRef(false);
   const participationFetchGenerationRef = useRef(0);
+  const catalogPollIdsRef = useRef(/** @type {string[]} */ ([]));
   const [participationEpoch, setParticipationEpoch] = useState(0);
 
   const fetchMeta = useCallback(async () => {
@@ -421,12 +428,68 @@ export function JoinLiveHub({ slug }) {
       setIsLocked(
         axes.isLocked != null ? Boolean(axes.isLocked) : Boolean(data.isLocked),
       );
-      if (typeof data.isLiveConsumed === "boolean") {
-        prevIsLiveConsumedRef.current = data.isLiveConsumed;
-        setIsLiveConsumed(data.isLiveConsumed);
-      } else if (typeof axes.isLiveConsumed === "boolean") {
-        prevIsLiveConsumedRef.current = axes.isLiveConsumed;
-        setIsLiveConsumed(axes.isLiveConsumed);
+      const nextLiveConsumed =
+        typeof data.isLiveConsumed === "boolean"
+          ? data.isLiveConsumed
+          : typeof axes.isLiveConsumed === "boolean"
+            ? axes.isLiveConsumed
+            : null;
+      if (typeof nextLiveConsumed === "boolean") {
+        const eventKey =
+          typeof data.id === "string" && data.id.trim() ? data.id.trim() : "";
+        const storedMode =
+          typeof window !== "undefined"
+            ? readStoredEventMode(eventKey, window.localStorage)
+            : null;
+        if (
+          shouldClearParticipantMarkersAfterEventMode({
+            wasTestMode: prevIsLiveConsumedRef.current === false,
+            storedMode,
+            isLiveConsumedNow: nextLiveConsumed,
+          })
+        ) {
+          const pollIds = collectStartRealPollIds({
+            catalogPolls: Array.isArray(data.catalogPolls)
+              ? data.catalogPolls
+              : catalogPolls,
+            pastPolls: Array.isArray(data.pastPolls) ? data.pastPolls : pastPolls,
+            extraIds: [
+              activePollIdRef.current,
+              data.activePollId,
+              ...catalogPollIdsRef.current,
+            ],
+          });
+          clearParticipantRepetitionMarkers({
+            pollIds,
+            voterSessionId: getOrCreateVoterSessionId(),
+            localStorage:
+              typeof window !== "undefined" ? window.localStorage : null,
+            sessionStorage:
+              typeof window !== "undefined" ? window.sessionStorage : null,
+            leadDraftKeyFn: leadDraftStorageKey,
+            leadSubmittedKeyFn: leadSubmittedStorageKey,
+          });
+          participationCheckedRef.current = new Set();
+          participationFailedRef.current = new Set();
+          participationInvalidatedRef.current = true;
+          setParticipationEpoch((n) => n + 1);
+          setStorageResetRevision((n) => n + 1);
+        }
+        prevIsLiveConsumedRef.current = nextLiveConsumed;
+        setIsLiveConsumed(nextLiveConsumed);
+        if (
+          shouldReconcileLocalMarkersWithServer({
+            isLiveConsumedNow: nextLiveConsumed,
+            storedMode,
+          }) &&
+          nextLiveConsumed === true
+        ) {
+          pendingLegacyMarkerReconcileRef.current = true;
+          participationInvalidatedRef.current = true;
+          setParticipationEpoch((n) => n + 1);
+        } else if (typeof window !== "undefined" && eventKey) {
+          writeStoredEventMode(eventKey, nextLiveConsumed, window.localStorage);
+        }
       }
     }
     setEventId(data.id ?? null);
@@ -929,18 +992,32 @@ export function JoinLiveHub({ slug }) {
           setSelfServiceOpen(payload.selfServiceOpen);
         }
         if (typeof payload?.isLiveConsumed === "boolean") {
+          const storedMode =
+            typeof window !== "undefined"
+              ? readStoredEventMode(eventId, window.localStorage)
+              : null;
           if (
+            shouldClearParticipantMarkersAfterEventMode({
+              wasTestMode: prevIsLiveConsumedRef.current === false,
+              storedMode,
+              isLiveConsumedNow: payload.isLiveConsumed,
+            }) ||
             shouldClearParticipantMarkersOnStartReal({
               wasTestMode: prevIsLiveConsumedRef.current === false,
               isLiveConsumedNow: payload.isLiveConsumed,
             })
           ) {
-            const pollIds = [
-              activePollIdRef.current,
-              ...pastPollIdsRef.current,
-              payload?.poll?.id,
-              payload?.activePollId,
-            ];
+            const pollIds = collectStartRealPollIds({
+              catalogPolls,
+              pastPolls,
+              extraIds: [
+                activePollIdRef.current,
+                ...pastPollIdsRef.current,
+                ...catalogPollIdsRef.current,
+                payload?.poll?.id,
+                payload?.activePollId,
+              ],
+            });
             clearParticipantRepetitionMarkers({
               pollIds,
               voterSessionId: getOrCreateVoterSessionId(),
@@ -961,6 +1038,24 @@ export function JoinLiveHub({ slug }) {
           }
           prevIsLiveConsumedRef.current = payload.isLiveConsumed;
           setIsLiveConsumed(payload.isLiveConsumed);
+          if (
+            shouldReconcileLocalMarkersWithServer({
+              isLiveConsumedNow: payload.isLiveConsumed,
+              storedMode,
+            }) &&
+            payload.isLiveConsumed === true
+          ) {
+            pendingLegacyMarkerReconcileRef.current = true;
+            participationInvalidatedRef.current = true;
+            setParticipationEpoch((n) => n + 1);
+          } else if (typeof window !== "undefined" && eventId) {
+            writeStoredEventMode(eventId, payload.isLiveConsumed, window.localStorage);
+          }
+          if (payload.isLiveConsumed === false) {
+            // Rejeu TEST : le serveur peut avoir effacé une participation locale.
+            participationInvalidatedRef.current = true;
+            setParticipationEpoch((n) => n + 1);
+          }
         }
       }
       setLiveSyncRevision((n) => n + 1);
@@ -1204,20 +1299,41 @@ export function JoinLiveHub({ slug }) {
   }, [catalogPolls, votedPollIdsTick]);
 
   const catalogPollIdsKey = joinCatalogPollIds(catalogPolls).slice().sort().join(",");
+  catalogPollIdsRef.current = joinCatalogPollIds(catalogPolls);
 
   useEffect(() => {
-    if (!selfServiceHub || typeof window === "undefined") return undefined;
+    if (typeof window === "undefined") return undefined;
     if (!eventId) return undefined;
+    if (!selfServiceHub && !pendingLegacyMarkerReconcileRef.current) return undefined;
     const sessionId = getOrCreateVoterSessionId();
     if (!sessionId) return undefined;
+    const pollIdsForCheck = selfServiceHub
+      ? joinCatalogPollIds(catalogPolls)
+      : collectStartRealPollIds({
+          catalogPolls,
+          pastPolls,
+          extraIds: [activePollId, ...pastPollIdsRef.current],
+        });
     const locallyVotedPollIds = [];
-    for (const pollId of joinCatalogPollIds(catalogPolls)) {
-      try {
-        if (window.localStorage.getItem(votedPollLocalStorageKey(pollId)) === "true") {
-          locallyVotedPollIds.push(pollId);
+    const storedMode =
+      typeof window !== "undefined"
+        ? readStoredEventMode(eventId, window.localStorage)
+        : null;
+    const reconcileLocal = shouldReconcileLocalMarkersWithServer({
+      isLiveConsumedNow: isLiveConsumed,
+      storedMode,
+    }) || pendingLegacyMarkerReconcileRef.current;
+    // RÉEL déjà mémorisé : PERF.4.2, les questions déjà marquées ne repartent pas.
+    // TEST, ou RÉEL sans clé de mode : le lot serveur corrige les anciens marqueurs.
+    if (!reconcileLocal) {
+      for (const pollId of pollIdsForCheck) {
+        try {
+          if (window.localStorage.getItem(votedPollLocalStorageKey(pollId)) === "true") {
+            locallyVotedPollIds.push(pollId);
+          }
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
       }
     }
     const sessionChanged =
@@ -1231,7 +1347,7 @@ export function JoinLiveHub({ slug }) {
     const needed = planJoinParticipationChecks({
       sessionId,
       previousSessionId: participationSessionRef.current,
-      pollIds: joinCatalogPollIds(catalogPolls),
+      pollIds: pollIdsForCheck,
       checkedPollIds: participationCheckedRef.current,
       failedPollIds: participationFailedRef.current,
       locallyVotedPollIds,
@@ -1239,7 +1355,17 @@ export function JoinLiveHub({ slug }) {
     });
     participationSessionRef.current = sessionId;
     participationInvalidatedRef.current = false;
-    if (needed.length === 0) return undefined;
+    if (needed.length === 0) {
+      if (
+        pendingLegacyMarkerReconcileRef.current &&
+        isLiveConsumed === true &&
+        pollIdsForCheck.length > 0
+      ) {
+        pendingLegacyMarkerReconcileRef.current = false;
+        writeStoredEventMode(eventId, true, window.localStorage);
+      }
+      return undefined;
+    }
     const generation = ++participationFetchGenerationRef.current;
     let cancelled = false;
     void (async () => {
@@ -1294,6 +1420,22 @@ export function JoinLiveHub({ slug }) {
           for (const pollId of parsed.participatedPollIds) {
             window.localStorage.setItem(votedPollLocalStorageKey(pollId), "true");
           }
+          if (reconcileLocal) {
+            const participated = new Set(parsed.participatedPollIds);
+            const staleIds = parsed.checkedPollIds.filter(
+              (pollId) => !participated.has(pollId),
+            );
+            if (staleIds.length) {
+              clearParticipantRepetitionMarkers({
+                pollIds: staleIds,
+                voterSessionId: sessionId,
+                localStorage: window.localStorage,
+                sessionStorage: window.sessionStorage,
+                leadDraftKeyFn: leadDraftStorageKey,
+                leadSubmittedKeyFn: leadSubmittedStorageKey,
+              });
+            }
+          }
         } catch {
           if (
             cancelled ||
@@ -1315,12 +1457,20 @@ export function JoinLiveHub({ slug }) {
         })
       ) {
         setVotedPollIdsTick((n) => n + 1);
+        if (
+          pendingLegacyMarkerReconcileRef.current &&
+          isLiveConsumed === true &&
+          participationFailedRef.current.size === 0
+        ) {
+          pendingLegacyMarkerReconcileRef.current = false;
+          writeStoredEventMode(eventId, true, window.localStorage);
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [selfServiceHub, eventId, catalogPollIdsKey, participationEpoch]);
+  }, [selfServiceHub, eventId, catalogPollIdsKey, participationEpoch, isLiveConsumed, activePollId]);
 
   const handleSelectSelfServicePoll = useCallback((pollId) => {
     setSelectedSelfServiceQuizId(null);

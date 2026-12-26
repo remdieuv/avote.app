@@ -14,6 +14,8 @@ const {
   buildStartRealEventResetPatch,
   buildStartRealPollStatusUpdates,
   getStartRealDeletionScope,
+  wipeStartRealParticipationData,
+  wipeReplayTestPollParticipation,
   shouldPerformStartRealRuntimeReset,
   startRealResetAppliesToPlan,
 } = require("../lib/startRealEventReset.js");
@@ -113,12 +115,26 @@ test("Scope delete borné à eventId / pollIds (pas d’autre événement)", () 
   assert.deepEqual(scope.deleteVotesWhere, { pollId: { in: ["p1", "p2"] } });
   assert.deepEqual(scope.deleteLeadsWhere, { eventId: "ev1" });
   assert.deepEqual(scope.deleteContestDrawsWhere, { eventId: "ev1" });
+  assert.deepEqual(scope.deleteRankingsWhere, { pollId: { in: ["p1", "p2"] } });
+  assert.deepEqual(scope.deleteContributionsWhere, { pollId: { in: ["p1", "p2"] } });
+  assert.deepEqual(scope.deleteWordTermsWhere, { pollId: { in: ["p1", "p2"] } });
+  assert.deepEqual(scope.deleteContributionReportsWhere, {
+    pollId: { in: ["p1", "p2"] },
+  });
+  assert.deepEqual(scope.deleteEventParticipationsWhere, { eventId: "ev1" });
   assert.deepEqual(scope.deletionOrder, [
+    "pollContributionReport",
+    "pollContribution",
+    "pollWordTerm",
+    "pollRanking",
     "contestDrawWinner",
     "contestDraw",
     "leadCapture",
     "vote",
+    "eventParticipation",
   ]);
+  assert.equal(typeof wipeStartRealParticipationData, "function");
+  assert.equal(typeof wipeReplayTestPollParticipation, "function");
 });
 
 test("server.js : start-real wipe + conso dans même TX ; 2ᵉ appel sans wipe", () => {
@@ -128,16 +144,24 @@ test("server.js : start-real wipe + conso dans même TX ; 2ᵉ appel sans wipe",
   const nextRoute = src.indexOf('app.post("/polls/:pollId/open"', idx + 1);
   const block = src.slice(idx, nextRoute > idx ? nextRoute : idx + 12000);
   assert.ok(block.includes("shouldPerformStartRealRuntimeReset"));
-  assert.ok(block.includes("getStartRealDeletionScope"));
+  assert.ok(block.includes("wipeStartRealParticipationData"));
   assert.ok(block.includes("buildStartRealEventResetPatch"));
-  assert.ok(block.includes("contestDrawWinner.deleteMany"));
-  assert.ok(block.includes("leadCapture.deleteMany"));
-  assert.ok(block.includes("vote.deleteMany"));
+  assert.ok(block.includes("wipeStartRealParticipationData"));
+  assert.ok(block.includes("SELECT 1 FROM \"Poll\" WHERE \"eventId\""));
+  const wipeSrc = readFileSync(join(here, "../lib/startRealEventReset.js"), "utf8");
+  assert.ok(wipeSrc.includes("pollContributionReport.deleteMany"));
+  assert.ok(wipeSrc.includes("pollContribution.deleteMany"));
+  assert.ok(wipeSrc.includes("pollWordTerm.deleteMany"));
+  assert.ok(wipeSrc.includes("pollRanking.deleteMany"));
+  assert.ok(wipeSrc.includes("eventParticipation.deleteMany"));
+  assert.ok(wipeSrc.includes("contestDrawWinner.deleteMany"));
+  assert.ok(wipeSrc.includes("leadCapture.deleteMany"));
+  assert.ok(wipeSrc.includes("vote.deleteMany"));
   assert.ok(block.includes("EVENT_ALREADY_CONSUMED"));
   assert.ok(block.includes("emitEventLiveUpdated"));
   // Crédit après wipe dans la TX
-  const wipeIdx = block.indexOf("contestDrawWinner.deleteMany");
-  const consumeIdx = block.indexOf('data: { consumedAt: new Date() }');
+  const wipeIdx = block.indexOf("wipeStartRealParticipationData");
+  const consumeIdx = block.indexOf("consumedAt: new Date()");
   assert.ok(wipeIdx > 0 && consumeIdx > wipeIdx, "consume après wipe");
   // Double appel : garde avant deletes
   const guardIdx = block.indexOf("EVENT_ALREADY_CONSUMED");
@@ -153,7 +177,7 @@ test("Échec TX sans perte de crédit (contrat : conso après wipe, même transa
   assert.ok(block.includes("NO_ACTIVATION_AVAILABLE"));
   // Disponibilité crédit vérifiée avant deletes
   const noAct = block.indexOf("NO_ACTIVATION_AVAILABLE");
-  const wipe = block.indexOf("contestDrawWinner.deleteMany");
+  const wipe = block.indexOf("wipeStartRealParticipationData");
   assert.ok(noAct > 0 && noAct < wipe, "refuse sans crédit avant wipe");
 });
 

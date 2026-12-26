@@ -89,6 +89,10 @@ export function getReplayTestPollDeletionPlan(poll = {}) {
     deleteVotes: true,
     deleteLeads: lead || contest,
     deleteContestDrawsAndWinners: contest,
+    deleteRankings: true,
+    deleteContributions: true,
+    deleteWordTerms: true,
+    deleteContributionReports: true,
     resetQuizRevealed: quiz,
     otherPollsUntouched: true,
   };
@@ -103,7 +107,7 @@ export function getReplayTestPollDeletionLines(poll = {}) {
   const plan = getReplayTestPollDeletionPlan(poll);
   /** @type {string[]} */
   const lines = [
-    "Tous les votes et réponses TEST de cette question uniquement",
+    "Tous les votes, classements, contributions, nuages et signalements TEST de cette question uniquement",
   ];
   if (plan.deleteLeads && isReplayLeadPoll(poll)) {
     lines.push("Toutes les captures Lead CRM liées à cette question");

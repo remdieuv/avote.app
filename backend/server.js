@@ -411,6 +411,8 @@ const {
   buildStartRealEventResetPatch,
   buildStartRealPollStatusUpdates,
   getStartRealDeletionScope,
+  wipeStartRealParticipationData,
+  wipeReplayTestPollParticipation,
   shouldPerformStartRealRuntimeReset,
   startRealResetAppliesToPlan,
 } = require("./lib/startRealEventReset");
@@ -14227,44 +14229,20 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
         select: { id: true, order: true, status: true, type: true },
         orderBy: { order: "asc" },
       });
-      const pollIds = polls.map((p) => p.id);
+      const allEventPolls = await tx.poll.findMany({
+        where: { eventId },
+        select: { id: true },
+      });
+      const pollIds = allEventPolls.map((p) => p.id);
+      await tx.$executeRaw`SELECT 1 FROM "Poll" WHERE "eventId" = ${eventId} FOR UPDATE`;
       const firstPollId = resolveFirstPlayablePollId(polls);
       await resetAdvancedQuizzesOnStartReal(tx, eventId);
-      const deletionScope = getStartRealDeletionScope({ eventId, pollIds });
-
-      let deletedWinners = 0;
-      let deletedDraws = 0;
-      let deletedLeads = 0;
-      let deletedVotes = 0;
-
-      if (deletionScope.deleteContestWinnersWhere) {
-        deletedWinners = (
-          await tx.contestDrawWinner.deleteMany({
-            where: deletionScope.deleteContestWinnersWhere,
-          })
-        ).count;
-      }
-      if (deletionScope.deleteContestDrawsWhere) {
-        deletedDraws = (
-          await tx.contestDraw.deleteMany({
-            where: deletionScope.deleteContestDrawsWhere,
-          })
-        ).count;
-      }
-      if (deletionScope.deleteLeadsWhere) {
-        deletedLeads = (
-          await tx.leadCapture.deleteMany({
-            where: deletionScope.deleteLeadsWhere,
-          })
-        ).count;
-      }
-      if (deletionScope.deleteVotesWhere) {
-        deletedVotes = (
-          await tx.vote.deleteMany({
-            where: deletionScope.deleteVotesWhere,
-          })
-        ).count;
-      }
+      const wipe = await wipeStartRealParticipationData(tx, { eventId, pollIds });
+      const deletedWinners = wipe.deleted.contestWinners;
+      const deletedDraws = wipe.deleted.contestDraws;
+      const deletedLeads = wipe.deleted.leads;
+      const deletedVotes = wipe.deleted.votes;
+      await syncParticipantsUsedFromVotes(tx, eventId);
 
       await tx.poll.updateMany({
         where: { eventId, status: { not: "ARCHIVED" } },
@@ -14376,6 +14354,11 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
           deletedLeads,
           deletedContestDraws: deletedDraws,
           deletedContestWinners: deletedWinners,
+          deletedRankings: wipe.deleted.rankings,
+          deletedContributions: wipe.deleted.contributions,
+          deletedWordTerms: wipe.deleted.wordTerms,
+          deletedContributionReports: wipe.deleted.contributionReports,
+          deletedEventParticipations: wipe.deleted.eventParticipations,
         },
       };
     });
@@ -14848,12 +14831,8 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
             where: { pollId: poll.id },
           })
         ).count;
-        const deletedRankings = (
-          await tx.pollRanking.deleteMany({
-            where: { pollId: poll.id },
-          })
-        ).count;
-        void deletedRankings;
+        const replayWipe = await wipeReplayTestPollParticipation(tx, poll.id);
+        void replayWipe;
 
         await tx.poll.updateMany({
           where: {
@@ -16754,6 +16733,7 @@ app.post(
             prisma,
             req.userId,
             pollEvt.eventId,
+            { pollId, voterSessionId, kind: "ranking" },
           ).catch((err) => {
             console.error("recordAccountEventParticipation", err);
           });
@@ -16847,6 +16827,7 @@ app.post(
             prisma,
             req.userId,
             pollEvt.eventId,
+            { pollId, voterSessionId, kind: "contribution" },
           ).catch((err) => {
             console.error("recordAccountEventParticipation", err);
           });
@@ -17312,6 +17293,7 @@ app.post(
           prisma,
           req.userId,
           pollEvt.eventId,
+          { pollId, voterSessionId, kind: "vote" },
         ).catch((err) => {
           console.error("recordAccountEventParticipation", err);
         });

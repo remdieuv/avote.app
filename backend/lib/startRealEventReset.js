@@ -110,14 +110,142 @@ function getStartRealDeletionScope(input = {}) {
     deleteContestDrawsWhere: eventId ? { eventId } : null,
     deleteLeadsWhere: eventId ? { eventId } : null,
     deleteVotesWhere: pollIds.length ? { pollId: { in: pollIds } } : null,
-    /** Ordre FK : winners → draws → leads → votes */
+    deleteContributionReportsWhere: pollIds.length
+      ? { pollId: { in: pollIds } }
+      : null,
+    deleteContributionsWhere: pollIds.length
+      ? { pollId: { in: pollIds } }
+      : null,
+    deleteWordTermsWhere: pollIds.length ? { pollId: { in: pollIds } } : null,
+    deleteRankingsWhere: pollIds.length ? { pollId: { in: pollIds } } : null,
+    /** Au start-real, isLiveConsumed est encore false : tout EventParticipation de l’événement est TEST. */
+    deleteEventParticipationsWhere: eventId ? { eventId } : null,
+    /**
+     * Ordre FK :
+     * reports → contributions → word terms → rankings → winners → draws → leads → votes → participations compte
+     */
     deletionOrder: [
+      "pollContributionReport",
+      "pollContribution",
+      "pollWordTerm",
+      "pollRanking",
       "contestDrawWinner",
       "contestDraw",
       "leadCapture",
       "vote",
+      "eventParticipation",
     ],
   };
+}
+
+/**
+ * Purge les participations TEST d’un événement. À appeler dans la transaction start-real,
+ * après verrouillage Event + Poll.
+ * @param {any} tx
+ * @param {{ eventId?: string | null; pollIds?: string[] | null }} input
+ */
+async function wipeStartRealParticipationData(tx, input = {}) {
+  const scope = getStartRealDeletionScope(input);
+  const deleted = {
+    contributionReports: 0,
+    contributions: 0,
+    wordTerms: 0,
+    rankings: 0,
+    contestWinners: 0,
+    contestDraws: 0,
+    leads: 0,
+    votes: 0,
+    eventParticipations: 0,
+  };
+  if (scope.deleteContributionReportsWhere) {
+    deleted.contributionReports = (
+      await tx.pollContributionReport.deleteMany({
+        where: scope.deleteContributionReportsWhere,
+      })
+    ).count;
+  }
+  if (scope.deleteContributionsWhere) {
+    deleted.contributions = (
+      await tx.pollContribution.deleteMany({
+        where: scope.deleteContributionsWhere,
+      })
+    ).count;
+  }
+  if (scope.deleteWordTermsWhere) {
+    deleted.wordTerms = (
+      await tx.pollWordTerm.deleteMany({
+        where: scope.deleteWordTermsWhere,
+      })
+    ).count;
+  }
+  if (scope.deleteRankingsWhere) {
+    deleted.rankings = (
+      await tx.pollRanking.deleteMany({
+        where: scope.deleteRankingsWhere,
+      })
+    ).count;
+  }
+  if (scope.deleteContestWinnersWhere) {
+    deleted.contestWinners = (
+      await tx.contestDrawWinner.deleteMany({
+        where: scope.deleteContestWinnersWhere,
+      })
+    ).count;
+  }
+  if (scope.deleteContestDrawsWhere) {
+    deleted.contestDraws = (
+      await tx.contestDraw.deleteMany({
+        where: scope.deleteContestDrawsWhere,
+      })
+    ).count;
+  }
+  if (scope.deleteLeadsWhere) {
+    deleted.leads = (
+      await tx.leadCapture.deleteMany({
+        where: scope.deleteLeadsWhere,
+      })
+    ).count;
+  }
+  if (scope.deleteVotesWhere) {
+    deleted.votes = (
+      await tx.vote.deleteMany({
+        where: scope.deleteVotesWhere,
+      })
+    ).count;
+  }
+  if (scope.deleteEventParticipationsWhere) {
+    deleted.eventParticipations = (
+      await tx.eventParticipation.deleteMany({
+        where: scope.deleteEventParticipationsWhere,
+      })
+    ).count;
+  }
+  return { scope, deleted };
+}
+
+/**
+ * Rejeu TEST : purge ranking + contributions de la seule question concernée.
+ * @param {any} tx
+ * @param {string} pollId
+ */
+async function wipeReplayTestPollParticipation(tx, pollId) {
+  const id = String(pollId || "").trim();
+  if (!id) {
+    return { rankings: 0, contributionReports: 0, contributions: 0, wordTerms: 0 };
+  }
+  const contributionReports = (
+    await tx.pollContributionReport.deleteMany({ where: { pollId: id } })
+  ).count;
+  const contributions = (
+    await tx.pollContribution.deleteMany({ where: { pollId: id } })
+  ).count;
+  const wordTerms = (
+    await tx.pollWordTerm.deleteMany({ where: { pollId: id } })
+  ).count;
+  const rankings = (
+    await tx.pollRanking.deleteMany({ where: { pollId: id } })
+  ).count;
+  return { rankings, contributionReports, contributions, wordTerms };
 }
 
 /**
@@ -152,6 +280,8 @@ module.exports = {
   buildStartRealEventResetPatch,
   buildStartRealPollStatusUpdates,
   getStartRealDeletionScope,
+  wipeStartRealParticipationData,
+  wipeReplayTestPollParticipation,
   shouldPerformStartRealRuntimeReset,
   startRealResetAppliesToPlan,
 };
