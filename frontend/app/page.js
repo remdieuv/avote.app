@@ -308,7 +308,7 @@ function LiveResultsCardCompact() {
           </div>
         ))}
       </div>
-      <p style={{ margin: "0.85rem 0 0", fontSize: "0.76rem", color: "#94a3b8", textAlign: "center" }}>
+      <p style={{ margin: "0.85rem 0 0", fontSize: "0.76rem", color: "#475569", textAlign: "center" }}>
         Aperçu décoratif — vos vrais chiffres s’affichent pendant l’événement
       </p>
     </div>
@@ -703,7 +703,7 @@ export default async function HomePage() {
         .hero-reassurance {
           margin: 1.3rem 0 0;
           font-size: 0.9rem;
-          color: #64748b;
+          color: #475569;
           font-weight: 520;
         }
         /* Homepage only — bouton auth bleu → violet AVOTE */
@@ -853,7 +853,7 @@ export default async function HomePage() {
           max-width: 62ch;
           font-size: clamp(0.95rem, 2vw, 1.02rem);
           line-height: 1.55;
-          color: #64748b;
+          color: #475569;
         }
         .how-timeline {
           margin: clamp(1rem, 2.4vw, 1.35rem) auto 0;
@@ -920,7 +920,7 @@ export default async function HomePage() {
           margin: 0;
           font-size: 0.92rem;
           line-height: 1.5;
-          color: #64748b;
+          color: #475569;
         }
         .how-micro,
         .how-micro-compose,
@@ -978,7 +978,7 @@ export default async function HomePage() {
           max-width: 52ch;
           font-size: clamp(0.95rem, 2vw, 1.05rem);
           line-height: 1.55;
-          color: #64748b;
+          color: #475569;
         }
         .event-page-spaces {
           margin-top: clamp(1.1rem, 2.8vw, 1.45rem);
@@ -1006,7 +1006,7 @@ export default async function HomePage() {
           margin: 0;
           font-size: 0.8rem;
           line-height: 1.4;
-          color: #64748b;
+          color: #475569;
         }
         @media (min-width: 900px) {
           .event-page-spaces {
@@ -1040,7 +1040,7 @@ export default async function HomePage() {
           margin: 0.4rem 0 0;
           font-size: 0.72rem;
           line-height: 1.35;
-          color: #94a3b8;
+          color: #475569;
           font-weight: 500;
           text-align: center;
         }
@@ -1093,7 +1093,7 @@ export default async function HomePage() {
           margin: 0;
           font-size: 0.9rem;
           line-height: 1.48;
-          color: #64748b;
+          color: #475569;
         }
         .event-page-cta-block {
           margin-top: clamp(1.2rem, 2.8vw, 1.55rem);
@@ -1129,7 +1129,7 @@ export default async function HomePage() {
           margin: 0;
           font-size: 0.72rem;
           line-height: 1.35;
-          color: #94a3b8;
+          color: #475569;
           font-weight: 500;
         }
         @media (min-width: 900px) {
@@ -1173,7 +1173,7 @@ export default async function HomePage() {
           margin: 0.75rem auto 0;
           max-width: 48ch;
           font-size: clamp(0.95rem, 2.2vw, 1.05rem);
-          color: #64748b;
+          color: #475569;
         }
         .live-grid {
           margin-top: clamp(1.2rem, 3.4vw, 1.8rem);
@@ -1330,7 +1330,7 @@ export default async function HomePage() {
           max-width: 52ch;
           font-size: 0.95rem;
           line-height: 1.55;
-          color: #64748b;
+          color: #475569;
         }
         .results-dedicated-visual {
           width: 100%;
@@ -1381,7 +1381,7 @@ export default async function HomePage() {
           max-width: 48ch;
           font-size: clamp(0.88rem, 2vw, 0.98rem);
           line-height: 1.55;
-          color: #64748b;
+          color: #475569;
         }
         .usecase-scenarios-grid {
           display: grid;
@@ -1435,7 +1435,7 @@ export default async function HomePage() {
           margin: 0;
           font-size: 0.84rem;
           line-height: 1.5;
-          color: #64748b;
+          color: #475569;
           flex: 1;
         }
         .usecase-scen-ui {
@@ -1479,7 +1479,7 @@ export default async function HomePage() {
           padding: 0.28rem 0.55rem;
           border-radius: 999px;
           border: 1px solid #e2e8f0;
-          color: #64748b;
+          color: #475569;
           background: #f8fafc;
         }
         .usecase-scen-pill-on {
@@ -1510,7 +1510,7 @@ export default async function HomePage() {
           justify-content: center;
           font-size: 0.72rem;
           font-weight: 800;
-          color: #64748b;
+          color: #475569;
           background: #f8fafc;
         }
         .usecase-scen-qopt-ok {
@@ -1538,7 +1538,7 @@ export default async function HomePage() {
         .usecase-scen-live-caption {
           margin: 0.35rem 0 0;
           font-size: 0.65rem;
-          color: #94a3b8;
+          color: #475569;
         }
         .usecase-scenarios-cta {
           display: flex;
@@ -1581,7 +1581,7 @@ export default async function HomePage() {
           margin: 0.8rem auto 0;
           max-width: 50ch;
           font-size: clamp(0.9rem, 2.2vw, 1rem);
-          color: #64748b;
+          color: #475569;
           line-height: 1.55;
         }
         .usecases-highlight {
@@ -1668,7 +1668,7 @@ export default async function HomePage() {
           padding: 0 0 0 1.05rem;
           display: grid;
           gap: 0.28rem;
-          color: #64748b;
+          color: #475569;
           font-size: 0.82rem;
           line-height: 1.45;
         }
@@ -1713,7 +1713,7 @@ export default async function HomePage() {
         }
         .home-mini-discover-lead {
           margin: 0.55rem auto 0;
-          color: #64748b;
+          color: #475569;
           font-size: 0.95rem;
           line-height: 1.5;
         }
@@ -1742,6 +1742,10 @@ export default async function HomePage() {
           color: #0f172a;
           box-sizing: border-box;
         }
+        .home-mini-discover-search input::placeholder {
+          color: #475569;
+          opacity: 1;
+        }
         .home-mini-discover-search input:focus {
           outline: 2px solid rgba(124, 58, 237, 0.35);
           outline-offset: 1px;
@@ -1766,7 +1770,7 @@ export default async function HomePage() {
           padding: 0.62rem 0.2rem;
           border: none;
           background: transparent;
-          color: #64748b;
+          color: #475569;
           font-weight: 800;
           font-size: clamp(0.72rem, 2.6vw, 0.88rem);
           cursor: pointer;
@@ -1824,13 +1828,13 @@ export default async function HomePage() {
         .home-mini-discover-empty-body {
           margin: 0 auto;
           max-width: 36rem;
-          color: #64748b;
+          color: #475569;
           line-height: 1.5;
           font-size: 0.92rem;
         }
         .home-mini-discover-status {
           margin: 0.4rem 0 0;
-          color: #64748b;
+          color: #475569;
           font-size: 0.9rem;
         }
         .home-mini-discover-error {
@@ -1899,7 +1903,7 @@ export default async function HomePage() {
         }
         .usecase-photo-copy p {
           margin: 0;
-          color: #64748b;
+          color: #475569;
           font-size: 0.86rem;
           line-height: 1.5;
         }

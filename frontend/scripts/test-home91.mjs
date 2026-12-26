@@ -70,6 +70,48 @@ test("la page d’accueil ne garde que le nouveau bloc participants", () => {
   assert.doesNotMatch(ui, /fetch\(|adminFetch|\/api\//);
 });
 
+test("aperçus participants au vouvoiement", () => {
+  const ui = read("components/home/HomeParticipantExperiences.jsx");
+  const ranking = read("components/participant/RankingBallot.jsx");
+  const contribution = read("components/participant/OpenContributionBallot.jsx");
+  assert.match(ui, /vous convient-elle/);
+  assert.match(ui, /Souhaitez-vous être recontacté/);
+  assert.match(ui, /Souhaitez-vous participer au tirage/);
+  assert.match(ranking, /Réorganisez les propositions, de votre préférence principale à la dernière/);
+  assert.match(ranking, /Utilisez les flèches ou le glisser-déposer/);
+  assert.doesNotMatch(ranking, /Réorganise les propositions|de ta préférence|Utilise les flèches/);
+  assert.match(contribution, /Écrivez votre contribution/);
+  assert.match(contribution, /Écrivez un mot ou une expression courte/);
+  assert.doesNotMatch(ui, /\b(ton |ta |tes |tu )\b/);
+});
+
+test("onglets participants accessibles au clavier", () => {
+  const ui = read("components/home/HomeParticipantExperiences.jsx");
+  assert.match(ui, /role="tablist"/);
+  assert.match(ui, /role="tab"/);
+  assert.match(ui, /tabIndex=\{selected \? 0 : -1\}/);
+  assert.match(ui, /ArrowRight/);
+  assert.match(ui, /ArrowLeft/);
+  assert.match(ui, /Home/);
+  assert.match(ui, /End/);
+  assert.match(ui, /\.home-participant-tab:focus-visible/);
+  assert.match(ui, /outline: 2px solid #7c3aed/);
+});
+
+test("légendes et textes secondaires renforcés", () => {
+  const page = read("app/page.js");
+  const ui = read("components/home/HomeParticipantExperiences.jsx");
+  assert.match(page, /Aperçu décoratif — vos vrais chiffres s’affichent pendant l’événement/);
+  assert.doesNotMatch(page, /color: #94a3b8;\n        Aperçu décoratif/);
+  assert.match(page, /\.event-page-mockup-caption \{[\s\S]*?color: #475569;/);
+  assert.match(page, /\.event-page-cta-note \{[\s\S]*?color: #475569;/);
+  assert.match(page, /\.usecase-scen-live-caption \{[\s\S]*?color: #475569;/);
+  assert.match(page, /\.hero-reassurance \{[\s\S]*?color: #475569;/);
+  assert.doesNotMatch(page, /color: #64748b;/);
+  assert.doesNotMatch(ui, /color: "#64748b"/);
+  assert.match(ui, /mutedColor="#475569"/);
+});
+
 test("conformité des modes annoncés", () => {
   const ui = read("components/home/HomeParticipantExperiences.jsx");
   const cloud = ui.slice(ui.indexOf('data-preview="nuage"'), ui.indexOf("function AnimatePanel"));

@@ -62,8 +62,8 @@ export function RankingBallot({
   return (
     <div>
       <p style={{ margin: "0 0 0.65rem", fontSize: "0.86rem", color: "#475569" }}>
-        Réorganise les propositions, de ta préférence principale à la dernière.
-        Utilise les flèches ou le glisser-déposer.
+        Réorganisez les propositions, de votre préférence principale à la dernière.
+        Utilisez les flèches ou le glisser-déposer.
       </p>
       <ol style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.45rem" }}>
         {order.map((id, index) => {
