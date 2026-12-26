@@ -182,6 +182,11 @@ test("PollExperience conserve participation-status à l’ouverture", () => {
   assert.match(pollSrc, /participation-status/);
 });
 
+test("JoinLiveHub conserve la planification PERF.4.2", () => {
+  assert.match(joinSrc, /planJoinParticipationChecks/);
+  assert.match(joinSrc, /participationEpoch/);
+});
+
 test("protections serveur hors de ce lot", () => {
   assert.equal(joinSrc.includes("prisma"), false);
 });
