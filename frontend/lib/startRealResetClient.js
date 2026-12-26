@@ -109,6 +109,21 @@ export function shouldClearParticipantMarkersAfterEventMode(input = {}) {
 }
 
 /**
+ * Ancien marqueur local sans clé de mode, ou MODE TEST : le lot serveur
+ * doit pouvoir corriger un statut local. Un RÉEL déjà mémorisé n’est pas
+ * réinterrogé question par question.
+ * @param {{
+ *   isLiveConsumedNow?: boolean | null;
+ *   storedMode?: "test" | "real" | null;
+ * }} input
+ */
+export function shouldReconcileLocalMarkersWithServer(input = {}) {
+  if (input.isLiveConsumedNow === false) return true;
+  if (input.isLiveConsumedNow !== true) return false;
+  return input.storedMode !== "real";
+}
+
+/**
  * @param {{
  *   catalogPolls?: Array<{ id?: unknown }> | null;
  *   pastPolls?: Array<{ id?: unknown }> | null;

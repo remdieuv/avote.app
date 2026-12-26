@@ -8,19 +8,85 @@
 const { resolveDiscoverCategory } = require("./discoverEvents");
 
 /**
+ * Preuve encore présente après un éventuel wipe TEST → RÉEL.
+ * @param {any} tx
+ * @param {{
+ *   pollId?: unknown;
+ *   voterSessionId?: unknown;
+ *   kind?: unknown;
+ * }} proof
+ * @param {string} eventId
+ */
+async function participationProofStillPresent(tx, proof, eventId) {
+  const pollId = typeof proof?.pollId === "string" ? proof.pollId.trim() : "";
+  const voterSessionId =
+    typeof proof?.voterSessionId === "string" ? proof.voterSessionId.trim() : "";
+  const kind = String(proof?.kind || "vote").trim().toLowerCase();
+  if (!pollId || !voterSessionId) return false;
+  if (kind === "ranking") {
+    const row = await tx.pollRanking.findFirst({
+      where: { pollId, voterSessionId, poll: { eventId } },
+      select: { id: true },
+    });
+    return Boolean(row);
+  }
+  if (kind === "contribution") {
+    const row = await tx.pollContribution.findFirst({
+      where: { pollId, voterSessionId, poll: { eventId } },
+      select: { id: true },
+    });
+    return Boolean(row);
+  }
+  const row = await tx.vote.findFirst({
+    where: { pollId, voterSessionId, poll: { eventId } },
+    select: { id: true },
+  });
+  return Boolean(row);
+}
+
+/**
+ * Enregistre la participation compte seulement si la preuve de répétition
+ * ou de vote réel existe encore. Le verrou Event FOR SHARE sérialise avec
+ * le start-real (FOR UPDATE) : une écriture TEST retardée ne peut pas
+ * recréer la ligne après le wipe.
+ *
  * @param {import("@prisma/client").PrismaClient} prisma
  * @param {unknown} userId
  * @param {unknown} eventId
+ * @param {{
+ *   pollId?: unknown;
+ *   voterSessionId?: unknown;
+ *   kind?: unknown;
+ * } | null} [proof]
  */
-async function recordAccountEventParticipation(prisma, userId, eventId) {
+async function recordAccountEventParticipation(
+  prisma,
+  userId,
+  eventId,
+  proof = null,
+) {
   const uid = typeof userId === "string" ? userId.trim() : "";
   const eid = typeof eventId === "string" ? eventId.trim() : "";
   if (!uid || !eid) return null;
-  return prisma.eventParticipation.upsert({
-    where: { userId_eventId: { userId: uid, eventId: eid } },
-    create: { userId: uid, eventId: eid },
-    update: {},
-  });
+  if (!proof || typeof proof !== "object") return null;
+
+  const run = async (tx) => {
+    if (typeof tx.$executeRaw === "function") {
+      await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eid} FOR SHARE`;
+    }
+    const present = await participationProofStillPresent(tx, proof, eid);
+    if (!present) return null;
+    return tx.eventParticipation.upsert({
+      where: { userId_eventId: { userId: uid, eventId: eid } },
+      create: { userId: uid, eventId: eid },
+      update: {},
+    });
+  };
+
+  if (typeof prisma.$transaction === "function") {
+    return prisma.$transaction((tx) => run(tx));
+  }
+  return run(prisma);
 }
 
 /**
@@ -64,7 +130,11 @@ async function recordAccountParticipationFromAcceptedVote(
 ) {
   const eventId = await findAcceptedVoteEventId(prisma, pollId, voterSessionId);
   if (!eventId) return null;
-  return recordAccountEventParticipation(prisma, userId, eventId);
+  return recordAccountEventParticipation(prisma, userId, eventId, {
+    pollId,
+    voterSessionId,
+    kind: "vote",
+  });
 }
 
 /**
@@ -165,6 +235,7 @@ module.exports = {
   recordAccountEventParticipation,
   findAcceptedVoteEventId,
   recordAccountParticipationFromAcceptedVote,
+  participationProofStillPresent,
   mapParticipationEventCard,
   parseParticipationFilter,
   filterParticipations,

@@ -14,6 +14,7 @@ import {
   readStoredEventMode,
   shouldClearParticipantMarkersAfterEventMode,
   shouldClearParticipantMarkersOnStartReal,
+  shouldReconcileLocalMarkersWithServer,
   votedOptionsLocalStorageKey,
   votedPollLocalStorageKey,
   writeStoredEventMode,
@@ -147,6 +148,30 @@ test("Clear aussi au retour après transition, sans effacer un RÉEL déjà conn
   );
 });
 
+test("ancien marqueur sans clé de mode : le serveur peut corriger", () => {
+  assert.equal(
+    shouldReconcileLocalMarkersWithServer({
+      isLiveConsumedNow: true,
+      storedMode: null,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldReconcileLocalMarkersWithServer({
+      isLiveConsumedNow: true,
+      storedMode: "real",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldReconcileLocalMarkersWithServer({
+      isLiveConsumedNow: false,
+      storedMode: "test",
+    }),
+    true,
+  );
+});
+
 test("collectStartRealPollIds couvre catalogue et historique", () => {
   assert.deepEqual(
     collectStartRealPollIds({
@@ -185,6 +210,8 @@ test("Join source : clear marqueurs au start-real", () => {
   assert.ok(pollSrc.includes("shouldClearParticipantMarkersAfterEventMode"));
   assert.ok(pollSrc.includes("body.participated === false"));
   assert.ok(src.includes("payload.isLiveConsumed === false"));
+  assert.ok(src.includes("shouldReconcileLocalMarkersWithServer"));
+  assert.ok(src.includes("/participation-status"));
 });
 
 if (failed > 0) {

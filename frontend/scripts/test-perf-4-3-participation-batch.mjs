@@ -164,7 +164,7 @@ test("JoinLiveHub utilise le lot sans bloquer le catalogue", () => {
     false,
   );
   assert.match(joinSrc, /selfServiceHub/);
-  assert.match(joinSrc, /if \(!selfServiceHub \|\| typeof window === "undefined"\) return undefined;/);
+  assert.match(joinSrc, /if \(!selfServiceHub && !pendingLegacyMarkerReconcileRef.current\) return undefined;/);
   assert.match(joinSrc, /if \(!eventId\) return undefined;/);
 });
 

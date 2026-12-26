@@ -120,6 +120,7 @@ import {
   collectStartRealPollIds,
   readStoredEventMode,
   shouldClearParticipantMarkersAfterEventMode,
+  shouldReconcileLocalMarkersWithServer,
   votedOptionsLocalStorageKey,
   votedPollLocalStorageKey,
   writeStoredEventMode,
@@ -826,7 +827,15 @@ export function PollExperience({
 
   useEffect(() => {
     if (!pollId || typeof window === "undefined") return undefined;
-    if (eventModeUi.isLiveConsumed !== false) return undefined;
+    const storedMode = readStoredEventMode(eventId, window.localStorage);
+    if (
+      !shouldReconcileLocalMarkersWithServer({
+        isLiveConsumedNow: eventModeUi.isLiveConsumed,
+        storedMode,
+      })
+    ) {
+      return undefined;
+    }
     const sessionId = getOrCreateVoterSessionId();
     if (!sessionId) return undefined;
     const rehSlug =
@@ -869,7 +878,7 @@ export function PollExperience({
     return () => {
       cancelled = true;
     };
-  }, [pollId, parentLiveRevision, eventModeUi.isLiveConsumed, slugPublic]);
+  }, [pollId, parentLiveRevision, eventModeUi.isLiveConsumed, slugPublic, eventId]);
 
   // LOT-2 — rouvre le form Lead après refresh si vote déclencheur + pas encore soumis.
   useEffect(() => {
@@ -1211,7 +1220,17 @@ export function PollExperience({
           setVotedOptionIdsEnStockage([]);
         }
         prevIsLiveConsumedPollRef.current = axes.isLiveConsumed;
-        if (typeof window !== "undefined" && eid) {
+        if (
+          typeof window !== "undefined" &&
+          eid &&
+          !(
+            axes.isLiveConsumed === true &&
+            shouldReconcileLocalMarkersWithServer({
+              isLiveConsumedNow: true,
+              storedMode,
+            })
+          )
+        ) {
           writeStoredEventMode(eid, axes.isLiveConsumed, window.localStorage);
         }
       }
@@ -1363,7 +1382,17 @@ export function PollExperience({
             setShowLeadForm(false);
           }
           prevIsLiveConsumedPollRef.current = eventAxes.isLiveConsumed;
-          if (typeof window !== "undefined" && eventId) {
+          if (
+            typeof window !== "undefined" &&
+            eventId &&
+            !(
+              eventAxes.isLiveConsumed === true &&
+              shouldReconcileLocalMarkersWithServer({
+                isLiveConsumedNow: true,
+                storedMode,
+              })
+            )
+          ) {
             writeStoredEventMode(
               eventId,
               eventAxes.isLiveConsumed,

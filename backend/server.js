@@ -16733,6 +16733,7 @@ app.post(
             prisma,
             req.userId,
             pollEvt.eventId,
+            { pollId, voterSessionId, kind: "ranking" },
           ).catch((err) => {
             console.error("recordAccountEventParticipation", err);
           });
@@ -16826,6 +16827,7 @@ app.post(
             prisma,
             req.userId,
             pollEvt.eventId,
+            { pollId, voterSessionId, kind: "contribution" },
           ).catch((err) => {
             console.error("recordAccountEventParticipation", err);
           });
@@ -17291,6 +17293,7 @@ app.post(
           prisma,
           req.userId,
           pollEvt.eventId,
+          { pollId, voterSessionId, kind: "vote" },
         ).catch((err) => {
           console.error("recordAccountEventParticipation", err);
         });

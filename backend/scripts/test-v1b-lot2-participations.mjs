@@ -155,12 +155,18 @@ async function testAsync(name, fn) {
 }
 
 function mockPrisma({ voteRow, upserts }) {
-  return {
+  const api = {
     vote: {
       findFirst: async (args) => {
         mockPrisma.lastFind = args;
         return voteRow;
       },
+    },
+    pollRanking: {
+      findFirst: async () => null,
+    },
+    pollContribution: {
+      findFirst: async () => null,
     },
     eventParticipation: {
       upsert: async (args) => {
@@ -172,7 +178,10 @@ function mockPrisma({ voteRow, upserts }) {
         };
       },
     },
+    $executeRaw: async () => 1,
+    $transaction: async (fn) => fn(api),
   };
+  return api;
 }
 
 await testAsync("preuve vote accepté : eventId sans lire le choix", async () => {
@@ -232,8 +241,16 @@ await testAsync("absence de doublon : upsert idempotent", async () => {
     voteRow: { poll: { eventId: "evt-1" } },
     upserts,
   });
-  await recordAccountEventParticipation(prisma, "user-1", "evt-1");
-  await recordAccountEventParticipation(prisma, "user-1", "evt-1");
+  await recordAccountEventParticipation(prisma, "user-1", "evt-1", {
+    pollId: "poll-1",
+    voterSessionId: "sess-1",
+    kind: "vote",
+  });
+  await recordAccountEventParticipation(prisma, "user-1", "evt-1", {
+    pollId: "poll-1",
+    voterSessionId: "sess-1",
+    kind: "vote",
+  });
   assert.equal(upserts.length, 2);
   assert.deepEqual(upserts[0].where, {
     userId_eventId: { userId: "user-1", eventId: "evt-1" },
