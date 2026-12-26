@@ -1029,6 +1029,11 @@ export function JoinLiveHub({ slug }) {
           if (typeof window !== "undefined" && eventId) {
             writeStoredEventMode(eventId, payload.isLiveConsumed, window.localStorage);
           }
+          if (payload.isLiveConsumed === false) {
+            // Rejeu TEST : le serveur peut avoir effacé une participation locale.
+            participationInvalidatedRef.current = true;
+            setParticipationEpoch((n) => n + 1);
+          }
         }
       }
       setLiveSyncRevision((n) => n + 1);
@@ -1280,13 +1285,16 @@ export function JoinLiveHub({ slug }) {
     const sessionId = getOrCreateVoterSessionId();
     if (!sessionId) return undefined;
     const locallyVotedPollIds = [];
-    for (const pollId of joinCatalogPollIds(catalogPolls)) {
-      try {
-        if (window.localStorage.getItem(votedPollLocalStorageKey(pollId)) === "true") {
-          locallyVotedPollIds.push(pollId);
+    // MODE TEST : ne pas sauter les questions déjà marquées, le rejeu peut les avoir rouvertes.
+    if (isLiveConsumed !== false) {
+      for (const pollId of joinCatalogPollIds(catalogPolls)) {
+        try {
+          if (window.localStorage.getItem(votedPollLocalStorageKey(pollId)) === "true") {
+            locallyVotedPollIds.push(pollId);
+          }
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
       }
     }
     const sessionChanged =
@@ -1363,6 +1371,22 @@ export function JoinLiveHub({ slug }) {
           for (const pollId of parsed.participatedPollIds) {
             window.localStorage.setItem(votedPollLocalStorageKey(pollId), "true");
           }
+          if (isLiveConsumed === false) {
+            const participated = new Set(parsed.participatedPollIds);
+            const staleIds = parsed.checkedPollIds.filter(
+              (pollId) => !participated.has(pollId),
+            );
+            if (staleIds.length) {
+              clearParticipantRepetitionMarkers({
+                pollIds: staleIds,
+                voterSessionId: sessionId,
+                localStorage: window.localStorage,
+                sessionStorage: window.sessionStorage,
+                leadDraftKeyFn: leadDraftStorageKey,
+                leadSubmittedKeyFn: leadSubmittedStorageKey,
+              });
+            }
+          }
         } catch {
           if (
             cancelled ||
@@ -1389,7 +1413,7 @@ export function JoinLiveHub({ slug }) {
     return () => {
       cancelled = true;
     };
-  }, [selfServiceHub, eventId, catalogPollIdsKey, participationEpoch]);
+  }, [selfServiceHub, eventId, catalogPollIdsKey, participationEpoch, isLiveConsumed]);
 
   const handleSelectSelfServicePoll = useCallback((pollId) => {
     setSelectedSelfServiceQuizId(null);

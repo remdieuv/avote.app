@@ -824,6 +824,53 @@ export function PollExperience({
     }
   }, [pollId]);
 
+  useEffect(() => {
+    if (!pollId || typeof window === "undefined") return undefined;
+    if (eventModeUi.isLiveConsumed !== false) return undefined;
+    const sessionId = getOrCreateVoterSessionId();
+    if (!sessionId) return undefined;
+    const rehSlug =
+      (typeof slugPublic === "string" && slugPublic.trim()) || null;
+    const reh = rehSlug
+      ? resolveRehearsalTokenForSlug(rehSlug, window.location.search)
+      : null;
+    let cancelled = false;
+    void fetch(
+      `${API_POLLS}/${encodeURIComponent(pollId)}/participation-status?voterSessionId=${encodeURIComponent(sessionId)}`,
+      participantFetchInit(reh, { cache: "no-store" }),
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (cancelled || !body) return;
+        if (body.participated) {
+          try {
+            window.localStorage.setItem(cleVotePourPoll(pollId), "true");
+          } catch {
+            // ignore
+          }
+          setADejaVoteEnStockage(true);
+          return;
+        }
+        if (body.participated === false) {
+          clearParticipantRepetitionMarkers({
+            pollIds: [pollId],
+            voterSessionId: sessionId,
+            localStorage: window.localStorage,
+            sessionStorage: window.sessionStorage,
+            leadDraftKeyFn: leadDraftStorageKey,
+            leadSubmittedKeyFn: leadSubmittedStorageKey,
+          });
+          setADejaVoteEnStockage(false);
+          setVotedOptionIdsEnStockage([]);
+          setMerciPourVote(false);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pollId, parentLiveRevision, eventModeUi.isLiveConsumed, slugPublic]);
+
   // LOT-2 — rouvre le form Lead après refresh si vote déclencheur + pas encore soumis.
   useEffect(() => {
     if (!poll || !storageVerifie) return;

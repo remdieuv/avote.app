@@ -183,6 +183,8 @@ test("Join source : clear marqueurs au start-real", () => {
   assert.ok(src.includes("storageResetRevision"));
   const pollSrc = readFileSync(join(here, "../components/PollExperience.jsx"), "utf8");
   assert.ok(pollSrc.includes("shouldClearParticipantMarkersAfterEventMode"));
+  assert.ok(pollSrc.includes("body.participated === false"));
+  assert.ok(src.includes("payload.isLiveConsumed === false"));
 });
 
 if (failed > 0) {

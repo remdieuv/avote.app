@@ -133,7 +133,11 @@ test("Plans de suppression — 4 types + isolation autres questions", () => {
   assert.equal(pS.deleteVotes, true);
   assert.equal(pS.deleteLeads, false);
   assert.equal(pS.deleteContestDrawsAndWinners, false);
+  assert.equal(pS.deleteContributions, true);
+  assert.equal(pS.deleteWordTerms, true);
+  assert.equal(pS.deleteContributionReports, true);
   assert.equal(pS.otherPollsUntouched, true);
+  assert.equal(planBe(sondageClosed).deleteContributions, true);
 
   const pQ = getReplayTestPollDeletionPlan(quizClosed);
   assert.equal(pQ.resetQuizRevealed, true);
