@@ -60,10 +60,13 @@ import {
 } from "@/lib/startRealResetClient";
 import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
 import {
+  chunkJoinParticipationPollIds,
   createJoinMetaReconcileController,
   joinCatalogPollIds,
   planJoinParticipationChecks,
+  readJoinParticipationBatch,
   shouldApplyJoinMetaResponse,
+  shouldApplyJoinParticipationResponse,
   shouldJoinFetchMetaOnLiveEvent,
   shouldJoinFetchMetaOnSocketConnect,
   shouldKeepJoinLiveAxesFromSocket,
@@ -288,6 +291,7 @@ export function JoinLiveHub({ slug }) {
   const participationCheckedRef = useRef(/** @type {Set<string>} */ (new Set()));
   const participationFailedRef = useRef(/** @type {Set<string>} */ (new Set()));
   const participationInvalidatedRef = useRef(false);
+  const participationFetchGenerationRef = useRef(0);
   const [participationEpoch, setParticipationEpoch] = useState(0);
 
   const fetchMeta = useCallback(async () => {
@@ -1203,6 +1207,7 @@ export function JoinLiveHub({ slug }) {
 
   useEffect(() => {
     if (!selfServiceHub || typeof window === "undefined") return undefined;
+    if (!eventId) return undefined;
     const sessionId = getOrCreateVoterSessionId();
     if (!sessionId) return undefined;
     const locallyVotedPollIds = [];
@@ -1235,34 +1240,87 @@ export function JoinLiveHub({ slug }) {
     participationSessionRef.current = sessionId;
     participationInvalidatedRef.current = false;
     if (needed.length === 0) return undefined;
+    const generation = ++participationFetchGenerationRef.current;
     let cancelled = false;
-    void Promise.all(
-      needed.map(async (pollId) => {
+    void (async () => {
+      for (const chunk of chunkJoinParticipationPollIds(needed)) {
         try {
           const res = await fetch(
-            `${API_URL}/polls/${encodeURIComponent(pollId)}/participation-status?voterSessionId=${encodeURIComponent(sessionId)}`,
-            { cache: "no-store" },
+            `${API_URL}/events/${encodeURIComponent(eventId)}/participation-status`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                voterSessionId: sessionId,
+                pollIds: chunk,
+              }),
+              cache: "no-store",
+            },
           );
-          if (!res.ok) {
-            participationFailedRef.current.add(pollId);
+          if (
+            cancelled ||
+            !shouldApplyJoinParticipationResponse({
+              generation,
+              currentGeneration: participationFetchGenerationRef.current,
+            })
+          ) {
             return;
           }
+          if (!res.ok) {
+            for (const pollId of chunk) participationFailedRef.current.add(pollId);
+            continue;
+          }
           const body = await res.json().catch(() => null);
-          participationFailedRef.current.delete(pollId);
-          participationCheckedRef.current.add(pollId);
-          if (!body?.participated || cancelled) return;
-          window.localStorage.setItem(votedPollLocalStorageKey(pollId), "true");
+          if (
+            cancelled ||
+            !shouldApplyJoinParticipationResponse({
+              generation,
+              currentGeneration: participationFetchGenerationRef.current,
+            })
+          ) {
+            return;
+          }
+          const parsed = readJoinParticipationBatch({
+            requestedPollIds: chunk,
+            statuses: body?.statuses,
+          });
+          for (const pollId of parsed.failedPollIds) {
+            participationFailedRef.current.add(pollId);
+          }
+          for (const pollId of parsed.checkedPollIds) {
+            participationFailedRef.current.delete(pollId);
+            participationCheckedRef.current.add(pollId);
+          }
+          for (const pollId of parsed.participatedPollIds) {
+            window.localStorage.setItem(votedPollLocalStorageKey(pollId), "true");
+          }
         } catch {
-          participationFailedRef.current.add(pollId);
+          if (
+            cancelled ||
+            !shouldApplyJoinParticipationResponse({
+              generation,
+              currentGeneration: participationFetchGenerationRef.current,
+            })
+          ) {
+            return;
+          }
+          for (const pollId of chunk) participationFailedRef.current.add(pollId);
         }
-      }),
-    ).then(() => {
-      if (!cancelled) setVotedPollIdsTick((n) => n + 1);
-    });
+      }
+      if (
+        !cancelled &&
+        shouldApplyJoinParticipationResponse({
+          generation,
+          currentGeneration: participationFetchGenerationRef.current,
+        })
+      ) {
+        setVotedPollIdsTick((n) => n + 1);
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [selfServiceHub, catalogPollIdsKey, participationEpoch]);
+  }, [selfServiceHub, eventId, catalogPollIdsKey, participationEpoch]);
 
   const handleSelectSelfServicePoll = useCallback((pollId) => {
     setSelectedSelfServiceQuizId(null);

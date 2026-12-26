@@ -1,7 +1,10 @@
 /**
- * PERF.4.2 — synchronisation `/join` : participation et GET événement.
+ * PERF.4.2 / PERF.4.3 — synchronisation `/join` : participation et GET événement.
  * Aucune règle métier de vote : uniquement la déduplication côté client.
  */
+
+/** Plafond aligné sur le backend : une requête groupée par catalogue normal. */
+export const JOIN_PARTICIPATION_BATCH_MAX = 100;
 
 /**
  * @param {unknown} polls
@@ -77,6 +80,76 @@ export function planJoinParticipationChecks(input = {}) {
     needed.push(id);
   }
   return needed;
+}
+
+/**
+ * Découpe les identifiants à vérifier sans dépasser le plafond groupé.
+ * @param {unknown} pollIds
+ * @param {number} [max]
+ * @returns {string[][]}
+ */
+export function chunkJoinParticipationPollIds(
+  pollIds,
+  max = JOIN_PARTICIPATION_BATCH_MAX,
+) {
+  const size = Number(max) > 0 ? Math.trunc(Number(max)) : JOIN_PARTICIPATION_BATCH_MAX;
+  const ids = Array.isArray(pollIds)
+    ? pollIds.map((id) => String(id || "").trim()).filter(Boolean)
+    : [];
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += size) {
+    chunks.push(ids.slice(i, i + size));
+  }
+  return chunks;
+}
+
+/**
+ * Une réponse de participation n’est applicable que pour la génération courante.
+ * @param {{ generation?: unknown; currentGeneration?: unknown }} input
+ */
+export function shouldApplyJoinParticipationResponse(input = {}) {
+  return Number(input.generation) === Number(input.currentGeneration);
+}
+
+/**
+ * Interprète une réponse groupée. Les ids demandés mais absents restent en échec.
+ * @param {{
+ *   requestedPollIds?: unknown;
+ *   statuses?: unknown;
+ * }} input
+ * @returns {{
+ *   participatedPollIds: string[];
+ *   checkedPollIds: string[];
+ *   failedPollIds: string[];
+ * }}
+ */
+export function readJoinParticipationBatch(input = {}) {
+  const requested = Array.isArray(input.requestedPollIds)
+    ? input.requestedPollIds.map((id) => String(id || "").trim()).filter(Boolean)
+    : [];
+  const byId = new Map();
+  if (Array.isArray(input.statuses)) {
+    for (const row of input.statuses) {
+      const pollId = typeof row?.pollId === "string" ? row.pollId.trim() : "";
+      if (!pollId) continue;
+      byId.set(pollId, row.participated === true);
+    }
+  }
+  const participatedPollIds = [];
+  const checkedPollIds = [];
+  const failedPollIds = [];
+  const seen = new Set();
+  for (const pollId of requested) {
+    if (seen.has(pollId)) continue;
+    seen.add(pollId);
+    if (!byId.has(pollId)) {
+      failedPollIds.push(pollId);
+      continue;
+    }
+    checkedPollIds.push(pollId);
+    if (byId.get(pollId) === true) participatedPollIds.push(pollId);
+  }
+  return { participatedPollIds, checkedPollIds, failedPollIds };
 }
 
 /**

@@ -51,6 +51,9 @@ const {
   listEventQuizzes,
 } = require("./lib/advancedQuizService");
 const { listParticipantQuizzes } = require("./lib/advancedQuizPlay");
+const {
+  loadEventParticipationStatuses,
+} = require("./lib/pollParticipationStatus");
 const { recordAdminJournal, listAdminJournal } = require("./lib/adminJournal");
 const { parseSensitiveIntervention, parseCriticalIntervention } = require("./lib/adminIntervention");
 const {
@@ -15795,6 +15798,27 @@ app.post("/polls", requireAuth, async (req, res) => {
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: "Impossible de créer le sondage." });
+  }
+});
+
+/**
+ * PERF.4.3 — statuts de participation groupés pour une session et un événement.
+ * N’expose ni choix, ni classement, ni texte, ni session d’un autre participant.
+ */
+app.post("/events/:eventId/participation-status", optionalAuth, async (req, res) => {
+  try {
+    const result = await loadEventParticipationStatuses(prisma, {
+      eventId: req.params.eventId,
+      voterSessionId: req.body?.voterSessionId,
+      pollIds: req.body?.pollIds,
+    });
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return res.json({ statuses: result.statuses });
+  } catch (e) {
+    console.error("POST /events/:eventId/participation-status", e);
+    return res.status(500).json({ error: "Erreur serveur." });
   }
 });
 
