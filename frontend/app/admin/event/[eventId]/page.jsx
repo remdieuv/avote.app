@@ -7609,6 +7609,9 @@ export default function RegieEventPage() {
                   typeof data.participantCount === "number"
                     ? data.participantCount
                     : poll.wordCloudResults.participantCount,
+                terms: Array.isArray(data.publicTerms)
+                  ? data.publicTerms
+                  : poll.wordCloudResults.terms,
               },
             };
           }

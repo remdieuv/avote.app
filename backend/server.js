@@ -17006,6 +17006,10 @@ app.get("/polls/:pollId/contributions", requireAuth, async (req, res) => {
     const termPage = orderedTerms.slice(termOffset, termOffset + take);
     return res.json({
       ...aggregates.wordCloudResults,
+      // `terms` devient la page de modération ; conserver l’aperçu public approuvé.
+      publicTerms: Array.isArray(aggregates.wordCloudResults?.terms)
+        ? aggregates.wordCloudResults.terms
+        : [],
       terms: termPage,
       nextTermOffset:
         termOffset + take < orderedTerms.length ? termOffset + take : null,

@@ -88,6 +88,24 @@ export function publicModerationIntro(poll) {
 }
 
 /**
+ * Termes réellement publiables pour l’aperçu « Résultats publics ».
+ * N’utilise jamais la page de modération (`terms` filtrés / tous statuts).
+ * @param {unknown} pollResults
+ * @param {Record<string, unknown> | null | undefined} contributionsPayload
+ */
+export function organizerPublicWordCloudTerms(pollResults, contributionsPayload) {
+  const fromPayload = Array.isArray(contributionsPayload?.publicTerms)
+    ? contributionsPayload.publicTerms
+    : null;
+  const fromPoll = Array.isArray(pollResults?.terms) ? pollResults.terms : [];
+  const source = fromPayload || fromPoll;
+  return source.filter((term) => {
+    const status = String(term?.status || "APPROVED").toUpperCase();
+    return status === "APPROVED";
+  });
+}
+
+/**
  * Première page organisateur déjà présente sur le GET événement (termPage).
  * @param {unknown} poll
  * @param {string} filter

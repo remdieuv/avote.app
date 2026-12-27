@@ -5,6 +5,7 @@ import {
   contributionListStatusMessage,
   moderationFilterCounts,
   moderateRegieButtonLabel,
+  organizerPublicWordCloudTerms,
   pendingPublicModerationCount,
   pollHasPublicContributionModeration,
   publicModerationIntro,
@@ -380,6 +381,9 @@ export function OpenContributionRegiePanel({
   const [reports, setReports] = useState([]);
   const [filter, setFilter] = useState(initialFilter || "ALL");
   const [summary, setSummary] = useState(null);
+  const [publicPreviewTerms, setPublicPreviewTerms] = useState(() =>
+    wordCloud ? organizerPublicWordCloudTerms(poll?.wordCloudResults, null) : [],
+  );
   const [loadStatus, setLoadStatus] = useState(
     Array.isArray(seededTerms) ? "ready" : "idle",
   );
@@ -409,6 +413,9 @@ export function OpenContributionRegiePanel({
       setNextCursor(data.nextCursor || null);
       setNextTermOffset(data.nextTermOffset ?? null);
       setSummary(data);
+      if (wordCloud) {
+        setPublicPreviewTerms(organizerPublicWordCloudTerms(poll?.wordCloudResults, data));
+      }
       setHasLoadedOnce(true);
       setLoadStatus("ready");
       onCounts?.(data);
@@ -431,6 +438,14 @@ export function OpenContributionRegiePanel({
   useEffect(() => {
     setFilter(initialFilter || "ALL");
   }, [poll?.id, initialFilter]);
+
+  useEffect(() => {
+    if (!wordCloud) return undefined;
+    setPublicPreviewTerms(
+      organizerPublicWordCloudTerms(poll?.wordCloudResults, summary),
+    );
+    return undefined;
+  }, [wordCloud, poll?.id, poll?.wordCloudResults, summary]);
 
   useEffect(() => {
     if (!poll?.id || (type !== "OPEN_TEXT" && type !== "WORD_CLOUD")) return undefined;
@@ -577,7 +592,12 @@ export function OpenContributionRegiePanel({
     return (
       <div data-testid="contribution-regie-panel" style={{ marginTop: "0.75rem" }}>
         <p style={{ margin: "0 0 0.5rem", fontWeight: 800 }}>Résultats publics</p>
-        <WordCloudResultsBlock results={results} />
+        <WordCloudResultsBlock
+          results={{
+            ...(results && typeof results === "object" ? results : {}),
+            terms: publicPreviewTerms,
+          }}
+        />
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(9rem, 1fr))", gap: "0.45rem", marginTop: "0.75rem" }}>
           <Counter label="Contributions" value={total} />
           <Counter label="Termes distincts" value={counts.distinctCount || 0} />
