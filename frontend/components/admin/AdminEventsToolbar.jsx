@@ -1,6 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { ContextualHelp } from "@/components/help/ContextualHelp";
+import {
+  EVENT_MODE_FILTERS,
+  MES_EVENTS_MODE_HELP,
+} from "@/lib/eventParticipationMode";
 
 const fieldLabel = {
   display: "block",
@@ -57,6 +62,8 @@ const createBtnStyle = {
  *   onSortChange: (v: string) => void;
  *   statusOptions: { value: string; label: string }[];
  *   sortOptions: { value: string; label: string }[];
+ *   modeValue?: string;
+ *   onModeChange?: (v: string) => void;
  *   showCreate?: boolean;
  *   finishedFilterHint?: string | null;
  * }} props
@@ -70,6 +77,8 @@ export function AdminEventsToolbar({
   onSortChange,
   statusOptions,
   sortOptions,
+  modeValue = "all",
+  onModeChange = null,
   showCreate = true,
   finishedFilterHint = null,
 }) {
@@ -128,6 +137,31 @@ export function AdminEventsToolbar({
             ))}
           </select>
         </div>
+        {typeof onModeChange === "function" ? (
+          <div>
+            <label htmlFor="admin-events-mode" style={{ ...fieldLabel, display: "flex", alignItems: "center", gap: "0.3rem" }}>
+              Mode
+              <ContextualHelp
+                label="Différence entre MODE TEST et MODE RÉEL"
+                text={MES_EVENTS_MODE_HELP}
+              />
+            </label>
+            <select
+              id="admin-events-mode"
+              value={modeValue}
+              onChange={(e) => onModeChange(e.target.value)}
+              aria-label="Filtrer par mode TEST ou RÉEL"
+              data-testid="admin-events-mode-filter"
+              style={controlBase}
+            >
+              {EVENT_MODE_FILTERS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         <div>
           <label htmlFor="admin-events-sort" style={fieldLabel}>
             Tri
@@ -192,16 +226,21 @@ export function AdminEventsToolbar({
         }
         .admin-events-toolbar-filters {
           display: grid;
-          grid-template-columns: 1fr 1fr;
+          grid-template-columns: 1fr;
           gap: 12px;
           min-width: 0;
+        }
+        @media (min-width: 640px) {
+          .admin-events-toolbar-filters {
+            grid-template-columns: 1fr 1fr 1fr;
+          }
         }
         .admin-events-toolbar-create-wrap {
           min-width: 0;
         }
         @media (min-width: 900px) {
           .admin-events-toolbar {
-            grid-template-columns: minmax(0, 1fr) minmax(140px, 170px) minmax(155px, 190px) auto;
+            grid-template-columns: minmax(0, 1fr) minmax(120px, 150px) minmax(130px, 160px) minmax(140px, 170px) auto;
             align-items: end;
             gap: 14px 16px;
           }
@@ -218,7 +257,8 @@ export function AdminEventsToolbar({
         }
         #admin-events-search:focus-visible,
         #admin-events-status:focus-visible,
-        #admin-events-sort:focus-visible {
+        #admin-events-sort:focus-visible,
+        #admin-events-mode:focus-visible {
           border-color: #93c5fd;
           box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
         }

@@ -13,6 +13,7 @@ import { EVENT_PAGE_NAV_SHORT_EMOJI } from "@/lib/eventPageLabels";
 import { resolvePublicationVisibilityStatus } from "@/lib/eventDiscoverMeta";
 import { landingAdminHref } from "@/lib/landingAdminSections";
 import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
+import { EventParticipationModeBadge } from "@/components/admin/EventParticipationModeBadge";
 
 /**
  * @param {{
@@ -501,6 +502,7 @@ export function EventDashboardCard({
             gap: "0.35rem",
           }}
         >
+          <EventParticipationModeBadge event={ev} />
           <span
             className="avote-event-visibility-badge"
             data-testid="event-card-visibility-badge"
