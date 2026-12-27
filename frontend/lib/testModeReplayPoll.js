@@ -37,7 +37,56 @@ export function isPollAlreadyPlayedForReplay(poll = {}) {
   if (Math.max(0, Number(poll.voteCount) || 0) > 0) return true;
   if (Math.max(0, Number(poll.leadCount) || 0) > 0) return true;
   if (Math.max(0, Number(poll.contestDrawCount) || 0) > 0) return true;
+  if (Math.max(0, Number(poll.rankingCount) || 0) > 0) return true;
+  if (Math.max(0, Number(poll.contributionCount) || 0) > 0) return true;
   return false;
+}
+
+/**
+ * Participation déjà enregistrée, tous types classiques.
+ * @param {{
+ *   voteCount?: number | null;
+ *   rankingCount?: number | null;
+ *   contributionCount?: number | null;
+ *   leadCount?: number | null;
+ * }} poll
+ */
+export function selfServiceReplayParticipationCount(poll = {}) {
+  return (
+    Math.max(0, Number(poll.voteCount) || 0) +
+    Math.max(0, Number(poll.rankingCount) || 0) +
+    Math.max(0, Number(poll.contributionCount) || 0) +
+    Math.max(0, Number(poll.leadCount) || 0)
+  );
+}
+
+/**
+ * @param {{
+ *   isTestMode?: boolean;
+ *   selfServiceOpen?: boolean;
+ *   eventFinished?: boolean;
+ *   eventLocked?: boolean;
+ *   busy?: boolean;
+ *   poll?: object | null;
+ * }} input
+ */
+export function canOfferSelfServiceReplayTestPoll(input = {}) {
+  if (input.isTestMode !== true) {
+    return { ok: false, reason: "real_mode_forbidden" };
+  }
+  if (input.eventLocked === true || input.eventFinished === true) {
+    return { ok: false, reason: "event_finished" };
+  }
+  if (input.busy === true) {
+    return { ok: false, reason: "busy" };
+  }
+  if (input.selfServiceOpen === true) {
+    return { ok: false, reason: "consultation_open" };
+  }
+  if (!input.poll || selfServiceReplayParticipationCount(input.poll) < 1) {
+    return { ok: false, reason: "not_played" };
+  }
+  return { ok: true, reason: null };
 }
 
 /**
@@ -151,6 +200,24 @@ export function getReplayTestPollConfirmMessage(poll = {}) {
 }
 
 /**
+ * Confirmation Libre-service : une seule question, consultation à rouvrir.
+ * @param {{ question?: string | null; title?: string | null }} poll
+ */
+export function getSelfServiceReplayTestPollConfirmMessage(poll = {}) {
+  const title = String(poll.question || poll.title || "cette question").trim();
+  return [
+    `Rejouer la question (MODE TEST) ?`,
+    ``,
+    `« ${title} »`,
+    ``,
+    `Rejouer cette question supprimera uniquement ses participations TEST. Les autres questions et leurs réponses seront conservées. Les participants pourront répondre à nouveau dès la réouverture de la consultation.`,
+    ``,
+    `La question et sa configuration sont conservées.`,
+    `Cette action est impossible en mode RÉEL.`,
+  ].join("\n");
+}
+
+/**
  * Patch événement après rejeu = préparation antenne (comme Suivante), sans OPEN.
  * @param {{
  *   pollId: string;
@@ -197,6 +264,8 @@ export function getReplayTestPollBlockedLabel(reason) {
       return "Événement terminé ou verrouillé.";
     case "not_played":
       return "Cette question n’a pas encore été jouée.";
+    case "consultation_open":
+      return "Mettez la consultation en pause pour rejouer cette question.";
     default:
       return "";
   }

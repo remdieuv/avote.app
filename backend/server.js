@@ -366,6 +366,7 @@ const {
 } = require("./lib/contestWinnerReplace");
 const {
   canReplayTestPollOnServer,
+  canReplaySelfServicePollOnServer,
   getReplayTestPollDeletionPlan,
   buildReplayTestPollEventPatch,
   attachParticipationResetSignal,
@@ -14747,21 +14748,39 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
       }
 
       const event = poll.event;
-      const gate = canReplayTestPollOnServer({
-        isTestMode: event?.isLiveConsumed === false,
-        voteState: event?.voteState,
-        eventLocked: Boolean(event?.isLocked),
-        eventFinished:
-          String(event?.liveState || "").toUpperCase() === "FINISHED",
-        poll: {
-          status: poll.status,
-          type: poll.type,
-          leadEnabled: poll.leadEnabled,
-        },
-        voteCount: poll._count?.votes ?? 0,
-        leadCount: poll._count?.leads ?? 0,
-        contestDrawCount: poll._count?.contestDraws ?? 0,
+      const selfServiceReplay =
+        normalizeConsultationMode(event?.consultationMode) ===
+        CONSULTATION_MODE.SELF_SERVICE;
+      const rankingCount = await countPollRankingParticipants(prisma, poll.id);
+      const contributionCount = await prisma.pollContribution.count({
+        where: { pollId: poll.id },
       });
+      const gate = selfServiceReplay
+        ? canReplaySelfServicePollOnServer({
+            isTestMode: event?.isLiveConsumed === false,
+            selfServiceOpen: Boolean(event?.selfServiceOpen),
+            eventLocked: Boolean(event?.isLocked),
+            eventFinished:
+              String(event?.liveState || "").toUpperCase() === "FINISHED",
+            poll: { status: poll.status },
+            participationCount:
+              (poll._count?.votes ?? 0) + rankingCount + contributionCount,
+          })
+        : canReplayTestPollOnServer({
+            isTestMode: event?.isLiveConsumed === false,
+            voteState: event?.voteState,
+            eventLocked: Boolean(event?.isLocked),
+            eventFinished:
+              String(event?.liveState || "").toUpperCase() === "FINISHED",
+            poll: {
+              status: poll.status,
+              type: poll.type,
+              leadEnabled: poll.leadEnabled,
+            },
+            voteCount: poll._count?.votes ?? 0,
+            leadCount: poll._count?.leads ?? 0,
+            contestDrawCount: poll._count?.contestDraws ?? 0,
+          });
       if (!gate.ok) {
         return { ok: false, status: gate.status, error: gate.error };
       }
@@ -14792,32 +14811,58 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
           err.status = 404;
           throw err;
         }
-        const freshGate = canReplayTestPollOnServer({
-          isTestMode: freshPoll.event.isLiveConsumed === false,
-          voteState: freshPoll.event.voteState,
-          eventLocked: Boolean(freshPoll.event.isLocked),
-          eventFinished:
-            String(freshPoll.event.liveState || "").toUpperCase() === "FINISHED",
-          poll: {
-            status: freshPoll.status,
-            type: freshPoll.type,
-            leadEnabled: freshPoll.leadEnabled,
-          },
-          voteCount:
-            (freshPoll._count?.votes ?? 0) +
-            (await countPollRankingParticipants(tx, freshPoll.id)),
-          leadCount: freshPoll._count?.leads ?? 0,
-          contestDrawCount: freshPoll._count?.contestDraws ?? 0,
+        const freshSelfService =
+          normalizeConsultationMode(freshPoll.event.consultationMode) ===
+          CONSULTATION_MODE.SELF_SERVICE;
+        const freshRankingCount = await countPollRankingParticipants(
+          tx,
+          freshPoll.id,
+        );
+        const freshContributionCount = await tx.pollContribution.count({
+          where: { pollId: freshPoll.id },
         });
+        const freshGate = freshSelfService
+          ? canReplaySelfServicePollOnServer({
+              isTestMode: freshPoll.event.isLiveConsumed === false,
+              selfServiceOpen: Boolean(freshPoll.event.selfServiceOpen),
+              eventLocked: Boolean(freshPoll.event.isLocked),
+              eventFinished:
+                String(freshPoll.event.liveState || "").toUpperCase() ===
+                "FINISHED",
+              poll: { status: freshPoll.status },
+              participationCount:
+                (freshPoll._count?.votes ?? 0) +
+                freshRankingCount +
+                freshContributionCount,
+            })
+          : canReplayTestPollOnServer({
+              isTestMode: freshPoll.event.isLiveConsumed === false,
+              voteState: freshPoll.event.voteState,
+              eventLocked: Boolean(freshPoll.event.isLocked),
+              eventFinished:
+                String(freshPoll.event.liveState || "").toUpperCase() ===
+                "FINISHED",
+              poll: {
+                status: freshPoll.status,
+                type: freshPoll.type,
+                leadEnabled: freshPoll.leadEnabled,
+              },
+              voteCount:
+                (freshPoll._count?.votes ?? 0) + freshRankingCount,
+              leadCount: freshPoll._count?.leads ?? 0,
+              contestDrawCount: freshPoll._count?.contestDraws ?? 0,
+            });
         if (!freshGate.ok) {
           const err = new Error(freshGate.error);
           err.status = freshGate.status;
           throw err;
         }
-        const eventPatch = buildReplayTestPollEventPatch({
-          pollId: freshPoll.id,
-          screenDisplayState: freshPoll.event.screenDisplayState,
-        });
+        const eventPatch = freshSelfService
+          ? null
+          : buildReplayTestPollEventPatch({
+              pollId: freshPoll.id,
+              screenDisplayState: freshPoll.event.screenDisplayState,
+            });
         const deletedWinners = deletionPlan.deleteContestDrawsAndWinners
           ? (
               await tx.contestDrawWinner.deleteMany({
@@ -14847,27 +14892,31 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
         const replayWipe = await wipeReplayTestPollParticipation(tx, poll.id);
         void replayWipe;
 
-        await tx.poll.updateMany({
-          where: {
-            eventId: poll.eventId,
-            status: "ACTIVE",
-            NOT: { id: poll.id },
-          },
-          data: { status: "CLOSED" },
-        });
+        if (!freshSelfService) {
+          await tx.poll.updateMany({
+            where: {
+              eventId: poll.eventId,
+              status: "ACTIVE",
+              NOT: { id: poll.id },
+            },
+            data: { status: "CLOSED" },
+          });
 
-        await tx.poll.update({
-          where: { id: poll.id },
-          data: {
-            status: "ACTIVE",
-            quizRevealed: false,
-          },
-        });
+          await tx.poll.update({
+            where: { id: poll.id },
+            data: {
+              status: "ACTIVE",
+              quizRevealed: false,
+            },
+          });
+        }
 
-        const updatedEvent = await tx.event.update({
-          where: { id: poll.eventId },
-          data: eventPatch,
-        });
+        const updatedEvent = eventPatch
+          ? await tx.event.update({
+              where: { id: poll.eventId },
+              data: eventPatch,
+            })
+          : freshPoll.event;
 
         // Wipe partiel → resync compteur (sessions pouvant encore avoir d’autres votes).
         await syncParticipantsUsedFromVotes(tx, poll.eventId);
@@ -14895,8 +14944,11 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
           contestDraws: counts.deletedDraws,
           contestWinners: counts.deletedWinners,
         },
-        prepared: true,
-        activePollId: poll.id,
+        prepared: !selfServiceReplay,
+        activePollId: selfServiceReplay
+          ? poll.event?.activePollId ?? null
+          : poll.id,
+        selfService: selfServiceReplay,
       };
     });
 

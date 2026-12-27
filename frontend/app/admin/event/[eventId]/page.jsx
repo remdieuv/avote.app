@@ -9974,6 +9974,7 @@ export default function RegieEventPage() {
                 busy={busy}
                 eventLocked={eventLocked}
                 eventFinished={eventFinished}
+                isTestMode={inTestMode}
                 onChanged={(patch) => {
                   if (patch) {
                     liveEventTouchedAtRef.current = Date.now();
