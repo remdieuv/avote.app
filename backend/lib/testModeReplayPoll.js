@@ -87,6 +87,28 @@ function getReplayTestPollDeletionPlan(poll = {}) {
 }
 
 /**
+ * Signal public de rejeu TEST. Aucune donnée de participation ni de modération.
+ * @param {unknown} pollId
+ * @returns {{ participationResetPollId: string } | null}
+ */
+function participationResetSignal(pollId) {
+  const id = typeof pollId === "string" ? pollId.trim() : "";
+  if (!id) return null;
+  return { participationResetPollId: id };
+}
+
+/**
+ * @param {object | null | undefined} payload
+ * @param {unknown} pollId
+ */
+function attachParticipationResetSignal(payload, pollId) {
+  if (!payload || typeof payload !== "object") return payload;
+  const signal = participationResetSignal(pollId);
+  if (!signal) return payload;
+  return { ...payload, ...signal };
+}
+
+/**
  * @param {{ pollId: string; screenDisplayState?: string | null }} input
  */
 function buildReplayTestPollEventPatch(input) {
@@ -117,4 +139,6 @@ module.exports = {
   canReplayTestPollOnServer,
   getReplayTestPollDeletionPlan,
   buildReplayTestPollEventPatch,
+  participationResetSignal,
+  attachParticipationResetSignal,
 };

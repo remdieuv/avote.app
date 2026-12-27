@@ -120,6 +120,7 @@ import {
   collectStartRealPollIds,
   readStoredEventMode,
   shouldClearParticipantMarkersAfterEventMode,
+  readParticipationResetPollId,
   shouldReconcileLocalMarkersWithServer,
   votedOptionsLocalStorageKey,
   votedPollLocalStorageKey,
@@ -407,6 +408,7 @@ export function PollExperience({
   pinnedPollId = null,
   parentSocketOnline = null,
   parentLiveRevision = 0,
+  parentParticipationRecheckRevision = 0,
   parentPollSnapshot = null,
   parentPollRevision = 0,
   parentEventId = null,
@@ -457,6 +459,10 @@ export function PollExperience({
   const [selectedOptionIds, setSelectedOptionIds] = useState([]);
   const [voteSubmitting, setVoteSubmitting] = useState(false);
   const [aDejaVoteEnStockage, setADejaVoteEnStockage] = useState(false);
+  const [participationRecheckRevision, setParticipationRecheckRevision] =
+    useState(0);
+  const standaloneHadSocketRef = useRef(false);
+  const testMarkerCheckedPollIdRef = useRef(/** @type {string | null} */ (null));
   const [votedOptionIdsEnStockage, setVotedOptionIdsEnStockage] = useState([]);
   const [merciPourVote, setMerciPourVote] = useState(false);
   const [showLeadForm, setShowLeadForm] = useState(false);
@@ -828,13 +834,28 @@ export function PollExperience({
   useEffect(() => {
     if (!pollId || typeof window === "undefined") return undefined;
     const storedMode = readStoredEventMode(eventId, window.localStorage);
-    if (
-      !shouldReconcileLocalMarkersWithServer({
-        isLiveConsumedNow: eventModeUi.isLiveConsumed,
-        storedMode,
-      })
-    ) {
+    const legacyReconcile = shouldReconcileLocalMarkersWithServer({
+      isLiveConsumedNow: eventModeUi.isLiveConsumed,
+      storedMode,
+    });
+    const replayOrReconnect =
+      parentParticipationRecheckRevision > 0 || participationRecheckRevision > 0;
+    let localMarker = false;
+    try {
+      const rawMarker = window.localStorage.getItem(cleVotePourPoll(pollId));
+      localMarker = rawMarker === "true" || rawMarker === "1";
+    } catch {
+      localMarker = false;
+    }
+    const testReloadCheck =
+      eventModeUi.isLiveConsumed === false &&
+      testMarkerCheckedPollIdRef.current !== pollId &&
+      localMarker;
+    if (!legacyReconcile && !replayOrReconnect && !testReloadCheck) {
       return undefined;
+    }
+    if (testReloadCheck) {
+      testMarkerCheckedPollIdRef.current = pollId;
     }
     const sessionId = getOrCreateVoterSessionId();
     if (!sessionId) return undefined;
@@ -877,8 +898,18 @@ export function PollExperience({
       .catch(() => {});
     return () => {
       cancelled = true;
+      if (testReloadCheck && testMarkerCheckedPollIdRef.current === pollId) {
+        testMarkerCheckedPollIdRef.current = null;
+      }
     };
-  }, [pollId, parentLiveRevision, eventModeUi.isLiveConsumed, slugPublic, eventId]);
+  }, [
+    pollId,
+    parentParticipationRecheckRevision,
+    participationRecheckRevision,
+    eventModeUi.isLiveConsumed,
+    slugPublic,
+    eventId,
+  ]);
 
   // LOT-2 — rouvre le form Lead après refresh si vote déclencheur + pas encore soumis.
   useEffect(() => {
@@ -1054,6 +1085,12 @@ export function PollExperience({
         }
         if (axes.displayState) {
           setEventDisplayStateUi(axes.displayState);
+        }
+        if (typeof axes.isLiveConsumed === "boolean") {
+          setEventModeUi((prev) => ({
+            ...prev,
+            isLiveConsumed: axes.isLiveConsumed,
+          }));
         }
         const applyPoll = () => {
           setPoll((prev) =>
@@ -1309,6 +1346,10 @@ export function PollExperience({
 
     function rejoindreSalles() {
       setSocketOnline(true);
+      if (standaloneHadSocketRef.current) {
+        setParticipationRecheckRevision((n) => n + 1);
+      }
+      standaloneHadSocketRef.current = true;
       if (eid) socket.emit("join_event", eid);
       if (pid) socket.emit("join_poll", pid);
     }
@@ -1416,6 +1457,9 @@ export function PollExperience({
         setEventDisplayStateUi(eventAxes.displayState);
       }
 
+      if (readParticipationResetPollId(payload)) {
+        setParticipationRecheckRevision((n) => n + 1);
+      }
       if (payload.poll) {
         const pollNorm = normalizePollJson(payload.poll);
         const pinned =
@@ -1497,6 +1541,9 @@ export function PollExperience({
       }
       const norm = normalizePollJson(data);
       const axes = normalizeLiveAxes(norm);
+      if (readParticipationResetPollId(data)) {
+        setParticipationRecheckRevision((n) => n + 1);
+      }
       loadPollGenerationRef.current += 1;
       loadPollAbortRef.current?.abort();
       setPoll((prev) => {

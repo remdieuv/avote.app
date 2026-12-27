@@ -59,7 +59,9 @@ import {
   readStoredEventMode,
   shouldClearParticipantMarkersAfterEventMode,
   shouldClearParticipantMarkersOnStartReal,
+  readParticipationResetPollId,
   shouldReconcileLocalMarkersWithServer,
+  shouldReconcileSelfServiceMarkersWithServer,
   votedPollLocalStorageKey,
   writeStoredEventMode,
 } from "@/lib/startRealResetClient";
@@ -222,6 +224,9 @@ export function JoinLiveHub({ slug }) {
   const [storageResetRevision, setStorageResetRevision] = useState(0);
   const prevIsLiveConsumedRef = useRef(/** @type {boolean | null} */ (null));
   const pendingLegacyMarkerReconcileRef = useRef(false);
+  const joinHadSocketRef = useRef(false);
+  const [participationRecheckRevision, setParticipationRecheckRevision] =
+    useState(0);
   const pastPollIdsRef = useRef(/** @type {string[]} */ ([]));
   /** Snapshot `poll_updated` relayé (peers) — même io Join, pas de 2ᵉ socket. */
   const [embeddedPollSnapshot, setEmbeddedPollSnapshot] = useState(
@@ -525,6 +530,7 @@ export function JoinLiveHub({ slug }) {
             open: Boolean(x.open),
             votable: Boolean(x.votable),
             order: Number.isFinite(Number(x.order)) ? Number(x.order) : 0,
+            participationCount: Math.max(0, Number(x.participationCount) || 0),
           })),
       );
     } else {
@@ -889,6 +895,12 @@ export function JoinLiveHub({ slug }) {
       setSocketOnline((prev) =>
         resolveJoinSocketOnlineTransition(prev, "connect"),
       );
+      if (joinHadSocketRef.current) {
+        participationInvalidatedRef.current = true;
+        setParticipationEpoch((n) => n + 1);
+        setParticipationRecheckRevision((n) => n + 1);
+      }
+      joinHadSocketRef.current = true;
       socket.emit("join_event", eventId);
       syncPollRoom(activePollIdRef.current);
       setLiveSyncRevision((n) => n + 1);
@@ -1051,12 +1063,12 @@ export function JoinLiveHub({ slug }) {
           } else if (typeof window !== "undefined" && eventId) {
             writeStoredEventMode(eventId, payload.isLiveConsumed, window.localStorage);
           }
-          if (payload.isLiveConsumed === false) {
-            // Rejeu TEST : le serveur peut avoir effacé une participation locale.
-            participationInvalidatedRef.current = true;
-            setParticipationEpoch((n) => n + 1);
-          }
         }
+      }
+      if (readParticipationResetPollId(payload)) {
+        participationInvalidatedRef.current = true;
+        setParticipationEpoch((n) => n + 1);
+        setParticipationRecheckRevision((n) => n + 1);
       }
       setLiveSyncRevision((n) => n + 1);
       if (shouldJoinFetchMetaOnLiveEvent()) {
@@ -1068,6 +1080,11 @@ export function JoinLiveHub({ slug }) {
     /** @param {any} payload */
     function onPollUpdated(payload) {
       if (!payload || typeof payload !== "object" || !payload.id) return;
+      if (readParticipationResetPollId(payload)) {
+        participationInvalidatedRef.current = true;
+        setParticipationEpoch((n) => n + 1);
+        setParticipationRecheckRevision((n) => n + 1);
+      }
       const current = activePollIdRef.current;
       const ssSelected = selectedSelfServicePollIdRef.current;
       const matchesLive = current && String(payload.id) === String(current);
@@ -1300,7 +1317,6 @@ export function JoinLiveHub({ slug }) {
 
   const catalogPollIdsKey = joinCatalogPollIds(catalogPolls).slice().sort().join(",");
   catalogPollIdsRef.current = joinCatalogPollIds(catalogPolls);
-
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     if (!eventId) return undefined;
@@ -1319,12 +1335,12 @@ export function JoinLiveHub({ slug }) {
       typeof window !== "undefined"
         ? readStoredEventMode(eventId, window.localStorage)
         : null;
-    const reconcileLocal = shouldReconcileLocalMarkersWithServer({
+    const reconcileLocal = shouldReconcileSelfServiceMarkersWithServer({
       isLiveConsumedNow: isLiveConsumed,
       storedMode,
     }) || pendingLegacyMarkerReconcileRef.current;
     // RÉEL déjà mémorisé : PERF.4.2, les questions déjà marquées ne repartent pas.
-    // TEST, ou RÉEL sans clé de mode : le lot serveur corrige les anciens marqueurs.
+    // TEST : le lot serveur corrige les marqueurs après rejeu, rechargement ou reconnexion.
     if (!reconcileLocal) {
       for (const pollId of pollIdsForCheck) {
         try {
@@ -2218,6 +2234,7 @@ export function JoinLiveHub({ slug }) {
               embedded
               parentSocketOnline={socketOnline}
               parentLiveRevision={liveSyncRevision}
+              parentParticipationRecheckRevision={participationRecheckRevision}
               parentPollSnapshot={embeddedPollSnapshot}
               parentPollRevision={embeddedPollRevision}
               parentEventId={eventId}
@@ -2302,6 +2319,7 @@ export function JoinLiveHub({ slug }) {
                     pinnedPollId={selectedSelfServicePollId}
                     parentSocketOnline={socketOnline}
                     parentLiveRevision={liveSyncRevision}
+                    parentParticipationRecheckRevision={participationRecheckRevision}
                     parentPollSnapshot={embeddedPollSnapshot}
                     parentPollRevision={embeddedPollRevision}
                     parentEventId={eventId}

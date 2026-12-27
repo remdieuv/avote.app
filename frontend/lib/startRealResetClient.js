@@ -118,9 +118,57 @@ export function shouldClearParticipantMarkersAfterEventMode(input = {}) {
  * }} input
  */
 export function shouldReconcileLocalMarkersWithServer(input = {}) {
-  if (input.isLiveConsumedNow === false) return true;
   if (input.isLiveConsumedNow !== true) return false;
   return input.storedMode !== "real";
+}
+
+/**
+ * Catalogue libre-service : en TEST, le lot serveur peut corriger un marqueur
+ * local après rejeu. En RÉEL déjà mémorisé, PERF.4.2 reste inchangé.
+ * @param {{
+ *   isLiveConsumedNow?: boolean | null;
+ *   storedMode?: "test" | "real" | null;
+ * }} input
+ */
+export function shouldReconcileSelfServiceMarkersWithServer(input = {}) {
+  if (input.isLiveConsumedNow === false) return true;
+  return shouldReconcileLocalMarkersWithServer(input);
+}
+
+/**
+ * Signal explicite de rejeu TEST, porté par les payloads live existants.
+ * @param {unknown} payload
+ * @returns {string}
+ */
+export function readParticipationResetPollId(payload) {
+  if (!payload || typeof payload !== "object") return "";
+  const raw = /** @type {{ participationResetPollId?: unknown }} */ (payload)
+    .participationResetPollId;
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+/**
+ * Rejeu TEST fiable : la même question avait des participations, puis le
+ * compteur serveur retombe à zéro. Une fermeture, un affichage de résultats
+ * ou une modération ne remet pas ce compteur à zéro.
+ * @param {{
+ *   isTestMode?: boolean | null;
+ *   previousPollId?: unknown;
+ *   nextPollId?: unknown;
+ *   previousVotersCount?: unknown;
+ *   nextVotersCount?: unknown;
+ * }} input
+ */
+export function didTestPollParticipationWipe(input = {}) {
+  if (input.isTestMode !== true) return false;
+  const previousPollId =
+    typeof input.previousPollId === "string" ? input.previousPollId.trim() : "";
+  const nextPollId =
+    typeof input.nextPollId === "string" ? input.nextPollId.trim() : "";
+  if (!previousPollId || previousPollId !== nextPollId) return false;
+  const previous = Math.max(0, Number(input.previousVotersCount) || 0);
+  const next = Math.max(0, Number(input.nextVotersCount) || 0);
+  return previous > 0 && next === 0;
 }
 
 /**

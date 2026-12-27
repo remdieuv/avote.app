@@ -981,7 +981,7 @@ async function resetAdvancedQuizzesOnStartReal(tx, eventId) {
     where: { quizId: { in: quizIds }, isTest: true },
   });
   await tx.advancedQuiz.updateMany({
-    where: { eventId, status: "RUNNING" },
+    where: { eventId, status: { in: ["RUNNING", "FINISHED"] } },
     data: {
       status: "READY",
       startedAt: null,
