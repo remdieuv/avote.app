@@ -13,6 +13,7 @@ import { io } from "socket.io-client";
 import { adminFetch, apiBaseBrowser, SOCKET_URL } from "@/lib/config";
 import { collectArticleQuestionPollIds } from "@/lib/articleEditor";
 import { normalizeLiveAxes, normalizePollJson } from "@/lib/normalizeLivePayload";
+import { readParticipationResetPollId } from "@/lib/startRealResetClient";
 import {
   ARTICLE_LIVE_MODE_POLL_MS,
   ARTICLE_LIVE_RESYNC_DEBOUNCE_MS,
@@ -147,6 +148,9 @@ export function ArticleParticipationProvider({
     /** @type {boolean | null} */ (null),
   );
   const [liveSyncRevision, setLiveSyncRevision] = useState(0);
+  const [participationRecheckRevision, setParticipationRecheckRevision] =
+    useState(0);
+  const articleHadSocketRef = useRef(false);
   const [parentPollSnapshot, setParentPollSnapshot] = useState(
     /** @type {object | null} */ (null),
   );
@@ -376,6 +380,10 @@ export function ArticleParticipationProvider({
       setSocketOnline((prev) =>
         resolveJoinSocketOnlineTransition(prev, "connect"),
       );
+      if (articleHadSocketRef.current) {
+        setParticipationRecheckRevision((n) => n + 1);
+      }
+      articleHadSocketRef.current = true;
       socket.emit("join_event", eventId);
       syncPollRooms(socket, exposablePollIdsRef.current);
       setLiveSyncRevision((n) => n + 1);
@@ -419,6 +427,9 @@ export function ArticleParticipationProvider({
           }
         }
       }
+      if (readParticipationResetPollId(payload)) {
+        setParticipationRecheckRevision((n) => n + 1);
+      }
       setLiveSyncRevision((n) => n + 1);
       scheduleResync();
     }
@@ -426,6 +437,9 @@ export function ArticleParticipationProvider({
     /** @param {any} payload */
     function onPollUpdated(payload) {
       if (!payload || typeof payload !== "object" || !payload.id) return;
+      if (readParticipationResetPollId(payload)) {
+        setParticipationRecheckRevision((n) => n + 1);
+      }
       const pollId = String(payload.id);
       if (
         !shouldArticleApplyPollSnapshot({
@@ -551,6 +565,7 @@ export function ArticleParticipationProvider({
           : null,
       parentSocketOnline: enableSocket ? socketOnline : null,
       parentLiveRevision: liveSyncRevision,
+      parentParticipationRecheckRevision: participationRecheckRevision,
       parentPollSnapshot,
       parentPollRevision,
       interactiveSync,
@@ -572,6 +587,7 @@ export function ArticleParticipationProvider({
       enableSocket,
       socketOnline,
       liveSyncRevision,
+      participationRecheckRevision,
       parentPollSnapshot,
       parentPollRevision,
       interactiveSync,

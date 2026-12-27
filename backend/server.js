@@ -368,6 +368,7 @@ const {
   canReplayTestPollOnServer,
   getReplayTestPollDeletionPlan,
   buildReplayTestPollEventPatch,
+  attachParticipationResetSignal,
 } = require("./lib/testModeReplayPoll");
 const {
   shouldIncludePollInEventLivePayload,
@@ -1753,7 +1754,7 @@ async function submitVote(input) {
 }
 
 /** @param {import("socket.io").Server} io */
-async function emitPollUpdated(io, pollId) {
+async function emitPollUpdated(io, pollId, resetPollId = null) {
   try {
     // Chemins critiques : annuler un coalesce en attente puis emit immédiat (relecture DB).
     if (pollUpdatedCoalescer) {
@@ -1761,7 +1762,10 @@ async function emitPollUpdated(io, pollId) {
     }
     const poll = await loadPollFull(pollId);
     if (poll) {
-      io.to(roomPourPoll(pollId)).emit("poll_updated", pollToJson(poll));
+      io.to(roomPourPoll(pollId)).emit(
+        "poll_updated",
+        attachParticipationResetSignal(pollToJson(poll), resetPollId),
+      );
     }
   } catch (e) {
     console.error("emitPollUpdated", e);
@@ -1842,7 +1846,7 @@ async function loadEventLiveUpdatedBundle(eventId) {
 }
 
 /** @param {import("socket.io").Server} io */
-async function emitEventLiveUpdated(io, eventId) {
+async function emitEventLiveUpdated(io, eventId, resetPollId = null) {
   const bundle = await loadEventLiveUpdatedBundle(eventId);
   if (!bundle) return;
 
@@ -1851,12 +1855,15 @@ async function emitEventLiveUpdated(io, eventId) {
     pollUpdatedCoalescer.cancel(bundle.activePollId);
   }
 
-  io.to(roomPourEvent(eventId)).emit("event_live_updated", bundle.payload);
+  io.to(roomPourEvent(eventId)).emit(
+    "event_live_updated",
+    attachParticipationResetSignal(bundle.payload, resetPollId),
+  );
 
   if (bundle.activePollId && bundle.pollJson) {
     io.to(roomPourPoll(bundle.activePollId)).emit(
       "poll_updated",
-      bundle.pollJson,
+      attachParticipationResetSignal(bundle.pollJson, resetPollId),
     );
   }
 }
@@ -8062,6 +8069,9 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
                 leadEnabled: true,
                 status: true,
                 order: true,
+                _count: {
+                  select: { votes: true, rankings: true, contributions: true },
+                },
               },
             },
           },
@@ -14871,8 +14881,8 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
         };
       });
 
-      await emitPollUpdated(io, poll.id);
-      await emitEventLiveUpdated(io, poll.eventId);
+      await emitPollUpdated(io, poll.id, poll.id);
+      await emitEventLiveUpdated(io, poll.eventId, poll.id);
 
       const full = await loadPollFull(poll.id);
       return {

@@ -120,7 +120,7 @@ import {
   collectStartRealPollIds,
   readStoredEventMode,
   shouldClearParticipantMarkersAfterEventMode,
-  didTestPollParticipationWipe,
+  readParticipationResetPollId,
   shouldReconcileLocalMarkersWithServer,
   votedOptionsLocalStorageKey,
   votedPollLocalStorageKey,
@@ -461,10 +461,8 @@ export function PollExperience({
   const [aDejaVoteEnStockage, setADejaVoteEnStockage] = useState(false);
   const [participationRecheckRevision, setParticipationRecheckRevision] =
     useState(0);
-  const pollVotersSnapshotRef = useRef(
-    /** @type {{ pollId: string; votersCount: number } | null} */ (null),
-  );
   const standaloneHadSocketRef = useRef(false);
+  const testMarkerCheckedPollIdRef = useRef(/** @type {string | null} */ (null));
   const [votedOptionIdsEnStockage, setVotedOptionIdsEnStockage] = useState([]);
   const [merciPourVote, setMerciPourVote] = useState(false);
   const [showLeadForm, setShowLeadForm] = useState(false);
@@ -842,8 +840,22 @@ export function PollExperience({
     });
     const replayOrReconnect =
       parentParticipationRecheckRevision > 0 || participationRecheckRevision > 0;
-    if (!legacyReconcile && !replayOrReconnect) {
+    let localMarker = false;
+    try {
+      const rawMarker = window.localStorage.getItem(cleVotePourPoll(pollId));
+      localMarker = rawMarker === "true" || rawMarker === "1";
+    } catch {
+      localMarker = false;
+    }
+    const testReloadCheck =
+      eventModeUi.isLiveConsumed === false &&
+      testMarkerCheckedPollIdRef.current !== pollId &&
+      localMarker;
+    if (!legacyReconcile && !replayOrReconnect && !testReloadCheck) {
       return undefined;
+    }
+    if (testReloadCheck) {
+      testMarkerCheckedPollIdRef.current = pollId;
     }
     const sessionId = getOrCreateVoterSessionId();
     if (!sessionId) return undefined;
@@ -886,6 +898,9 @@ export function PollExperience({
       .catch(() => {});
     return () => {
       cancelled = true;
+      if (testReloadCheck && testMarkerCheckedPollIdRef.current === pollId) {
+        testMarkerCheckedPollIdRef.current = null;
+      }
     };
   }, [
     pollId,
@@ -1070,6 +1085,12 @@ export function PollExperience({
         }
         if (axes.displayState) {
           setEventDisplayStateUi(axes.displayState);
+        }
+        if (typeof axes.isLiveConsumed === "boolean") {
+          setEventModeUi((prev) => ({
+            ...prev,
+            isLiveConsumed: axes.isLiveConsumed,
+          }));
         }
         const applyPoll = () => {
           setPoll((prev) =>
@@ -1436,6 +1457,9 @@ export function PollExperience({
         setEventDisplayStateUi(eventAxes.displayState);
       }
 
+      if (readParticipationResetPollId(payload)) {
+        setParticipationRecheckRevision((n) => n + 1);
+      }
       if (payload.poll) {
         const pollNorm = normalizePollJson(payload.poll);
         const pinned =
@@ -1517,24 +1541,8 @@ export function PollExperience({
       }
       const norm = normalizePollJson(data);
       const axes = normalizeLiveAxes(norm);
-      const nextVoters = Math.max(0, Number(norm?.votersCount) || 0);
-      const prevSnap = pollVotersSnapshotRef.current;
-      if (
-        didTestPollParticipationWipe({
-          isTestMode: axes.isLiveConsumed === false,
-          previousPollId: prevSnap?.pollId,
-          nextPollId: norm?.id,
-          previousVotersCount: prevSnap?.votersCount,
-          nextVotersCount: nextVoters,
-        })
-      ) {
+      if (readParticipationResetPollId(data)) {
         setParticipationRecheckRevision((n) => n + 1);
-      }
-      if (norm?.id) {
-        pollVotersSnapshotRef.current = {
-          pollId: String(norm.id),
-          votersCount: nextVoters,
-        };
       }
       loadPollGenerationRef.current += 1;
       loadPollAbortRef.current?.abort();

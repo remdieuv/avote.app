@@ -59,8 +59,9 @@ import {
   readStoredEventMode,
   shouldClearParticipantMarkersAfterEventMode,
   shouldClearParticipantMarkersOnStartReal,
-  didTestPollParticipationWipe,
+  readParticipationResetPollId,
   shouldReconcileLocalMarkersWithServer,
+  shouldReconcileSelfServiceMarkersWithServer,
   votedPollLocalStorageKey,
   writeStoredEventMode,
 } from "@/lib/startRealResetClient";
@@ -223,10 +224,6 @@ export function JoinLiveHub({ slug }) {
   const [storageResetRevision, setStorageResetRevision] = useState(0);
   const prevIsLiveConsumedRef = useRef(/** @type {boolean | null} */ (null));
   const pendingLegacyMarkerReconcileRef = useRef(false);
-  const pollVotersSnapshotRef = useRef(
-    /** @type {{ pollId: string; votersCount: number } | null} */ (null),
-  );
-  const catalogParticipationSnapshotRef = useRef(/** @type {Map<string, number>} */ (new Map()));
   const joinHadSocketRef = useRef(false);
   const [participationRecheckRevision, setParticipationRecheckRevision] =
     useState(0);
@@ -899,6 +896,8 @@ export function JoinLiveHub({ slug }) {
         resolveJoinSocketOnlineTransition(prev, "connect"),
       );
       if (joinHadSocketRef.current) {
+        participationInvalidatedRef.current = true;
+        setParticipationEpoch((n) => n + 1);
         setParticipationRecheckRevision((n) => n + 1);
       }
       joinHadSocketRef.current = true;
@@ -1064,33 +1063,12 @@ export function JoinLiveHub({ slug }) {
           } else if (typeof window !== "undefined" && eventId) {
             writeStoredEventMode(eventId, payload.isLiveConsumed, window.localStorage);
           }
-          const livePoll = payload?.poll && typeof payload.poll === "object"
-            ? payload.poll
-            : null;
-          const nextPollId =
-            typeof livePoll?.id === "string" ? livePoll.id : "";
-          const nextVoters = Math.max(0, Number(livePoll?.votersCount) || 0);
-          const prevSnap = pollVotersSnapshotRef.current;
-          if (
-            didTestPollParticipationWipe({
-              isTestMode: payload.isLiveConsumed === false,
-              previousPollId: prevSnap?.pollId,
-              nextPollId,
-              previousVotersCount: prevSnap?.votersCount,
-              nextVotersCount: nextVoters,
-            })
-          ) {
-            participationInvalidatedRef.current = true;
-            setParticipationEpoch((n) => n + 1);
-            setParticipationRecheckRevision((n) => n + 1);
-          }
-          if (nextPollId) {
-            pollVotersSnapshotRef.current = {
-              pollId: nextPollId,
-              votersCount: nextVoters,
-            };
-          }
         }
+      }
+      if (readParticipationResetPollId(payload)) {
+        participationInvalidatedRef.current = true;
+        setParticipationEpoch((n) => n + 1);
+        setParticipationRecheckRevision((n) => n + 1);
       }
       setLiveSyncRevision((n) => n + 1);
       if (shouldJoinFetchMetaOnLiveEvent()) {
@@ -1102,6 +1080,11 @@ export function JoinLiveHub({ slug }) {
     /** @param {any} payload */
     function onPollUpdated(payload) {
       if (!payload || typeof payload !== "object" || !payload.id) return;
+      if (readParticipationResetPollId(payload)) {
+        participationInvalidatedRef.current = true;
+        setParticipationEpoch((n) => n + 1);
+        setParticipationRecheckRevision((n) => n + 1);
+      }
       const current = activePollIdRef.current;
       const ssSelected = selectedSelfServicePollIdRef.current;
       const matchesLive = current && String(payload.id) === String(current);
@@ -1110,28 +1093,6 @@ export function JoinLiveHub({ slug }) {
       if (!matchesLive && !matchesSs) return;
       const pollNorm = normalizePollJson(payload);
       const axes = normalizeLiveAxes(pollNorm);
-      const nextVoters = Math.max(0, Number(pollNorm?.votersCount) || 0);
-      const prevSnap = pollVotersSnapshotRef.current;
-      if (
-        didTestPollParticipationWipe({
-          isTestMode:
-            pollNorm?.eventIsLiveConsumed === false || isLiveConsumed === false,
-          previousPollId: prevSnap?.pollId,
-          nextPollId: pollNorm?.id,
-          previousVotersCount: prevSnap?.votersCount,
-          nextVotersCount: nextVoters,
-        })
-      ) {
-        participationInvalidatedRef.current = true;
-        setParticipationEpoch((n) => n + 1);
-        setParticipationRecheckRevision((n) => n + 1);
-      }
-      if (pollNorm?.id) {
-        pollVotersSnapshotRef.current = {
-          pollId: String(pollNorm.id),
-          votersCount: nextVoters,
-        };
-      }
       setEmbeddedPollSnapshot(pollNorm);
       setEmbeddedPollRevision((n) => n + 1);
       const contributionType = String(payload.type || "").toUpperCase();
@@ -1356,42 +1317,6 @@ export function JoinLiveHub({ slug }) {
 
   const catalogPollIdsKey = joinCatalogPollIds(catalogPolls).slice().sort().join(",");
   catalogPollIdsRef.current = joinCatalogPollIds(catalogPolls);
-  const catalogParticipationKey = (Array.isArray(catalogPolls) ? catalogPolls : [])
-    .map((p) => `${p.id}:${Math.max(0, Number(p.participationCount) || 0)}`)
-    .sort()
-    .join(",");
-
-  useEffect(() => {
-    if (isLiveConsumed !== false) return undefined;
-    const previous = catalogParticipationSnapshotRef.current;
-    const next = new Map();
-    let wiped = false;
-    for (const poll of Array.isArray(catalogPolls) ? catalogPolls : []) {
-      const id = typeof poll?.id === "string" ? poll.id : "";
-      if (!id) continue;
-      const count = Math.max(0, Number(poll.participationCount) || 0);
-      next.set(id, count);
-      if (
-        didTestPollParticipationWipe({
-          isTestMode: true,
-          previousPollId: id,
-          nextPollId: id,
-          previousVotersCount: previous.get(id) || 0,
-          nextVotersCount: count,
-        })
-      ) {
-        wiped = true;
-      }
-    }
-    catalogParticipationSnapshotRef.current = next;
-    if (wiped) {
-      participationInvalidatedRef.current = true;
-      setParticipationEpoch((n) => n + 1);
-      setParticipationRecheckRevision((n) => n + 1);
-    }
-    return undefined;
-  }, [catalogParticipationKey, catalogPolls, isLiveConsumed]);
-
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     if (!eventId) return undefined;
@@ -1410,12 +1335,12 @@ export function JoinLiveHub({ slug }) {
       typeof window !== "undefined"
         ? readStoredEventMode(eventId, window.localStorage)
         : null;
-    const reconcileLocal = shouldReconcileLocalMarkersWithServer({
+    const reconcileLocal = shouldReconcileSelfServiceMarkersWithServer({
       isLiveConsumedNow: isLiveConsumed,
       storedMode,
     }) || pendingLegacyMarkerReconcileRef.current;
     // RÉEL déjà mémorisé : PERF.4.2, les questions déjà marquées ne repartent pas.
-    // TEST, ou RÉEL sans clé de mode : le lot serveur corrige les anciens marqueurs.
+    // TEST : le lot serveur corrige les marqueurs après rejeu, rechargement ou reconnexion.
     if (!reconcileLocal) {
       for (const pollId of pollIdsForCheck) {
         try {

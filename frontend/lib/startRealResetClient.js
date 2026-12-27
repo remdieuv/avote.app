@@ -123,6 +123,31 @@ export function shouldReconcileLocalMarkersWithServer(input = {}) {
 }
 
 /**
+ * Catalogue libre-service : en TEST, le lot serveur peut corriger un marqueur
+ * local après rejeu. En RÉEL déjà mémorisé, PERF.4.2 reste inchangé.
+ * @param {{
+ *   isLiveConsumedNow?: boolean | null;
+ *   storedMode?: "test" | "real" | null;
+ * }} input
+ */
+export function shouldReconcileSelfServiceMarkersWithServer(input = {}) {
+  if (input.isLiveConsumedNow === false) return true;
+  return shouldReconcileLocalMarkersWithServer(input);
+}
+
+/**
+ * Signal explicite de rejeu TEST, porté par les payloads live existants.
+ * @param {unknown} payload
+ * @returns {string}
+ */
+export function readParticipationResetPollId(payload) {
+  if (!payload || typeof payload !== "object") return "";
+  const raw = /** @type {{ participationResetPollId?: unknown }} */ (payload)
+    .participationResetPollId;
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+/**
  * Rejeu TEST fiable : la même question avait des participations, puis le
  * compteur serveur retombe à zéro. Une fermeture, un affichage de résultats
  * ou une modération ne remet pas ce compteur à zéro.

@@ -78,6 +78,7 @@ export function ArticleQuestionBlock({
         pinnedPollId={pollId}
         parentSocketOnline={ctx.parentSocketOnline}
         parentLiveRevision={ctx.parentLiveRevision}
+        parentParticipationRecheckRevision={ctx.parentParticipationRecheckRevision}
         parentPollSnapshot={ctx.parentPollSnapshot}
         parentPollRevision={ctx.parentPollRevision}
         parentEventId={ctx.eventId}
