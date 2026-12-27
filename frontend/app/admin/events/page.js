@@ -6,6 +6,18 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AdminEventsToolbar } from "@/components/admin/AdminEventsToolbar";
 import { EventDashboardCard } from "@/components/admin/EventDashboardCard";
+import { MesEventsViewSwitcher } from "@/components/admin/MesEventsViewSwitcher";
+import {
+  OrganizedEventsList,
+  OrganizedEventsTable,
+} from "@/components/admin/OrganizedEventsAltViews";
+import {
+  EVENT_MODE_FILTER_ALL,
+  filterEventsByParticipationMode,
+  readMesEventsViewPreference,
+  resolveMesEventsViewForViewport,
+  writeMesEventsViewPreference,
+} from "@/lib/eventParticipationMode";
 import { SaveEventAsTemplateModal } from "@/components/admin/SaveEventAsTemplateModal";
 import { DiscoverEventCard } from "@/components/discover/DiscoverEventCard";
 import { adminContentShellStyle } from "@/lib/adminLayout";
@@ -159,6 +171,9 @@ function AdminEventsPageInner() {
   const [fetchError, setFetchError] = useState(null);
   const [searchQuery, setSearchQuery] = useState(initial.q);
   const [statusFilter, setStatusFilter] = useState(initial.status);
+  const [modeFilter, setModeFilter] = useState(EVENT_MODE_FILTER_ALL);
+  const [viewMode, setViewMode] = useState("grid");
+  const [narrowViewport, setNarrowViewport] = useState(false);
   const [sortMode, setSortMode] = useState(initial.sort);
   const [actionEventId, setActionEventId] = useState(null);
   const [toastMsg, setToastMsg] = useState(null);
@@ -250,6 +265,16 @@ function AdminEventsPageInner() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    setViewMode(readMesEventsViewPreference(window.localStorage));
+    const media = window.matchMedia("(max-width: 767px)");
+    const sync = () => setNarrowViewport(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -533,8 +558,18 @@ function AdminEventsPageInner() {
   const filteredSorted = useMemo(() => {
     let list = filterEventsBySearch(rows, searchQuery);
     list = filterEventsByStatus(list, statusFilter);
+    list = filterEventsByParticipationMode(list, modeFilter);
     return sortEventsByMode(list, sortMode);
-  }, [rows, searchQuery, statusFilter, sortMode]);
+  }, [rows, searchQuery, statusFilter, modeFilter, sortMode]);
+
+  const effectiveView = resolveMesEventsViewForViewport(viewMode, narrowViewport);
+
+  const changeViewMode = (next) => {
+    setViewMode(next);
+    if (typeof window !== "undefined") {
+      writeMesEventsViewPreference(window.localStorage, next);
+    }
+  };
 
   const { featuredId, orderedEvents } = useMemo(() => {
     const fid = pickFeaturedEventId(filteredSorted);
@@ -939,6 +974,8 @@ function AdminEventsPageInner() {
               onSearchChange={setSearchQuery}
               statusValue={statusFilter}
               onStatusChange={setStatusFilter}
+              modeValue={modeFilter}
+              onModeChange={setModeFilter}
               sortValue={sortMode}
               onSortChange={setSortMode}
               statusOptions={EVENT_STATUS_FILTERS}
@@ -962,6 +999,9 @@ function AdminEventsPageInner() {
                   ? "1 événement"
                   : `${filteredSorted.length} événements`}
             </p>
+            <div style={{ margin: "0 0 1rem" }}>
+              <MesEventsViewSwitcher value={viewMode} onChange={changeViewMode} />
+            </div>
           </>
         ) : null}
 
@@ -986,7 +1026,7 @@ function AdminEventsPageInner() {
           </div>
         ) : null}
 
-        {section === "organized" && !loading && orderedEvents.length > 0 ? (
+        {section === "organized" && !loading && orderedEvents.length > 0 && effectiveView === "grid" ? (
           <div className="admin-events-grid">
             {orderedEvents.map((ev) => (
               <div
@@ -1014,6 +1054,38 @@ function AdminEventsPageInner() {
               </div>
             ))}
           </div>
+        ) : null}
+
+        {section === "organized" && !loading && orderedEvents.length > 0 && effectiveView === "list" ? (
+          <OrganizedEventsList
+            events={orderedEvents}
+            featuredId={featuredId}
+            formatDate={formatEventDate}
+            newLeadCounts={newLeadCounts}
+            actionEventId={actionEventId}
+            exchangesAdminAvailable={exchangesAdminAvailable}
+            organizerProfiles={organizerProfiles}
+            onDuplicate={duplicateEvent}
+            onSaveAsTemplate={openSaveAsTemplate}
+            onDelete={deleteEvent}
+            onRename={renameEvent}
+          />
+        ) : null}
+
+        {section === "organized" && !loading && orderedEvents.length > 0 && effectiveView === "table" ? (
+          <OrganizedEventsTable
+            events={orderedEvents}
+            featuredId={featuredId}
+            formatDate={formatEventDate}
+            newLeadCounts={newLeadCounts}
+            actionEventId={actionEventId}
+            exchangesAdminAvailable={exchangesAdminAvailable}
+            organizerProfiles={organizerProfiles}
+            onDuplicate={duplicateEvent}
+            onSaveAsTemplate={openSaveAsTemplate}
+            onDelete={deleteEvent}
+            onRename={renameEvent}
+          />
         ) : null}
 
         <SaveEventAsTemplateModal
