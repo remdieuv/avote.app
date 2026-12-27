@@ -69,6 +69,48 @@ function canReplayTestPollOnServer(input = {}) {
   return { ok: true };
 }
 
+/**
+ * Rejeu Libre-service : pause obligatoire, au moins une participation réelle.
+ * @param {{
+ *   isTestMode?: boolean;
+ *   selfServiceOpen?: boolean;
+ *   eventFinished?: boolean;
+ *   eventLocked?: boolean;
+ *   participationCount?: number;
+ *   poll?: { status?: string | null } | null;
+ * }} input
+ */
+function canReplaySelfServicePollOnServer(input = {}) {
+  if (input.isTestMode !== true) {
+    return { ok: false, status: 403, error: "Rejeu disponible uniquement en MODE TEST." };
+  }
+  if (input.eventLocked === true) {
+    return { ok: false, status: 403, error: "Événement verrouillé." };
+  }
+  if (input.eventFinished === true) {
+    return { ok: false, status: 400, error: "Événement terminé." };
+  }
+  if (input.selfServiceOpen === true) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Mettez la consultation en pause pour rejouer cette question.",
+    };
+  }
+  const status = String(input.poll?.status ?? "").toUpperCase();
+  if (!input.poll || status === "ARCHIVED") {
+    return { ok: false, status: 400, error: "Cette question n’a pas encore été jouée." };
+  }
+  if (Math.max(0, Number(input.participationCount) || 0) < 1) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Cette question n’a pas encore été jouée.",
+    };
+  }
+  return { ok: true };
+}
+
 function getReplayTestPollDeletionPlan(poll = {}) {
   const contest = isReplayContestPoll(poll);
   const lead = isReplayLeadPoll(poll);
@@ -137,6 +179,7 @@ module.exports = {
   isReplayLeadPoll,
   isPollAlreadyPlayedForReplay,
   canReplayTestPollOnServer,
+  canReplaySelfServicePollOnServer,
   getReplayTestPollDeletionPlan,
   buildReplayTestPollEventPatch,
   participationResetSignal,

@@ -11,6 +11,11 @@ import { SelfServiceResultsModal } from "@/components/admin/SelfServiceResultsMo
 import { withRehearsalQuery } from "@/lib/publicTestParticipation";
 import { ContextualHelp } from "@/components/help/ContextualHelp";
 import {
+  canOfferSelfServiceReplayTestPoll,
+  getReplayTestPollBlockedLabel,
+  getSelfServiceReplayTestPollConfirmMessage,
+} from "@/lib/testModeReplayPoll";
+import {
   advancedQuizCatalogVisible,
   advancedQuizPlayModeLabel,
   advancedQuizRegieStatusLabel,
@@ -46,6 +51,7 @@ import {
  *   busy?: boolean;
  *   eventLocked?: boolean;
  *   eventFinished?: boolean;
+ *   isTestMode?: boolean;
  *   onChanged?: () => void | Promise<void>;
  *   onAddQuestion?: () => void;
  *   onRequestFinish?: () => void;
@@ -63,6 +69,7 @@ export function SelfServiceRegieWorkspace({
   busy = false,
   eventLocked = false,
   eventFinished = false,
+  isTestMode = false,
   onChanged,
   onAddQuestion,
   onRequestFinish,
@@ -137,6 +144,17 @@ export function SelfServiceRegieWorkspace({
         selfServiceOpen:
           typeof body.selfServiceOpen === "boolean" ? body.selfServiceOpen : open,
       };
+    });
+
+  const replayPoll = (poll) =>
+    run(async () => {
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/polls/${encodeURIComponent(poll.id)}/replay-test`,
+        { method: "POST" },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
+      return null;
     });
 
   const togglePollOpen = (pollId, wantOpen) =>
@@ -371,6 +389,16 @@ export function SelfServiceRegieWorkspace({
               Décochez une activité pour la masquer aux participants. Les votes,
               réponses et résultats sont conservés. Un Quiz avancé se pilote comme un bloc.
             </p>
+            {isTestMode ? (
+              <p style={{ ...mutedStyle, margin: 0 }}>
+                MODE TEST — Rejouer une question après avoir mis la consultation
+                en pause.
+                <ContextualHelp
+                  label="Aide rejeu Libre-service"
+                  text="Rejouer une question supprime uniquement ses participations TEST. Les autres questions sont conservées. Mettez d’abord la consultation en pause."
+                />
+              </p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -445,6 +473,18 @@ export function SelfServiceRegieWorkspace({
               const optCount = Array.isArray(p.options) ? p.options.length : 0;
               const votes =
                 Number(p.voteCount ?? p._count?.votes ?? 0) || 0;
+              const replayGate = canOfferSelfServiceReplayTestPoll({
+                isTestMode,
+                selfServiceOpen,
+                eventFinished,
+                eventLocked,
+                busy: disabled,
+                poll: {
+                  ...p,
+                  voteCount: votes,
+                  leadCount: p.leadCount ?? p._count?.leads ?? 0,
+                },
+              });
               return (
                 <li
                   key={p.id}
@@ -559,6 +599,43 @@ export function SelfServiceRegieWorkspace({
                         ? "votes"
                         : "vote"})
                   </button>
+                  {isTestMode ? (
+                    <button
+                      type="button"
+                      data-testid={`self-service-replay-btn-${p.id}`}
+                      disabled={!replayGate.ok || disabled}
+                      title={
+                        replayGate.ok
+                          ? "Efface les participations TEST de cette question uniquement."
+                          : getReplayTestPollBlockedLabel(replayGate.reason)
+                      }
+                      onClick={() => {
+                        if (!replayGate.ok || disabled) return;
+                        if (typeof window === "undefined") return;
+                        const ok = window.confirm(
+                          getSelfServiceReplayTestPollConfirmMessage(p),
+                        );
+                        if (!ok) return;
+                        void replayPoll(p);
+                      }}
+                      style={{
+                        fontSize: "0.78rem",
+                        fontWeight: 800,
+                        color: replayGate.ok ? "#92400e" : "#94a3b8",
+                        padding: "0.35rem 0.55rem",
+                        borderRadius: "8px",
+                        border: replayGate.ok
+                          ? "1px solid #f59e0b"
+                          : "1px solid #e2e8f0",
+                        background: replayGate.ok ? "#fef3c7" : "#f8fafc",
+                        cursor:
+                          !replayGate.ok || disabled ? "not-allowed" : "pointer",
+                        opacity: !replayGate.ok || disabled ? 0.7 : 1,
+                      }}
+                    >
+                      Rejouer la question
+                    </button>
+                  ) : null}
                 </li>
               );
             })}

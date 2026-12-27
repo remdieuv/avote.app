@@ -7,7 +7,9 @@ import { createRequire } from "node:module";
 import {
   buildReplayTestPollEventPatch,
   canOfferReplayTestPoll,
+  canOfferSelfServiceReplayTestPoll,
   getReplayTestPollConfirmMessage,
+  getSelfServiceReplayTestPollConfirmMessage,
   getReplayTestPollDeletionLines,
   getReplayTestPollDeletionPlan,
   isPollAlreadyPlayedForReplay,
@@ -16,6 +18,7 @@ import {
 const require = createRequire(import.meta.url);
 const {
   canReplayTestPollOnServer,
+  canReplaySelfServicePollOnServer,
   buildReplayTestPollEventPatch: buildPatchBe,
   getReplayTestPollDeletionPlan: planBe,
 } = require("../../backend/lib/testModeReplayPoll.js");
@@ -236,6 +239,48 @@ test("Sync contrat — axes post-rejeu identiques régie /join Screen Overlay", 
     assert.equal(axes.displayState, "WAITING", surface);
     assert.notEqual(axes.displayState, "RESULTS", `${surface} pas d’anciens résultats`);
   }
+});
+
+test("Libre-service : pause obligatoire et participation réelle", () => {
+  assert.equal(
+    canOfferSelfServiceReplayTestPoll({
+      isTestMode: true,
+      selfServiceOpen: false,
+      poll: { status: "ACTIVE", voteCount: 1 },
+    }).ok,
+    true,
+  );
+  assert.equal(
+    canOfferSelfServiceReplayTestPoll({
+      isTestMode: true,
+      selfServiceOpen: true,
+      poll: { status: "ACTIVE", voteCount: 1 },
+    }).reason,
+    "consultation_open",
+  );
+  assert.equal(
+    canOfferSelfServiceReplayTestPoll({
+      isTestMode: false,
+      selfServiceOpen: false,
+      poll: { status: "ACTIVE", voteCount: 1 },
+    }).reason,
+    "real_mode_forbidden",
+  );
+  assert.equal(
+    canReplaySelfServicePollOnServer({
+      isTestMode: true,
+      selfServiceOpen: true,
+      poll: { status: "ACTIVE" },
+      participationCount: 2,
+    }).status,
+    409,
+  );
+  const msg = getSelfServiceReplayTestPollConfirmMessage({
+    question: "Nuage",
+  });
+  assert.match(msg, /uniquement ses participations TEST/);
+  assert.match(msg, /autres questions/);
+  assert.match(msg, /réouverture de la consultation/);
 });
 
 if (failed > 0) {

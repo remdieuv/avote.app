@@ -335,6 +335,10 @@ await test("libre-service : catalogue participationCount retombe et statut faux"
   );
   assert.ok(beforePoll);
   assert.ok(Number(beforePoll.participationCount) > 0);
+  await prisma.event.update({
+    where: { id: ssText.event.id },
+    data: { selfServiceOpen: false },
+  });
   await replayAndAssert(ssText, "sess-ss", "ss");
   const after = await fetch(`${BASE}/events/slug/${ssText.event.slug}`, {
     headers: ownerAuth,
