@@ -1,12 +1,10 @@
-"use client";
-
-import { useParams } from "next/navigation";
+import { JoinBootScreen } from "@/components/JoinBootScreen";
 import { JoinDemoExperience } from "@/components/JoinDemoExperience";
 import { JoinLiveHub } from "@/components/JoinLiveHub";
 
-export default function JoinEventPage() {
-  const params = useParams();
-  const slugParam = params?.slug;
+export default async function JoinEventPage({ params }) {
+  const resolved = await params;
+  const slugParam = resolved?.slug;
   const slug =
     typeof slugParam === "string" ? slugParam : slugParam?.[0] ?? null;
 
@@ -28,5 +26,10 @@ export default function JoinEventPage() {
     return <JoinDemoExperience />;
   }
 
-  return <JoinLiveHub slug={slug} />;
+  return (
+    <>
+      <JoinBootScreen />
+      <JoinLiveHub slug={slug} />
+    </>
+  );
 }

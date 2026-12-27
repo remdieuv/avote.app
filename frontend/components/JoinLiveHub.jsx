@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { io } from "socket.io-client";
 import {
   buildJoinRoomShellStyle,
   createJoinRoomPalette,
@@ -45,9 +45,38 @@ import {
 } from "@/lib/liveStateVisual";
 import { ExperienceHeader } from "@/components/navigation/ExperienceHeader";
 import { PollExperience } from "@/components/PollExperience";
-import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { SelfServiceJoinCatalog } from "@/components/SelfServiceJoinCatalog";
-import { AdvancedQuizParticipantPlay } from "@/components/AdvancedQuizParticipantPlay";
+
+function JoinChunkFallback() {
+  return (
+    <p
+      style={{
+        margin: 0,
+        textAlign: "center",
+        color: "#64748b",
+        fontSize: "0.95rem",
+        fontWeight: 650,
+      }}
+    >
+      Chargement de la question…
+    </p>
+  );
+}
+
+const AdvancedQuizParticipantPlay = dynamic(
+  () =>
+    import("@/components/AdvancedQuizParticipantPlay").then(
+      (mod) => mod.AdvancedQuizParticipantPlay,
+    ),
+  { ssr: false, loading: JoinChunkFallback },
+);
+const PublicTestWaitingPanel = dynamic(
+  () =>
+    import("@/components/PublicTestWaitingPanel").then(
+      (mod) => mod.PublicTestWaitingPanel,
+    ),
+  { ssr: false },
+);
 import {
   leadDraftStorageKey,
   leadSubmittedStorageKey,
@@ -716,6 +745,15 @@ export function JoinLiveHub({ slug }) {
   }
 
   useEffect(() => {
+    document.getElementById("join-boot-screen")?.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!Array.isArray(catalogQuizzes) || catalogQuizzes.length === 0) return;
+    void import("@/components/AdvancedQuizParticipantPlay");
+  }, [catalogQuizzes]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const fn = () => setPrefersDark(mq.matches);
@@ -869,7 +907,14 @@ export function JoinLiveHub({ slug }) {
   }, [activePollId]);
 
   useEffect(() => {
-    if (!eventId || participationLocked) return;
+    if (!eventId || participationLocked) return undefined;
+
+    let cancelled = false;
+    let dispose = () => {};
+
+    void (async () => {
+    const { io } = await import("socket.io-client");
+    if (cancelled) return;
 
     const socket = io(SOCKET_URL, {
       transports: ["websocket", "polling"],
@@ -1142,7 +1187,7 @@ export function JoinLiveHub({ slug }) {
     socket.on("poll_updated", onPollUpdated);
     socket.on("event:customization_updated", onCustomizationUpdated);
 
-    return () => {
+    dispose = () => {
       const prevPoll = joinedPollIdRef.current;
       if (prevPoll) socket.emit("leave_poll", prevPoll);
       joinedPollIdRef.current = null;
@@ -1155,6 +1200,13 @@ export function JoinLiveHub({ slug }) {
       socket.off("event:customization_updated", onCustomizationUpdated);
       socket.disconnect();
       socketRef.current = null;
+    };
+    if (cancelled) dispose();
+    })();
+
+    return () => {
+      cancelled = true;
+      dispose();
     };
   }, [eventId, fetchMeta]);
 

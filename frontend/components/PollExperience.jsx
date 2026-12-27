@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   useCallback,
   useEffect,
@@ -11,17 +12,55 @@ import {
 import { flushSync } from "react-dom";
 import { io } from "socket.io-client";
 import { getOrCreateVoterSessionId } from "@/lib/votes/voter-session";
-import { RankingBallot } from "@/components/participant/RankingBallot";
-import { OpenContributionBallot } from "@/components/participant/OpenContributionBallot";
-import { RatingScaleBallot } from "@/components/participant/RatingScaleBallot";
-import {
-  RankingResultsBlock,
-  RatingResultsBlock,
-} from "@/components/results/LotAResults";
-import {
-  OpenTextResultsBlock,
-  WordCloudResultsBlock,
-} from "@/components/results/LotBResults";
+const RankingBallot = dynamic(
+  () =>
+    import("@/components/participant/RankingBallot").then(
+      (mod) => mod.RankingBallot,
+    ),
+  { ssr: false },
+);
+const OpenContributionBallot = dynamic(
+  () =>
+    import("@/components/participant/OpenContributionBallot").then(
+      (mod) => mod.OpenContributionBallot,
+    ),
+  { ssr: false },
+);
+const RatingScaleBallot = dynamic(
+  () =>
+    import("@/components/participant/RatingScaleBallot").then(
+      (mod) => mod.RatingScaleBallot,
+    ),
+  { ssr: false },
+);
+const RankingResultsBlock = dynamic(
+  () =>
+    import("@/components/results/LotAResults").then(
+      (mod) => mod.RankingResultsBlock,
+    ),
+  { ssr: false },
+);
+const RatingResultsBlock = dynamic(
+  () =>
+    import("@/components/results/LotAResults").then(
+      (mod) => mod.RatingResultsBlock,
+    ),
+  { ssr: false },
+);
+const OpenTextResultsBlock = dynamic(
+  () =>
+    import("@/components/results/LotBResults").then(
+      (mod) => mod.OpenTextResultsBlock,
+    ),
+  { ssr: false },
+);
+const WordCloudResultsBlock = dynamic(
+  () =>
+    import("@/components/results/LotBResults").then(
+      (mod) => mod.WordCloudResultsBlock,
+    ),
+  { ssr: false },
+);
 import { isRankingType, isRatingType } from "@/lib/ratingRanking";
 import {
   chronoRestantSecondes,
@@ -113,7 +152,10 @@ import {
   serializeAnswersDraft,
   validateFormAnswers,
 } from "@/lib/forms";
-import { FormRenderer } from "@/components/forms/FormRenderer";
+const FormRenderer = dynamic(
+  () => import("@/components/forms/FormRenderer").then((mod) => mod.FormRenderer),
+  { ssr: false },
+);
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import {
   clearParticipantRepetitionMarkers,
@@ -983,6 +1025,23 @@ export function PollExperience({
       // ignore
     }
   }, [pollId, showLeadForm, leadSuccess, leadAnswers]);
+
+  useEffect(() => {
+    const type = String(poll?.type || "").toUpperCase();
+    if (type === "RANKING") {
+      void import("@/components/participant/RankingBallot");
+      void import("@/components/results/LotAResults");
+    } else if (type === "RATING") {
+      void import("@/components/participant/RatingScaleBallot");
+      void import("@/components/results/LotAResults");
+    } else if (type === "OPEN_TEXT" || type === "WORD_CLOUD") {
+      void import("@/components/participant/OpenContributionBallot");
+      void import("@/components/results/LotBResults");
+    }
+    if (poll?.leadEnabled) {
+      void import("@/components/forms/FormRenderer");
+    }
+  }, [poll?.type, poll?.leadEnabled]);
 
   useEffect(() => {
     setSelectedOptionId(null);
