@@ -309,6 +309,40 @@ test("poll_updated régie : contribution texte, nuage, classement, note", () => 
   assert.equal(publicCloud.wordCloudResults.participantCount, 4);
   assert.equal(publicCloud.wordCloudResults.pendingCount, 2);
   assert.equal(publicCloud.wordCloudResults.terms[0].term, "eau");
+
+  const publicCloudPending = mergeRegiePollUpdated(
+    {
+      id: "w3",
+      type: "WORD_CLOUD",
+      voteCount: 1,
+      wordCloudResults: {
+        participantCount: 1,
+        pendingCount: 1,
+        approvedTermCount: 0,
+        hiddenCount: 0,
+        termPage: [{ term: "interactivite" }],
+        terms: [],
+      },
+    },
+    {
+      id: "w3",
+      type: "WORD_CLOUD",
+      votersCount: 2,
+      wordCloudResults: {
+        participantCount: 0,
+        pendingCount: 2,
+        hiddenCount: 0,
+        terms: [],
+        approvedOccurrences: 0,
+      },
+      options: [],
+    },
+    normalizeOptions,
+    optionCount,
+  );
+  assert.equal(publicCloudPending.wordCloudResults.pendingCount, 2);
+  assert.equal(publicCloudPending.wordCloudResults.participantCount, 1);
+  assert.equal(publicCloudPending.contributionLiveSeq, 1);
   assert.equal(publicCloud.contributionLiveSeq, 1);
   assert.equal(isOrganizerWordCloudResults(publicCloud.wordCloudResults), true);
 

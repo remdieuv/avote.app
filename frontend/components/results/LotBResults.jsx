@@ -1,6 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  contributionListStatusMessage,
+  moderationFilterCounts,
+  moderateRegieButtonLabel,
+  pendingPublicModerationCount,
+  pollHasPublicContributionModeration,
+  publicModerationIntro,
+  seedWordCloudTermsFromPoll,
+} from "@/lib/contributionModeration";
 
 const reportFieldStyle = {
   width: "100%",
@@ -313,30 +322,100 @@ export function WordCloudResultsBlock({ results, accent = "#7c3aed", pollId = nu
   );
 }
 
-export function OpenContributionRegiePanel({ poll, apiBase, onChanged }) {
+export function ContributionModerateButton({
+  poll,
+  onClick,
+  compact = false,
+}) {
+  if (!pollHasPublicContributionModeration(poll)) return null;
+  const pending = pendingPublicModerationCount(poll) || 0;
+  const waiting = pending > 0;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-testid={`contribution-moderate-btn-${poll.id}`}
+      title="Ouvre la modération. Vous pouvez aussi gérer les contributions déjà approuvées ou masquées."
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "0.35rem",
+        fontSize: compact ? "0.72rem" : "0.78rem",
+        fontWeight: 800,
+        color: waiting ? "#9a3412" : "#334155",
+        padding: compact ? "0.38rem 0.5rem" : "0.35rem 0.55rem",
+        borderRadius: "8px",
+        border: waiting ? "1px solid #fb923c" : "1px solid #cbd5e1",
+        background: waiting ? "#fff7ed" : "#f8fafc",
+        cursor: "pointer",
+        width: compact ? "100%" : undefined,
+        minHeight: compact ? "2.15rem" : "2.05rem",
+        boxSizing: "border-box",
+      }}
+    >
+      <ModerateIcon waiting={waiting} />
+      {moderateRegieButtonLabel(pending)}
+    </button>
+  );
+}
+
+export function OpenContributionRegiePanel({
+  poll,
+  apiBase,
+  onChanged,
+  onCounts,
+  initialFilter = "ALL",
+  focusModeration = false,
+}) {
   const type = String(poll?.type || "").toUpperCase();
+  const wordCloud = type === "WORD_CLOUD";
+  const seededTerms = wordCloud ? seedWordCloudTermsFromPoll(poll, initialFilter) : null;
   const [items, setItems] = useState([]);
-  const [terms, setTerms] = useState([]);
+  const [terms, setTerms] = useState(() => (Array.isArray(seededTerms) ? seededTerms : []));
   const [nextCursor, setNextCursor] = useState(null);
-  const [nextTermOffset, setNextTermOffset] = useState(null);
+  const [nextTermOffset, setNextTermOffset] = useState(
+    wordCloud ? poll?.wordCloudResults?.termNextOffset ?? null : null,
+  );
   const [reports, setReports] = useState([]);
-  const [filter, setFilter] = useState("ALL");
+  const [filter, setFilter] = useState(initialFilter || "ALL");
   const [summary, setSummary] = useState(null);
+  const [loadStatus, setLoadStatus] = useState(
+    Array.isArray(seededTerms) ? "ready" : "idle",
+  );
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(Array.isArray(seededTerms));
+  const [loadError, setLoadError] = useState("");
+  const moderationRef = useRef(null);
   const results = type === "OPEN_TEXT" ? poll?.openTextResults : poll?.wordCloudResults;
   const privateCollection = type === "OPEN_TEXT" && poll?.openTextPublic !== true;
 
   async function refresh(nextFilter = filter) {
+    if (!poll?.id) return;
+    setLoadStatus("loading");
+    setLoadError("");
     const status = nextFilter && nextFilter !== "ALL" ? `&status=${encodeURIComponent(nextFilter)}` : "";
-    const res = await fetch(`${apiBase}/polls/${poll.id}/contributions?limit=40${status}`, {
-      credentials: "include",
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    setItems(Array.isArray(data.items) ? data.items : []);
-    setTerms(Array.isArray(data.terms) ? data.terms : []);
-    setNextCursor(data.nextCursor || null);
-    setNextTermOffset(data.nextTermOffset ?? null);
-    setSummary(data);
+    try {
+      const res = await fetch(`${apiBase}/polls/${poll.id}/contributions?limit=40${status}`, {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        setLoadStatus("error");
+        setLoadError("Impossible de récupérer les contributions.");
+        return;
+      }
+      const data = await res.json();
+      setItems(Array.isArray(data.items) ? data.items : []);
+      setTerms(Array.isArray(data.terms) ? data.terms : []);
+      setNextCursor(data.nextCursor || null);
+      setNextTermOffset(data.nextTermOffset ?? null);
+      setSummary(data);
+      setHasLoadedOnce(true);
+      setLoadStatus("ready");
+      onCounts?.(data);
+    } catch {
+      setLoadStatus("error");
+      setLoadError("Impossible de récupérer les contributions.");
+    }
   }
 
   async function loadReports() {
@@ -350,8 +429,23 @@ export function OpenContributionRegiePanel({ poll, apiBase, onChanged }) {
   }
 
   useEffect(() => {
+    setFilter(initialFilter || "ALL");
+  }, [poll?.id, initialFilter]);
+
+  useEffect(() => {
     if (!poll?.id || (type !== "OPEN_TEXT" && type !== "WORD_CLOUD")) return undefined;
-    void refresh();
+    const seed = wordCloud ? seedWordCloudTermsFromPoll(poll, filter) : null;
+    if (Array.isArray(seed) && seed.length > 0) {
+      setTerms(seed);
+      setHasLoadedOnce(true);
+    } else if (wordCloud) {
+      setTerms([]);
+      setHasLoadedOnce(false);
+    } else {
+      setItems([]);
+      setHasLoadedOnce(false);
+    }
+    void refresh(filter);
     void loadReports();
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -366,6 +460,16 @@ export function OpenContributionRegiePanel({ poll, apiBase, onChanged }) {
     poll?.wordCloudResults?.pendingCount,
     filter,
   ]);
+
+  useEffect(() => {
+    if (!focusModeration) return undefined;
+    const node = moderationRef.current;
+    if (!node || typeof node.scrollIntoView !== "function") return undefined;
+    const timer = window.setTimeout(() => {
+      node.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 40);
+    return () => window.clearTimeout(timer);
+  }, [focusModeration, poll?.id, initialFilter]);
 
   if (type !== "OPEN_TEXT" && type !== "WORD_CLOUD") return null;
 
@@ -403,19 +507,70 @@ export function OpenContributionRegiePanel({ poll, apiBase, onChanged }) {
 
   const counts = summary || results || {};
   const total = Number(counts.participantCount ?? counts.contributionCount) || 0;
+  const filterCounts = moderationFilterCounts(poll, summary);
+  const visibleCount = wordCloud ? terms.length : items.length;
+  const listMessage = contributionListStatusMessage({
+    loadStatus,
+    hasLoadedOnce,
+    visibleCount,
+    recordedCount: total,
+    filter,
+    wordCloud,
+  });
   const filters = privateCollection ? null : (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", margin: "0.6rem 0" }}>
+    <div
+      role="tablist"
+      aria-label="Filtrer les contributions"
+      style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", margin: "0.7rem 0" }}
+    >
       {[
-        ["ALL", "Tous"],
-        ["PENDING", "En attente"],
-        ["APPROVED", "Approuvés"],
-        ["HIDDEN", "Masqués"],
-      ].map(([id, label]) => (
-        <button key={id} type="button" onClick={() => setFilter(id)} style={filterButton(filter === id)}>
-          {label}
+        ["ALL", "Tous", filterCounts.all],
+        ["PENDING", "En attente", filterCounts.pending],
+        ["APPROVED", "Approuvés", filterCounts.approved],
+        ["HIDDEN", "Masqués", filterCounts.hidden],
+      ].map(([id, label, count]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={filter === id}
+          onClick={() => setFilter(id)}
+          style={filterButton(filter === id)}
+        >
+          {label} ({count})
         </button>
       ))}
     </div>
+  );
+
+  const moderationHeader = privateCollection ? null : (
+    <div
+      ref={moderationRef}
+      data-testid="contribution-moderation-section"
+      style={{ marginTop: "0.85rem", scrollMarginTop: "0.75rem" }}
+    >
+      <p style={{ margin: 0, fontWeight: 800, fontSize: "1rem", color: "#0f172a" }}>
+        Modération des contributions
+      </p>
+      <p style={{ margin: "0.4rem 0 0", fontSize: "0.86rem", lineHeight: 1.45, color: "#334155" }}>
+        {publicModerationIntro(poll)}
+      </p>
+    </div>
+  );
+
+  const loadNotice = (
+    <>
+      {loadError && hasLoadedOnce ? (
+        <p role="alert" style={{ margin: "0.45rem 0 0", color: "#9f1239", fontWeight: 700, fontSize: "0.84rem" }}>
+          {loadError} Les éléments déjà affichés restent visibles.
+        </p>
+      ) : null}
+      {loadStatus === "error" && !hasLoadedOnce ? (
+        <button type="button" onClick={() => void refresh()} style={{ ...filterButton(false), marginTop: "0.45rem" }}>
+          Réessayer
+        </button>
+      ) : null}
+    </>
   );
 
   if (type === "WORD_CLOUD") {
@@ -429,21 +584,16 @@ export function OpenContributionRegiePanel({ poll, apiBase, onChanged }) {
           <Counter label="Termes en attente" value={counts.pendingCount || 0} />
           <Counter label="Termes approuvés" value={counts.approvedTermCount || 0} />
         </div>
-        <p style={{ margin: "0.65rem 0 0", fontWeight: 800 }}>Gestion organisateur</p>
+        {moderationHeader}
         {filters}
-        {terms.length === 0 ? (
-          <p style={{ margin: 0 }}>
-            {total === 0
-              ? "Aucune contribution reçue."
-              : filter === "ALL"
-                ? "Des contributions sont enregistrées."
-                : "Aucun terme ne correspond au filtre sélectionné."}
-          </p>
+        {loadNotice}
+        {visibleCount === 0 ? (
+          <p style={{ margin: 0 }}>{listMessage}</p>
         ) : (
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "0.45rem" }}>
             {terms.map((term) => (
               <li key={term.term} style={cardStyle}>
-                <strong>{term.displayText}</strong>
+                <strong style={{ overflowWrap: "anywhere" }}>{term.displayText || term.term}</strong>
                 <span>{term.count} occurrence{term.count > 1 ? "s" : ""}</span>
                 <StatusBadge status={term.status} />
                 <ModerationActions
@@ -456,7 +606,7 @@ export function OpenContributionRegiePanel({ poll, apiBase, onChanged }) {
           </ul>
         )}
         {nextTermOffset != null ? (
-          <button type="button" onClick={() => loadMore()} style={filterButton(false)}>Afficher plus de termes</button>
+          <button type="button" onClick={() => loadMore()} style={{ ...filterButton(false), marginTop: "0.55rem" }}>Afficher plus de termes</button>
         ) : null}
         <ContributionReportReview reports={reportList} apiBase={apiBase} eventId={poll.eventId} onReviewed={loadReports} />
       </div>
@@ -474,17 +624,12 @@ export function OpenContributionRegiePanel({ poll, apiBase, onChanged }) {
       {privateCollection ? (
         <p style={{ margin: "0.65rem 0 0" }}>Collecte privée. Les contributions restent accessibles aux organisateurs autorisés.</p>
       ) : (
-        <p style={{ margin: "0.65rem 0 0", fontWeight: 800 }}>Gestion organisateur</p>
+        moderationHeader
       )}
       {filters}
-      {items.length === 0 ? (
-        <p style={{ margin: "0.5rem 0 0" }}>
-          {total === 0
-            ? "Aucune contribution reçue."
-            : filter === "ALL"
-              ? "Des contributions sont enregistrées."
-              : "Aucune contribution ne correspond au filtre sélectionné."}
-        </p>
+      {loadNotice}
+      {visibleCount === 0 ? (
+        <p style={{ margin: "0.5rem 0 0" }}>{listMessage}</p>
       ) : (
         <ul style={{ listStyle: "none", margin: "0.55rem 0 0", padding: 0, display: "grid", gap: "0.55rem" }}>
           {items.map((item) => (
@@ -508,7 +653,7 @@ export function OpenContributionRegiePanel({ poll, apiBase, onChanged }) {
         </ul>
       )}
       {nextCursor ? (
-        <button type="button" onClick={() => loadMore()} style={filterButton(false)}>Afficher plus de contributions</button>
+        <button type="button" onClick={() => loadMore()} style={{ ...filterButton(false), marginTop: "0.55rem" }}>Afficher plus de contributions</button>
       ) : null}
       <ContributionReportReview reports={reportList} apiBase={apiBase} eventId={poll.eventId} onReviewed={loadReports} />
     </div>
@@ -530,10 +675,50 @@ function filterButton(active) {
     background: active ? "#ede9fe" : "#fff",
     color: "#5b21b6",
     borderRadius: 8,
-    padding: "0.28rem 0.55rem",
+    padding: "0.42rem 0.7rem",
+    minHeight: "2.25rem",
     fontWeight: 700,
+    fontSize: "0.82rem",
     cursor: "pointer",
   };
+}
+
+function ModerateIcon({ waiting }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 3 4.5 6.2v5.3c0 4.4 3 7.5 7.5 8.5 4.5-1 7.5-4.1 7.5-8.5V6.2L12 3Z"
+        stroke={waiting ? "#c2410c" : "#475569"}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="m8.8 12.1 2.1 2.1 4.3-4.4"
+        stroke={waiting ? "#c2410c" : "#475569"}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ApproveIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="m5 12.5 4.2 4.2L19 7.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function HideIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M3 12s3.4-6.5 9-6.5S21 12 21 12s-3.4 6.5-9 6.5S3 12 3 12Z" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="12" cy="12" r="2.4" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M4 20 20 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 function Counter({ label, value }) {
@@ -557,14 +742,18 @@ function StatusBadge({ status }) {
 
 function ModerationActions({ status, featured = false, allowFeature = false, onApprove, onHide, onFeature, onUnfeature }) {
   return (
-    <span style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+    <span style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
       {status !== "APPROVED" ? (
-        <button type="button" onClick={onApprove} style={filterButton(false)}>
+        <button type="button" onClick={onApprove} style={approveButtonStyle}>
+          <ApproveIcon />
           {status === "HIDDEN" ? "Réapprouver" : "Approuver"}
         </button>
       ) : null}
       {status !== "HIDDEN" ? (
-        <button type="button" onClick={onHide} style={filterButton(false)}>Masquer</button>
+        <button type="button" onClick={onHide} style={hideButtonStyle}>
+          <HideIcon />
+          Masquer
+        </button>
       ) : null}
       {allowFeature && status === "APPROVED" && !featured ? (
         <button type="button" onClick={onFeature} style={filterButton(false)}>Mettre en avant</button>
@@ -575,6 +764,36 @@ function ModerationActions({ status, featured = false, allowFeature = false, onA
     </span>
   );
 }
+
+const approveButtonStyle = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.3rem",
+  border: "1px solid #15803d",
+  background: "#16a34a",
+  color: "#fff",
+  borderRadius: 8,
+  padding: "0.42rem 0.7rem",
+  minHeight: "2.25rem",
+  fontWeight: 800,
+  fontSize: "0.82rem",
+  cursor: "pointer",
+};
+
+const hideButtonStyle = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.3rem",
+  border: "1px solid #cbd5e1",
+  background: "#fff",
+  color: "#334155",
+  borderRadius: 8,
+  padding: "0.42rem 0.7rem",
+  minHeight: "2.25rem",
+  fontWeight: 800,
+  fontSize: "0.82rem",
+  cursor: "pointer",
+};
 
 function ContributionReportReview({ reports, apiBase, eventId, onReviewed }) {
   if (!reports.length) return null;
