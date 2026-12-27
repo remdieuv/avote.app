@@ -250,6 +250,18 @@ function mergePublicContributionSignal(prevPoll, data, type) {
           incoming.approvedOccurrences != null
             ? incoming.approvedOccurrences
             : prevResults.approvedOccurrences,
+        pendingCount:
+          incoming &&
+          typeof incoming === "object" &&
+          typeof incoming.pendingCount === "number"
+            ? incoming.pendingCount
+            : prevResults.pendingCount,
+        hiddenCount:
+          incoming &&
+          typeof incoming === "object" &&
+          typeof incoming.hiddenCount === "number"
+            ? incoming.hiddenCount
+            : prevResults.hiddenCount,
       };
     }
   }

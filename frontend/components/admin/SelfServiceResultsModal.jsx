@@ -14,6 +14,7 @@ import {
 import { resolveRegiePollType } from "@/lib/regieDesktopLayout";
 import { OpenContributionRegiePanel } from "@/components/results/LotBResults";
 import { apiBaseBrowser } from "@/lib/config";
+import { pollHasPublicContributionModeration } from "@/lib/contributionModeration";
 
 /**
  * Popup résultats Libre-service (régie) — lecture seule, live via props parent.
@@ -30,7 +31,14 @@ import { apiBaseBrowser } from "@/lib/config";
  *   } | null;
  * }} props
  */
-export function SelfServiceResultsModal({ open, onClose, poll = null }) {
+export function SelfServiceResultsModal({
+  open,
+  onClose,
+  poll = null,
+  focusModeration = false,
+  onChanged = null,
+  onCounts = null,
+}) {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
@@ -125,7 +133,9 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
                 color: "#64748b",
               }}
             >
-              Résultats
+              {focusModeration && pollHasPublicContributionModeration(poll)
+                ? "Modération"
+                : "Résultats"}
             </p>
             <h2
               id="ss-results-modal-title"
@@ -186,7 +196,20 @@ export function SelfServiceResultsModal({ open, onClose, poll = null }) {
         ) : pollType === "RATING" ? (
           <RatingResultsBlock results={poll?.ratingResults} />
         ) : pollType === "OPEN_TEXT" || pollType === "WORD_CLOUD" ? (
-          <OpenContributionRegiePanel poll={poll} apiBase={apiBaseBrowser()} />
+          <OpenContributionRegiePanel
+            poll={poll}
+            apiBase={apiBaseBrowser()}
+            onChanged={onChanged || undefined}
+            onCounts={onCounts || undefined}
+            initialFilter={
+              focusModeration && pollHasPublicContributionModeration(poll)
+                ? "PENDING"
+                : "ALL"
+            }
+            focusModeration={
+              focusModeration && pollHasPublicContributionModeration(poll)
+            }
+          />
         ) : options.rows.length === 0 ? (
           <p style={{ margin: 0, color: "#64748b", fontSize: "0.9rem" }}>
             Aucune option pour cette question.

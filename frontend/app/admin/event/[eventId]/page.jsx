@@ -22,7 +22,11 @@ import {
   RankingResultsBlock,
   RatingResultsBlock,
 } from "@/components/results/LotAResults";
-import { OpenContributionRegiePanel } from "@/components/results/LotBResults";
+import {
+  ContributionModerateButton,
+  OpenContributionRegiePanel,
+} from "@/components/results/LotBResults";
+import { pollHasPublicContributionModeration } from "@/lib/contributionModeration";
 import {
   draftOptionsForTypeChange,
   lotATypeChangeWarning,
@@ -437,6 +441,7 @@ function PollCard({
   onResults,
   onContestShortcut,
   onLeadShortcut,
+  onModerate,
   onEdit,
   /** Libellé bouton édition — « Consulter » si événement verrouillé. */
   editActionLabel = "Modifier",
@@ -1088,6 +1093,14 @@ function PollCard({
             >
               Voir les contacts
             </button>
+          ) : null}
+          {typeof onModerate === "function" &&
+          pollHasPublicContributionModeration(poll) ? (
+            <ContributionModerateButton
+              poll={poll}
+              compact
+              onClick={() => onModerate(poll.id)}
+            />
           ) : null}
           {editAction ? (
             <button
@@ -4851,6 +4864,9 @@ export default function RegieEventPage() {
   );
   /** LOT-3 QA — sélection playlist (consultation) ; jamais liée aux sockets / antenne. */
   const [selectedPollId, setSelectedPollId] = useState(/** @type {string | null} */ (null));
+  const [moderationFocusPollId, setModerationFocusPollId] = useState(
+    /** @type {string | null} */ (null),
+  );
   const [toastNotif, setToastNotif] = useState(/** @type {string | null} */ (null));
   const modeToastTimerRef = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
   const [newLeadCount, setNewLeadCount] = useState(0);
@@ -7550,6 +7566,80 @@ export default function RegieEventPage() {
 
   const handleSelectPlaylistPoll = useCallback((pollId) => {
     setSelectedPollId(String(pollId || "") || null);
+    setModerationFocusPollId(null);
+  }, []);
+
+  const handleModeratePlaylistPoll = useCallback((pollId) => {
+    const id = String(pollId || "") || null;
+    setSelectedPollId(id);
+    setModerationFocusPollId(id);
+  }, []);
+
+  const applyContributionCounts = useCallback((pollId, data) => {
+    if (!pollId || !data || typeof data !== "object") return;
+    setEventData((prev) => {
+      if (!prev?.polls) return prev;
+      return {
+        ...prev,
+        polls: prev.polls.map((poll) => {
+          if (String(poll.id) !== String(pollId)) return poll;
+          const type = String(poll.type || "").toUpperCase();
+          if (type === "WORD_CLOUD" && poll.wordCloudResults) {
+            return {
+              ...poll,
+              wordCloudResults: {
+                ...poll.wordCloudResults,
+                pendingCount:
+                  typeof data.pendingCount === "number"
+                    ? data.pendingCount
+                    : poll.wordCloudResults.pendingCount,
+                hiddenCount:
+                  typeof data.hiddenCount === "number"
+                    ? data.hiddenCount
+                    : poll.wordCloudResults.hiddenCount,
+                approvedTermCount:
+                  typeof data.approvedTermCount === "number"
+                    ? data.approvedTermCount
+                    : poll.wordCloudResults.approvedTermCount,
+                distinctCount:
+                  typeof data.distinctCount === "number"
+                    ? data.distinctCount
+                    : poll.wordCloudResults.distinctCount,
+                participantCount:
+                  typeof data.participantCount === "number"
+                    ? data.participantCount
+                    : poll.wordCloudResults.participantCount,
+              },
+            };
+          }
+          if (type === "OPEN_TEXT" && poll.openTextResults) {
+            return {
+              ...poll,
+              openTextResults: {
+                ...poll.openTextResults,
+                pendingCount:
+                  typeof data.pendingCount === "number"
+                    ? data.pendingCount
+                    : poll.openTextResults.pendingCount,
+                approvedCount:
+                  typeof data.approvedCount === "number"
+                    ? data.approvedCount
+                    : poll.openTextResults.approvedCount,
+                hiddenCount:
+                  typeof data.hiddenCount === "number"
+                    ? data.hiddenCount
+                    : poll.openTextResults.hiddenCount,
+                contributionCount:
+                  typeof data.contributionCount === "number"
+                    ? data.contributionCount
+                    : poll.openTextResults.contributionCount,
+              },
+            };
+          }
+          return poll;
+        }),
+      };
+    });
   }, []);
 
   const useTelecommandeChrome =
@@ -8062,6 +8152,9 @@ export default function RegieEventPage() {
             onResults={(id) => postAction(`/polls/${id}/show-results`)}
             onContestShortcut={handleContestShortcut}
             onLeadShortcut={handleLeadShortcut}
+            onModerate={
+              isSelfServiceRegie ? null : handleModeratePlaylistPoll
+            }
             onEdit={openEditPollModal}
             editActionLabel={playlistEditActionLabel}
             contestDrawSummary={pollDrawSummary[String(poll.id)]}
@@ -9975,6 +10068,7 @@ export default function RegieEventPage() {
                 eventLocked={eventLocked}
                 eventFinished={eventFinished}
                 isTestMode={inTestMode}
+                onContributionCounts={applyContributionCounts}
                 onChanged={(patch) => {
                   if (patch) {
                     liveEventTouchedAtRef.current = Date.now();
@@ -10414,13 +10508,42 @@ export default function RegieEventPage() {
                       ) : resolveRegiePollType(selectedPoll || {}) === "RATING" ? (
                         <RatingResultsBlock results={selectedPoll?.ratingResults} />
                       ) : ["OPEN_TEXT", "WORD_CLOUD"].includes(resolveRegiePollType(selectedPoll || {})) ? (
-                        <OpenContributionRegiePanel
-                          poll={selectedPoll}
-                          apiBase={apiBaseBrowser()}
-                          onChanged={() => {
-                            void fetchEvent({ silent: true });
-                          }}
-                        />
+                        <>
+                          {pollHasPublicContributionModeration(selectedPoll) ? (
+                            <div style={{ marginTop: "0.55rem" }}>
+                              <ContributionModerateButton
+                                poll={selectedPoll}
+                                onClick={() =>
+                                  handleModeratePlaylistPoll(selectedPoll.id)
+                                }
+                              />
+                            </div>
+                          ) : null}
+                          <OpenContributionRegiePanel
+                            poll={selectedPoll}
+                            apiBase={apiBaseBrowser()}
+                            onChanged={() => {
+                              void fetchEvent({ silent: true });
+                            }}
+                            onCounts={(data) =>
+                              applyContributionCounts(selectedPoll?.id, data)
+                            }
+                            initialFilter={
+                              moderationFocusPollId &&
+                              String(selectedPoll?.id) ===
+                                String(moderationFocusPollId)
+                                ? "PENDING"
+                                : "ALL"
+                            }
+                            focusModeration={
+                              Boolean(
+                                moderationFocusPollId &&
+                                  String(selectedPoll?.id) ===
+                                    String(moderationFocusPollId),
+                              )
+                            }
+                          />
+                        </>
                       ) : selectedConsultOptions.length > 0 ? (
                         <RegieOptionStatsList
                           options={selectedConsultOptions}
@@ -10517,13 +10640,42 @@ export default function RegieEventPage() {
                       ) : resolveRegiePollType(activePoll || {}) === "RATING" ? (
                         <RatingResultsBlock results={activePoll?.ratingResults} />
                       ) : ["OPEN_TEXT", "WORD_CLOUD"].includes(resolveRegiePollType(activePoll || {})) ? (
-                        <OpenContributionRegiePanel
-                          poll={activePoll}
-                          apiBase={apiBaseBrowser()}
-                          onChanged={() => {
-                            void fetchEvent({ silent: true });
-                          }}
-                        />
+                        <>
+                          {pollHasPublicContributionModeration(activePoll) ? (
+                            <div style={{ marginTop: "0.45rem" }}>
+                              <ContributionModerateButton
+                                poll={activePoll}
+                                onClick={() =>
+                                  handleModeratePlaylistPoll(activePoll.id)
+                                }
+                              />
+                            </div>
+                          ) : null}
+                          <OpenContributionRegiePanel
+                            poll={activePoll}
+                            apiBase={apiBaseBrowser()}
+                            onChanged={() => {
+                              void fetchEvent({ silent: true });
+                            }}
+                            onCounts={(data) =>
+                              applyContributionCounts(activePoll?.id, data)
+                            }
+                            initialFilter={
+                              moderationFocusPollId &&
+                              String(activePoll?.id) ===
+                                String(moderationFocusPollId)
+                                ? "PENDING"
+                                : "ALL"
+                            }
+                            focusModeration={
+                              Boolean(
+                                moderationFocusPollId &&
+                                  String(activePoll?.id) ===
+                                    String(moderationFocusPollId),
+                              )
+                            }
+                          />
+                        </>
                       ) : activePilotageStatsOptions.length > 0 ? (
                         <RegieOptionStatsList
                           options={activePilotageStatsOptions}
@@ -11060,6 +11212,22 @@ export default function RegieEventPage() {
                       onChanged={() => {
                         void fetchEvent({ silent: true });
                       }}
+                      onCounts={(data) =>
+                        applyContributionCounts(activePoll?.id, data)
+                      }
+                      initialFilter={
+                        moderationFocusPollId &&
+                        String(activePoll?.id) === String(moderationFocusPollId)
+                          ? "PENDING"
+                          : "ALL"
+                      }
+                      focusModeration={
+                        Boolean(
+                          moderationFocusPollId &&
+                            String(activePoll?.id) ===
+                              String(moderationFocusPollId),
+                        )
+                      }
                     />
                   ) : liveResponsesOptions.length === 0 ? (
                     <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
@@ -11242,6 +11410,22 @@ export default function RegieEventPage() {
                       onChanged={() => {
                         void fetchEvent({ silent: true });
                       }}
+                      onCounts={(data) =>
+                        applyContributionCounts(activePoll?.id, data)
+                      }
+                      initialFilter={
+                        moderationFocusPollId &&
+                        String(activePoll?.id) === String(moderationFocusPollId)
+                          ? "PENDING"
+                          : "ALL"
+                      }
+                      focusModeration={
+                        Boolean(
+                          moderationFocusPollId &&
+                            String(activePoll?.id) ===
+                              String(moderationFocusPollId),
+                        )
+                      }
                     />
                   ) : liveResponsesOptions.length === 0 ? (
                     <p style={{ margin: 0, fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>

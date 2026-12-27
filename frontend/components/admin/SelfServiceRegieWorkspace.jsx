@@ -8,6 +8,8 @@ import {
 import { getRegiePollTypeLabel, resolveRegiePollType } from "@/lib/regieDesktopLayout";
 import { QuestionTypeIcon } from "@/components/question-editor/QuestionTypeIcon";
 import { SelfServiceResultsModal } from "@/components/admin/SelfServiceResultsModal";
+import { ContributionModerateButton } from "@/components/results/LotBResults";
+import { pollHasPublicContributionModeration } from "@/lib/contributionModeration";
 import { withRehearsalQuery } from "@/lib/publicTestParticipation";
 import { ContextualHelp } from "@/components/help/ContextualHelp";
 import {
@@ -71,6 +73,7 @@ export function SelfServiceRegieWorkspace({
   eventFinished = false,
   isTestMode = false,
   onChanged,
+  onContributionCounts,
   onAddQuestion,
   onRequestFinish,
   onOpenQuiz,
@@ -84,6 +87,7 @@ export function SelfServiceRegieWorkspace({
   const [resultsPollId, setResultsPollId] = useState(
     /** @type {string | null} */ (null),
   );
+  const [resultsFocusModeration, setResultsFocusModeration] = useState(false);
   const [finishQuizId, setFinishQuizId] = useState(
     /** @type {string | null} */ (null),
   );
@@ -577,7 +581,10 @@ export function SelfServiceRegieWorkspace({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setResultsPollId(p.id)}
+                    onClick={() => {
+                      setResultsFocusModeration(false);
+                      setResultsPollId(p.id);
+                    }}
                     data-testid={`self-service-results-btn-${p.id}`}
                     style={{
                       fontSize: "0.78rem",
@@ -599,6 +606,15 @@ export function SelfServiceRegieWorkspace({
                         ? "votes"
                         : "vote"})
                   </button>
+                  {pollHasPublicContributionModeration(p) ? (
+                    <ContributionModerateButton
+                      poll={p}
+                      onClick={() => {
+                        setResultsFocusModeration(true);
+                        setResultsPollId(p.id);
+                      }}
+                    />
+                  ) : null}
                   {isTestMode ? (
                     <button
                       type="button"
@@ -725,7 +741,17 @@ export function SelfServiceRegieWorkspace({
       <SelfServiceResultsModal
         open={Boolean(resultsPollId && resultsPoll)}
         poll={resultsPoll}
-        onClose={() => setResultsPollId(null)}
+        focusModeration={resultsFocusModeration}
+        onChanged={() => {
+          void onChanged?.();
+        }}
+        onCounts={(data) => {
+          if (resultsPoll?.id) onContributionCounts?.(resultsPoll.id, data);
+        }}
+        onClose={() => {
+          setResultsPollId(null);
+          setResultsFocusModeration(false);
+        }}
       />
 
       {finishQuizId ? (
