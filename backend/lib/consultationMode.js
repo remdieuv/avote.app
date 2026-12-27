@@ -613,6 +613,10 @@ function buildSelfServiceCatalog(input = {}) {
         leadEnabled: Boolean(p.leadEnabled),
         open: isOpen,
         votable: isOpen,
+        participationCount:
+          Math.max(0, Number(p?._count?.votes) || 0) +
+          Math.max(0, Number(p?._count?.rankings) || 0) +
+          Math.max(0, Number(p?._count?.contributions) || 0),
       };
     })
     .filter(Boolean)

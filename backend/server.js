@@ -7995,6 +7995,9 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
             leadEnabled: true,
             status: true,
             order: true,
+            _count: {
+              select: { votes: true, rankings: true, contributions: true },
+            },
           },
         },
       },

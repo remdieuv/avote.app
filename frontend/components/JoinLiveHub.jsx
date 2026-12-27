@@ -59,6 +59,7 @@ import {
   readStoredEventMode,
   shouldClearParticipantMarkersAfterEventMode,
   shouldClearParticipantMarkersOnStartReal,
+  didTestPollParticipationWipe,
   shouldReconcileLocalMarkersWithServer,
   votedPollLocalStorageKey,
   writeStoredEventMode,
@@ -222,6 +223,13 @@ export function JoinLiveHub({ slug }) {
   const [storageResetRevision, setStorageResetRevision] = useState(0);
   const prevIsLiveConsumedRef = useRef(/** @type {boolean | null} */ (null));
   const pendingLegacyMarkerReconcileRef = useRef(false);
+  const pollVotersSnapshotRef = useRef(
+    /** @type {{ pollId: string; votersCount: number } | null} */ (null),
+  );
+  const catalogParticipationSnapshotRef = useRef(/** @type {Map<string, number>} */ (new Map()));
+  const joinHadSocketRef = useRef(false);
+  const [participationRecheckRevision, setParticipationRecheckRevision] =
+    useState(0);
   const pastPollIdsRef = useRef(/** @type {string[]} */ ([]));
   /** Snapshot `poll_updated` relayé (peers) — même io Join, pas de 2ᵉ socket. */
   const [embeddedPollSnapshot, setEmbeddedPollSnapshot] = useState(
@@ -525,6 +533,7 @@ export function JoinLiveHub({ slug }) {
             open: Boolean(x.open),
             votable: Boolean(x.votable),
             order: Number.isFinite(Number(x.order)) ? Number(x.order) : 0,
+            participationCount: Math.max(0, Number(x.participationCount) || 0),
           })),
       );
     } else {
@@ -889,6 +898,10 @@ export function JoinLiveHub({ slug }) {
       setSocketOnline((prev) =>
         resolveJoinSocketOnlineTransition(prev, "connect"),
       );
+      if (joinHadSocketRef.current) {
+        setParticipationRecheckRevision((n) => n + 1);
+      }
+      joinHadSocketRef.current = true;
       socket.emit("join_event", eventId);
       syncPollRoom(activePollIdRef.current);
       setLiveSyncRevision((n) => n + 1);
@@ -1051,10 +1064,31 @@ export function JoinLiveHub({ slug }) {
           } else if (typeof window !== "undefined" && eventId) {
             writeStoredEventMode(eventId, payload.isLiveConsumed, window.localStorage);
           }
-          if (payload.isLiveConsumed === false) {
-            // Rejeu TEST : le serveur peut avoir effacé une participation locale.
+          const livePoll = payload?.poll && typeof payload.poll === "object"
+            ? payload.poll
+            : null;
+          const nextPollId =
+            typeof livePoll?.id === "string" ? livePoll.id : "";
+          const nextVoters = Math.max(0, Number(livePoll?.votersCount) || 0);
+          const prevSnap = pollVotersSnapshotRef.current;
+          if (
+            didTestPollParticipationWipe({
+              isTestMode: payload.isLiveConsumed === false,
+              previousPollId: prevSnap?.pollId,
+              nextPollId,
+              previousVotersCount: prevSnap?.votersCount,
+              nextVotersCount: nextVoters,
+            })
+          ) {
             participationInvalidatedRef.current = true;
             setParticipationEpoch((n) => n + 1);
+            setParticipationRecheckRevision((n) => n + 1);
+          }
+          if (nextPollId) {
+            pollVotersSnapshotRef.current = {
+              pollId: nextPollId,
+              votersCount: nextVoters,
+            };
           }
         }
       }
@@ -1076,6 +1110,28 @@ export function JoinLiveHub({ slug }) {
       if (!matchesLive && !matchesSs) return;
       const pollNorm = normalizePollJson(payload);
       const axes = normalizeLiveAxes(pollNorm);
+      const nextVoters = Math.max(0, Number(pollNorm?.votersCount) || 0);
+      const prevSnap = pollVotersSnapshotRef.current;
+      if (
+        didTestPollParticipationWipe({
+          isTestMode:
+            pollNorm?.eventIsLiveConsumed === false || isLiveConsumed === false,
+          previousPollId: prevSnap?.pollId,
+          nextPollId: pollNorm?.id,
+          previousVotersCount: prevSnap?.votersCount,
+          nextVotersCount: nextVoters,
+        })
+      ) {
+        participationInvalidatedRef.current = true;
+        setParticipationEpoch((n) => n + 1);
+        setParticipationRecheckRevision((n) => n + 1);
+      }
+      if (pollNorm?.id) {
+        pollVotersSnapshotRef.current = {
+          pollId: String(pollNorm.id),
+          votersCount: nextVoters,
+        };
+      }
       setEmbeddedPollSnapshot(pollNorm);
       setEmbeddedPollRevision((n) => n + 1);
       const contributionType = String(payload.type || "").toUpperCase();
@@ -1300,6 +1356,41 @@ export function JoinLiveHub({ slug }) {
 
   const catalogPollIdsKey = joinCatalogPollIds(catalogPolls).slice().sort().join(",");
   catalogPollIdsRef.current = joinCatalogPollIds(catalogPolls);
+  const catalogParticipationKey = (Array.isArray(catalogPolls) ? catalogPolls : [])
+    .map((p) => `${p.id}:${Math.max(0, Number(p.participationCount) || 0)}`)
+    .sort()
+    .join(",");
+
+  useEffect(() => {
+    if (isLiveConsumed !== false) return undefined;
+    const previous = catalogParticipationSnapshotRef.current;
+    const next = new Map();
+    let wiped = false;
+    for (const poll of Array.isArray(catalogPolls) ? catalogPolls : []) {
+      const id = typeof poll?.id === "string" ? poll.id : "";
+      if (!id) continue;
+      const count = Math.max(0, Number(poll.participationCount) || 0);
+      next.set(id, count);
+      if (
+        didTestPollParticipationWipe({
+          isTestMode: true,
+          previousPollId: id,
+          nextPollId: id,
+          previousVotersCount: previous.get(id) || 0,
+          nextVotersCount: count,
+        })
+      ) {
+        wiped = true;
+      }
+    }
+    catalogParticipationSnapshotRef.current = next;
+    if (wiped) {
+      participationInvalidatedRef.current = true;
+      setParticipationEpoch((n) => n + 1);
+      setParticipationRecheckRevision((n) => n + 1);
+    }
+    return undefined;
+  }, [catalogParticipationKey, catalogPolls, isLiveConsumed]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -2218,6 +2309,7 @@ export function JoinLiveHub({ slug }) {
               embedded
               parentSocketOnline={socketOnline}
               parentLiveRevision={liveSyncRevision}
+              parentParticipationRecheckRevision={participationRecheckRevision}
               parentPollSnapshot={embeddedPollSnapshot}
               parentPollRevision={embeddedPollRevision}
               parentEventId={eventId}
@@ -2302,6 +2394,7 @@ export function JoinLiveHub({ slug }) {
                     pinnedPollId={selectedSelfServicePollId}
                     parentSocketOnline={socketOnline}
                     parentLiveRevision={liveSyncRevision}
+                    parentParticipationRecheckRevision={participationRecheckRevision}
                     parentPollSnapshot={embeddedPollSnapshot}
                     parentPollRevision={embeddedPollRevision}
                     parentEventId={eventId}

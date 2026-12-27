@@ -14,6 +14,7 @@ import {
   readStoredEventMode,
   shouldClearParticipantMarkersAfterEventMode,
   shouldClearParticipantMarkersOnStartReal,
+  didTestPollParticipationWipe,
   shouldReconcileLocalMarkersWithServer,
   votedOptionsLocalStorageKey,
   votedPollLocalStorageKey,
@@ -168,8 +169,60 @@ test("ancien marqueur sans clé de mode : le serveur peut corriger", () => {
       isLiveConsumedNow: false,
       storedMode: "test",
     }),
+    false,
+  );
+});
+
+test("rejeu TEST : compteur de participation retombé à zéro", () => {
+  assert.equal(
+    didTestPollParticipationWipe({
+      isTestMode: true,
+      previousPollId: "p1",
+      nextPollId: "p1",
+      previousVotersCount: 3,
+      nextVotersCount: 0,
+    }),
     true,
   );
+  assert.equal(
+    didTestPollParticipationWipe({
+      isTestMode: true,
+      previousPollId: "p1",
+      nextPollId: "p1",
+      previousVotersCount: 3,
+      nextVotersCount: 3,
+    }),
+    false,
+  );
+  assert.equal(
+    didTestPollParticipationWipe({
+      isTestMode: false,
+      previousPollId: "p1",
+      nextPollId: "p1",
+      previousVotersCount: 3,
+      nextVotersCount: 0,
+    }),
+    false,
+  );
+});
+
+test("mesure simulée : 5 actions de régie TEST, 1 seul rejeu", () => {
+  const actions = [
+    { previousVotersCount: 2, nextVotersCount: 2 },
+    { previousVotersCount: 2, nextVotersCount: 2 },
+    { previousVotersCount: 2, nextVotersCount: 2 },
+    { previousVotersCount: 2, nextVotersCount: 0 },
+    { previousVotersCount: 0, nextVotersCount: 1 },
+  ];
+  const rechecks = actions.filter((row) =>
+    didTestPollParticipationWipe({
+      isTestMode: true,
+      previousPollId: "p1",
+      nextPollId: "p1",
+      ...row,
+    }),
+  ).length;
+  assert.equal(rechecks, 1);
 });
 
 test("collectStartRealPollIds couvre catalogue et historique", () => {
@@ -209,8 +262,9 @@ test("Join source : clear marqueurs au start-real", () => {
   const pollSrc = readFileSync(join(here, "../components/PollExperience.jsx"), "utf8");
   assert.ok(pollSrc.includes("shouldClearParticipantMarkersAfterEventMode"));
   assert.ok(pollSrc.includes("body.participated === false"));
-  assert.ok(src.includes("payload.isLiveConsumed === false"));
+  assert.ok(src.includes("didTestPollParticipationWipe"));
   assert.ok(src.includes("shouldReconcileLocalMarkersWithServer"));
+  assert.equal(pollSrc.includes("parentLiveRevision, eventModeUi.isLiveConsumed"), false);
   assert.ok(src.includes("/participation-status"));
 });
 
