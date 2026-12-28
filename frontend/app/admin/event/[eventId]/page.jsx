@@ -7037,7 +7037,7 @@ export default function RegieEventPage() {
     hasNextPoll: hasNextPollAfterActive,
   };
   const liveFlowStep = deriveRegieLiveFlowStep(liveFlowInput);
-  const liveFlowNextHint = getRegieLiveFlowNextHint({
+  const liveFlowNextHintBase = getRegieLiveFlowNextHint({
     ...liveFlowInput,
     pendingAutoReveal: pendingAutoRevealRegie,
   });
@@ -7493,11 +7493,8 @@ export default function RegieEventPage() {
 
   const runPrimaryLiveAction = useCallback(async () => {
     if (selectedIsConsultOnly || busy) return;
-    if (liveResumePoint) {
-      if (voteStateUi !== "open") await runResumeLive();
-      else if (primaryLiveAction === "close") {
-        await postAction(`/polls/${activePollIdJs}/close`, "Vote fermé");
-      }
+    if (resumeIsNextAction) {
+      await runResumeLive();
       return;
     }
     if (!primaryLiveAction) return;
@@ -7560,11 +7557,25 @@ export default function RegieEventPage() {
     }
   }, [eventId, busy, finishBusy, postAction]);
 
+  /** REGIE.1.1 — « Passer » masqué tant qu’un point de reprise existe (le serveur le refuse). */
+  const skipQuestionStateWithResume = liveResumePoint
+    ? {
+        ...skipQuestionState,
+        canSkip: false,
+        blockedReason:
+          "Reprise en cours : utilisez « Reprendre le direct » pour revenir à la question interrompue.",
+      }
+    : skipQuestionState;
+  const liveFlowNextHint = resumeIsNextAction
+    ? `Prochaine action : Reprendre le direct — ${liveResumeLabel || "question interrompue"}.`
+    : liveResumePoint && primaryLiveAction === "next"
+      ? "Vote en cours sur la question reprise — fermez le vote, puis reprenez le direct."
+      : liveFlowNextHintBase;
   const handleSkipQuestion = useCallback(async () => {
-    if (!eventId || !skipQuestionState.canSkip) return;
+    if (!eventId || !skipQuestionStateWithResume.canSkip) return;
     if (typeof window === "undefined") return;
 
-    if (skipQuestionState.isLastQuestion) {
+    if (skipQuestionStateWithResume.isLastQuestion) {
       setFinishModalOpen(true);
       return;
     }
@@ -7599,7 +7610,7 @@ export default function RegieEventPage() {
     } finally {
       setBusy(false);
     }
-  }, [eventId, skipQuestionState, postAction, fetchEvent]);
+  }, [eventId, skipQuestionState, skipQuestionStateWithResume, postAction, fetchEvent]);
 
   const selectedQuestionIndex = pollsOrdonnes.findIndex(
     (p) => String(p.id) === String(selectedPollId || ""),
@@ -7823,19 +7834,25 @@ export default function RegieEventPage() {
     drawLabel: "Tirer au sort",
   });
 
-  const telecommandeNextAction =
-    liveResumePoint && voteStateUi !== "open" && !eventFinished && !eventLocked
-      ? {
-          enabled: !busy,
-          mode: "resume",
-          label: `Reprendre — ${liveResumeLabel || "direct"}`,
-        }
-      : getTelecommandeNextAction({
-          canGoNext,
-          canSkip: skipQuestionState.canSkip && !canGoNext,
-          skipLabel: skipQuestionState.buttonLabel || "Question suivante",
-          isLastQuestion: skipQuestionState.isLastQuestion,
-        });
+  /** REGIE.1.1 — la reprise ne remplace « Question suivante » que lorsque celle-ci serait l’action suivante. */
+  const resumeIsNextAction =
+    Boolean(liveResumePoint) &&
+    voteStateUi !== "open" &&
+    !eventFinished &&
+    !eventLocked &&
+    primaryLiveAction === "next";
+  const telecommandeNextAction = resumeIsNextAction
+    ? {
+        enabled: !busy,
+        mode: "resume",
+        label: `Reprendre — ${liveResumeLabel || "direct"}`,
+      }
+    : getTelecommandeNextAction({
+        canGoNext: canGoNext && !liveResumePoint,
+        canSkip: skipQuestionStateWithResume.canSkip && !canGoNext && !liveResumePoint,
+        skipLabel: skipQuestionStateWithResume.buttonLabel || "Question suivante",
+        isLastQuestion: skipQuestionStateWithResume.isLastQuestion,
+      });
 
   const openMobileFullRegie = useCallback(() => {
     setMobileFullRegie(true);
@@ -7893,7 +7910,7 @@ export default function RegieEventPage() {
 
   const runTelecommandeNext = useCallback(async () => {
     if (busy || !telecommandeNextAction.enabled) return;
-    if (liveResumePoint && voteStateUi !== "open") {
+    if (telecommandeNextAction.mode === "resume") {
       await runResumeLive();
       return;
     }
@@ -11223,11 +11240,11 @@ export default function RegieEventPage() {
                       ) : null}
                     </div>
 
-                    {liveResumePoint && voteStateUi !== "open" ? (
+                    {resumeIsNextAction ? (
                       <button
                         type="button"
                         data-testid="regie-resume-live"
-                        disabled={busy || eventFinished || eventLocked}
+                        disabled={busy}
                         onClick={() => void runResumeLive()}
                         title="Restaure la question interrompue, vote fermé, sans effacer de données."
                         style={{
@@ -11530,11 +11547,11 @@ export default function RegieEventPage() {
                     >
                       <button
                         type="button"
-                        disabled={!skipQuestionState.canSkip}
+                        disabled={!skipQuestionStateWithResume.canSkip}
                         onClick={() => void handleSkipQuestion()}
                         title={
-                          skipQuestionState.blockedReason ||
-                          (skipQuestionState.isLastQuestion
+                          skipQuestionStateWithResume.blockedReason ||
+                          (skipQuestionStateWithResume.isLastQuestion
                             ? "Dernière question : propose de terminer l’événement"
                             : "Passe à la question suivante sans publier les résultats")
                         }
@@ -11544,18 +11561,40 @@ export default function RegieEventPage() {
                           padding: 0,
                           fontSize: "0.78rem",
                           fontWeight: 700,
-                          color: skipQuestionState.canSkip
+                          color: skipQuestionStateWithResume.canSkip
                             ? "#0f766e"
                             : "#94a3b8",
-                          cursor: skipQuestionState.canSkip
+                          cursor: skipQuestionStateWithResume.canSkip
                             ? "pointer"
                             : "not-allowed",
                           textDecoration: "underline",
                           textUnderlineOffset: "3px",
                         }}
                       >
-                        {skipQuestionState.buttonLabel}
+                        {skipQuestionStateWithResume.buttonLabel}
                       </button>
+                      {liveResumePoint && !resumeIsNextAction && voteStateUi !== "open" ? (
+                        <button
+                          type="button"
+                          data-testid="regie-resume-live-secondary"
+                          disabled={busy || eventFinished || eventLocked}
+                          onClick={() => void runResumeLive()}
+                          title="Restaure la question interrompue, vote fermé, sans effacer de données."
+                          style={{
+                            background: "transparent",
+                            border: "none",
+                            padding: 0,
+                            fontSize: "0.78rem",
+                            fontWeight: 700,
+                            color: busy ? "#94a3b8" : "#0f766e",
+                            cursor: busy ? "not-allowed" : "pointer",
+                            textDecoration: "underline",
+                            textUnderlineOffset: "3px",
+                          }}
+                        >
+                          Reprendre le direct — {liveResumeLabel || "question interrompue"}
+                        </button>
+                      ) : null}
                       {primaryLiveAction !== "finish" ? (
                         <button
                           type="button"
