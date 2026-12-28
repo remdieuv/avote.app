@@ -1618,8 +1618,436 @@ const REGIE_V1_AUTO_ROTATE_UI_ENABLED = false;
 /** V1 : seuls les modes non-Standard sont masqués (code conservé). */
 const REGIE_V1_EXTRA_PROJECTION_MODES_UI_ENABLED = false;
 
+/** Mode de projection partagé entre l’écran principal et l’écran B. */
+function useProjectionMode(slug) {
+  const [projectionMode, setProjectionMode] = useState("standard");
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !slug) return;
+    // V1 : Standard par défaut pour les nouveaux Ouvrir ; le code des autres
+    // modes reste disponible (liens ?pm= déjà ouverts non cassés).
+    if (!REGIE_V1_EXTRA_PROJECTION_MODES_UI_ENABLED) {
+      setProjectionMode("standard");
+      return;
+    }
+    const raw = window.localStorage.getItem(`avote_projection_mode_${slug}`);
+    const val = String(raw || "").trim().toLowerCase();
+    if (
+      val === "xlarge_qr" ||
+      val === "qr_fullscreen" ||
+      val === "results_focus" ||
+      val === "standard"
+    ) {
+      setProjectionMode(val);
+    }
+  }, [slug]);
+
+  function changeProjectionMode(nextMode) {
+    const v = String(nextMode || "").trim().toLowerCase();
+    const safe =
+      v === "xlarge_qr" ||
+      v === "qr_fullscreen" ||
+      v === "results_focus" ||
+      v === "standard"
+        ? v
+        : "standard";
+    setProjectionMode(safe);
+    if (typeof window !== "undefined" && slug) {
+      try {
+        window.localStorage.setItem(`avote_projection_mode_${slug}`, safe);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  return [projectionMode, changeProjectionMode];
+}
+
+function ouvrirEcran(path) {
+  const url = lienDiffusionAbsolu(path);
+  if (url) window.open(url, "_blank", "noopener,noreferrer");
+}
+
+function styleBadgeAffichage(state) {
+  const s = String(state || "").toLowerCase();
+  if (s === "question") {
+    return {
+      color: "#166534",
+      background: "#dcfce7",
+      border: "1px solid #86efac",
+    };
+  }
+  if (s === "results") {
+    return {
+      color: "#1e3a8a",
+      background: "#dbeafe",
+      border: "1px solid #93c5fd",
+    };
+  }
+  if (s === "black") {
+    return {
+      color: "#fafaf9",
+      background: "#0c0a09",
+      border: "1px solid #292524",
+    };
+  }
+  return {
+    color: "#334155",
+    background: "#f1f5f9",
+    border: "1px solid #cbd5e1",
+  };
+}
+
+function getProjEcranButtonStyles(desktop) {
+  const full = {
+    width: "100%",
+    boxSizing: "border-box",
+    minWidth: 0,
+    minHeight: desktop ? "2.1rem" : "2.6rem",
+    lineHeight: 1.25,
+    overflowWrap: "break-word",
+  };
+  const btnOuvrir = {
+    ...full,
+    padding: desktop ? "0.4rem 0.65rem" : "0.68rem 0.9rem",
+    fontSize: desktop ? "0.78rem" : "0.9rem",
+    fontWeight: 800,
+    borderRadius: "12px",
+    border: "1px solid #0f766e",
+    background: "linear-gradient(180deg, #14b8a6 0%, #0d9488 100%)",
+    color: "#fff",
+    cursor: "pointer",
+    boxShadow: desktop
+      ? "0 6px 14px rgba(13, 148, 136, 0.16)"
+      : "0 10px 22px rgba(13, 148, 136, 0.18)",
+  };
+  return { full, btnOuvrir };
+}
+
+function ProjEcranConsoleStyles() {
+  return (
+    <style>{`
+      .proj-ecran-console-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+        align-items: stretch;
+      }
+      .proj-ecran-console-col {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+        padding: 0.85rem;
+        box-sizing: border-box;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid rgba(91, 33, 182, 0.2);
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06);
+        min-width: 0;
+      }
+      .proj-ecran-console-col[data-screen-state="question"] {
+        border-color: rgba(34, 197, 94, 0.35);
+        box-shadow: 0 14px 32px rgba(34, 197, 94, 0.1);
+      }
+      .proj-ecran-console-col[data-screen-state="results"] {
+        border-color: rgba(59, 130, 246, 0.35);
+        box-shadow: 0 14px 32px rgba(59, 130, 246, 0.1);
+      }
+      .proj-ecran-console-col[data-screen-state="black"] {
+        border-color: rgba(15, 23, 42, 0.45);
+        background: linear-gradient(180deg, rgba(15, 23, 42, 0.94) 0%, rgba(30, 41, 59, 0.98) 100%);
+      }
+      .proj-ecran-console-col[data-screen-state="black"] .proj-ecran-console-col-title,
+      .proj-ecran-console-col[data-screen-state="black"] .proj-ecran-console-col-meta,
+      .proj-ecran-console-col[data-screen-state="black"] .proj-ecran-console-col-desc,
+      .proj-ecran-console-col[data-screen-state="black"] .proj-ecran-console-state-label {
+        color: #e2e8f0;
+      }
+      .proj-ecran-console-col-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.35rem 0.5rem;
+      }
+      .proj-ecran-console-col-head-main {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        gap: 0.28rem;
+      }
+      .proj-ecran-console-col-head-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.35rem 0.5rem;
+      }
+      .proj-ecran-console-col-title {
+        margin: 0;
+        font-size: 0.66rem;
+        font-weight: 800;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: #6d28d9;
+      }
+      .proj-ecran-console-col-meta {
+        margin: 0;
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #475569;
+      }
+      .proj-ecran-console-state {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.45rem 0.55rem;
+      }
+      .proj-ecran-console-state-label {
+        font-size: 0.68rem;
+        font-weight: 600;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .proj-ecran-console-state-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.14rem 0.5rem;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 0.72rem;
+        letter-spacing: 0.02em;
+        max-width: 100%;
+        box-sizing: border-box;
+        line-height: 1.3;
+      }
+      .proj-ecran-console-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.4rem;
+      }
+      .proj-ecran-console-inset {
+        padding-top: 0.55rem;
+        margin-top: 0.15rem;
+        border-top: 1px solid rgba(148, 163, 184, 0.2);
+        display: grid;
+        gap: 0.45rem;
+      }
+      .proj-ecran-console-inset-title {
+        margin: 0;
+        font-size: 0.64rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #64748b;
+      }
+      .proj-ecran-console-inset-hint,
+      .proj-ecran-console-col-desc {
+        margin: 0;
+        font-size: 0.72rem;
+        color: #64748b;
+        line-height: 1.4;
+        font-weight: 500;
+      }
+      .proj-ecran-console-inset-active {
+        margin: 0;
+        font-size: 0.72rem;
+        color: #475569;
+        line-height: 1.35;
+      }
+      .proj-ecran-console-inset-active strong {
+        color: #111827;
+      }
+      .proj-ecran-console-actions > button {
+        width: 100%;
+      }
+      .proj-ecran-separated-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.55rem;
+        margin-bottom: 0.15rem;
+      }
+      .proj-ecran-separated-card {
+        border: 1px solid #ddd6fe;
+        border-radius: 10px;
+        background: #fff;
+        padding: 0.6rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.38rem;
+      }
+      .proj-ecran-separated-title {
+        margin: 0;
+        font-size: 0.76rem;
+        font-weight: 800;
+        color: #4c1d95;
+      }
+      .proj-ecran-separated-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.38rem;
+      }
+      .proj-ecran-separated-actions > button {
+        width: 100%;
+      }
+      .proj-ecran-secondaires {
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+      }
+      .proj-ecran-action {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .proj-ecran-action > button {
+        width: 100%;
+      }
+      .proj-ecran-console--rail .proj-ecran-console-grid {
+        gap: 0.65rem;
+      }
+      .proj-ecran-console--rail .proj-ecran-console-col {
+        gap: 0.45rem;
+        padding: 0.6rem;
+        border-radius: 14px;
+        box-shadow: none;
+      }
+      .proj-ecran-console--rail .proj-ecran-console-col-title {
+        letter-spacing: 0.06em;
+      }
+      .proj-ecran-console--rail .proj-ecran-console-state {
+        gap: 0.3rem 0.4rem;
+      }
+      .proj-ecran-console--rail .proj-ecran-console-actions {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+      }
+      .proj-ecran-console--rail .proj-ecran-principal {
+        padding: 0.65rem 0.75rem;
+      }
+      .proj-ecran-principal {
+        overflow-wrap: break-word;
+      }
+      @media (min-width: 640px) {
+        .proj-ecran-separated-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .proj-ecran-secondaires {
+          flex-direction: row;
+          flex-wrap: nowrap;
+          align-items: flex-start;
+          gap: 0.65rem;
+        }
+        .proj-ecran-action {
+          flex: 1 1 50%;
+        }
+      }
+    `}</style>
+  );
+}
+
+/** Accès direct à l’écran principal, dans la colonne Partage & accès. */
+function BlocEcranPrincipal({
+  slug,
+  liveState,
+  displayState: displayStateProp,
+  screenMainConnected,
+  desktop,
+  activePollType = null,
+  activePollLeadEnabled = null,
+  rehearsalToken = null,
+  projectionMode = "standard",
+}) {
+  const enc = encodeURIComponent(slug);
+  const hasRehearsal =
+    typeof rehearsalToken === "string" && rehearsalToken.trim().length > 0;
+  const pathScreenABase = `/screen/${enc}?pm=${encodeURIComponent(projectionMode)}`;
+  /** Supports répétition : avec jeton. Supports publics : sans jeton (QR officiel). */
+  const pathScreenATest = withRehearsalQuery(pathScreenABase, hasRehearsal ? rehearsalToken : null);
+  const pathScreenAPublic = pathScreenABase;
+  const pathScreenA = hasRehearsal ? pathScreenATest : pathScreenAPublic;
+
+  const d = String(displayStateProp || deriveRegieDisplayFallback(liveState)).toLowerCase();
+  const statutEcranPrincipal = screenMainConnected
+    ? "Connecté"
+    : "Hors ligne";
+  const affichageStandardLabel = getRegieDisplayStateLabel(d, {
+    pollType: activePollType,
+    leadEnabled: activePollLeadEnabled,
+  });
+  const { btnOuvrir } = getProjEcranButtonStyles(desktop);
+
+  return (
+    <div
+      className={desktop ? "proj-ecran-console proj-ecran-console--rail" : "proj-ecran-console"}
+      style={{ minWidth: 0 }}
+    >
+      <section
+        className="proj-ecran-console-col proj-ecran-principal"
+        data-screen-state={d}
+        data-testid="regie-ecran-principal"
+        aria-label="Écran principal"
+      >
+        <div className="proj-ecran-console-col-head">
+          <div className="proj-ecran-console-col-head-main">
+            <div className="proj-ecran-console-col-head-row">
+              <p className="proj-ecran-console-col-title">Écran principal</p>
+              <p className="proj-ecran-console-col-meta">{statutEcranPrincipal}</p>
+            </div>
+            <p className="proj-ecran-console-col-desc">
+              Piloté automatiquement par la régie.
+            </p>
+          </div>
+        </div>
+        <div className="proj-ecran-console-state">
+          <span className="proj-ecran-console-state-label">État</span>
+          <span
+            className="proj-ecran-console-state-badge"
+            style={styleBadgeAffichage(d)}
+          >
+            {affichageStandardLabel}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => ouvrirEcran(pathScreenA)}
+          style={btnOuvrir}
+          title={
+            hasRehearsal
+              ? "Ouvrir l’écran principal en mode répétition (TEST)"
+              : "Ouvrir l’écran principal dans un nouvel onglet"
+          }
+        >
+          {hasRehearsal ? "Ouvrir (TEST)" : "Ouvrir l’écran principal"}
+        </button>
+        {hasRehearsal ? (
+          <button
+            type="button"
+            onClick={() => ouvrirEcran(pathScreenAPublic)}
+            data-testid="proj-open-screen-a-public"
+            style={{
+              ...btnOuvrir,
+              background: "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)",
+              border: "1px solid #15803d",
+              boxShadow: desktop
+                ? "0 6px 14px rgba(22, 163, 74, 0.16)"
+                : "0 10px 22px rgba(22, 163, 74, 0.18)",
+              fontSize: desktop ? "0.78rem" : "0.82rem",
+            }}
+            title="Ouvrir l’écran principal public (QR officiel, sans jeton répétition)"
+          >
+            Ouvrir (public)
+          </button>
+        ) : null}
+      </section>
+      <ProjEcranConsoleStyles />
+    </div>
+  );
+}
+
 function BlocProjectionEcran({
   slug,
+  projectionMode = "standard",
+  onProjectionModeChange,
   activePollId,
   liveState,
   displayState: displayStateProp,
@@ -1646,47 +2074,16 @@ function BlocProjectionEcran({
   activePollLeadEnabled = null,
   rehearsalToken = null,
 }) {
-  const [projectionMode, setProjectionMode] = useState("standard");
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !slug) return;
-    // V1 : Standard par défaut pour les nouveaux Ouvrir ; le code des autres
-    // modes reste disponible (liens ?pm= déjà ouverts non cassés).
-    if (!REGIE_V1_EXTRA_PROJECTION_MODES_UI_ENABLED) {
-      setProjectionMode("standard");
-      return;
-    }
-    const raw = window.localStorage.getItem(`avote_projection_mode_${slug}`);
-    const val = String(raw || "").trim().toLowerCase();
-    if (
-      val === "xlarge_qr" ||
-      val === "qr_fullscreen" ||
-      val === "results_focus" ||
-      val === "standard"
-    ) {
-      setProjectionMode(val);
-    }
-  }, [slug]);
-
-  const enc = encodeURIComponent(slug);
   const hasRehearsal =
     typeof rehearsalToken === "string" && rehearsalToken.trim().length > 0;
-  const pathScreenABase = `/screen/${enc}?pm=${encodeURIComponent(projectionMode)}`;
   const pathScreenBBase = buildScreenBPath(slug, {
     independent: screenBIndependent,
     projectionMode,
   });
   /** Supports répétition : avec jeton. Supports publics : sans jeton (QR officiel). */
-  const pathScreenATest = withRehearsalQuery(pathScreenABase, hasRehearsal ? rehearsalToken : null);
   const pathScreenBTest = withRehearsalQuery(pathScreenBBase, hasRehearsal ? rehearsalToken : null);
-  const pathScreenAPublic = pathScreenABase;
   const pathScreenBPublic = pathScreenBBase;
-  const pathScreenA = hasRehearsal ? pathScreenATest : pathScreenAPublic;
   const pathScreenB = hasRehearsal ? pathScreenBTest : pathScreenBPublic;
-  function ouvrirEcran(path) {
-    const url = lienDiffusionAbsolu(path);
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
-  }
   const projectionModeLabel =
     projectionMode === "qr_fullscreen"
       ? "QR plein écran"
@@ -1695,32 +2092,10 @@ function BlocProjectionEcran({
       : projectionMode === "results_focus"
         ? "Résultats focus"
         : "Standard";
-  function changeProjectionMode(nextMode) {
-    const v = String(nextMode || "").trim().toLowerCase();
-    const safe =
-      v === "xlarge_qr" ||
-      v === "qr_fullscreen" ||
-      v === "results_focus" ||
-      v === "standard"
-        ? v
-        : "standard";
-    setProjectionMode(safe);
-    if (typeof window !== "undefined" && slug) {
-      try {
-        window.localStorage.setItem(`avote_projection_mode_${slug}`, safe);
-      } catch {
-        // ignore
-      }
-    }
-  }
-
   const d = String(displayStateProp || deriveRegieDisplayFallback(liveState)).toLowerCase();
   const ls = String(liveState || "").toLowerCase();
   /** Aligné sur le serveur — évite un bouton « noir » désynchronisé après refresh */
   const affichageNoir = d === "black" || ls === "paused";
-  const statutEcranPrincipal = screenMainConnected
-    ? "Connecté"
-    : "Hors ligne";
   const statutEcranB = screenBConnected ? "Connecté" : "Non connecté";
   const statutEcran =
     !screenMainConnected && !screenBConnected
@@ -1734,65 +2109,13 @@ function BlocProjectionEcran({
     pollType: activePollType,
     leadEnabled: activePollLeadEnabled,
   };
-  const affichageStandardLabel = getRegieDisplayStateLabel(d, regiePollContext);
   const ecranBDisplayLower = String(screenBDisplayState || "").toLowerCase();
   const affichageBLabel = !screenBConnected
     ? "Non connecté"
     : screenBIndependent
       ? getRegieDisplayStateLabel(ecranBDisplayLower, regiePollContext)
       : "Suit l’écran principal";
-  const styleBadgeAffichage = (state) => {
-    const s = String(state || "").toLowerCase();
-    if (s === "question") {
-      return {
-        color: "#166534",
-        background: "#dcfce7",
-        border: "1px solid #86efac",
-      };
-    }
-    if (s === "results") {
-      return {
-        color: "#1e3a8a",
-        background: "#dbeafe",
-        border: "1px solid #93c5fd",
-      };
-    }
-    if (s === "black") {
-      return {
-        color: "#fafaf9",
-        background: "#0c0a09",
-        border: "1px solid #292524",
-      };
-    }
-    return {
-      color: "#334155",
-      background: "#f1f5f9",
-      border: "1px solid #cbd5e1",
-    };
-  };
-
-  const full = {
-    width: "100%",
-    boxSizing: "border-box",
-    minWidth: 0,
-    minHeight: desktop ? "2.1rem" : "2.6rem",
-    lineHeight: 1.25,
-    overflowWrap: "break-word",
-  };
-  const btnOuvrir = {
-    ...full,
-    padding: desktop ? "0.4rem 0.65rem" : "0.68rem 0.9rem",
-    fontSize: desktop ? "0.78rem" : "0.9rem",
-    fontWeight: 800,
-    borderRadius: "12px",
-    border: "1px solid #0f766e",
-    background: "linear-gradient(180deg, #14b8a6 0%, #0d9488 100%)",
-    color: "#fff",
-    cursor: "pointer",
-    boxShadow: desktop
-      ? "0 6px 14px rgba(13, 148, 136, 0.16)"
-      : "0 10px 22px rgba(13, 148, 136, 0.18)",
-  };
+  const { full, btnOuvrir } = getProjEcranButtonStyles(desktop);
   const btnOutlineSecondaire = {
     ...full,
     padding: desktop ? "0.4rem 0.65rem" : "0.55rem 0.75rem",
@@ -1888,60 +2211,6 @@ function BlocProjectionEcran({
       </div>
 
       <div className="proj-ecran-console-grid">
-        <div className="proj-ecran-console-col" data-screen-state={d}>
-          <div className="proj-ecran-console-col-head">
-            <div className="proj-ecran-console-col-head-main">
-              <div className="proj-ecran-console-col-head-row">
-                <p className="proj-ecran-console-col-title">Écran principal</p>
-                <p className="proj-ecran-console-col-meta">{statutEcranPrincipal}</p>
-              </div>
-              <p className="proj-ecran-console-col-desc">
-                Piloté automatiquement par la régie.
-              </p>
-            </div>
-          </div>
-          <div className="proj-ecran-console-state">
-            <span className="proj-ecran-console-state-label">État</span>
-            <span
-              className="proj-ecran-console-state-badge"
-              style={styleBadgeAffichage(d)}
-            >
-              {affichageStandardLabel}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => ouvrirEcran(pathScreenA)}
-            style={btnOuvrir}
-            title={
-              hasRehearsal
-                ? "Ouvrir l’écran principal en mode répétition (TEST)"
-                : "Ouvrir l’écran principal dans un nouvel onglet"
-            }
-          >
-            {hasRehearsal ? "Ouvrir (TEST)" : "Ouvrir"}
-          </button>
-          {hasRehearsal ? (
-            <button
-              type="button"
-              onClick={() => ouvrirEcran(pathScreenAPublic)}
-              data-testid="proj-open-screen-a-public"
-              style={{
-                ...btnOuvrir,
-                background: "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)",
-                border: "1px solid #15803d",
-                boxShadow: desktop
-                  ? "0 6px 14px rgba(22, 163, 74, 0.16)"
-                  : "0 10px 22px rgba(22, 163, 74, 0.18)",
-                fontSize: desktop ? "0.78rem" : "0.82rem",
-              }}
-              title="Ouvrir l’écran principal public (QR officiel, sans jeton répétition)"
-            >
-              Ouvrir (public)
-            </button>
-          ) : null}
-        </div>
-
         <div
           className="proj-ecran-console-col"
           data-screen-state={
@@ -2168,7 +2437,7 @@ function BlocProjectionEcran({
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => changeProjectionMode(m.id)}
+                      onClick={() => onProjectionModeChange?.(m.id)}
                       style={{
                         padding: "0.46rem 0.76rem",
                         fontSize: "0.75rem",
@@ -2296,221 +2565,6 @@ function BlocProjectionEcran({
           ) : null}
         </div>
       </details>
-
-      <style>{`
-        .proj-ecran-console-grid {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr);
-          gap: 0.75rem;
-          align-items: stretch;
-        }
-        .proj-ecran-console-col {
-          display: flex;
-          flex-direction: column;
-          gap: 0.55rem;
-          padding: 0.85rem;
-          box-sizing: border-box;
-          border-radius: 16px;
-          background: rgba(255, 255, 255, 0.92);
-          border: 1px solid rgba(91, 33, 182, 0.2);
-          box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06);
-          min-width: 0;
-        }
-        .proj-ecran-console-col[data-screen-state="question"] {
-          border-color: rgba(34, 197, 94, 0.35);
-          box-shadow: 0 14px 32px rgba(34, 197, 94, 0.1);
-        }
-        .proj-ecran-console-col[data-screen-state="results"] {
-          border-color: rgba(59, 130, 246, 0.35);
-          box-shadow: 0 14px 32px rgba(59, 130, 246, 0.1);
-        }
-        .proj-ecran-console-col[data-screen-state="black"] {
-          border-color: rgba(15, 23, 42, 0.45);
-          background: linear-gradient(180deg, rgba(15, 23, 42, 0.94) 0%, rgba(30, 41, 59, 0.98) 100%);
-        }
-        .proj-ecran-console-col[data-screen-state="black"] .proj-ecran-console-col-title,
-        .proj-ecran-console-col[data-screen-state="black"] .proj-ecran-console-col-meta,
-        .proj-ecran-console-col[data-screen-state="black"] .proj-ecran-console-col-desc,
-        .proj-ecran-console-col[data-screen-state="black"] .proj-ecran-console-state-label {
-          color: #e2e8f0;
-        }
-        .proj-ecran-console-col-head {
-          display: flex;
-          align-items: flex-start;
-          gap: 0.35rem 0.5rem;
-        }
-        .proj-ecran-console-col-head-main {
-          flex: 1;
-          min-width: 0;
-          display: grid;
-          gap: 0.28rem;
-        }
-        .proj-ecran-console-col-head-row {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: baseline;
-          justify-content: space-between;
-          gap: 0.35rem 0.5rem;
-        }
-        .proj-ecran-console-col-title {
-          margin: 0;
-          font-size: 0.66rem;
-          font-weight: 800;
-          letter-spacing: 0.09em;
-          text-transform: uppercase;
-          color: #6d28d9;
-        }
-        .proj-ecran-console-col-meta {
-          margin: 0;
-          font-size: 0.72rem;
-          font-weight: 700;
-          color: #475569;
-        }
-        .proj-ecran-console-state {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 0.45rem 0.55rem;
-        }
-        .proj-ecran-console-state-label {
-          font-size: 0.68rem;
-          font-weight: 600;
-          color: #64748b;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-        .proj-ecran-console-state-badge {
-          display: inline-flex;
-          align-items: center;
-          padding: 0.14rem 0.5rem;
-          border-radius: 999px;
-          font-weight: 800;
-          font-size: 0.72rem;
-          letter-spacing: 0.02em;
-          max-width: 100%;
-          box-sizing: border-box;
-          line-height: 1.3;
-        }
-        .proj-ecran-console-actions {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 0.4rem;
-        }
-        .proj-ecran-console-inset {
-          padding-top: 0.55rem;
-          margin-top: 0.15rem;
-          border-top: 1px solid rgba(148, 163, 184, 0.2);
-          display: grid;
-          gap: 0.45rem;
-        }
-        .proj-ecran-console-inset-title {
-          margin: 0;
-          font-size: 0.64rem;
-          font-weight: 700;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-          color: #64748b;
-        }
-        .proj-ecran-console-inset-hint,
-        .proj-ecran-console-col-desc {
-          margin: 0;
-          font-size: 0.72rem;
-          color: #64748b;
-          line-height: 1.4;
-          font-weight: 500;
-        }
-        .proj-ecran-console-inset-active {
-          margin: 0;
-          font-size: 0.72rem;
-          color: #475569;
-          line-height: 1.35;
-        }
-        .proj-ecran-console-inset-active strong {
-          color: #111827;
-        }
-        .proj-ecran-console-actions > button {
-          width: 100%;
-        }
-        .proj-ecran-separated-grid {
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 0.55rem;
-          margin-bottom: 0.15rem;
-        }
-        .proj-ecran-separated-card {
-          border: 1px solid #ddd6fe;
-          border-radius: 10px;
-          background: #fff;
-          padding: 0.6rem;
-          display: flex;
-          flex-direction: column;
-          gap: 0.38rem;
-        }
-        .proj-ecran-separated-title {
-          margin: 0;
-          font-size: 0.76rem;
-          font-weight: 800;
-          color: #4c1d95;
-        }
-        .proj-ecran-separated-actions {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 0.38rem;
-        }
-        .proj-ecran-separated-actions > button {
-          width: 100%;
-        }
-        .proj-ecran-secondaires {
-          display: flex;
-          flex-direction: column;
-          gap: 0.85rem;
-        }
-        .proj-ecran-action {
-          display: flex;
-          flex-direction: column;
-          min-width: 0;
-        }
-        .proj-ecran-action > button {
-          width: 100%;
-        }
-        .proj-ecran-console--rail .proj-ecran-console-grid {
-          gap: 0.65rem;
-        }
-        .proj-ecran-console--rail .proj-ecran-console-col {
-          gap: 0.45rem;
-          padding: 0.6rem;
-          border-radius: 14px;
-          box-shadow: none;
-        }
-        .proj-ecran-console--rail .proj-ecran-console-col-title {
-          letter-spacing: 0.06em;
-        }
-        .proj-ecran-console--rail .proj-ecran-console-state {
-          gap: 0.3rem 0.4rem;
-        }
-        .proj-ecran-console--rail .proj-ecran-console-actions {
-          grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
-        }
-        @media (min-width: 768px) {
-          .proj-ecran-console:not(.proj-ecran-console--rail) .proj-ecran-console-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-          }
-        }
-        @media (min-width: 640px) {
-          .proj-ecran-separated-grid {
-            grid-template-columns: minmax(0, 1fr);
-          }
-          .proj-ecran-secondaires {
-            flex-direction: row;
-            flex-wrap: nowrap;
-            align-items: flex-start;
-            gap: 0.65rem;
-          }
-          .proj-ecran-action {
-            flex: 1 1 50%;
-          }
-        }
-      `}</style>
     </section>
   );
 }
@@ -3138,6 +3192,8 @@ function SidebarPartageDroit({
   isSelfService = false,
   /** Jeton répétition PUBLIC+TEST — présent uniquement tant que MODE TEST. */
   rehearsalToken = null,
+  /** Accès direct affiché sous les outils QR, avant « Liens et diffusion ». */
+  directAccessBlock = null,
   /** Bloc de diffusion affiché sous « Options avancées de la régie ». */
   diffusionBlock = null,
 }) {
@@ -3419,6 +3475,8 @@ function SidebarPartageDroit({
             </PartageLiensDiffusionDetails>
           </PartageAccessBlockShell>
 
+          {directAccessBlock}
+
           <PartageAccessBlockShell
             tone="public"
             title="Participation publique"
@@ -3474,6 +3532,7 @@ function SidebarPartageDroit({
             copyLabel="Copier le lien"
             testId="regie-qr-participant"
           />
+          {directAccessBlock}
           <PartageLiensDiffusionDetails
             summaryLabel="Liens et diffusion"
             tone="neutral"
@@ -4825,6 +4884,7 @@ export default function RegieEventPage() {
   }, [eventId]);
 
   const [eventData, setEventData] = useState(null);
+  const [projectionMode, changeProjectionMode] = useProjectionMode(eventData?.slug ?? null);
   const [eventCredits, setEventCredits] = useState(/** @type {number | null} */ (null));
   const [activationsAvailable, setActivationsAvailable] = useState(
     /** @type {Record<string, number> | null} */ (null),
@@ -8531,7 +8591,7 @@ export default function RegieEventPage() {
     );
   }
 
-  const regieDiffusionBlock = !eventData ? null : isSelfServiceRegie ? (
+  const regieDirectAccessBlock = !eventData ? null : isSelfServiceRegie ? (
     <SelfServiceRoomPreview
       slug={eventData.slug ?? null}
       rehearsalToken={
@@ -8542,6 +8602,24 @@ export default function RegieEventPage() {
       compact={desktop}
     />
   ) : !eventData.slug ? null : (
+    <BlocEcranPrincipal
+      slug={eventData.slug}
+      liveState={liveState}
+      displayState={projectionDisplayStateUi}
+      screenMainConnected={screenMainConnected}
+      desktop={desktop}
+      activePollType={activePoll?.type ?? null}
+      activePollLeadEnabled={activePoll?.leadEnabled ?? null}
+      rehearsalToken={
+        typeof eventData.rehearsalAccessToken === "string"
+          ? eventData.rehearsalAccessToken
+          : null
+      }
+      projectionMode={projectionMode}
+    />
+  );
+
+  const regieDiffusionBlock = !eventData?.slug || isSelfServiceRegie ? null : (
     <details
       className="avote-regie-details avote-regie-details--neutral"
       data-testid="regie-projection-avancee"
@@ -8623,6 +8701,8 @@ export default function RegieEventPage() {
       </p>
       <BlocProjectionEcran
         slug={eventData.slug}
+        projectionMode={projectionMode}
+        onProjectionModeChange={changeProjectionMode}
         activePollId={eventData.activePollId ?? null}
         liveState={liveState}
         displayState={projectionDisplayStateUi}
@@ -12000,6 +12080,7 @@ export default function RegieEventPage() {
             </div>
             ) : null}
 
+          {!desktop ? regieDirectAccessBlock : null}
           {!desktop && eventData.slug ? (
             <details
               style={{
@@ -12072,12 +12153,13 @@ export default function RegieEventPage() {
                   setToastNotif("Lien overlay copié");
                   window.setTimeout(() => setToastNotif(null), 3200);
                 }}
+                directAccessBlock={regieDirectAccessBlock}
                 diffusionBlock={regieDiffusionBlock}
               />
             </div>
           ) : null}
-          {desktop && !eventData.slug && regieDiffusionBlock ? (
-            <div style={{ minWidth: 0, alignSelf: "start" }}>{regieDiffusionBlock}</div>
+          {desktop && !eventData.slug && regieDirectAccessBlock ? (
+            <div style={{ minWidth: 0, alignSelf: "start" }}>{regieDirectAccessBlock}</div>
           ) : null}
           {!desktop && eventData.slug ? (
             <RegiePreviewJoinDrawerMobile
