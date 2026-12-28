@@ -446,6 +446,75 @@ const {
   evaluatePlaylistReorderGuards,
 } = require("./lib/playlistPollGuards");
 const { applyEventPollsReorder } = require("./lib/reorderEventPolls");
+const {
+  buildLiveResumePoint,
+  resolveLiveResumePoint,
+  evaluateReprojectResultsGate,
+  evaluateReopenVoteGate,
+  buildResumeRestoreData,
+  liveResumePointApiField,
+} = require("./lib/liveResumePoint");
+const { Prisma } = require("@prisma/client");
+
+/**
+ * REGIE.1 — dans une transaction verrouillée : point de reprise à écrire avant de
+ * quitter la question à l’antenne. Un point existant et encore valide est conservé.
+ * @returns {Promise<object | undefined>} valeur JSON à écrire, ou undefined si inchangé
+ */
+async function liveResumePointBeforeLeavingAntenna(tx, event, targetPollId) {
+  if (
+    normalizeConsultationMode(event?.consultationMode) ===
+    CONSULTATION_MODE.SELF_SERVICE
+  ) {
+    return undefined;
+  }
+  const polls = await tx.poll.findMany({
+    where: { eventId: event.id, advancedQuizQuestion: { is: null } },
+    select: { id: true, status: true },
+  });
+  if (resolveLiveResumePoint(event.liveResumePoint, polls)) return undefined;
+  if (!event.activePollId || String(event.activePollId) === String(targetPollId)) {
+    return undefined;
+  }
+  return buildLiveResumePoint(event) || undefined;
+}
+
+/** REGIE.1 — efface le point de reprise si sa question vient d’être supprimée. */
+async function clearLiveResumePointIfPollGone(eventId, deletedPollId) {
+  const event = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: { liveResumePoint: true },
+  });
+  const point = require("./lib/liveResumePoint").parseLiveResumePoint(
+    event?.liveResumePoint,
+  );
+  if (point && String(point.pollId) === String(deletedPollId || "")) {
+    await prisma.event.update({
+      where: { id: eventId },
+      data: { liveResumePoint: Prisma.DbNull },
+    });
+  }
+}
+
+/** REGIE.1 — garde commune des retours sur une question passée (dans la transaction). */
+async function refusePastPollReturn(tx, pollId, evaluate, extra = {}) {
+  const poll = await tx.poll.findUnique({
+    where: { id: pollId },
+    include: { event: true },
+  });
+  if (!poll) return { ok: false, status: 404, error: "Sondage introuvable." };
+  const gate = evaluate({
+    event: poll.event,
+    poll,
+    selfService:
+      normalizeConsultationMode(poll.event?.consultationMode) ===
+      CONSULTATION_MODE.SELF_SERVICE,
+    ...extra,
+  });
+  if (!gate.ok) return gate;
+  const resumePoint = await liveResumePointBeforeLeavingAntenna(tx, poll.event, poll.id);
+  return { ok: true, poll, resumePoint };
+}
 const { applyEventPollDelete } = require("./lib/deleteEventPoll");
 const {
   lockEventForAntenna,
@@ -2087,6 +2156,7 @@ async function passerAuSondageSuivant(eventId, options = {}) {
           liveState: "FINISHED",
           voteState: "CLOSED",
           displayState: "WAITING",
+          liveResumePoint: Prisma.DbNull,
           autoRevealShowResultsAt: null,
           ...clearStickyScreen,
           ...QUESTION_TIMER_RESET,
@@ -9459,6 +9529,7 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
         event.activePollId,
         await loadAdvancedQuizMemberPollIds(prisma, event.id),
       ),
+      ...liveResumePointApiField(event, event.polls),
       participantsLimit: Number(event.participantsLimit || 500),
       participantsUsed,
       eventPlanType: event.eventPlanType ? String(event.eventPlanType) : null,
@@ -13484,11 +13555,23 @@ app.post("/events/:eventId/next-poll", requireAuth, async (req, res) => {
 
     const eventMode = await prisma.event.findUnique({
       where: { id: eventId },
-      select: { isLocked: true },
+      select: {
+        isLocked: true,
+        liveResumePoint: true,
+        polls: {
+          where: { advancedQuizQuestion: { is: null } },
+          select: { id: true, status: true },
+        },
+      },
     });
     if (eventMode?.isLocked) {
       return res.status(403).json({
         error: "Cet événement est terminé et ne peut plus être rejoué.",
+      });
+    }
+    if (resolveLiveResumePoint(eventMode?.liveResumePoint, eventMode?.polls)) {
+      return res.status(409).json({
+        error: "Reprise en cours : utilisez « Reprendre le direct ».",
       });
     }
 
@@ -13526,6 +13609,7 @@ app.post("/events/:eventId/skip-poll", requireAuth, async (req, res) => {
         liveState: true,
         voteState: true,
         activePollId: true,
+        liveResumePoint: true,
         polls: {
           where: { advancedQuizQuestion: { is: null } },
           orderBy: { order: "asc" },
@@ -13541,6 +13625,11 @@ app.post("/events/:eventId/skip-poll", requireAuth, async (req, res) => {
     });
     if (!event) {
       return res.status(404).json({ error: "Événement introuvable." });
+    }
+    if (resolveLiveResumePoint(event.liveResumePoint, event.polls)) {
+      return res.status(409).json({
+        error: "Reprise en cours : utilisez « Reprendre le direct ».",
+      });
     }
 
     const playlist = resolveSkipPollPlaylist(event.polls, event.activePollId);
@@ -13730,7 +13819,7 @@ app.patch("/events/:eventId/consultation-mode", requireAuth, async (req, res) =>
         throw err;
       }
       /** @type {Record<string, unknown>} */
-      const data = { ...decision.eventData };
+      const data = { ...decision.eventData, liveResumePoint: Prisma.DbNull };
       let nextActive = lockedEvent.activePollId ?? null;
 
       if (decision.normalizeLivePolls) {
@@ -14103,6 +14192,7 @@ app.post("/events/:eventId/finish", requireAuth, async (req, res) => {
         voteState: "CLOSED",
         displayState: "WAITING",
         activePollId: null,
+        liveResumePoint: Prisma.DbNull,
         autoRevealShowResultsAt: null,
         ...(shouldLock ? { isLocked: true } : {}),
         ...QUESTION_TIMER_RESET,
@@ -14338,6 +14428,7 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
           participantsLimit,
           eventPlanType: /** @type {any} */ (appliedPlanType),
           ...resetPatch,
+          liveResumePoint: Prisma.DbNull,
         },
         select: {
           id: true,
@@ -14466,6 +14557,20 @@ app.post("/polls/:pollId/open", requireAuth, async (req, res) => {
         };
       }
 
+      /** REGIE.1 — rouvrir une question passée : gardes serveur + point de reprise. */
+      let resumePoint;
+      if (String(fresh.event?.activePollId || "") !== String(fresh.id)) {
+        const contestDrawCount =
+          String(fresh.type || "").toUpperCase() === "CONTEST_ENTRY"
+            ? await tx.contestDraw.count({ where: { pollId: fresh.id } })
+            : 0;
+        const guard = await refusePastPollReturn(tx, fresh.id, evaluateReopenVoteGate, {
+          contestDrawCount,
+        });
+        if (!guard.ok) return guard;
+        resumePoint = guard.resumePoint;
+      }
+
       await tx.poll.updateMany({
         where: {
           eventId: fresh.eventId,
@@ -14499,6 +14604,7 @@ app.post("/polls/:pollId/open", requireAuth, async (req, res) => {
           ...(screenAfterOpen !== undefined
             ? { screenDisplayState: screenAfterOpen }
             : {}),
+          ...(resumePoint !== undefined ? { liveResumePoint: resumePoint } : {}),
         },
       });
       return { ok: true, event, eventId: fresh.eventId };
@@ -14620,7 +14726,7 @@ app.post("/polls/:pollId/close", requireAuth, async (req, res) => {
  *   | { ok: false; status: number; error: string }
  * >}
  */
-async function appliquerAffichageResultats(io, pollId) {
+async function appliquerAffichageResultats(io, pollId, options = {}) {
   const initial = await prisma.poll.findUnique({
     where: { id: pollId },
     select: { id: true, eventId: true },
@@ -14645,10 +14751,19 @@ async function appliquerAffichageResultats(io, pollId) {
       return { ok: false, status: 404, error: "Sondage introuvable." };
     }
 
+    /** REGIE.1 — reprojection d’une question passée : gardes, point de reprise, pas de révélation Quiz. */
+    let resumePoint;
+    if (options.reprojectPast === true) {
+      const guard = await refusePastPollReturn(tx, poll.id, evaluateReprojectResultsGate);
+      if (!guard.ok) return guard;
+      resumePoint = guard.resumePoint;
+    }
+
     const voteClosed =
       String(poll.event.voteState || "").toUpperCase() === "CLOSED";
     const isQuiz = String(poll.type || "").toUpperCase() === "QUIZ";
-    const revealQuizNow = isQuiz && voteClosed && !poll.quizRevealed;
+    const revealQuizNow =
+      options.reprojectPast !== true && isQuiz && voteClosed && !poll.quizRevealed;
     if (revealQuizNow) {
       poll = await tx.poll.update({
         where: { id: poll.id },
@@ -14668,6 +14783,7 @@ async function appliquerAffichageResultats(io, pollId) {
         ),
         liveState: computeLiveState(poll.event.voteState, "RESULTS"),
         autoRevealShowResultsAt: null,
+        ...(resumePoint !== undefined ? { liveResumePoint: resumePoint } : {}),
       },
     });
     return { ok: true, event, pollId: poll.id, revealQuizNow };
@@ -14714,6 +14830,116 @@ async function handlePollShowResults(req, res) {
 }
 
 app.post("/polls/:pollId/show-results", requireAuth, handlePollShowResults);
+
+/**
+ * REGIE.1 — « Reprojeter les résultats » d’une question passée.
+ * Aucune donnée modifiée ; bonne réponse d’un Quiz jamais révélée par cette action.
+ */
+app.post("/polls/:pollId/reproject-results", requireAuth, async (req, res) => {
+  const { pollId } = req.params;
+  try {
+    const pOwn = await assertPollOwnedBy(pollId, req.userId);
+    if (!pOwn.ok) {
+      return res.status(pOwn.status).json({ error: "Sondage introuvable." });
+    }
+    if (await refuseClassicRegieOnAdvancedQuizMember(pollId, res)) return;
+    const result = await appliquerAffichageResultats(io, pollId, {
+      reprojectPast: true,
+    });
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    return res.json({ event: result.event, pollId: result.pollId });
+  } catch (e) {
+    console.error("polls/:pollId/reproject-results", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * REGIE.1 — « Reprendre le direct » : restaure la question interrompue, vote fermé,
+ * sans effacer de données, puis efface le point de reprise.
+ */
+app.post("/events/:eventId/resume-live", requireAuth, async (req, res) => {
+  const { eventId } = req.params;
+  try {
+    const owned = await assertEventOwnedBy(eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+    await annulationAutoRevealProgrammee(eventId);
+    const result = await prisma.$transaction(async (tx) => {
+      await lockEventForAntenna(tx, eventId);
+      const event = await tx.event.findUnique({
+        where: { id: eventId },
+        include: {
+          polls: {
+            where: { advancedQuizQuestion: { is: null } },
+            select: { id: true, status: true, type: true, quizRevealed: true },
+          },
+        },
+      });
+      if (!event) return { ok: false, status: 404, error: "Événement introuvable." };
+      if (
+        normalizeConsultationMode(event.consultationMode) ===
+        CONSULTATION_MODE.SELF_SERVICE
+      ) {
+        return { ok: false, status: 409, error: "Action indisponible en Libre-service." };
+      }
+      if (event.isLocked || String(event.liveState).toUpperCase() === "FINISHED") {
+        return { ok: false, status: 403, error: "Cet événement est terminé." };
+      }
+      if (String(event.voteState).toUpperCase() === "OPEN") {
+        return {
+          ok: false,
+          status: 409,
+          error: "Fermez d’abord le vote en cours avant de reprendre le direct.",
+        };
+      }
+      const point = resolveLiveResumePoint(event.liveResumePoint, event.polls);
+      if (!point) {
+        if (event.liveResumePoint != null) {
+          await tx.event.update({
+            where: { id: eventId },
+            data: { liveResumePoint: Prisma.DbNull },
+          });
+        }
+        return { ok: false, status: 409, error: "Aucun point de reprise à restaurer." };
+      }
+      if (String(event.activePollId || "") === point.pollId) {
+        await tx.event.update({
+          where: { id: eventId },
+          data: { liveResumePoint: Prisma.DbNull },
+        });
+        return { ok: true, activePollId: point.pollId };
+      }
+      const locked = await lockPollForAntenna(tx, point.pollId, eventId);
+      if (!locked) return { ok: false, status: 404, error: "Sondage introuvable." };
+      const poll = event.polls.find((p) => String(p.id) === point.pollId);
+      await tx.poll.updateMany({
+        where: { eventId, status: "ACTIVE", NOT: { id: point.pollId } },
+        data: { status: "CLOSED" },
+      });
+      await tx.poll.update({
+        where: { id: point.pollId },
+        data: { status: "ACTIVE" },
+      });
+      await tx.event.update({
+        where: { id: eventId },
+        data: buildResumeRestoreData(point, poll, computeLiveState),
+      });
+      return { ok: true, activePollId: point.pollId };
+    });
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    await emitEventLiveUpdated(io, eventId);
+    return res.json(result);
+  } catch (e) {
+    console.error("events/:eventId/resume-live", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
 
 /**
  * LOT-4 — Rejouer une question en MODE TEST uniquement.
@@ -14863,6 +15089,14 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
               pollId: freshPoll.id,
               screenDisplayState: freshPoll.event.screenDisplayState,
             });
+        if (eventPatch) {
+          const resumePoint = await liveResumePointBeforeLeavingAntenna(
+            tx,
+            freshPoll.event,
+            freshPoll.id,
+          );
+          if (resumePoint !== undefined) eventPatch.liveResumePoint = resumePoint;
+        }
         const deletedWinners = deletionPlan.deleteContestDrawsAndWinners
           ? (
               await tx.contestDrawWinner.deleteMany({
@@ -16052,6 +16286,7 @@ app.delete("/polls/:pollId", requireAuth, async (req, res) => {
       });
     }
 
+    await clearLiveResumePointIfPollGone(poll.eventId, applied.deletedPollId);
     await emitEventLiveUpdated(io, poll.eventId);
     return res.json({
       ok: true,

@@ -43,6 +43,11 @@ function shouldIncludePollInEventLivePayload(event, poll) {
   );
 }
 
+/** Validation minimale du point de reprise (forme uniquement). */
+function parseLiveResumePointSafe(raw) {
+  return require("./liveResumePoint").parseLiveResumePoint(raw);
+}
+
 /**
  * Construit le payload `event_live_updated` (axes + poll optionnel).
  * @param {{
@@ -77,6 +82,8 @@ function buildEventLiveUpdatedPayload(event, pollJson, questionTimer) {
       : null,
     ...consultationModeApiFields(event),
     activePollId: event.activePollId,
+    /** REGIE.1 — point de reprise du direct (régie) ; validé, null si absent ou invalide. */
+    liveResumePoint: parseLiveResumePointSafe(event.liveResumePoint),
     participantsLimit:
       event.participantsLimit == null
         ? null
