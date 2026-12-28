@@ -219,7 +219,10 @@ import {
   shouldUseTelecommandeChrome,
 } from "@/lib/regieTelecommande";
 import { RegieTelecommande } from "@/components/admin/RegieTelecommande";
-import { SelfServiceRegieWorkspace } from "@/components/admin/SelfServiceRegieWorkspace";
+import {
+  SelfServiceRegieWorkspace,
+  SelfServiceRoomPreview,
+} from "@/components/admin/SelfServiceRegieWorkspace";
 import { SelfServiceQuizPlaylistCard } from "@/components/admin/SelfServiceQuizPlaylistCard";
 import { AdvancedQuizEditor } from "@/components/admin/AdvancedQuizEditor";
 import {
@@ -1768,23 +1771,32 @@ function BlocProjectionEcran({
     };
   };
 
-  const full = { width: "100%", boxSizing: "border-box" };
+  const full = {
+    width: "100%",
+    boxSizing: "border-box",
+    minWidth: 0,
+    minHeight: desktop ? "2.1rem" : "2.6rem",
+    lineHeight: 1.25,
+    overflowWrap: "break-word",
+  };
   const btnOuvrir = {
     ...full,
-    padding: desktop ? "0.72rem 1rem" : "0.68rem 0.9rem",
-    fontSize: "0.9rem",
+    padding: desktop ? "0.4rem 0.65rem" : "0.68rem 0.9rem",
+    fontSize: desktop ? "0.78rem" : "0.9rem",
     fontWeight: 800,
     borderRadius: "12px",
     border: "1px solid #0f766e",
     background: "linear-gradient(180deg, #14b8a6 0%, #0d9488 100%)",
     color: "#fff",
     cursor: "pointer",
-    boxShadow: "0 10px 22px rgba(13, 148, 136, 0.18)",
+    boxShadow: desktop
+      ? "0 6px 14px rgba(13, 148, 136, 0.16)"
+      : "0 10px 22px rgba(13, 148, 136, 0.18)",
   };
   const btnOutlineSecondaire = {
     ...full,
-    padding: desktop ? "0.6rem 0.85rem" : "0.55rem 0.75rem",
-    fontSize: "0.84rem",
+    padding: desktop ? "0.4rem 0.65rem" : "0.55rem 0.75rem",
+    fontSize: desktop ? "0.78rem" : "0.84rem",
     fontWeight: 600,
     borderRadius: "10px",
     border: "1px solid #a78bfa",
@@ -1794,8 +1806,8 @@ function BlocProjectionEcran({
   };
   const btnDangerNoir = {
     ...full,
-    padding: desktop ? "0.62rem 1rem" : "0.58rem 0.95rem",
-    fontSize: "0.85rem",
+    padding: desktop ? "0.4rem 0.65rem" : "0.58rem 0.95rem",
+    fontSize: desktop ? "0.78rem" : "0.85rem",
     fontWeight: 700,
     borderRadius: "10px",
     border: "1px solid #292524",
@@ -1806,8 +1818,8 @@ function BlocProjectionEcran({
   };
   const btnRevenirDirect = {
     ...full,
-    padding: desktop ? "0.62rem 1rem" : "0.58rem 0.95rem",
-    fontSize: "0.85rem",
+    padding: desktop ? "0.4rem 0.65rem" : "0.58rem 0.95rem",
+    fontSize: desktop ? "0.78rem" : "0.85rem",
     fontWeight: 600,
     borderRadius: "10px",
     border: "1px solid #86efac",
@@ -1821,8 +1833,8 @@ function BlocProjectionEcran({
     cursor: extra || busy ? "not-allowed" : "pointer",
   });
   const projConsoleBtn = {
-    padding: "0.52rem 0.55rem",
-    fontSize: "0.78rem",
+    padding: desktop ? "0.4rem 0.45rem" : "0.52rem 0.55rem",
+    fontSize: desktop ? "0.74rem" : "0.78rem",
     fontWeight: 700,
     borderRadius: "10px",
     width: "100%",
@@ -1831,19 +1843,17 @@ function BlocProjectionEcran({
 
   return (
     <section
+      className={desktop ? "proj-ecran-console proj-ecran-console--rail" : "proj-ecran-console"}
       style={{
-        ...CARD,
-        padding: desktop ? "1.25rem 1.35rem" : "1.05rem 0.95rem",
-        background:
-          "linear-gradient(145deg, #f8fafc 0%, #eef2ff 48%, #ffffff 100%)",
-        border: "1px solid rgba(148, 163, 184, 0.28)",
-        boxShadow: "0 16px 32px rgba(15, 23, 42, 0.06)",
+        minWidth: 0,
+        boxSizing: "border-box",
+        overflowWrap: "break-word",
       }}
     >
-      <div style={{ marginBottom: "0.95rem" }}>
+      <div style={{ marginBottom: desktop ? "0.65rem" : "0.85rem" }}>
         <h2
           style={{
-            fontSize: desktop ? "1.2rem" : "1.05rem",
+            fontSize: desktop ? "0.78rem" : "1.05rem",
             fontWeight: 800,
             margin: 0,
             letterSpacing: "-0.02em",
@@ -1854,9 +1864,10 @@ function BlocProjectionEcran({
         </h2>
         <p
           style={{
-            margin: "0.4rem 0 0 0",
-            fontSize: "0.92rem",
+            margin: "0.25rem 0 0 0",
+            fontSize: desktop ? "0.74rem" : "0.92rem",
             fontWeight: 700,
+            lineHeight: 1.35,
             color:
               screenMainConnected || screenBConnected ? "#14532d" : "#991b1b",
           }}
@@ -1865,8 +1876,8 @@ function BlocProjectionEcran({
         </p>
         <p
           style={{
-            margin: "0.3rem 0 0 0",
-            fontSize: "0.78rem",
+            margin: "0.25rem 0 0 0",
+            fontSize: desktop ? "0.72rem" : "0.78rem",
             color: "#64748b",
             lineHeight: 1.4,
           }}
@@ -1917,11 +1928,12 @@ function BlocProjectionEcran({
               data-testid="proj-open-screen-a-public"
               style={{
                 ...btnOuvrir,
-                marginTop: "0.35rem",
                 background: "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)",
                 border: "1px solid #15803d",
-                boxShadow: "0 10px 22px rgba(22, 163, 74, 0.18)",
-                fontSize: "0.82rem",
+                boxShadow: desktop
+                  ? "0 6px 14px rgba(22, 163, 74, 0.16)"
+                  : "0 10px 22px rgba(22, 163, 74, 0.18)",
+                fontSize: desktop ? "0.78rem" : "0.82rem",
               }}
               title="Ouvrir l’écran principal public (QR officiel, sans jeton répétition)"
             >
@@ -1987,11 +1999,12 @@ function BlocProjectionEcran({
               data-testid="proj-open-screen-b-public"
               style={{
                 ...btnOuvrir,
-                marginTop: "0.35rem",
                 background: "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)",
                 border: "1px solid #15803d",
-                boxShadow: "0 10px 22px rgba(22, 163, 74, 0.18)",
-                fontSize: "0.82rem",
+                boxShadow: desktop
+                  ? "0 6px 14px rgba(22, 163, 74, 0.16)"
+                  : "0 10px 22px rgba(22, 163, 74, 0.18)",
+                fontSize: desktop ? "0.78rem" : "0.82rem",
               }}
               title="Ouvrir l’écran B public (QR officiel, sans jeton répétition)"
             >
@@ -2002,9 +2015,10 @@ function BlocProjectionEcran({
             style={{
               display: "flex",
               alignItems: "flex-start",
-              gap: "0.55rem",
+              gap: desktop ? "0.45rem" : "0.55rem",
               margin: 0,
-              padding: "0.55rem 0.6rem",
+              padding: desktop ? "0.5rem" : "0.55rem 0.6rem",
+              minWidth: 0,
               borderRadius: "12px",
               border: "1px solid rgba(148, 163, 184, 0.35)",
               background: "rgba(248, 250, 252, 0.9)",
@@ -2016,13 +2030,14 @@ function BlocProjectionEcran({
               checked={screenBIndependent}
               disabled={busy || typeof onScreenBIndependentChange !== "function"}
               onChange={(e) => onScreenBIndependentChange?.(e.target.checked)}
-              style={{ marginTop: "0.15rem" }}
+              style={{ marginTop: "0.15rem", flexShrink: 0 }}
             />
-            <span>
+            <span style={{ minWidth: 0 }}>
               <span
                 style={{
                   display: "block",
-                  fontSize: "0.82rem",
+                  fontSize: desktop ? "0.74rem" : "0.82rem",
+                  lineHeight: 1.3,
                   fontWeight: 700,
                   color: "#0f172a",
                 }}
@@ -2099,24 +2114,42 @@ function BlocProjectionEcran({
       </div>
 
       <details
+        className="avote-regie-details"
         style={{
-          marginTop: "0.85rem",
+          marginTop: desktop ? "0.65rem" : "0.85rem",
           borderTop: "1px solid rgba(148, 163, 184, 0.28)",
-          paddingTop: "0.75rem",
+          paddingTop: desktop ? "0.6rem" : "0.75rem",
+          minWidth: 0,
         }}
       >
         <summary
+          className="avote-regie-details-summary"
           style={{
             cursor: "pointer",
             fontWeight: 800,
-            fontSize: "0.82rem",
+            fontSize: desktop ? "0.76rem" : "0.82rem",
             color: "#0f172a",
             listStyle: "none",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.5rem",
+            width: "100%",
           }}
         >
-          Options avancées
+          <span>Options avancées</span>
+          <span className="avote-regie-details-chevron" aria-hidden>
+            ▾
+          </span>
         </summary>
-        <div style={{ marginTop: "0.75rem", display: "grid", gap: "0.85rem" }}>
+        <div
+          style={{
+            marginTop: desktop ? "0.6rem" : "0.75rem",
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr)",
+            gap: desktop ? "0.65rem" : "0.85rem",
+          }}
+        >
           {REGIE_V1_EXTRA_PROJECTION_MODES_UI_ENABLED ? (
             <div className="proj-ecran-console-inset">
               <p className="proj-ecran-console-inset-title">Modes projection</p>
@@ -2267,7 +2300,7 @@ function BlocProjectionEcran({
       <style>{`
         .proj-ecran-console-grid {
           display: grid;
-          grid-template-columns: 1fr;
+          grid-template-columns: minmax(0, 1fr);
           gap: 0.75rem;
           align-items: stretch;
         }
@@ -2275,7 +2308,8 @@ function BlocProjectionEcran({
           display: flex;
           flex-direction: column;
           gap: 0.55rem;
-          padding: 1rem 1.02rem;
+          padding: 0.85rem;
+          box-sizing: border-box;
           border-radius: 16px;
           background: rgba(255, 255, 255, 0.92);
           border: 1px solid rgba(91, 33, 182, 0.2);
@@ -2353,6 +2387,9 @@ function BlocProjectionEcran({
           font-weight: 800;
           font-size: 0.72rem;
           letter-spacing: 0.02em;
+          max-width: 100%;
+          box-sizing: border-box;
+          line-height: 1.3;
         }
         .proj-ecran-console-actions {
           display: grid;
@@ -2436,8 +2473,26 @@ function BlocProjectionEcran({
         .proj-ecran-action > button {
           width: 100%;
         }
+        .proj-ecran-console--rail .proj-ecran-console-grid {
+          gap: 0.65rem;
+        }
+        .proj-ecran-console--rail .proj-ecran-console-col {
+          gap: 0.45rem;
+          padding: 0.6rem;
+          border-radius: 14px;
+          box-shadow: none;
+        }
+        .proj-ecran-console--rail .proj-ecran-console-col-title {
+          letter-spacing: 0.06em;
+        }
+        .proj-ecran-console--rail .proj-ecran-console-state {
+          gap: 0.3rem 0.4rem;
+        }
+        .proj-ecran-console--rail .proj-ecran-console-actions {
+          grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+        }
         @media (min-width: 768px) {
-          .proj-ecran-console-grid {
+          .proj-ecran-console:not(.proj-ecran-console--rail) .proj-ecran-console-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
@@ -3083,6 +3138,8 @@ function SidebarPartageDroit({
   isSelfService = false,
   /** Jeton répétition PUBLIC+TEST — présent uniquement tant que MODE TEST. */
   rehearsalToken = null,
+  /** Bloc de diffusion affiché sous « Options avancées de la régie ». */
+  diffusionBlock = null,
 }) {
   const hasRehearsal =
     typeof rehearsalToken === "string" && rehearsalToken.trim().length > 0;
@@ -3290,6 +3347,7 @@ function SidebarPartageDroit({
         top: noSticky ? undefined : "1.5rem",
         alignSelf: "start",
         width: "100%",
+        minWidth: 0,
         maxWidth: noSticky ? "none" : "264px",
         boxSizing: "border-box",
         display: "flex",
@@ -3434,6 +3492,7 @@ function SidebarPartageDroit({
 
       {selfServiceAdvanced}
       {advancedOptions}
+      {diffusionBlock}
       <style>{`
         .avote-regie-details-summary::-webkit-details-marker {
           display: none;
@@ -8472,6 +8531,131 @@ export default function RegieEventPage() {
     );
   }
 
+  const regieDiffusionBlock = !eventData ? null : isSelfServiceRegie ? (
+    <SelfServiceRoomPreview
+      slug={eventData.slug ?? null}
+      rehearsalToken={
+        typeof eventData.rehearsalAccessToken === "string"
+          ? eventData.rehearsalAccessToken
+          : null
+      }
+      compact={desktop}
+    />
+  ) : !eventData.slug ? null : (
+    <details
+      className="avote-regie-details avote-regie-details--neutral"
+      data-testid="regie-projection-avancee"
+      style={
+        desktop
+          ? {
+              border: PREMIUM_BORDER,
+              borderRadius: "14px",
+              background: "rgba(255,255,255,0.78)",
+              padding: "0.65rem 0.75rem",
+              boxSizing: "border-box",
+              minWidth: 0,
+            }
+          : {
+              ...CARD,
+              padding: "0.85rem 1rem",
+              minWidth: 0,
+            }
+      }
+    >
+      <summary
+        className="avote-regie-details-summary"
+        style={{
+          cursor: "pointer",
+          fontWeight: 800,
+          fontSize: desktop ? "0.76rem" : "0.92rem",
+          color: "#0f172a",
+          listStyle: "none",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "0.5rem",
+          width: "100%",
+        }}
+      >
+        <span
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "baseline",
+            justifyContent: "space-between",
+            gap: "0.15rem 0.6rem",
+            flex: "1 1 auto",
+            minWidth: 0,
+          }}
+        >
+          <span>{REGIE_ZONE_PROJECTION_AVANCEE}</span>
+          <span
+            data-testid="regie-projection-screens-count"
+            style={{
+              fontSize: desktop ? "0.68rem" : "0.78rem",
+              fontWeight: 700,
+              color: connectedScreensPresence.known
+                ? connectedScreensPresence.count &&
+                  connectedScreensPresence.count > 0
+                  ? "#14532d"
+                  : "#64748b"
+                : "#92400e",
+              letterSpacing: "0",
+            }}
+          >
+            {projectionAdvancedScreensLabel}
+          </span>
+        </span>
+        <span className="avote-regie-details-chevron" aria-hidden>
+          ▾
+        </span>
+      </summary>
+      <p
+        style={{
+          margin: "0.55rem 0 0.65rem 0",
+          fontSize: desktop ? "0.72rem" : "0.78rem",
+          color: "#64748b",
+          lineHeight: 1.4,
+        }}
+      >
+        Connexion des écrans, sync B et commandes de secours —
+        hors parcours principal.
+      </p>
+      <BlocProjectionEcran
+        slug={eventData.slug}
+        activePollId={eventData.activePollId ?? null}
+        liveState={liveState}
+        displayState={projectionDisplayStateUi}
+        busy={busy}
+        postAction={postAction}
+        sendScreenAction={sendScreenAction}
+        screenMainConnected={screenMainConnected}
+        screenBConnected={screenBConnected}
+        screenBDisplayState={screenBDisplayState}
+        screenBIndependent={screenBIndependent}
+        onScreenBIndependentChange={handleScreenBIndependentChange}
+        desktop={desktop}
+        chronoSection={null}
+        salleDisplayState={displayStateUi}
+        voteState={voteStateUi}
+        autoRotate={autoRotate}
+        onAutoRotateChange={setAutoRotate}
+        autoRotateAllowed={autoRotateAllowed}
+        autoRotateQuestionSec={autoRotateQuestionSec}
+        autoRotateResultsSec={autoRotateResultsSec}
+        onAutoRotateQuestionSecChange={setAutoRotateQuestionSec}
+        onAutoRotateResultsSecChange={setAutoRotateResultsSec}
+        activePollType={activePoll?.type ?? null}
+        activePollLeadEnabled={activePoll?.leadEnabled ?? null}
+        rehearsalToken={
+          typeof eventData.rehearsalAccessToken === "string"
+            ? eventData.rehearsalAccessToken
+            : null
+        }
+      />
+    </details>
+  );
+
   const shellFont = {
     fontFamily:
       'system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
@@ -10064,7 +10248,6 @@ export default function RegieEventPage() {
             {isSelfServiceRegie ? (
               <SelfServiceRegieWorkspace
                 eventId={eventId}
-                slug={eventData.slug}
                 selfServiceOpen={Boolean(eventData.selfServiceOpen)}
                 polls={pollsOrdonnes}
                 busy={busy}
@@ -10083,11 +10266,6 @@ export default function RegieEventPage() {
                 onRequestFinish={() => setFinishModalOpen(true)}
                 onOpenQuiz={(quiz) => setQuizEditor({ quiz })}
                 desktop={desktop}
-                rehearsalToken={
-                  typeof eventData.rehearsalAccessToken === "string"
-                    ? eventData.rehearsalAccessToken
-                    : null
-                }
                 advancedQuizzes={
                   Array.isArray(eventData.advancedQuizzes)
                     ? eventData.advancedQuizzes
@@ -11818,94 +11996,6 @@ export default function RegieEventPage() {
             </section>
           ) : null}
 
-          {eventData.slug ? (
-            <details
-              style={{
-                ...CARD,
-                padding: desktop ? "0.95rem 1.1rem" : "0.85rem 1rem",
-                border: "1px solid #e2e8f0",
-                background:
-                  "linear-gradient(180deg, rgba(248,250,252,0.96) 0%, #ffffff 100%)",
-              }}
-            >
-              <summary
-                style={{
-                  cursor: "pointer",
-                  fontWeight: 800,
-                  fontSize: desktop ? "0.98rem" : "0.92rem",
-                  color: "#0f172a",
-                  letterSpacing: "-0.01em",
-                  listStyle: "none",
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "baseline",
-                  justifyContent: "space-between",
-                  gap: "0.35rem 0.75rem",
-                }}
-              >
-                <span>{REGIE_ZONE_PROJECTION_AVANCEE}</span>
-                <span
-                  data-testid="regie-projection-screens-count"
-                  style={{
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    color: connectedScreensPresence.known
-                      ? connectedScreensPresence.count &&
-                        connectedScreensPresence.count > 0
-                        ? "#14532d"
-                        : "#64748b"
-                      : "#92400e",
-                    letterSpacing: "0",
-                  }}
-                >
-                  {projectionAdvancedScreensLabel}
-                </span>
-              </summary>
-              <p
-                style={{
-                  margin: "0.45rem 0 0.75rem 0",
-                  fontSize: "0.78rem",
-                  color: "#64748b",
-                  lineHeight: 1.4,
-                }}
-              >
-                Connexion des écrans, sync B et commandes de secours —
-                hors parcours principal.
-              </p>
-              <BlocProjectionEcran
-                slug={eventData.slug}
-                activePollId={eventData.activePollId ?? null}
-                liveState={liveState}
-                displayState={projectionDisplayStateUi}
-                busy={busy}
-                postAction={postAction}
-                sendScreenAction={sendScreenAction}
-                screenMainConnected={screenMainConnected}
-                screenBConnected={screenBConnected}
-                screenBDisplayState={screenBDisplayState}
-                screenBIndependent={screenBIndependent}
-                onScreenBIndependentChange={handleScreenBIndependentChange}
-                desktop={desktop}
-                chronoSection={null}
-                salleDisplayState={displayStateUi}
-                voteState={voteStateUi}
-                autoRotate={autoRotate}
-                onAutoRotateChange={setAutoRotate}
-                autoRotateAllowed={autoRotateAllowed}
-                autoRotateQuestionSec={autoRotateQuestionSec}
-                autoRotateResultsSec={autoRotateResultsSec}
-                onAutoRotateQuestionSecChange={setAutoRotateQuestionSec}
-                onAutoRotateResultsSecChange={setAutoRotateResultsSec}
-                activePollType={activePoll?.type ?? null}
-                activePollLeadEnabled={activePoll?.leadEnabled ?? null}
-                rehearsalToken={
-                  typeof eventData.rehearsalAccessToken === "string"
-                    ? eventData.rehearsalAccessToken
-                    : null
-                }
-              />
-            </details>
-          ) : null}
               </div>
             </div>
             ) : null}
@@ -11957,9 +12047,10 @@ export default function RegieEventPage() {
               </div>
             </details>
           ) : null}
+          {!desktop ? regieDiffusionBlock : null}
           </div>
           {desktop && eventData.slug ? (
-            <div id="regie-overlay-panel">
+            <div id="regie-overlay-panel" style={{ minWidth: 0 }}>
               <SidebarPartageDroit
                 slug={eventData.slug}
                 liveState={liveState}
@@ -11981,8 +12072,12 @@ export default function RegieEventPage() {
                   setToastNotif("Lien overlay copié");
                   window.setTimeout(() => setToastNotif(null), 3200);
                 }}
+                diffusionBlock={regieDiffusionBlock}
               />
             </div>
+          ) : null}
+          {desktop && !eventData.slug && regieDiffusionBlock ? (
+            <div style={{ minWidth: 0, alignSelf: "start" }}>{regieDiffusionBlock}</div>
           ) : null}
           {!desktop && eventData.slug ? (
             <RegiePreviewJoinDrawerMobile
