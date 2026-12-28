@@ -37,7 +37,6 @@ import {
  * Espace central régie — Libre-service (remplace le pilotage live).
  * @param {{
  *   eventId: string;
- *   slug?: string | null;
  *   selfServiceOpen?: boolean;
  *   polls?: Array<{
  *     id: string;
@@ -59,13 +58,11 @@ import {
  *   onRequestFinish?: () => void;
  *   onOpenQuiz?: (quiz: Record<string, unknown>) => void;
  *   desktop?: boolean;
- *   rehearsalToken?: string | null;
  *   advancedQuizzes?: Array<Record<string, unknown>> | null;
  * }} props
  */
 export function SelfServiceRegieWorkspace({
   eventId,
-  slug = null,
   selfServiceOpen = false,
   polls = [],
   busy = false,
@@ -78,7 +75,6 @@ export function SelfServiceRegieWorkspace({
   onRequestFinish,
   onOpenQuiz,
   desktop = true,
-  rehearsalToken = null,
   advancedQuizzes = [],
 }) {
   const quizRows = Array.isArray(advancedQuizzes) ? advancedQuizzes : [];
@@ -198,15 +194,6 @@ export function SelfServiceRegieWorkspace({
 
   const finished = eventFinished || eventLocked;
   const disabled = busy || finished || pending;
-  const hasRehearsal =
-    typeof rehearsalToken === "string" && rehearsalToken.trim().length > 0;
-  const joinPublicHref = slug
-    ? `/join/${encodeURIComponent(slug)}`
-    : null;
-  const joinTestHref =
-    slug && hasRehearsal
-      ? withRehearsalQuery(joinPublicHref, rehearsalToken)
-      : null;
   const canFinish =
     typeof onRequestFinish === "function" && !finished && !busy && !pending;
   const resultsPoll = useMemo(
@@ -659,76 +646,6 @@ export function SelfServiceRegieWorkspace({
         )}
       </section>
 
-      {/* Aperçu salle */}
-      <section style={cardStyle} aria-label="Aperçu de la salle publique">
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "0.65rem",
-          }}
-        >
-          <div style={{ display: "grid", gap: "0.25rem", minWidth: 0 }}>
-            <h3 style={titleStyle}>
-              {hasRehearsal
-                ? "Aperçu salle — TEST ou public"
-                : "Aperçu de la salle publique"}
-            </h3>
-            <p style={{ ...mutedStyle, margin: 0 }}>
-              {hasRehearsal
-                ? "TEST : essais d’équipe. Public : salle d’attente tant que MODE TEST."
-                : "Voyez exactement ce que voient les participants."}
-            </p>
-          </div>
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "0.45rem",
-              justifyContent: "flex-end",
-            }}
-          >
-            {joinTestHref ? (
-              <a
-                href={joinTestHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="self-service-open-test"
-                style={{
-                  ...primaryBtnStyle,
-                  background:
-                    "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)",
-                  borderColor: "#c2410c",
-                  textDecoration: "none",
-                }}
-              >
-                Ouvrir le test ↗
-              </a>
-            ) : null}
-            {joinPublicHref ? (
-              <a
-                href={joinPublicHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="self-service-open-public"
-                style={{
-                  ...primaryBtnStyle,
-                  background: hasRehearsal
-                    ? "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)"
-                    : "linear-gradient(180deg, #6366f1 0%, #4f46e5 100%)",
-                  borderColor: hasRehearsal ? "#15803d" : "#4338ca",
-                  textDecoration: "none",
-                }}
-              >
-                {hasRehearsal ? "Ouvrir la salle publique ↗" : "Ouvrir la salle ↗"}
-              </a>
-            ) : null}
-          </div>
-        </div>
-      </section>
-
       {error ? (
         <p
           role="alert"
@@ -873,6 +790,126 @@ export function SelfServiceRegieWorkspace({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Aperçu de la salle — affiché dans la colonne Partage & accès en Libre-service.
+ * @param {{ slug?: string | null; rehearsalToken?: string | null; compact?: boolean }} props
+ */
+export function SelfServiceRoomPreview({
+  slug = null,
+  rehearsalToken = null,
+  compact = true,
+}) {
+  const hasRehearsal =
+    typeof rehearsalToken === "string" && rehearsalToken.trim().length > 0;
+  const joinPublicHref = slug
+    ? `/join/${encodeURIComponent(slug)}`
+    : null;
+  const joinTestHref =
+    slug && hasRehearsal
+      ? withRehearsalQuery(joinPublicHref, rehearsalToken)
+      : null;
+  const linkStyle = {
+    ...primaryBtnStyle,
+    width: "100%",
+    boxSizing: "border-box",
+    minHeight: compact ? "2.1rem" : "2.75rem",
+    padding: "0.4rem 0.65rem",
+    fontSize: compact ? "0.78rem" : "0.9rem",
+    whiteSpace: "normal",
+    textAlign: "center",
+    overflowWrap: "break-word",
+    textDecoration: "none",
+    boxShadow: "0 6px 14px rgba(15, 23, 42, 0.1)",
+  };
+
+  return (
+    <section
+      data-testid="self-service-room-preview"
+      aria-label="Aperçu de la salle publique"
+      style={{
+        border: "1px solid rgba(148, 163, 184, 0.18)",
+        borderRadius: compact ? "14px" : "18px",
+        background: compact ? "rgba(255,255,255,0.78)" : "#fff",
+        boxShadow: compact ? undefined : "0 10px 28px rgba(15, 23, 42, 0.06)",
+        padding: compact ? "0.65rem 0.75rem" : "0.85rem 1rem",
+        boxSizing: "border-box",
+        minWidth: 0,
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        gap: "0.55rem",
+      }}
+    >
+      <div style={{ display: "grid", gap: "0.25rem", minWidth: 0 }}>
+        <h3
+          style={{
+            ...titleStyle,
+            fontSize: compact ? "0.76rem" : "0.92rem",
+            letterSpacing: 0,
+            lineHeight: 1.3,
+          }}
+        >
+          {hasRehearsal
+            ? "Aperçu salle — TEST ou public"
+            : "Aperçu de la salle publique"}
+        </h3>
+        <p
+          style={{
+            ...mutedStyle,
+            margin: 0,
+            fontSize: compact ? "0.72rem" : "0.84rem",
+            lineHeight: 1.35,
+          }}
+        >
+          {hasRehearsal
+            ? "TEST : essais d’équipe. Public : salle d’attente tant que MODE TEST."
+            : "Voyez exactement ce que voient les participants."}
+        </p>
+      </div>
+      {joinPublicHref ? (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr)",
+            gap: "0.45rem",
+          }}
+        >
+          {joinTestHref ? (
+            <a
+              href={joinTestHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="self-service-open-test"
+              style={{
+                ...linkStyle,
+                background:
+                  "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)",
+                borderColor: "#c2410c",
+              }}
+            >
+              Ouvrir le test ↗
+            </a>
+          ) : null}
+          <a
+            href={joinPublicHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="self-service-open-public"
+            style={{
+              ...linkStyle,
+              background: hasRehearsal
+                ? "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)"
+                : "linear-gradient(180deg, #6366f1 0%, #4f46e5 100%)",
+              borderColor: hasRehearsal ? "#15803d" : "#4338ca",
+            }}
+          >
+            {hasRehearsal ? "Ouvrir la salle publique ↗" : "Ouvrir la salle ↗"}
+          </a>
+        </div>
+      ) : null}
+    </section>
   );
 }
 

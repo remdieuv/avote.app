@@ -135,7 +135,7 @@ test("exécuté — commandes quiz selon l’état, sans réouverture définitiv
   assert.equal(eventHasRunningAdvancedQuiz([{ status: "RUNNING" }]), true);
 });
 
-test("source — régie SS : ordre unique, aperçu en dernier, pas de bloc séparé", () => {
+test("source — régie SS : ordre unique, aperçu déplacé à droite, pas de bloc séparé", () => {
   const regie = read("components/admin/SelfServiceRegieWorkspace.jsx");
   const page = read("app/admin/event/[eventId]/page.jsx");
   const catalog = read("components/SelfServiceJoinCatalog.jsx");
@@ -144,7 +144,10 @@ test("source — régie SS : ordre unique, aperçu en dernier, pas de bloc sépa
   const gestionIdx = regie.indexOf("Gestion de la consultation");
   const activitiesIdx = regie.indexOf("Activités proposées au public");
   const previewIdx = regie.indexOf("Aperçu de la salle publique");
-  assert.ok(gestionIdx >= 0 && activitiesIdx > gestionIdx && previewIdx > activitiesIdx);
+  const previewComponentIdx = regie.indexOf("export function SelfServiceRoomPreview");
+  assert.ok(gestionIdx >= 0 && activitiesIdx > gestionIdx);
+  assert.ok(previewComponentIdx > activitiesIdx && previewIdx > previewComponentIdx);
+  assert.match(page, /<SelfServiceRoomPreview/);
   assert.match(regie, /mergeLandingPlaylist/);
   assert.match(regie, /self-service-quiz-card-/);
   assert.match(regie, /Quiz avancé/);
