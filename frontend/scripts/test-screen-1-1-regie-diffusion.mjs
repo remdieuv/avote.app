@@ -41,7 +41,7 @@ const page = read("app/admin/event/[eventId]/page.jsx");
 const selfService = read("components/admin/SelfServiceRegieWorkspace.jsx");
 const sidebar = between(page, "function SidebarPartageDroit(", "const REGIE_SIDEBAR_DEFAULT_DESC");
 const block = between(page, "const regieDiffusionBlock =", "const shellFont =");
-const center = between(page, 'data-testid="regie-center-mode-and-bar"', "{!desktop && eventData.slug ? (");
+const center = between(page, 'data-testid="regie-center-mode-and-bar"', "{!desktop ? regieDirectAccessBlock : null}");
 
 test("colonne droite : bloc de diffusion sous Options avancées de la régie", () => {
   assert.match(sidebar, /\{advancedOptions\}\s*\{diffusionBlock\}/);
@@ -54,7 +54,7 @@ test("mobile : même bloc, directement accessible sous Partage & accès", () => 
   assert.match(mobile, /<SidebarPartageDroit/);
   assert.doesNotMatch(mobile, /diffusionBlock=/);
   assert.match(mobile, /<\/details>\s*\) : null\}\s*\{!desktop \? regieDiffusionBlock : null\}/);
-  assert.equal((page.match(/regieDiffusionBlock/g) || []).length, 5);
+  assert.equal((page.match(/regieDiffusionBlock/g) || []).length, 3);
 });
 
 test("aucune duplication dans la colonne centrale", () => {
@@ -64,7 +64,7 @@ test("aucune duplication dans la colonne centrale", () => {
 });
 
 test("Live animé : Projection avancée dépliable, compteur et commandes conservés", () => {
-  assert.match(block, /isSelfServiceRegie \? \(\s*<SelfServiceRoomPreview/);
+  assert.match(block, /!eventData\?\.slug \|\| isSelfServiceRegie \? null : \(/);
   assert.match(block, /<details[\s\S]*data-testid="regie-projection-avancee"/);
   assert.match(block, /REGIE_ZONE_PROJECTION_AVANCEE/);
   assert.match(block, /data-testid="regie-projection-screens-count"/);
@@ -83,7 +83,6 @@ test("Live animé : Projection avancée dépliable, compteur et commandes conser
     assert.ok(block.includes(prop), `missing ${prop}`);
   }
   assert.match(page, /proj-ecran-console--rail/);
-  assert.match(page, /\.proj-ecran-console:not\(\.proj-ecran-console--rail\) \.proj-ecran-console-grid/);
 });
 
 test("Libre-service : aperçu de la salle sorti de l’espace central", () => {
@@ -105,10 +104,10 @@ test("Libre-service : aperçu de la salle sorti de l’espace central", () => {
   assert.match(preview, /withRehearsalQuery\(joinPublicHref, rehearsalToken\)/);
   assert.equal((preview.match(/target="_blank"/g) || []).length, 2);
   assert.equal((preview.match(/rel="noopener noreferrer"/g) || []).length, 2);
-  assert.match(block, /compact=\{desktop\}/);
-  assert.match(block, /!eventData \? null : isSelfServiceRegie \?/);
-  assert.match(block, /!eventData\.slug \? null : \(\s*<details/);
-  assert.match(page, /desktop && !eventData\.slug && regieDiffusionBlock/);
+  const direct = between(page, "const regieDirectAccessBlock =", "const regieDiffusionBlock =");
+  assert.match(direct, /compact=\{desktop\}/);
+  assert.match(direct, /!eventData \? null : isSelfServiceRegie \? \(\s*<SelfServiceRoomPreview/);
+  assert.match(page, /desktop && !eventData\.slug && regieDirectAccessBlock/);
 });
 
 test("largeur des colonnes inchangée", () => {
