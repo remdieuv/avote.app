@@ -3560,7 +3560,7 @@ function RegieOptionStatsList({ options, keyPrefix = "opt-stat" }) {
                   fontSize: "0.78rem",
                   fontWeight: 700,
                   color: "#0f172a",
-                  overflowWrap: "break-word",
+                  overflowWrap: "anywhere",
                 }}
               >
                 {opt.label}
@@ -8531,9 +8531,9 @@ export default function RegieEventPage() {
     );
   }
 
-  const regieDiffusionBlock = !eventData?.slug ? null : isSelfServiceRegie ? (
+  const regieDiffusionBlock = !eventData ? null : isSelfServiceRegie ? (
     <SelfServiceRoomPreview
-      slug={eventData.slug}
+      slug={eventData.slug ?? null}
       rehearsalToken={
         typeof eventData.rehearsalAccessToken === "string"
           ? eventData.rehearsalAccessToken
@@ -8541,7 +8541,7 @@ export default function RegieEventPage() {
       }
       compact={desktop}
     />
-  ) : (
+  ) : !eventData.slug ? null : (
     <details
       className="avote-regie-details avote-regie-details--neutral"
       data-testid="regie-projection-avancee"
@@ -9300,7 +9300,7 @@ export default function RegieEventPage() {
                 style={{
                   color: "#5b21b6",
                   fontWeight: 800,
-                  overflowWrap: "break-word",
+                  overflowWrap: "anywhere",
                 }}
               >
                 {String(activePoll?.contestPrize || "").trim() || "Lot à gagner non précisé"}
@@ -10773,7 +10773,7 @@ export default function RegieEventPage() {
                           color: "#0f172a",
                           letterSpacing: "-0.02em",
                           lineHeight: 1.25,
-                          overflowWrap: "break-word",
+                          overflowWrap: "anywhere",
                         }}
                       >
                         {activeQuestionTitle}
@@ -11708,7 +11708,7 @@ export default function RegieEventPage() {
                   style={{
                     color: "#5b21b6",
                     fontWeight: 800,
-                    overflowWrap: "break-word",
+                    overflowWrap: "anywhere",
                   }}
                 >
                   {String(activePoll?.contestPrize || "").trim() || "Lot à gagner non précisé"}
@@ -12075,6 +12075,9 @@ export default function RegieEventPage() {
                 diffusionBlock={regieDiffusionBlock}
               />
             </div>
+          ) : null}
+          {desktop && !eventData.slug && regieDiffusionBlock ? (
+            <div style={{ minWidth: 0, alignSelf: "start" }}>{regieDiffusionBlock}</div>
           ) : null}
           {!desktop && eventData.slug ? (
             <RegiePreviewJoinDrawerMobile

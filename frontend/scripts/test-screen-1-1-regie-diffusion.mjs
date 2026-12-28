@@ -54,7 +54,7 @@ test("mobile : même bloc, directement accessible sous Partage & accès", () => 
   assert.match(mobile, /<SidebarPartageDroit/);
   assert.doesNotMatch(mobile, /diffusionBlock=/);
   assert.match(mobile, /<\/details>\s*\) : null\}\s*\{!desktop \? regieDiffusionBlock : null\}/);
-  assert.equal((page.match(/regieDiffusionBlock/g) || []).length, 3);
+  assert.equal((page.match(/regieDiffusionBlock/g) || []).length, 5);
 });
 
 test("aucune duplication dans la colonne centrale", () => {
@@ -106,6 +106,9 @@ test("Libre-service : aperçu de la salle sorti de l’espace central", () => {
   assert.equal((preview.match(/target="_blank"/g) || []).length, 2);
   assert.equal((preview.match(/rel="noopener noreferrer"/g) || []).length, 2);
   assert.match(block, /compact=\{desktop\}/);
+  assert.match(block, /!eventData \? null : isSelfServiceRegie \?/);
+  assert.match(block, /!eventData\.slug \? null : \(\s*<details/);
+  assert.match(page, /desktop && !eventData\.slug && regieDiffusionBlock/);
 });
 
 test("largeur des colonnes inchangée", () => {
