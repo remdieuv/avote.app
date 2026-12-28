@@ -7475,6 +7475,13 @@ export default function RegieEventPage() {
     liveResumeIndex >= 0
       ? getRegieQuestionNumberLabel(liveResumeIndex, pollsOrdonnes.length)
       : null;
+  /** REGIE.1.1 — la reprise ne remplace « Question suivante » que lorsque celle-ci serait l’action suivante. */
+  const resumeIsNextAction =
+    Boolean(liveResumePoint) &&
+    voteStateUi !== "open" &&
+    !eventFinished &&
+    !eventLocked &&
+    primaryLiveAction === "next";
   const primaryActionEnabled =
     !selectedIsConsultOnly && primaryActionEnabledBase;
   const returnToLiveAntenna = useCallback(() => {
@@ -7544,6 +7551,8 @@ export default function RegieEventPage() {
     canGoNext,
     eventId,
     postAction,
+    resumeIsNextAction,
+    runResumeLive,
   ]);
 
   const confirmFinishEvent = useCallback(async () => {
@@ -7834,13 +7843,6 @@ export default function RegieEventPage() {
     drawLabel: "Tirer au sort",
   });
 
-  /** REGIE.1.1 — la reprise ne remplace « Question suivante » que lorsque celle-ci serait l’action suivante. */
-  const resumeIsNextAction =
-    Boolean(liveResumePoint) &&
-    voteStateUi !== "open" &&
-    !eventFinished &&
-    !eventLocked &&
-    primaryLiveAction === "next";
   const telecommandeNextAction = resumeIsNextAction
     ? {
         enabled: !busy,
