@@ -17,7 +17,16 @@ import {
   syncQuestionTimerClockOffset,
 } from "@/lib/chronoFormat";
 import { API_URL, SOCKET_URL } from "@/lib/config";
-import { getScreenDiffusionLabel, overlayMustStayTransparent } from "@/lib/diffusionUx";
+import {
+  getPublicOpenTextView,
+  getPublicRankingView,
+  getPublicRatingView,
+  getPublicWordCloudTerms,
+  getScreenDiffusionLabel,
+  groupOverlayResultsOptions,
+  overlayMustStayTransparent,
+} from "@/lib/diffusionUx";
+import { formatStat } from "@/lib/ratingRanking";
 import { getContestParticipantPhaseLabel } from "@/lib/leadContestLiveFlow";
 import {
   LIVE_UX_LOCAL,
@@ -245,6 +254,185 @@ function computeEffectivePanel({
  *   getPollUrl: () => string;
  * }} props
  */
+
+/** SCREEN.1.2.A — Question OBS pour Texte libre, Nuage, Classement et Notation. */
+function OverlayQuestionSpecial({ poll, v, th }) {
+  const type = String(poll?.type || "").toUpperCase();
+  const line = { margin: "0 0 0.45rem 0", fontSize: v.rowRem, color: th.textMuted, fontWeight: 600 };
+  if (type === "RATING") {
+    const rating = getPublicRatingView(poll);
+    const values = rating.rows.map((r) => r.value);
+    return (
+      <p style={line} data-testid="overlay-question-rating">
+        Note de {values[0] ?? "—"} à {values[values.length - 1] ?? "—"}
+        {rating.minLabel || rating.maxLabel
+          ? ` (${rating.minLabel || "—"} → ${rating.maxLabel || "—"})`
+          : ""}
+      </p>
+    );
+  }
+  if (type === "RANKING") {
+    const labels = [...(poll?.options || [])]
+      .sort((a, b) => (Number(a?.order) || 0) - (Number(b?.order) || 0))
+      .map((o) => String(o?.label || "").trim())
+      .filter(Boolean);
+    return (
+      <p style={line} data-testid="overlay-question-ranking">
+        Classez {labels.length} proposition{labels.length > 1 ? "s" : ""}
+        {labels.length ? ` : ${labels.join(" · ")}` : ""}
+      </p>
+    );
+  }
+  return (
+    <p style={line} data-testid="overlay-question-contribution">
+      {type === "OPEN_TEXT" && poll?.openTextPublic !== true
+        ? "Réponse libre — contributions privées"
+        : type === "OPEN_TEXT"
+          ? "Réponse libre"
+          : "Un mot ou une expression courte"}
+    </p>
+  );
+}
+
+/** SCREEN.1.2.A — Résultats OBS pour Texte libre, Nuage, Classement et Notation. */
+function OverlaySpecialResults({ poll, type, questionText, v, th }) {
+  const muted = { margin: "0.35rem 0 0 0", fontSize: v.rowRem, color: th.textMuted, fontWeight: 700 };
+  const title = questionText ? (
+    <>
+      <p
+        style={{
+          margin: "0 0 0.35rem 0",
+          fontSize: v.questionRem,
+          fontWeight: 700,
+          lineHeight: 1.35,
+          color: th.text,
+          overflowWrap: "anywhere",
+          display: "-webkit-box",
+          WebkitLineClamp: 3,
+          WebkitBoxOrient: "vertical",
+          overflow: "hidden",
+        }}
+      >
+        {questionText}
+      </p>
+      <PollQuestionDescription
+        description={poll?.description}
+        variant="compact"
+        style={{ margin: "0 0 0.45rem 0", color: th.textMuted, fontSize: `calc(${v.questionRem} * 0.78)` }}
+      />
+    </>
+  ) : null;
+  const bar = (percent, key) => (
+    <div key={key} style={{ height: v.barH, borderRadius: 999, background: th.barTrack, overflow: "hidden" }}>
+      <div style={{ width: `${Math.max(0, Math.min(100, percent))}%`, height: "100%", background: th.accentSoft, borderRadius: 999 }} />
+    </div>
+  );
+
+  let body;
+  if (type === "RATING") {
+    const rating = getPublicRatingView(poll);
+    body =
+      rating.responseCount === 0 ? (
+        <p style={muted}>Aucune réponse pour le moment.</p>
+      ) : (
+        <>
+          <p style={{ ...muted, color: th.text, fontWeight: 800 }} data-testid="overlay-results-rating">
+            Moyenne {formatStat(rating.mean)} · {rating.responseCount} réponse{rating.responseCount > 1 ? "s" : ""}
+          </p>
+          <ul style={{ listStyle: "none", padding: 0, margin: "0.4rem 0 0 0", display: "grid", gap: "0.3rem" }}>
+            {rating.rows.map((row) => (
+              <li key={row.value} style={{ display: "grid", gridTemplateColumns: "2.2rem 1fr auto", gap: "0.45rem", alignItems: "center", fontSize: v.rowRem, color: th.text }}>
+                <span style={{ fontWeight: 800 }}>{row.value}</span>
+                {bar(rating.maxCount > 0 ? (row.count / rating.maxCount) * 100 : 0, row.value)}
+                <span style={{ color: th.textMuted, fontVariantNumeric: "tabular-nums" }}>{row.count}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      );
+  } else if (type === "RANKING") {
+    const ranking = getPublicRankingView(poll);
+    const maxPoints = ranking.ranking.reduce((m, r) => Math.max(m, Number(r?.points) || 0), 0);
+    const shown = ranking.ranking.slice(0, v.maxResults);
+    body =
+      ranking.participantCount === 0 || shown.length === 0 ? (
+        <p style={muted}>Aucun classement pour le moment.</p>
+      ) : (
+        <>
+          <p style={muted} data-testid="overlay-results-ranking">
+            {ranking.participantCount} participant{ranking.participantCount > 1 ? "s" : ""}
+          </p>
+          <ol style={{ listStyle: "none", padding: 0, margin: "0.4rem 0 0 0", display: "grid", gap: "0.35rem" }}>
+            {shown.map((row) => (
+              <li key={String(row?.optionId)} style={{ fontSize: v.rowRem, color: th.text }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
+                  <span style={{ fontWeight: 700, overflowWrap: "anywhere" }}>
+                    {row?.rank}. {String(row?.label || "")}
+                  </span>
+                  <span style={{ color: th.textMuted, whiteSpace: "nowrap" }}>{Number(row?.points) || 0} pts</span>
+                </div>
+                {bar(maxPoints > 0 ? ((Number(row?.points) || 0) / maxPoints) * 100 : 0, String(row?.optionId))}
+              </li>
+            ))}
+          </ol>
+          {ranking.ranking.length > shown.length ? (
+            <p style={muted}>+ {ranking.ranking.length - shown.length} autre{ranking.ranking.length - shown.length > 1 ? "s" : ""}</p>
+          ) : null}
+        </>
+      );
+  } else if (type === "WORD_CLOUD") {
+    const terms = getPublicWordCloudTerms(poll).slice(0, 12);
+    const max = terms.reduce((m, t) => Math.max(m, t.count), 0);
+    const min = terms.reduce((m, t) => Math.min(m, t.count), max);
+    body =
+      terms.length === 0 ? (
+        <p style={muted}>Aucun mot publié pour le moment.</p>
+      ) : (
+        <div data-testid="overlay-results-word-cloud" style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem 0.6rem", alignItems: "baseline", justifyContent: "center" }}>
+          {terms.map((t) => {
+            const ratio = max === min ? 1 : (t.count - min) / (max - min);
+            return (
+              <span key={t.term || t.displayText} style={{ fontSize: `calc(${v.rowRem} * ${(1 + ratio * 0.8).toFixed(2)})`, fontWeight: 800, color: th.accent }}>
+                {t.displayText}
+              </span>
+            );
+          })}
+        </div>
+      );
+  } else {
+    const view = getPublicOpenTextView(poll);
+    if (view.isPrivate) {
+      body = (
+        <p style={muted} data-testid="overlay-results-open-text-private">
+          Contributions privées — consultables uniquement par l’organisateur.
+        </p>
+      );
+    } else if (view.items.length === 0) {
+      body = <p style={muted}>Aucune contribution publiée pour le moment.</p>;
+    } else {
+      const shown = view.items.slice(0, 5);
+      body = (
+        <ul data-testid="overlay-results-open-text" style={{ listStyle: "none", padding: 0, margin: "0.35rem 0 0 0", display: "grid", gap: "0.35rem" }}>
+          {shown.map((item) => (
+            <li key={item.id} style={{ fontSize: v.rowRem, color: th.text, overflowWrap: "anywhere", padding: "0.3rem 0.45rem", borderRadius: 8, background: th.barTrack }}>
+              {item.text}
+            </li>
+          ))}
+          {view.items.length > shown.length ? (
+            <li style={muted}>+ {view.items.length - shown.length} autre{view.items.length - shown.length > 1 ? "s" : ""}</li>
+          ) : null}
+        </ul>
+      );
+    }
+  }
+  return (
+    <>
+      {title}
+      {body}
+    </>
+  );
+}
+
 export function OverlayProjection({ slugPublic, getPollUrl }) {
   const searchParams = useSearchParams();
 
@@ -779,25 +967,14 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
     poll?.question ||
     "";
 
-  const topOptions = useMemo(() => {
-    if (!poll?.options?.length) return [];
-    return [...poll.options].sort((a, b) => {
-      const ao = Number(a?.order);
-      const bo = Number(b?.order);
-      if (Number.isFinite(ao) && Number.isFinite(bo) && ao !== bo) return ao - bo;
-      return 0;
-    });
-  }, [poll?.options]);
-  const visibleOptions = topOptions.slice(0, v.maxResults);
-  const hiddenResultCount = Math.max(0, topOptions.length - visibleOptions.length);
-
-  const totalVotesResults = useMemo(() => {
-    if (!poll?.options?.length) return 0;
-    return poll.options.reduce(
-      (sum, o) => sum + (Number(o.voteCount ?? o.votes ?? 0) || 0),
-      0,
-    );
-  }, [poll?.options]);
+  /** SCREEN.1.2.A — tri par votes ; au-delà de 8 lignes, regroupement « Autres réponses ». */
+  const groupedResults = useMemo(
+    () => groupOverlayResultsOptions(poll?.options, v.maxResults),
+    [poll?.options, v.maxResults],
+  );
+  const visibleOptions = groupedResults.visible;
+  const otherResults = groupedResults.others;
+  const totalVotesResults = groupedResults.totalVotes;
 
   const maxTop = useMemo(() => {
     if (!visibleOptions.length) return 0;
@@ -1069,6 +1246,10 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
     const isContestEntry = String(poll?.type || "").toUpperCase() === "CONTEST_ENTRY";
     const isLeadCrm =
       Boolean(poll?.leadEnabled) && !isContestEntry;
+    const specialType = String(poll?.type || "").toUpperCase();
+    const isSpecialResults = ["OPEN_TEXT", "WORD_CLOUD", "RANKING", "RATING"].includes(
+      specialType,
+    );
     return (
       <main style={shell}>
         {wrapGlass(
@@ -1184,6 +1365,14 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
                     : ""}
                 </p>
               </div>
+            ) : isSpecialResults ? (
+              <OverlaySpecialResults
+                poll={poll}
+                type={specialType}
+                questionText={questionText}
+                v={v}
+                th={th}
+              />
             ) : isContestEntry ? (
               <div
                 style={{
@@ -1369,17 +1558,54 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
                 );
               })}
             </ul>
-            {hiddenResultCount > 0 ? (
-              <p
+            {otherResults ? (
+              <div
+                data-testid="overlay-results-others"
                 style={{
-                  margin: "0.45rem 0 0 0",
-                  fontSize: v.muted,
-                  color: th.textMuted,
-                  fontWeight: 700,
+                  marginTop: "0.55rem",
+                  paddingTop: "0.5rem",
+                  borderTop: `1px solid ${theme === "light" ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.1)"}`,
                 }}
               >
-                et {hiddenResultCount} autre{hiddenResultCount > 1 ? "s" : ""} choix
-              </p>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: "0.6rem",
+                    fontSize: v.rowRem,
+                    color: th.text,
+                    fontWeight: 700,
+                  }}
+                >
+                  <span>
+                    Autres réponses (+{otherResults.count})
+                  </span>
+                  <span style={{ color: th.textMuted, fontVariantNumeric: "tabular-nums" }}>
+                    {isTestMode
+                      ? formatTestModeVoteCountLabel(otherResults.votes)
+                      : `${formatStat(otherResults.percent)} % · ${otherResults.votes} vote${otherResults.votes !== 1 ? "s" : ""}`}
+                  </span>
+                </div>
+                <div
+                  style={{
+                    marginTop: "0.25rem",
+                    height: v.barH,
+                    borderRadius: 999,
+                    background: th.barTrack,
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${resultsBarsAnimated ? Math.min(100, otherResults.percent) : 0}%`,
+                      height: "100%",
+                      background: th.accentSoft,
+                      borderRadius: 999,
+                      transition: "width 0.55s cubic-bezier(0.22, 1, 0.36, 1)",
+                    }}
+                  />
+                </div>
+              </div>
             ) : null}
             </>
             )}
@@ -1539,6 +1765,11 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
                   maxWidth: "42ch",
                 }}
               />
+              {["OPEN_TEXT", "WORD_CLOUD", "RANKING", "RATING"].includes(
+                String(poll?.type || "").toUpperCase(),
+              ) ? (
+                <OverlayQuestionSpecial poll={poll} v={v} th={th} />
+              ) : null}
               {chronoActif ? (
                 <p
                   style={{

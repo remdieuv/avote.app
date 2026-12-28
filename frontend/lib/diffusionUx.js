@@ -473,3 +473,239 @@ export const OBS_GUIDE_STEPS = [
   "Ajouter une Source Navigateur dans OBS",
   "Coller l’URL et vérifier la transparence (pas de rectangle blanc)",
 ];
+
+/**
+ * SCREEN.1.2.A — Compteur affiché sur Screen pendant le vote ou le vote fermé.
+ * Contributions : jamais de chiffre pour une collecte privée ; pour une collecte
+ * publique ou un nuage, seul le nombre déjà publié (approuvé) arrive au Screen.
+ *
+ * @param {Record<string, unknown> | null | undefined} poll
+ * @returns {string}
+ */
+export function getScreenParticipationCountLabel(poll) {
+  const type = String(poll?.type || "").toUpperCase();
+  if (type === "OPEN_TEXT" && poll?.openTextPublic !== true) {
+    return "Contributions privées";
+  }
+  if (type === "OPEN_TEXT" || type === "WORD_CLOUD") {
+    const published = Math.max(0, Math.floor(Number(poll?.votersCount)) || 0);
+    if (published <= 0) {
+      return type === "OPEN_TEXT"
+        ? "Contributions en cours"
+        : "Propositions en cours";
+    }
+    if (type === "OPEN_TEXT") {
+      return published === 1
+        ? "1 contribution publiée"
+        : `${published} contributions publiées`;
+    }
+    return published === 1 ? "1 proposition publiée" : `${published} propositions publiées`;
+  }
+  return countScreenVotesReceived(poll).label;
+}
+
+/**
+ * SCREEN.1.2.A — Texte « résultats à venir » après fermeture du vote.
+ * Une collecte privée n’aura pas de résultats publics : message dédié.
+ *
+ * @param {{ quizAnswerRevealed?: boolean; pollType?: string | null; leadEnabled?: boolean | null; openTextPublic?: boolean | null }} input
+ * @returns {string | null}
+ */
+export function getScreenClosedAwaitingResultsLabelForPoll(input = {}) {
+  if (
+    String(input.pollType || "").toUpperCase() === "OPEN_TEXT" &&
+    input.openTextPublic !== true
+  ) {
+    return "Contributions privées — consultables uniquement par l’organisateur";
+  }
+  return getScreenClosedAwaitingResultsLabel(input);
+}
+
+/**
+ * SCREEN.1.2.A — Contenu public d’une question Texte libre pour Screen et OBS.
+ * Défense en profondeur : aucun texte si la collecte est privée.
+ *
+ * @param {Record<string, unknown> | null | undefined} poll
+ * @returns {{ isPrivate: boolean; count: number; items: Array<{ id: string; text: string }>; featuredText: string | null }}
+ */
+export function getPublicOpenTextView(poll) {
+  const results = poll?.openTextResults;
+  const isPrivate =
+    poll?.openTextPublic !== true || !results || results.publicEnabled === false;
+  if (isPrivate) {
+    return { isPrivate: true, count: 0, items: [], featuredText: null };
+  }
+  const items = (Array.isArray(results.items) ? results.items : [])
+    .map((item) => ({
+      id: String(item?.id || item?.text || ""),
+      text: String(item?.text || "").trim(),
+    }))
+    .filter((item) => item.text);
+  const featuredText =
+    typeof results.featuredText === "string" && results.featuredText.trim()
+      ? results.featuredText.trim()
+      : null;
+  return {
+    isPrivate: false,
+    count: Math.max(0, Math.floor(Number(results.contributionCount)) || 0),
+    items,
+    featuredText,
+  };
+}
+
+/**
+ * SCREEN.1.2.A — Termes publiés d’un nuage de mots, du plus cité au moins cité.
+ *
+ * @param {Record<string, unknown> | null | undefined} poll
+ * @returns {Array<{ term: string; displayText: string; count: number }>}
+ */
+export function getPublicWordCloudTerms(poll) {
+  const terms = Array.isArray(poll?.wordCloudResults?.terms)
+    ? poll.wordCloudResults.terms
+    : [];
+  return terms
+    .filter((term) => !term?.status || term.status === "APPROVED")
+    .map((term) => ({
+      term: String(term?.term || term?.displayText || ""),
+      displayText: String(term?.displayText || term?.term || ""),
+      count: Math.max(0, Math.floor(Number(term?.count)) || 0),
+    }))
+    .filter((term) => term.displayText)
+    .sort((a, b) => b.count - a.count || a.term.localeCompare(b.term, "fr"));
+}
+
+/**
+ * SCREEN.1.2.A — Classement par préférence prêt pour l’affichage.
+ *
+ * @param {Record<string, unknown> | null | undefined} poll
+ * @returns {{ participantCount: number; ranking: Array<Record<string, unknown>> }}
+ */
+export function getPublicRankingView(poll) {
+  const results = poll?.rankingResults;
+  const ranking = Array.isArray(results?.ranking) ? [...results.ranking] : [];
+  ranking.sort((a, b) => (Number(a?.rank) || 0) - (Number(b?.rank) || 0));
+  return {
+    participantCount: Math.max(0, Math.floor(Number(results?.participantCount)) || 0),
+    ranking,
+  };
+}
+
+function ratingValueFromLabel(label, index) {
+  const n = Number(String(label ?? "").trim().replace(",", "."));
+  return Number.isFinite(n) ? n : index + 1;
+}
+
+/**
+ * SCREEN.1.2.A — Échelle de notation : distribution complète (y compris notes sans vote),
+ * moyenne, nombre de réponses et libellés d’extrémité.
+ *
+ * @param {Record<string, unknown> | null | undefined} poll
+ * @returns {{
+ *   responseCount: number;
+ *   mean: number | null;
+ *   median: number | null;
+ *   minLabel: string | null;
+ *   maxLabel: string | null;
+ *   rows: Array<{ value: number; count: number; percent: number }>;
+ *   maxCount: number;
+ * }}
+ */
+export function getPublicRatingView(poll) {
+  const options = Array.isArray(poll?.options) ? [...poll.options] : [];
+  options.sort((a, b) => (Number(a?.order) || 0) - (Number(b?.order) || 0));
+  const results = poll?.ratingResults;
+  const countByValue = new Map();
+  if (Array.isArray(results?.distribution)) {
+    for (const row of results.distribution) {
+      countByValue.set(
+        ratingValueFromLabel(row?.value, 0),
+        Math.max(0, Math.floor(Number(row?.count)) || 0),
+      );
+    }
+  } else {
+    options.forEach((opt, i) => {
+      countByValue.set(
+        ratingValueFromLabel(opt?.label, i),
+        Math.max(0, Math.floor(Number(opt?.voteCount ?? opt?.votes)) || 0),
+      );
+    });
+  }
+  const values = options.length
+    ? options.map((opt, i) => ratingValueFromLabel(opt?.label, i))
+    : [...countByValue.keys()].sort((a, b) => a - b);
+  const responseCount = values.reduce((sum, v) => sum + (countByValue.get(v) || 0), 0);
+  const rows = values.map((value) => {
+    const count = countByValue.get(value) || 0;
+    return {
+      value,
+      count,
+      percent: responseCount > 0 ? Math.round((count / responseCount) * 1000) / 10 : 0,
+    };
+  });
+  let mean = results?.mean != null && Number.isFinite(Number(results.mean))
+    ? Number(results.mean)
+    : null;
+  if (mean == null && responseCount > 0) {
+    mean =
+      rows.reduce((sum, row) => sum + row.value * row.count, 0) / responseCount;
+  }
+  const minLabel =
+    typeof poll?.ratingMinLabel === "string" && poll.ratingMinLabel.trim()
+      ? poll.ratingMinLabel.trim()
+      : null;
+  const maxLabel =
+    typeof poll?.ratingMaxLabel === "string" && poll.ratingMaxLabel.trim()
+      ? poll.ratingMaxLabel.trim()
+      : null;
+  return {
+    responseCount,
+    mean: responseCount > 0 ? mean : null,
+    median:
+      responseCount > 0 && results?.median != null && Number.isFinite(Number(results.median))
+        ? Number(results.median)
+        : null,
+    minLabel,
+    maxLabel,
+    rows,
+    maxCount: rows.reduce((max, row) => Math.max(max, row.count), 0),
+  };
+}
+
+/**
+ * SCREEN.1.2.A — OBS : réponses triées par votes ; au-delà de `max` lignes visibles,
+ * les suivantes sont regroupées dans « Autres réponses » sans perdre de votes.
+ * L’ordre d’origine départage les égalités. `totalVotes` compte toutes les réponses.
+ *
+ * @param {Array<Record<string, unknown>> | null | undefined} options
+ * @param {number} max
+ * @returns {{
+ *   visible: Array<Record<string, unknown>>;
+ *   others: { count: number; votes: number; percent: number } | null;
+ *   totalVotes: number;
+ * }}
+ */
+export function groupOverlayResultsOptions(options, max = 8) {
+  const list = Array.isArray(options) ? [...options] : [];
+  const votesOf = (o) => Math.max(0, Number(o?.voteCount ?? o?.votes) || 0);
+  const totalVotes = list.reduce((sum, o) => sum + votesOf(o), 0);
+  const sorted = list
+    .map((opt, index) => ({ opt, index }))
+    .sort((a, b) => votesOf(b.opt) - votesOf(a.opt) || a.index - b.index)
+    .map(({ opt }) => opt);
+  const limit = Math.max(1, Math.floor(Number(max)) || 8);
+  if (sorted.length <= limit) {
+    return { visible: sorted, others: null, totalVotes };
+  }
+  const visible = sorted.slice(0, limit - 1);
+  const rest = sorted.slice(limit - 1);
+  const votes = rest.reduce((sum, o) => sum + votesOf(o), 0);
+  return {
+    visible,
+    others: {
+      count: rest.length,
+      votes,
+      percent: totalVotes > 0 ? Math.round((votes / totalVotes) * 1000) / 10 : 0,
+    },
+    totalVotes,
+  };
+}

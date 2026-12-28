@@ -579,6 +579,19 @@ export function ScreenProjection({
   }, [chronometreApi, chronoTick]);
 
   const ds = displayState ?? deriveDisplayFromLive(liveScene);
+  /**
+   * SCREEN.1.2.A — écran B indépendant : l’affichage « Résultats » de l’événement
+   * ne doit pas remplacer l’état choisi pour B (Attente, Question, Noir).
+   * B synchronisé et écran principal inchangés.
+   */
+  const ecranBIndependentActif =
+    normalizedScreenId === "b" && screenBIndependent;
+  const liveScenePourUx =
+    ecranBIndependentActif &&
+    String(liveScene || "").toLowerCase() === "results" &&
+    ds !== "results"
+      ? null
+      : liveScene;
 
   const voteStatePourAttente = useMemo(() => {
     const p = poll?.eventVoteState;
@@ -608,7 +621,7 @@ export function ScreenProjection({
 
   const projectionUxCtx = useMemo(
     () => ({
-      liveScene,
+      liveScene: liveScenePourUx,
       displayState: ds,
       voteState: voteStatePourAttente,
       pollStatus: poll?.status ?? null,
@@ -617,7 +630,7 @@ export function ScreenProjection({
       autoRevealShowResultsAt: autoRevealUntilIso,
     }),
     [
-      liveScene,
+      liveScenePourUx,
       ds,
       voteStatePourAttente,
       poll?.id,
