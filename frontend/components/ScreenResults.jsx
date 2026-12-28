@@ -11,14 +11,6 @@ import {
   optionsNotationOrdonnees,
 } from "@/lib/notationPoll";
 import {
-  RankingResultsBlock,
-  RatingResultsBlock,
-} from "@/components/results/LotAResults";
-import {
-  OpenTextResultsBlock,
-  WordCloudResultsBlock,
-} from "@/components/results/LotBResults";
-import {
   LIVE_UX_BODY_RESULTS_VOTES_OPEN,
   getScreenResultsPillLabel,
 } from "@/lib/liveStateUx";
@@ -34,6 +26,17 @@ import { isLeadCrmPoll } from "@/lib/leadContestLiveFlow";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 import { API_URL } from "@/lib/config";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
+import {
+  getPublicOpenTextView,
+  getPublicRankingView,
+  getPublicRatingView,
+  getPublicWordCloudTerms,
+} from "@/lib/diffusionUx";
+import {
+  participantFetchInit,
+  resolveRehearsalTokenForSlug,
+} from "@/lib/publicTestParticipation";
+import { formatStat } from "@/lib/ratingRanking";
 
 const RESULTATS_TOP_N = 8;
 
@@ -1176,6 +1179,441 @@ function ScreenResultsLeadCrm({ shell, poll, questionProgress = null }) {
   );
 }
 
+const SCREEN_TEST_BADGE_STYLE = {
+  position: "fixed",
+  top: 14,
+  left: "50%",
+  transform: "translateX(-50%)",
+  zIndex: 2147483647,
+  pointerEvents: "none",
+  background: "rgba(0,0,0,0.55)",
+  color: "#f8fafc",
+  border: "1px solid rgba(148,163,184,0.35)",
+  borderRadius: 9999,
+  padding: "0.35rem 0.8rem",
+  fontWeight: 900,
+  letterSpacing: "0.14em",
+  textTransform: "uppercase",
+  fontSize: "0.78rem",
+};
+
+/**
+ * En-tête commun grand écran : badge MODE TEST, progression, question, description, synthèse.
+ */
+function ScreenResultsHeader({ poll, questionProgress, voteOuvertResultats, summary }) {
+  const isTestMode = poll?.eventIsLiveConsumed === false;
+  const questionAffichee =
+    (typeof poll?.question === "string" && poll.question.trim()) ||
+    (typeof poll?.title === "string" && poll.title.trim()) ||
+    "Question";
+  const progressLabel =
+    formatScreenQuestionProgressLabel(questionProgress, "results") ||
+    getScreenDiffusionLabel("RESULTS");
+  return (
+    <header
+      style={{
+        alignSelf: "stretch",
+        marginBottom: "clamp(0.9rem, 2vw, 1.3rem)",
+        paddingBottom: "clamp(0.55rem, 1.2vw, 0.85rem)",
+        borderBottom: "1px solid rgba(148, 163, 184, 0.18)",
+        flexShrink: 0,
+      }}
+    >
+      {isTestMode ? (
+        <div style={SCREEN_TEST_BADGE_STYLE} aria-hidden>
+          MODE TEST
+        </div>
+      ) : null}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "baseline",
+          gap: "0.5rem clamp(0.65rem, 1.4vw, 1rem)",
+          marginBottom: "0.4rem",
+        }}
+      >
+        <span
+          style={{
+            display: "inline-block",
+            fontSize: "clamp(0.85rem, 2vw, 1.15rem)",
+            fontWeight: 900,
+            letterSpacing: "0.12em",
+            textTransform: "uppercase",
+            padding: "0.35rem 0.75rem",
+            borderRadius: "9999px",
+            background: voteOuvertResultats ? PILL_LIVE.bg : PILL_FINAL.bg,
+            color: voteOuvertResultats ? PILL_LIVE.color : PILL_FINAL.color,
+            border: voteOuvertResultats ? PILL_LIVE.border : PILL_FINAL.border,
+          }}
+        >
+          {progressLabel}
+        </span>
+        <span
+          style={{
+            fontSize: "clamp(0.85rem, 1.7vw, 1.05rem)",
+            fontWeight: 600,
+            color: "#cbd5e1",
+          }}
+        >
+          {voteOuvertResultats
+            ? getScreenResultsPillLabel(true)
+            : getScreenResultsPillLabel(false)}
+        </span>
+      </div>
+      <h1
+        style={{
+          margin: 0,
+          fontSize: "clamp(1.75rem, 4.5vw, 3rem)",
+          fontWeight: 800,
+          lineHeight: 1.12,
+          letterSpacing: "-0.025em",
+          color: "#f8fafc",
+          overflowWrap: "anywhere",
+        }}
+      >
+        {questionAffichee}
+      </h1>
+      <PollQuestionDescription
+        description={poll?.description}
+        variant="screen"
+        style={{
+          marginTop: "0.3rem",
+          fontSize: "clamp(0.95rem, 2.3vw, 1.35rem)",
+          maxWidth: "60ch",
+        }}
+      />
+      {summary ? (
+        <p
+          style={{
+            margin: "clamp(0.45rem, 1vw, 0.7rem) 0 0 0",
+            fontSize: "clamp(1.05rem, 2.4vw, 1.6rem)",
+            fontWeight: 800,
+            color: "#e2e8f0",
+          }}
+        >
+          {summary}
+        </p>
+      ) : null}
+    </header>
+  );
+}
+
+const screenResultsBodyStyle = {
+  flex: 1,
+  minHeight: 0,
+  overflow: "auto",
+  display: "flex",
+  flexDirection: "column",
+  gap: "clamp(0.6rem, 1.4vw, 1rem)",
+};
+
+const screenResultsEmptyStyle = {
+  margin: 0,
+  fontSize: "clamp(1.2rem, 2.8vw, 1.9rem)",
+  fontWeight: 600,
+  color: "#cbd5e1",
+};
+
+function ScreenResultsBar({ percent, color = "linear-gradient(90deg, #7c3aed, #a78bfa)" }) {
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: "clamp(12px, 1.8vw, 22px)",
+        background: "rgba(148, 163, 184, 0.22)",
+        borderRadius: 9999,
+        overflow: "hidden",
+      }}
+    >
+      <div
+        style={{
+          width: `${Math.max(0, Math.min(100, percent))}%`,
+          height: "100%",
+          background: color,
+          borderRadius: 9999,
+        }}
+      />
+    </div>
+  );
+}
+
+/** SCREEN.1.2.A — Classement par préférence et Échelle de notation, fond de projection. */
+function ScreenResultsLotA({ shell, poll, voteOuvertResultats, questionProgress = null, kind }) {
+  const isRating = kind === "RATING";
+  const rating = isRating ? getPublicRatingView(poll) : null;
+  const ranking = isRating ? null : getPublicRankingView(poll);
+  const count = isRating ? rating.responseCount : ranking.participantCount;
+  const summary = isRating
+    ? count > 0
+      ? `Moyenne ${formatStat(rating.mean)}${
+          rating.median != null ? ` · Médiane ${formatStat(rating.median)}` : ""
+        } · ${count} réponse${count > 1 ? "s" : ""}`
+      : "Aucune réponse pour le moment"
+    : count > 0
+      ? `${count} participant${count > 1 ? "s" : ""}`
+      : "Aucun classement pour le moment";
+  const maxPoints = ranking
+    ? ranking.ranking.reduce((max, row) => Math.max(max, Number(row?.points) || 0), 0)
+    : 0;
+  const rowStyle = {
+    padding: "clamp(0.55rem, 1.2vw, 0.85rem) clamp(0.7rem, 1.5vw, 1rem)",
+    borderRadius: 12,
+    background: "rgba(30, 41, 59, 0.5)",
+    border: "1px solid rgba(148, 163, 184, 0.14)",
+  };
+  const labelStyle = {
+    fontSize: "clamp(1.05rem, 2.4vw, 1.7rem)",
+    fontWeight: 700,
+    color: "#e2e8f0",
+    minWidth: 0,
+    overflowWrap: "anywhere",
+  };
+  const metaStyle = {
+    fontSize: "clamp(0.95rem, 1.9vw, 1.35rem)",
+    fontWeight: 700,
+    color: "#cbd5e1",
+    whiteSpace: "nowrap",
+    fontVariantNumeric: "tabular-nums",
+  };
+
+  return (
+    <main style={{ ...shell, textAlign: "left", overflow: "hidden" }} data-testid={`screen-results-${kind.toLowerCase()}`}>
+      <ScreenResultsHeader
+        poll={poll}
+        questionProgress={questionProgress}
+        voteOuvertResultats={voteOuvertResultats}
+        summary={summary}
+      />
+      <div style={screenResultsBodyStyle}>
+        {isRating ? (
+          count === 0 ? (
+            <p style={screenResultsEmptyStyle}>Aucune réponse pour le moment.</p>
+          ) : (
+            <>
+              {rating.minLabel || rating.maxLabel ? (
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: "1rem",
+                    fontSize: "clamp(0.95rem, 2vw, 1.35rem)",
+                    fontWeight: 700,
+                    color: "#cbd5e1",
+                  }}
+                >
+                  <span>
+                    {rating.rows[0]?.value}
+                    {rating.minLabel ? ` — ${rating.minLabel}` : ""}
+                  </span>
+                  <span style={{ textAlign: "right" }}>
+                    {rating.maxLabel ? `${rating.maxLabel} — ` : ""}
+                    {rating.rows[rating.rows.length - 1]?.value}
+                  </span>
+                </div>
+              ) : null}
+              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "clamp(0.4rem, 1vw, 0.7rem)" }}>
+                {rating.rows.map((row) => (
+                  <li
+                    key={row.value}
+                    style={{
+                      ...rowStyle,
+                      display: "grid",
+                      gridTemplateColumns: "minmax(2.5rem, auto) minmax(0, 1fr) auto",
+                      alignItems: "center",
+                      gap: "clamp(0.6rem, 1.5vw, 1.1rem)",
+                    }}
+                  >
+                    <span style={{ ...labelStyle, fontWeight: 900, textAlign: "center" }}>{row.value}</span>
+                    <ScreenResultsBar
+                      percent={rating.maxCount > 0 ? (row.count / rating.maxCount) * 100 : 0}
+                      color="linear-gradient(90deg, #0d9488, #5eead4)"
+                    />
+                    <span style={metaStyle}>
+                      {row.count} vote{row.count > 1 ? "s" : ""} · {formatStat(row.percent)} %
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )
+        ) : ranking.ranking.length === 0 ? (
+          <p style={screenResultsEmptyStyle}>Aucun classement pour le moment.</p>
+        ) : (
+          <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "clamp(0.45rem, 1vw, 0.75rem)" }}>
+            {ranking.ranking.map((row) => {
+              const points = Math.max(0, Number(row?.points) || 0);
+              return (
+                <li key={String(row?.optionId)} style={{ ...rowStyle, display: "grid", gap: "0.4rem" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "baseline",
+                      gap: "0.9rem",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <span style={labelStyle}>
+                      <strong>{row?.rank}.</strong> {row?.tied ? "Ex æquo · " : ""}
+                      {String(row?.label || "")}
+                    </span>
+                    <span style={metaStyle}>
+                      {points} point{points > 1 ? "s" : ""} · rang moyen {formatStat(row?.averageRank)}
+                    </span>
+                  </div>
+                  <ScreenResultsBar percent={maxPoints > 0 ? (points / maxPoints) * 100 : 0} />
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+    </main>
+  );
+}
+
+/** SCREEN.1.2.A — Texte libre et Nuage de mots, fond de projection, collecte privée sans contenu. */
+function ScreenResultsContributions({ shell, poll, voteOuvertResultats, questionProgress = null, kind }) {
+  const isCloud = kind === "WORD_CLOUD";
+  const openText = isCloud ? null : getPublicOpenTextView(poll);
+  const terms = isCloud ? getPublicWordCloudTerms(poll) : [];
+  const maxCount = terms.reduce((max, t) => Math.max(max, t.count), 0);
+  const minCount = terms.reduce((min, t) => Math.min(min, t.count), maxCount);
+  const summary = isCloud
+    ? terms.length > 0
+      ? `${terms.length} mot${terms.length > 1 ? "s" : ""} publié${terms.length > 1 ? "s" : ""}`
+      : null
+    : openText.isPrivate
+      ? "Contributions privées"
+      : openText.count > 0
+        ? `${openText.count} contribution${openText.count > 1 ? "s" : ""} publiée${openText.count > 1 ? "s" : ""}`
+        : null;
+
+  let body;
+  if (isCloud) {
+    body =
+      terms.length === 0 ? (
+        <p style={screenResultsEmptyStyle}>Aucun mot publié pour le moment.</p>
+      ) : (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexWrap: "wrap",
+            alignContent: "center",
+            justifyContent: "center",
+            gap: "clamp(0.5rem, 1.4vw, 1.1rem) clamp(0.9rem, 2.4vw, 2rem)",
+          }}
+        >
+          {terms.map((term) => {
+            const ratio = maxCount === minCount ? 1 : (term.count - minCount) / (maxCount - minCount);
+            return (
+              <span
+                key={term.term || term.displayText}
+                title={`${term.displayText} · ${term.count}`}
+                style={{
+                  fontSize: `clamp(${(1.3 + ratio * 1.6).toFixed(2)}rem, ${(2.4 + ratio * 3.2).toFixed(2)}vw, ${(2.4 + ratio * 3.2).toFixed(2)}rem)`,
+                  fontWeight: 800,
+                  lineHeight: 1.1,
+                  color: ratio > 0.5 ? "#ddd6fe" : "#c4b5fd",
+                }}
+              >
+                {term.displayText}
+              </span>
+            );
+          })}
+        </div>
+      );
+  } else if (openText.isPrivate) {
+    body = (
+      <div style={{ ...screenResultsBodyStyle, justifyContent: "center", alignItems: "center", textAlign: "center" }}>
+        <p
+          style={{
+            margin: 0,
+            fontSize: "clamp(1.5rem, 4vw, 2.8rem)",
+            fontWeight: 800,
+            color: "#f8fafc",
+          }}
+        >
+          Les contributions de cette question sont privées.
+        </p>
+        <p style={screenResultsEmptyStyle}>
+          Seul l’organisateur peut les consulter.
+        </p>
+      </div>
+    );
+  } else if (openText.items.length === 0) {
+    body = <p style={screenResultsEmptyStyle}>Aucune contribution publiée pour le moment.</p>;
+  } else {
+    const featured = openText.featuredText;
+    const others = openText.items.filter((item) => !featured || item.text !== featured);
+    body = (
+      <>
+        {featured ? (
+          <p
+            style={{
+              margin: 0,
+              padding: "clamp(0.8rem, 1.8vw, 1.3rem) clamp(1rem, 2.4vw, 1.6rem)",
+              borderRadius: 16,
+              background: "rgba(124, 58, 237, 0.22)",
+              border: "1px solid rgba(167, 139, 250, 0.45)",
+              fontSize: "clamp(1.25rem, 2.8vw, 2rem)",
+              fontWeight: 800,
+              color: "#f8fafc",
+              overflowWrap: "anywhere",
+            }}
+          >
+            {featured}
+          </p>
+        ) : null}
+        <ul
+          style={{
+            listStyle: "none",
+            margin: 0,
+            padding: 0,
+            display: "grid",
+            gridTemplateColumns:
+              others.length > 4 ? "repeat(auto-fit, minmax(min(100%, 26rem), 1fr))" : "minmax(0, 1fr)",
+            gap: "clamp(0.5rem, 1.2vw, 0.9rem)",
+          }}
+        >
+          {others.map((item) => (
+            <li
+              key={item.id}
+              style={{
+                padding: "clamp(0.6rem, 1.4vw, 1rem) clamp(0.8rem, 1.8vw, 1.2rem)",
+                borderRadius: 14,
+                background: "rgba(30, 41, 59, 0.55)",
+                border: "1px solid rgba(148, 163, 184, 0.16)",
+                fontSize: "clamp(1.05rem, 2.2vw, 1.55rem)",
+                fontWeight: 600,
+                lineHeight: 1.3,
+                color: "#f1f5f9",
+                overflowWrap: "anywhere",
+              }}
+            >
+              {item.text}
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  }
+
+  return (
+    <main style={{ ...shell, textAlign: "left", overflow: "hidden" }} data-testid={`screen-results-${isCloud ? "word-cloud" : "open-text"}`}>
+      <ScreenResultsHeader
+        poll={poll}
+        questionProgress={questionProgress}
+        voteOuvertResultats={voteOuvertResultats}
+        summary={summary}
+      />
+      <div style={screenResultsBodyStyle}>{body}</div>
+    </main>
+  );
+}
+
 export function ScreenResults(props) {
   const poll = props?.poll;
   const isTestMode = poll?.eventIsLiveConsumed === false;
@@ -1194,9 +1632,13 @@ export function ScreenResults(props) {
     (async () => {
       try {
         const qs = new URLSearchParams({ pollId: String(poll.id) });
+        const reh =
+          typeof window !== "undefined"
+            ? resolveRehearsalTokenForSlug(poll.eventSlug, window.location.search)
+            : null;
         const res = await fetch(
           `${API_URL}/p/${encodeURIComponent(poll.eventSlug)}/contest-status?${qs.toString()}`,
-          { cache: "no-store" },
+          participantFetchInit(reh, { cache: "no-store" }),
         );
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
@@ -1476,37 +1918,12 @@ export function ScreenResults(props) {
       </main>
     );
   }
-  if (String(props.poll?.type || "").toUpperCase() === "RANKING") {
-    return (
-      <main style={{ padding: "2rem", color: "#f8fafc" }}>
-        <h1>{props.poll?.question || "Classement"}</h1>
-        <RankingResultsBlock results={props.poll?.rankingResults} />
-      </main>
-    );
+  const lotType = String(props.poll?.type || "").toUpperCase();
+  if (lotType === "OPEN_TEXT" || lotType === "WORD_CLOUD") {
+    return <ScreenResultsContributions {...props} kind={lotType} />;
   }
-  if (String(props.poll?.type || "").toUpperCase() === "OPEN_TEXT") {
-    return (
-      <main style={{ padding: "2rem", color: "#f8fafc" }}>
-        <h1>{props.poll?.question || "Texte libre"}</h1>
-        <OpenTextResultsBlock results={props.poll?.openTextResults} />
-      </main>
-    );
-  }
-  if (String(props.poll?.type || "").toUpperCase() === "WORD_CLOUD") {
-    return (
-      <main style={{ padding: "2rem", color: "#f8fafc" }}>
-        <h1>{props.poll?.question || "Nuage de mots"}</h1>
-        <WordCloudResultsBlock results={props.poll?.wordCloudResults} accent="#c4b5fd" />
-      </main>
-    );
-  }
-  if (String(props.poll?.type || "").toUpperCase() === "RATING") {
-    return (
-      <main style={{ padding: "2rem", color: "#f8fafc" }}>
-        <h1>{props.poll?.question || "Échelle de notation"}</h1>
-        <RatingResultsBlock results={props.poll?.ratingResults} />
-      </main>
-    );
+  if (lotType === "RANKING" || lotType === "RATING") {
+    return <ScreenResultsLotA {...props} kind={lotType} />;
   }
   if (props.poll && estPollNotation(props.poll)) {
     return <ScreenResultsNotation {...props} />;

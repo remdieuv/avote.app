@@ -10,10 +10,10 @@ import {
 import {
   SCREEN_CLOSED_LABEL,
   SCREEN_QR_CTA_VOTE,
-  countScreenVotesReceived,
   formatScreenOptionLine,
   formatScreenQuestionProgressLabel,
-  getScreenClosedAwaitingResultsLabel,
+  getScreenClosedAwaitingResultsLabelForPoll,
+  getScreenParticipationCountLabel,
   isScreenQuizAnswerRevealed,
   screenOptionLetter,
   sortScreenOptions,
@@ -22,6 +22,7 @@ import { formatAutoRevealCountdownLabel } from "@/lib/participantLiveFlow";
 import { RehearsalSupportBadge } from "@/components/RehearsalSupportBadge";
 import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
+import { optionsNotationOrdonnees } from "@/lib/notationPoll";
 import { useEventMode } from "@/lib/useEventMode";
 
 /**
@@ -172,7 +173,15 @@ export function ScreenQuestion({
     [poll?.options],
   );
 
-  const votesInfo = useMemo(() => countScreenVotesReceived(poll), [poll]);
+  const participationLabel = useMemo(
+    () => getScreenParticipationCountLabel(poll),
+    [poll],
+  );
+  const isRating = String(poll?.type || "").toUpperCase() === "RATING";
+  const ratingScale = useMemo(
+    () => (isRating ? optionsNotationOrdonnees(poll?.options ?? []) : []),
+    [isRating, poll?.options],
+  );
   const quizRevealedClosed =
     !voteOuvert && isScreenQuizAnswerRevealed(poll);
 
@@ -191,10 +200,11 @@ export function ScreenQuestion({
   const closedAwaitLabel = !voteOuvert
     ? typeof autoRevealCountdownSec === "number"
       ? formatAutoRevealCountdownLabel(autoRevealCountdownSec)
-      : getScreenClosedAwaitingResultsLabel({
+      : getScreenClosedAwaitingResultsLabelForPoll({
           quizAnswerRevealed: quizRevealedClosed,
           pollType: poll?.type,
           leadEnabled: poll?.leadEnabled,
+          openTextPublic: poll?.openTextPublic,
         })
     : null;
 
@@ -378,6 +388,82 @@ export function ScreenQuestion({
         </div>
       ) : null}
 
+      {isRating ? (
+        <div
+          data-testid="screen-question-rating"
+          style={{
+            flex: "1 1 0",
+            minHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: "clamp(0.75rem, 2vw, 1.4rem)",
+            width: "100%",
+            maxWidth: "min(1200px, 100%)",
+            alignSelf: "center",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "center",
+              gap: "clamp(0.5rem, 1.4vw, 1rem)",
+            }}
+          >
+            {ratingScale.map(({ opt, valeur, index }) => (
+              <span
+                key={String(opt?.id ?? index)}
+                style={{
+                  display: "grid",
+                  placeItems: "center",
+                  minWidth: "clamp(3.6rem, 8vw, 6rem)",
+                  minHeight: "clamp(3.6rem, 8vw, 6rem)",
+                  padding: "0.4rem 0.6rem",
+                  borderRadius: "18px",
+                  background: quizRevealedClosed
+                    ? "rgba(22, 163, 74, 0.28)"
+                    : "rgba(30, 41, 59, 0.72)",
+                  border: quizRevealedClosed
+                    ? "3px solid #4ade80"
+                    : "2px solid rgba(148, 163, 184, 0.28)",
+                  fontSize: "clamp(1.8rem, 4.6vw, 3.4rem)",
+                  fontWeight: 900,
+                  color: "#f8fafc",
+                }}
+              >
+                {String(opt?.label ?? valeur)}
+              </span>
+            ))}
+          </div>
+          {String(poll?.ratingMinLabel || "").trim() ||
+          String(poll?.ratingMaxLabel || "").trim() ? (
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: "1rem",
+                width: "100%",
+                fontSize: "clamp(1rem, 2.4vw, 1.7rem)",
+                fontWeight: 700,
+                color: "#cbd5e1",
+              }}
+            >
+              <span style={{ textAlign: "left", maxWidth: "45%" }}>
+                {String(poll?.ratingMinLabel || "").trim()
+                  ? `${ratingScale[0]?.valeur ?? ""} — ${String(poll.ratingMinLabel).trim()}`
+                  : ""}
+              </span>
+              <span style={{ textAlign: "right", maxWidth: "45%" }}>
+                {String(poll?.ratingMaxLabel || "").trim()
+                  ? `${String(poll.ratingMaxLabel).trim()} — ${ratingScale[ratingScale.length - 1]?.valeur ?? ""}`
+                  : ""}
+              </span>
+            </div>
+          ) : null}
+        </div>
+      ) : (
       <ul
         style={{
           listStyle: "none",
@@ -486,6 +572,7 @@ export function ScreenQuestion({
           );
         })}
       </ul>
+      )}
 
       <footer
         style={{
@@ -517,7 +604,7 @@ export function ScreenQuestion({
               letterSpacing: "-0.01em",
             }}
           >
-            {votesInfo.label}
+            {participationLabel}
           </p>
           {closedAwaitLabel ? (
             <p
