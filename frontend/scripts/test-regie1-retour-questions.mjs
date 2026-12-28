@@ -56,6 +56,17 @@ test("point de reprise : bouton dédié distinct du retour au direct, télécomm
   assert.match(page, /\{inTestMode && !selectedIsConsultOnly \? \(/);
 });
 
+test("REGIE.1.1 : la reprise ne bloque pas le pilotage de la question remise à l’antenne", () => {
+  assert.match(page, /const resumeIsNextAction =/);
+  assert.match(page, /primaryLiveAction === "next"/);
+  assert.doesNotMatch(page, /liveResumePoint && voteStateUi !== "open" \? \(\s*<button/);
+  assert.match(page, /\{resumeIsNextAction \? \(/);
+  assert.match(page, /data-testid="regie-resume-live-secondary"/);
+  assert.match(page, /canSkip: false/);
+  assert.match(page, /telecommandeNextAction\.mode === "resume"/);
+  assert.match(page, /Prochaine action : Reprendre le direct/);
+});
+
 test("serveur : routes, gardes, effacement du point de reprise", () => {
   assert.match(server, /app\.post\("\/polls\/:pollId\/reproject-results"/);
   assert.match(server, /app\.post\("\/events\/:eventId\/resume-live"/);
