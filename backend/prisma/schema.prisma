@@ -566,6 +566,12 @@ model Event {
   /** Quand défini, projection / public : compte à rebours jusqu’à passage display RESULTS */
   autoRevealShowResultsAt DateTime?
   activePollId String?
+  /**
+   * REGIE.1 — Live animé : point de reprise après retour sur une question passée.
+   * { pollId, voteState, displayState, screenDisplayState } validé côté serveur.
+   * Null hors retour ; effacé à la reprise, au reset réel, au changement de mode et à la fin.
+   */
+  liveResumePoint Json?
   /** Chrono question (V1 informatif, piloté par la régie) */
   questionTimerTotalSec        Int?
   questionTimerAccumulatedSec  Int       @default(0)
