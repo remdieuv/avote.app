@@ -152,6 +152,13 @@ const {
   createAccountDeletionRequest,
   getPendingDeletionRequest,
 } = require("./lib/accountDeletionRequest");
+const {
+  parseCguAcceptanceInput,
+  recordCguAcceptance,
+  getCguAcceptanceStatus,
+  getCguDocumentVersion,
+  listLiveEventIdsForCguGate,
+} = require("./lib/cguAcceptance");
 const { isDisallowedDemoQuestionText } = require("./lib/demoQuestionGuard");
 const {
   validateQuestionTextLength,
@@ -3084,6 +3091,13 @@ app.post("/auth/register", authAttemptLimiter, async (req, res) => {
         .status(400)
         .json({ error: "Mot de passe : au moins 8 caractères." });
     }
+    const cguGate = parseCguAcceptanceInput(body);
+    if (!cguGate.ok) {
+      return res.status(cguGate.status).json({
+        error: cguGate.error,
+        code: cguGate.code,
+      });
+    }
     const exists = await prisma.user.findUnique({
       where: { email: emailRaw },
       select: { id: true },
@@ -3096,21 +3110,29 @@ app.post("/auth/register", authAttemptLimiter, async (req, res) => {
     const passwordHash = await hashPassword(pass);
     const now = new Date();
     // emailVerifiedAt null : non vérifié, sans restriction d’accès
-    const user = await prisma.user.create({
-      data: {
-        email: emailRaw,
-        passwordHash,
-        provider: "CREDENTIALS",
-        lastLoginAt: now,
-        authTokenVersion: 0,
-        preferredSpace: defaultPreferredSpaceForNewAccount(),
-      },
-      select: {
-        id: true,
-        email: true,
-        authTokenVersion: true,
-        preferredSpace: true,
-      },
+    const user = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          email: emailRaw,
+          passwordHash,
+          provider: "CREDENTIALS",
+          lastLoginAt: now,
+          authTokenVersion: 0,
+          preferredSpace: defaultPreferredSpaceForNewAccount(),
+        },
+        select: {
+          id: true,
+          email: true,
+          authTokenVersion: true,
+          preferredSpace: true,
+        },
+      });
+      await recordCguAcceptance(tx, {
+        userId: created.id,
+        version: cguGate.version,
+        acceptedAt: now,
+      });
+      return created;
     });
     const session = await createAuthSession(user.id, req, user.authTokenVersion);
     const token = signToken(user.id, user.email, {
@@ -3210,6 +3232,66 @@ app.post("/auth/login", authAttemptLimiter, async (req, res) => {
   }
 });
 
+/**
+ * JUR.2 — acceptation explicite des CGU en vigueur (comptes existants).
+ * N’enregistre jamais une acceptation rétroactive sans action de l’utilisateur.
+ */
+app.post("/auth/cgu/accept", requireAuth, async (req, res) => {
+  try {
+    const originGate = assertSameOriginMutation(req);
+    if (!originGate.ok) {
+      return res.status(originGate.status).json({ error: originGate.error });
+    }
+    const parsed = parseCguAcceptanceInput(req.body ?? {});
+    if (!parsed.ok) {
+      return res.status(parsed.status).json({
+        error: parsed.error,
+        code: parsed.code,
+      });
+    }
+    const recorded = await recordCguAcceptance(prisma, {
+      userId: req.userId,
+      version: parsed.version,
+    });
+    return res.json({
+      ok: true,
+      cgu: {
+        required: false,
+        currentVersion: recorded.version,
+        acceptedVersion: recorded.version,
+        acceptedAt:
+          recorded.acceptedAt instanceof Date
+            ? recorded.acceptedAt.toISOString()
+            : recorded.acceptedAt,
+      },
+    });
+  } catch (e) {
+    console.error("auth/cgu/accept", e);
+    return res.status(500).json({ error: "Acceptation des CGU impossible." });
+  }
+});
+
+app.get("/auth/cgu/versions/:version", async (req, res) => {
+  try {
+    const doc = await getCguDocumentVersion(prisma, req.params.version);
+    if (!doc) {
+      return res.status(404).json({ error: "Version des CGU introuvable." });
+    }
+    return res.json({
+      version: doc.version,
+      publishedAt:
+        doc.publishedAt instanceof Date
+          ? doc.publishedAt.toISOString()
+          : doc.publishedAt,
+      title: doc.title,
+      content: doc.content,
+    });
+  } catch (e) {
+    console.error("auth/cgu/versions", e);
+    return res.status(500).json({ error: "Document CGU indisponible." });
+  }
+});
+
 app.post("/auth/logout", async (req, res) => {
   try {
     const auth = await resolveAccountAuthFromRequest(req);
@@ -3267,6 +3349,10 @@ app.get("/auth/me", async (req, res) => {
     );
     const photoDisplayUrl = resolveUserPhotoDisplayUrl(user.photoUrl, user.id);
     const profile = mapUserProfileJson(user, { photoDisplayUrl });
+    const cguStatus = await getCguAcceptanceStatus(prisma, auth.userId);
+    const liveEventIds = cguStatus.required
+      ? await listLiveEventIdsForCguGate(prisma, auth.userId)
+      : [];
     return res.json({
       user: {
         ...profile,
@@ -3274,6 +3360,13 @@ app.get("/auth/me", async (req, res) => {
         activationsByPack,
         activationsAvailable: activationsByPack,
         totalAvailable,
+      },
+      cgu: {
+        required: cguStatus.required,
+        currentVersion: cguStatus.currentVersion,
+        acceptedVersion: cguStatus.acceptedVersion,
+        acceptedAt: cguStatus.acceptedAt,
+        liveEventIds,
       },
       eventCredits,
       activationsByPack,

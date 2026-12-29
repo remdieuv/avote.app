@@ -30,6 +30,7 @@ function iso(d) {
  *   following: Array<Record<string, unknown>>;
  *   participations?: Array<Record<string, unknown>>;
  *   invitations?: Array<Record<string, unknown>>;
+ *   cguAcceptances?: Array<Record<string, unknown>>;
  *   consents: Array<Record<string, unknown>>;
  *   exportedAt?: string;
  * }} data
@@ -78,6 +79,13 @@ function buildPersonalDataPayload(data) {
       contributionsSuspendedAt: iso(
         /** @type {any} */ (u.contributionsSuspendedAt),
       ),
+      /** JUR.2 — historique des acceptations CGU (version + horodatage). */
+      cguAcceptances: Array.isArray(data.cguAcceptances)
+        ? data.cguAcceptances.map((row) => ({
+            version: typeof row.version === "string" ? row.version : null,
+            acceptedAt: iso(row.acceptedAt),
+          }))
+        : [],
       lastLoginAt: iso(/** @type {any} */ (u.lastLoginAt)),
       createdAt: iso(/** @type {any} */ (u.createdAt)),
       updatedAt: iso(/** @type {any} */ (u.updatedAt)),
@@ -360,6 +368,7 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
     comments,
     participations,
     invitations,
+    cguAcceptances,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -518,6 +527,13 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
         },
       })
       .catch(() => []),
+    prisma.cguAcceptance
+      .findMany({
+        where: { userId },
+        orderBy: { acceptedAt: "asc" },
+        select: { version: true, acceptedAt: true },
+      })
+      .catch(() => []),
   ]);
 
   if (!user) {
@@ -553,6 +569,7 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
     comments,
     participations,
     invitations,
+    cguAcceptances,
     exchangesModeration,
     consents: listAccountConsents(),
   });

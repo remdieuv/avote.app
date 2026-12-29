@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LegalDocumentShell } from "@/components/legal/LegalDocumentShell";
-import { LEGAL_OPERATOR } from "@/lib/legalSite";
+import { CGU_UPDATED_AT, LEGAL_OPERATOR } from "@/lib/legalSite";
 import { canonicalUrl } from "@/lib/siteSeo";
 
 const PATH = "/cgu";
@@ -36,6 +36,7 @@ export default function CguPage() {
       title={TITLE}
       lead="Les présentes CGU régissent l’accès et l’utilisation du service AVOTE (site, application web et fonctionnalités associées)."
       currentPath={PATH}
+      updatedAt={CGU_UPDATED_AT}
     >
       <h2>1. Objet et éditeur</h2>
       <p>
@@ -94,9 +95,10 @@ export default function CguPage() {
 
       <h2>4. Compte et profils</h2>
       <p>
-        L’inscription s’effectue par e-mail et mot de passe. L’utilisateur
-        s’engage à fournir des informations exactes et à préserver la
-        confidentialité de ses identifiants.
+        L’inscription s’effectue par e-mail et mot de passe. La création d’un
+        compte nécessite l’acceptation explicite des présentes CGU.
+        L’utilisateur s’engage à fournir des informations exactes et à
+        préserver la confidentialité de ses identifiants.
       </p>
       <p>
         Un compte peut comporter un profil privé (coordonnées non publiques) et
@@ -107,9 +109,13 @@ export default function CguPage() {
       </p>
       <p>
         L’utilisateur peut gérer ses sessions et la sécurité de son compte via
-        les écrans prévus à cet effet. Pour toute demande de suppression de
-        compte, contactez <a href={`mailto:${o.email}`}>{o.email}</a> : aucune
-        interface de suppression en libre-service n’est proposée à ce jour.
+        les écrans prévus à cet effet. Une demande de suppression de compte
+        peut être formulée depuis l’espace authentifié{" "}
+        <Link href="/admin/account/donnees">Mes données personnelles</Link>,
+        après confirmation d’identité. Cette demande est traitée{" "}
+        <strong>manuellement</strong> par l’équipe AVOTE : aucune suppression
+        automatique n’est déclenchée depuis l’interface. L’utilisateur peut
+        aussi écrire à <a href={`mailto:${o.email}`}>{o.email}</a>.
       </p>
 
       <h2>5. Événements publics et privés</h2>
@@ -241,8 +247,11 @@ export default function CguPage() {
       <h2>11. Évolution du service et des CGU</h2>
       <p>
         AVOTE peut faire évoluer le service et les présentes CGU. La date de
-        mise à jour est indiquée en tête de page. L’utilisation continue du
-        service après publication vaut acceptation des nouvelles CGU, sous
+        mise à jour est indiquée en tête de page. Les titulaires de compte
+        sont invités à accepter explicitement la version en vigueur, à
+        l’inscription ou, pour un compte déjà créé, avant de reprendre les
+        fonctionnalités authentifiées. Les participants sans compte ne sont
+        pas tenus de créer un compte pour voter. Ces règles s’appliquent sous
         réserve des dispositions légales impératives.
       </p>
 

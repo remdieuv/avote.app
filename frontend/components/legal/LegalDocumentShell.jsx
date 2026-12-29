@@ -24,9 +24,17 @@ const shell = {
  *  lead?: string;
  *  children: import("react").ReactNode;
  *  currentPath: string;
+ *  updatedAt?: string;
  * }} props
  */
-export function LegalDocumentShell({ title, lead, children, currentPath }) {
+export function LegalDocumentShell({
+  title,
+  lead,
+  children,
+  currentPath,
+  updatedAt,
+}) {
+  const displayedUpdatedAt = updatedAt || LEGAL_DOCUMENTS_UPDATED_AT;
   const inner = marketingContentShellStyle({
     paddingTop: "clamp(1.5rem, 4vw, 2.25rem)",
     paddingBottom: "clamp(2rem, 5vw, 3rem)",
@@ -42,7 +50,7 @@ export function LegalDocumentShell({ title, lead, children, currentPath }) {
             <h1 className="av-legal-title">{title}</h1>
             {lead ? <p className="av-legal-lead">{lead}</p> : null}
             <p className="av-legal-updated">
-              Dernière mise à jour : {LEGAL_DOCUMENTS_UPDATED_AT}
+              Dernière mise à jour : {displayedUpdatedAt}
             </p>
             <nav className="av-legal-toc" aria-label="Autres documents légaux">
               {LEGAL_NAV_ITEMS.map((item) => {
