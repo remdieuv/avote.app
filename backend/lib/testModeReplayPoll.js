@@ -18,6 +18,8 @@ function isPollAlreadyPlayedForReplay(poll = {}) {
   if (Math.max(0, Number(poll.voteCount) || 0) > 0) return true;
   if (Math.max(0, Number(poll.leadCount) || 0) > 0) return true;
   if (Math.max(0, Number(poll.contestDrawCount) || 0) > 0) return true;
+  if (Math.max(0, Number(poll.rankingCount) || 0) > 0) return true;
+  if (Math.max(0, Number(poll.contributionCount) || 0) > 0) return true;
   return false;
 }
 
@@ -29,6 +31,8 @@ function isPollAlreadyPlayedForReplay(poll = {}) {
  *   eventLocked?: boolean;
  *   poll?: object | null;
  *   voteCount?: number;
+ *   rankingCount?: number;
+ *   contributionCount?: number;
  *   leadCount?: number;
  *   contestDrawCount?: number;
  * }} input
@@ -54,6 +58,9 @@ function canReplayTestPollOnServer(input = {}) {
     ? {
         ...input.poll,
         voteCount: input.voteCount ?? input.poll.voteCount,
+        rankingCount: input.rankingCount ?? input.poll.rankingCount,
+        contributionCount:
+          input.contributionCount ?? input.poll.contributionCount,
         leadCount: input.leadCount ?? input.poll.leadCount,
         contestDrawCount:
           input.contestDrawCount ?? input.poll.contestDrawCount,

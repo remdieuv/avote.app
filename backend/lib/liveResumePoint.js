@@ -9,6 +9,9 @@ const { Prisma } = require("@prisma/client");
 
 const RESUME_VOTE_STATES = new Set(["OPEN", "CLOSED"]);
 const RESUME_DISPLAY_STATES = new Set(["WAITING", "QUESTION", "RESULTS", "BLACK"]);
+const RESUME_POLL_STATUSES = new Set(["ACTIVE", "CLOSED"]);
+const CONTEST_DRAWN_REOPEN_ERROR =
+  "Ce concours a déjà été tiré : son vote ne peut pas être rouvert.";
 
 function upper(value) {
   return String(value ?? "").trim().toUpperCase();
@@ -17,7 +20,7 @@ function upper(value) {
 /**
  * Valide la structure lue en base. Toute forme inattendue est ignorée (null).
  * @param {unknown} raw
- * @returns {{ pollId: string; voteState: string; displayState: string; screenDisplayState: string | null } | null}
+ * @returns {{ pollId: string; voteState: string; displayState: string; screenDisplayState: string | null; pollStatus?: string } | null}
  */
 function parseLiveResumePoint(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -32,15 +35,23 @@ function parseLiveResumePoint(raw) {
     if (!RESUME_DISPLAY_STATES.has(s)) return null;
     screenDisplayState = s;
   }
-  return { pollId, voteState, displayState, screenDisplayState };
+  const pollStatus = upper(raw.pollStatus);
+  return {
+    pollId,
+    voteState,
+    displayState,
+    screenDisplayState,
+    ...(RESUME_POLL_STATUSES.has(pollStatus) ? { pollStatus } : {}),
+  };
 }
 
 /**
  * Capture l’état courant du direct. Un vote ouvert est mémorisé comme QUESTION :
  * la reprise ne rouvre jamais un vote automatiquement.
  * @param {{ activePollId?: string | null; voteState?: unknown; displayState?: unknown; screenDisplayState?: unknown }} event
+ * @param {unknown} [pollStatus] statut de la question à l’antenne
  */
-function buildLiveResumePoint(event) {
+function buildLiveResumePoint(event, pollStatus) {
   const pollId = String(event?.activePollId || "").trim();
   if (!pollId) return null;
   const voteOpen = upper(event?.voteState) === "OPEN";
@@ -56,7 +67,27 @@ function buildLiveResumePoint(event) {
         : "WAITING",
     screenDisplayState:
       screen && RESUME_DISPLAY_STATES.has(screen) ? screen : null,
+    ...(RESUME_POLL_STATUSES.has(upper(pollStatus))
+      ? { pollStatus: upper(pollStatus) }
+      : {}),
   };
+}
+
+/**
+ * Statut de la question restaurée : un vote déjà ouvert revient fermé (CLOSED),
+ * une question jamais ouverte reste préparée (ACTIVE). Les points de reprise
+ * sans `pollStatus` sont déduits de la participation.
+ * @param {NonNullable<ReturnType<typeof parseLiveResumePoint>>} point
+ * @param {{ quizRevealed?: boolean | null; _count?: Record<string, number> } | null | undefined} poll
+ */
+function resolveResumePollStatus(point, poll) {
+  if (point.voteState === "OPEN") return "CLOSED";
+  if (point.pollStatus) return point.pollStatus;
+  const played =
+    point.displayState === "RESULTS" ||
+    poll?.quizRevealed === true ||
+    Object.values(poll?._count || {}).some((n) => Number(n) > 0);
+  return played ? "CLOSED" : "ACTIVE";
 }
 
 /**
@@ -140,11 +171,7 @@ function evaluateReopenVoteGate(input) {
   const base = evaluatePastPollReturnGate(input);
   if (!base.ok) return base;
   if (isContestPoll(input.poll) && Number(input.contestDrawCount || 0) > 0) {
-    return {
-      ok: false,
-      status: 409,
-      error: "Ce concours a déjà été tiré : son vote ne peut pas être rouvert.",
-    };
+    return { ok: false, status: 409, error: CONTEST_DRAWN_REOPEN_ERROR };
   }
   return { ok: true };
 }
@@ -183,6 +210,8 @@ function liveResumePointApiField(event, polls) {
 }
 
 module.exports = {
+  CONTEST_DRAWN_REOPEN_ERROR,
+  resolveResumePollStatus,
   parseLiveResumePoint,
   buildLiveResumePoint,
   resolveLiveResumePoint,

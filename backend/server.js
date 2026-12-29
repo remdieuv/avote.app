@@ -449,6 +449,8 @@ const { applyEventPollsReorder } = require("./lib/reorderEventPolls");
 const {
   buildLiveResumePoint,
   resolveLiveResumePoint,
+  resolveResumePollStatus,
+  CONTEST_DRAWN_REOPEN_ERROR,
   evaluateReprojectResultsGate,
   evaluateReopenVoteGate,
   buildResumeRestoreData,
@@ -472,11 +474,16 @@ async function liveResumePointBeforeLeavingAntenna(tx, event, targetPollId) {
     where: { eventId: event.id, advancedQuizQuestion: { is: null } },
     select: { id: true, status: true },
   });
-  if (resolveLiveResumePoint(event.liveResumePoint, polls)) return undefined;
+  const point = resolveLiveResumePoint(event.liveResumePoint, polls);
+  if (point) {
+    // Retour sur la question interrompue : il n’y a plus rien à reprendre.
+    return point.pollId === String(targetPollId) ? Prisma.DbNull : undefined;
+  }
   if (!event.activePollId || String(event.activePollId) === String(targetPollId)) {
     return undefined;
   }
-  return buildLiveResumePoint(event) || undefined;
+  const antenna = polls.find((p) => String(p.id) === String(event.activePollId));
+  return buildLiveResumePoint(event, antenna?.status) || undefined;
 }
 
 /** REGIE.1 — efface le point de reprise si sa question vient d’être supprimée. */
@@ -14559,16 +14566,18 @@ app.post("/polls/:pollId/open", requireAuth, async (req, res) => {
 
       /** REGIE.1 — rouvrir une question passée : gardes serveur + point de reprise. */
       let resumePoint;
+      const contestDrawCount =
+        String(fresh.type || "").toUpperCase() === "CONTEST_ENTRY"
+          ? await tx.contestDraw.count({ where: { pollId: fresh.id } })
+          : 0;
       if (String(fresh.event?.activePollId || "") !== String(fresh.id)) {
-        const contestDrawCount =
-          String(fresh.type || "").toUpperCase() === "CONTEST_ENTRY"
-            ? await tx.contestDraw.count({ where: { pollId: fresh.id } })
-            : 0;
         const guard = await refusePastPollReturn(tx, fresh.id, evaluateReopenVoteGate, {
           contestDrawCount,
         });
         if (!guard.ok) return guard;
         resumePoint = guard.resumePoint;
+      } else if (contestDrawCount > 0) {
+        return { ok: false, status: 409, error: CONTEST_DRAWN_REOPEN_ERROR };
       }
 
       await tx.poll.updateMany({
@@ -14875,7 +14884,21 @@ app.post("/events/:eventId/resume-live", requireAuth, async (req, res) => {
         include: {
           polls: {
             where: { advancedQuizQuestion: { is: null } },
-            select: { id: true, status: true, type: true, quizRevealed: true },
+            select: {
+              id: true,
+              status: true,
+              type: true,
+              quizRevealed: true,
+              _count: {
+                select: {
+                  votes: true,
+                  rankings: true,
+                  contributions: true,
+                  leads: true,
+                  contestDraws: true,
+                },
+              },
+            },
           },
         },
       });
@@ -14922,7 +14945,7 @@ app.post("/events/:eventId/resume-live", requireAuth, async (req, res) => {
       });
       await tx.poll.update({
         where: { id: point.pollId },
-        data: { status: "ACTIVE" },
+        data: { status: resolveResumePollStatus(point, poll) },
       });
       await tx.event.update({
         where: { id: eventId },
@@ -15004,6 +15027,8 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
               leadEnabled: poll.leadEnabled,
             },
             voteCount: poll._count?.votes ?? 0,
+            rankingCount,
+            contributionCount,
             leadCount: poll._count?.leads ?? 0,
             contestDrawCount: poll._count?.contestDraws ?? 0,
           });
@@ -15073,8 +15098,9 @@ app.post("/polls/:pollId/replay-test", requireAuth, async (req, res) => {
                 type: freshPoll.type,
                 leadEnabled: freshPoll.leadEnabled,
               },
-              voteCount:
-                (freshPoll._count?.votes ?? 0) + freshRankingCount,
+              voteCount: freshPoll._count?.votes ?? 0,
+              rankingCount: freshRankingCount,
+              contributionCount: freshContributionCount,
               leadCount: freshPoll._count?.leads ?? 0,
               contestDrawCount: freshPoll._count?.contestDraws ?? 0,
             });
@@ -17956,6 +17982,14 @@ app.post("/polls/:pollId/draw", requireAuth, async (req, res) => {
       }
 
       const draw = await prisma.$transaction(async (tx) => {
+        await lockEventForAntenna(tx, poll.eventId);
+        const antenna = await tx.event.findUnique({
+          where: { id: poll.eventId },
+          select: { voteState: true },
+        });
+        if (String(antenna?.voteState || "").toUpperCase() !== "CLOSED") {
+          return null;
+        }
         const createdDraw = await tx.contestDraw.create({
           data: {
             pollId,
@@ -17980,6 +18014,12 @@ app.post("/polls/:pollId/draw", requireAuth, async (req, res) => {
         });
         return createdDraw;
       });
+      if (!draw) {
+        return res.status(409).json({
+          error: "Fermez d’abord les participations avant de tirer au sort.",
+          voteOpen: true,
+        });
+      }
 
       // LOT-2 — le tirage déclenche l’affichage public (TIRAGE ≡ RESULTS métier).
       await annulationAutoRevealProgrammee(poll.eventId);

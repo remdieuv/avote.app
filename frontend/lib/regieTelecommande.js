@@ -74,17 +74,17 @@ export function getTelecommandeVoteToggle(input = {}) {
       enabled: true,
     };
   }
-  if (input.canOpenVote) {
-    return {
-      action: "open",
-      label: input.openLabel || "Ouvrir le vote",
-      enabled: true,
-    };
-  }
   if (input.canShowResults) {
     return {
       action: "show-results",
       label: input.showResultsLabel || "Afficher les résultats",
+      enabled: true,
+    };
+  }
+  if (input.canOpenVote) {
+    return {
+      action: "open",
+      label: input.openLabel || "Ouvrir le vote",
       enabled: true,
     };
   }

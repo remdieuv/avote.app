@@ -73,7 +73,11 @@ test("Indicateur connexion — Connecté / Connexion en cours / Déconnecté", (
   );
 });
 
-test("Vote toggle — close > open > show-results > draw", () => {
+test("Vote toggle — close > show-results > open > draw", () => {
+  assert.equal(
+    getTelecommandeVoteToggle({ canOpenVote: true, canShowResults: true }).action,
+    "show-results",
+  );
   assert.deepEqual(
     getTelecommandeVoteToggle({ canCloseVote: true, canOpenVote: true }),
     { action: "close", label: "Fermer le vote", enabled: true },
