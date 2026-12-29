@@ -482,6 +482,10 @@ test("page.jsx + ScreenProjection + server branchés", () => {
 
   const pageHasSyncPayload = page.includes("syncDisplayState:");
   assert.ok(pageHasSyncPayload, "régie doit envoyer syncDisplayState au décochage");
+  assert.ok(
+    page.includes("/auth/socket-token"),
+    "régie doit présenter le jeton compte au handshake socket",
+  );
 
   const server = readFileSync(
     join(here, "../../backend/server.js"),
