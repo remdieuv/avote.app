@@ -35,8 +35,10 @@ export function isPollAlreadyPlayedForReplay(poll = {}) {
   if (status === "ARCHIVED") return false;
   if (status === "CLOSED") return true;
   if (Math.max(0, Number(poll.voteCount) || 0) > 0) return true;
-  if (Math.max(0, Number(poll.leadCount) || 0) > 0) return true;
-  if (Math.max(0, Number(poll.contestDrawCount) || 0) > 0) return true;
+  if (Math.max(0, Number(poll.leadCount ?? poll.leadsCount) || 0) > 0) return true;
+  if (Math.max(0, Number(poll.contestDrawCount ?? poll.contestDrawsCount) || 0) > 0) {
+    return true;
+  }
   if (Math.max(0, Number(poll.rankingCount) || 0) > 0) return true;
   if (Math.max(0, Number(poll.contributionCount) || 0) > 0) return true;
   return false;

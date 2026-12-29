@@ -10,6 +10,7 @@ import {
   getRegieQuestionActions,
   getRegieReopenVoteConfirmMessage,
   isRegieContestDrawn,
+  isRegieVoteReopen,
 } from "../lib/regieQuestionActions.js";
 import { getRegiePrimaryLiveAction } from "../lib/regieDesktopLayout.js";
 import { canOfferReplayTestPoll } from "../lib/testModeReplayPoll.js";
@@ -192,7 +193,15 @@ test("page : un seul bloc partagé, plus de doublons dans les options avancées"
 
 test("page : replay et confirmations existants conservés", () => {
   assert.match(page, /window\.confirm\(getReplayTestPollConfirmMessage\(selectedPoll\)\)/);
-  assert.match(page, /canOpenVote: canOpenVote && !isRegieContestDrawn\(activePoll\)/);
+  assert.match(page, /!voteIsOpen &&\s*!isRegieContestDrawn\(activePoll\)/);
+});
+
+test("REGIE.1.4 : toute réouverture confirmée, pas la première ouverture", () => {
+  assert.equal(isRegieVoteReopen({ status: "ACTIVE", voteCount: 0 }), false);
+  assert.equal(isRegieVoteReopen({ status: "DRAFT" }), false);
+  assert.equal(isRegieVoteReopen({ status: "CLOSED", voteCount: 0 }), true);
+  assert.equal(isRegieVoteReopen({ status: "ACTIVE", voteCount: 2 }), true);
+  assert.equal((page.match(/if \(!confirmVoteReopen\(\)\) return;/g) || []).length, 2);
 });
 
 if (failed > 0) {

@@ -225,6 +225,7 @@ import {
   getRegieQuestionActions,
   getRegieReopenVoteConfirmMessage,
   isRegieContestDrawn,
+  isRegieVoteReopen,
 } from "@/lib/regieQuestionActions";
 import {
   SelfServiceRegieWorkspace,
@@ -6975,7 +6976,8 @@ export default function RegieEventPage() {
     Boolean(activePollIdJs) &&
     canToggleVote &&
     allowedLiveActions.open &&
-    !voteIsOpen;
+    !voteIsOpen &&
+    !isRegieContestDrawn(activePoll);
   const canCloseVote =
     Boolean(activePollIdJs) &&
     canToggleVote &&
@@ -7505,6 +7507,20 @@ export default function RegieEventPage() {
     return ok;
   }, [liveResumePoint, busy, postAction, eventId]);
 
+  /** Toute réouverture d’un vote déjà fermé est confirmée ; une première ouverture non. */
+  const confirmVoteReopen = useCallback(
+    () =>
+      !isRegieVoteReopen(activePoll) ||
+      window.confirm(
+        getRegieReopenVoteConfirmMessage({
+          returnsToInterrupted: Boolean(
+            liveResumePoint && liveResumePoint.pollId !== activePollIdJs,
+          ),
+        }),
+      ),
+    [activePoll, liveResumePoint, activePollIdJs],
+  );
+
   const runPrimaryLiveAction = useCallback(async () => {
     if (selectedIsConsultOnly || busy) return;
     if (resumeIsNextAction) {
@@ -7514,6 +7530,7 @@ export default function RegieEventPage() {
     if (!primaryLiveAction) return;
     if (primaryLiveAction === "open") {
       if (!activePollIdJs || !canOpenVote) return;
+      if (!confirmVoteReopen()) return;
       await postAction(`/polls/${activePollIdJs}/open`, "Vote ouvert");
       return;
     }
@@ -7560,6 +7577,7 @@ export default function RegieEventPage() {
     postAction,
     resumeIsNextAction,
     runResumeLive,
+    confirmVoteReopen,
   ]);
 
   const confirmFinishEvent = useCallback(async () => {
@@ -7838,7 +7856,7 @@ export default function RegieEventPage() {
     });
 
   const telecommandeVoteToggle = getTelecommandeVoteToggle({
-    canOpenVote: canOpenVote && !isRegieContestDrawn(activePoll),
+    canOpenVote,
     canCloseVote,
     canShowResults: canShowResultsForActive,
     canDraw: canRunPrimaryDraw,
@@ -7885,16 +7903,7 @@ export default function RegieEventPage() {
     const action = telecommandeVoteToggle.action;
     if (action === "open") {
       if (!activePollIdJs || !canOpenVote) return;
-      if (
-        openVoteButtonCopy.isReopenWithoutWipe &&
-        !window.confirm(
-          getRegieReopenVoteConfirmMessage({
-            returnsToInterrupted: Boolean(liveResumePoint),
-          }),
-        )
-      ) {
-        return;
-      }
+      if (!confirmVoteReopen()) return;
       await postAction(`/polls/${activePollIdJs}/open`, "Vote ouvert");
       return;
     }
@@ -7925,8 +7934,7 @@ export default function RegieEventPage() {
     canShowResultsForActive,
     canRunPrimaryDraw,
     postAction,
-    openVoteButtonCopy.isReopenWithoutWipe,
-    liveResumePoint,
+    confirmVoteReopen,
   ]);
 
   const runTelecommandeNext = useCallback(async () => {
@@ -8165,13 +8173,15 @@ export default function RegieEventPage() {
   const handleReopenSelectedVote = useCallback(async () => {
     if (!selectedPoll?.id || !questionActions?.reopen?.enabled) return;
     if (typeof window === "undefined") return;
+    const pid = String(selectedPoll.id);
     const ok = window.confirm(
       getRegieReopenVoteConfirmMessage({
-        returnsToInterrupted: selectedIsConsultOnly || Boolean(liveResumePoint),
+        returnsToInterrupted: liveResumePoint
+          ? liveResumePoint.pollId !== pid
+          : selectedIsConsultOnly,
       }),
     );
     if (!ok) return;
-    const pid = String(selectedPoll.id);
     const success = await postAction(
       `/polls/${encodeURIComponent(pid)}/open`,
       "Vote rouvert",

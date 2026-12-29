@@ -22,6 +22,11 @@ export function isRegieContestDrawn(poll) {
   );
 }
 
+/** Ouvrir une question déjà fermée ou ayant des participations est une réouverture. */
+export function isRegieVoteReopen(poll) {
+  return isPollAlreadyPlayedForReplay(poll || {});
+}
+
 /**
  * @param {{ returnsToInterrupted?: boolean }} [input]
  */
