@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LegalDocumentShell } from "@/components/legal/LegalDocumentShell";
 import {
   LEGAL_OPERATOR,
+  LEGAL_OTHER_PROCESSORS,
   LEGAL_TECH_PROCESSORS,
 } from "@/lib/legalSite";
 import { canonicalUrl } from "@/lib/siteSeo";
@@ -88,8 +89,20 @@ export default function MentionsLegalesPage() {
           <a href={`mailto:${o.email}`}>{o.email}</a>
         </li>
         <li>
+          <span>Presse</span>{" "}
+          <a href={`mailto:${o.pressEmail}`}>{o.pressEmail}</a>
+        </li>
+        <li>
           <span>Téléphone</span>{" "}
           <a href={`tel:${o.phoneTel}`}>{o.phoneDisplay}</a>
+          {" "}
+          ({o.phoneDisplayIntl})
+        </li>
+        <li>
+          <span>WhatsApp Business</span>{" "}
+          <a href={o.whatsappUrl} rel="noopener noreferrer" target="_blank">
+            {o.phoneDisplay}
+          </a>
         </li>
         <li>
           <span>Courrier</span> {o.addressOneLine}
@@ -137,7 +150,41 @@ export default function MentionsLegalesPage() {
         ))}
       </ul>
 
-      <h2>5. Propriété intellectuelle</h2>
+      <h2>5. Autres prestataires</h2>
+      <p>
+        Outre les hébergeurs et prestataires techniques ci-dessus, AVOTE
+        s’appuie sur les prestataires suivants pour la téléphonie
+        professionnelle et le canal WhatsApp Business :
+      </p>
+      <ul>
+        {LEGAL_OTHER_PROCESSORS.map((p) => (
+          <li key={p.role}>
+            <strong>{p.role} :</strong> {p.name}
+            {p.address ? ` — ${p.address}` : ""}
+            {p.phone ? ` — Tél. ${p.phone}` : ""}
+            {p.email ? (
+              <>
+                {" "}
+                —{" "}
+                <a href={`mailto:${p.email}`}>{p.email}</a>
+              </>
+            ) : null}
+            {p.website ? (
+              <>
+                {" "}
+                (
+                <a href={p.website} rel="noopener noreferrer" target="_blank">
+                  {p.website.replace(/^https:\/\//, "")}
+                </a>
+                )
+              </>
+            ) : null}
+            {p.extra ? ` ${p.extra}` : ""}
+          </li>
+        ))}
+      </ul>
+
+      <h2>6. Propriété intellectuelle</h2>
       <p>
         Les éléments constitutifs du service AVOTE (marque, logos, interface,
         textes éditoriaux de la plateforme, logiciels) sont protégés par le
@@ -147,7 +194,7 @@ export default function MentionsLegalesPage() {
         <Link href="/cgu">Conditions générales d’utilisation</Link>).
       </p>
 
-      <h2>6. Documents connexes</h2>
+      <h2>7. Documents connexes</h2>
       <ul>
         <li>
           <Link href="/politique-de-confidentialite">
