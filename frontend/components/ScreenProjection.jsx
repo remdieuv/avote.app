@@ -14,12 +14,15 @@ import { ScreenAutoRevealWait } from "./ScreenAutoRevealWait";
 import { ScreenFinished, ScreenWaiting } from "./ScreenLiveScenes";
 import { ScreenQuestion } from "./ScreenQuestion";
 import { ScreenResults } from "./ScreenResults";
+import { ModeBanner } from "./ModeBanner";
 import { resolveApiAssetUrlNullable } from "@/lib/assetUrl";
 import {
   chronoRestantSecondes,
   syncQuestionTimerClockOffset,
 } from "@/lib/chronoFormat";
 import { API_URL, SOCKET_URL } from "@/lib/config";
+import { resolveIsTestMode } from "@/lib/eventParticipationMode";
+import { SCREEN_UNIT } from "@/lib/screenLayout";
 import {
   getScreenClosedDiffusionLabel,
   getScreenDiffusionLabel,
@@ -63,31 +66,10 @@ import {
   writeScreenBIndependent,
 } from "@/lib/screenBFollowMode";
 
-/** @param {boolean} showModeAuto */
-function wrapWithBlackout(blackout, node, showModeAuto = false) {
+function wrapWithBlackout(blackout, node) {
   return (
     <>
       {node}
-      {showModeAuto ? (
-        <div
-          style={{
-            position: "fixed",
-            bottom: "clamp(0.45rem, 1.8vh, 0.85rem)",
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 100,
-            fontSize: "clamp(0.62rem, 1.15vw, 0.76rem)",
-            fontWeight: 700,
-            letterSpacing: "0.16em",
-            textTransform: "uppercase",
-            color: "rgba(226, 232, 240, 0.55)",
-            pointerEvents: "none",
-            textShadow: "0 1px 10px rgba(0,0,0,0.65)",
-          }}
-        >
-          Mode automatique
-        </div>
-      ) : null}
       {blackout ? (
         <div
           style={{
@@ -100,6 +82,64 @@ function wrapWithBlackout(blackout, node, showModeAuto = false) {
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * Scène plein écran : le bandeau TEST et la mention automatique réservent leur
+ * hauteur, la projection occupe le reste sans chevauchement.
+ */
+function ScreenStage({ testMode, showModeAuto, corner, children }) {
+  return (
+    <div
+      data-testid="screen-stage"
+      style={{
+        position: "relative",
+        zIndex: 1,
+        height: "100dvh",
+        overflow: "hidden",
+        display: "flex",
+        flexDirection: "column",
+        fontSize: SCREEN_UNIT,
+      }}
+    >
+      {testMode ? <ModeBanner mode="test" variant="screen" /> : null}
+      <div
+        style={{
+          position: "relative",
+          flex: "1 1 0",
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        {corner}
+        {children}
+      </div>
+      {showModeAuto ? (
+        <div
+          style={{
+            flexShrink: 0,
+            padding: "0.3em 0",
+            textAlign: "center",
+            fontFamily: 'system-ui, "Segoe UI", Roboto, sans-serif',
+            background: "#0c1222",
+          }}
+        >
+          <span
+            style={{
+              fontSize: "0.85em",
+              fontWeight: 700,
+              letterSpacing: "0.16em",
+              textTransform: "uppercase",
+              color: "rgba(226, 232, 240, 0.6)",
+            }}
+          >
+            Mode automatique
+          </span>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -186,6 +226,10 @@ export function ScreenProjection({
     /** @type {string | null} */ (initialBDisplay),
   );
   const [eventId, setEventId] = useState(null);
+  /** UI.1 — bandeau TEST, y compris sur les scènes sans question. */
+  const [eventLiveConsumed, setEventLiveConsumed] = useState(
+    /** @type {boolean | null} */ (null),
+  );
   /** Titre événement (meta slug) — scène FINISHED. */
   const [eventTitle, setEventTitle] = useState(
     /** @type {string | null} */ (null),
@@ -266,6 +310,9 @@ export function ScreenProjection({
 
   const applyEventSlugMeta = useCallback((meta) => {
     setEventId(meta.id);
+    setEventLiveConsumed(
+      typeof meta.isLiveConsumed === "boolean" ? meta.isLiveConsumed : null,
+    );
     setLiveScene(meta.liveState ?? null);
     setConsultationMode(normalizeConsultationModeUi(meta.consultationMode));
     if (typeof meta.title === "string" && meta.title.trim()) {
@@ -354,6 +401,7 @@ export function ScreenProjection({
             setError(getLiveStateLabel(LIVE_UX_LOCAL.ERROR));
           }
           setEventId(null);
+          setEventLiveConsumed(null);
           setEventTitle(null);
           setRoomCustomization(null);
           setEventVoteState(null);
@@ -1174,10 +1222,12 @@ export function ScreenProjection({
 
   const shell = useMemo(
     () => ({
-      minHeight: "100vh",
-      maxHeight: "100vh",
+      flex: "1 1 0",
+      height: "100%",
+      minHeight: 0,
+      margin: 0,
       boxSizing: "border-box",
-      padding: "clamp(2.25rem, 5.5vw, 4.5rem)",
+      padding: "2.2em 3em",
       fontFamily:
         'system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
       background: "#0c1222",
@@ -1229,58 +1279,75 @@ export function ScreenProjection({
     roomCustomization?.backgroundOverlayStrength,
   ]);
 
-  const wrap = (blackoutFlag, node) =>
-    wrapWithBlackout(blackoutFlag, node, modeAutoProjection);
+  const testMode = resolveIsTestMode(
+    poll?.eventIsLiveConsumed,
+    eventLiveConsumed,
+  );
 
-  const wrapOut = (blackoutFlag, node, opts = {}) => (
+  const cornerBadgeStyle = {
+    fontSize: "clamp(0.62rem, 1.05vw, 1.4rem)",
+    fontWeight: 800,
+    letterSpacing: "0.05em",
+    padding: "0.2em 0.6em",
+    borderRadius: "999px",
+    pointerEvents: "none",
+  };
+
+  const corner =
+    projectionModeHint || screenIdLabel ? (
+      <div
+        style={{
+          position: "absolute",
+          top: "0.7em",
+          right: "0.9em",
+          zIndex: 92,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "flex-end",
+          gap: "0.3em",
+          pointerEvents: "none",
+          fontFamily: 'system-ui, "Segoe UI", Roboto, sans-serif',
+        }}
+      >
+        {projectionModeHint ? (
+          <span
+            style={{
+              ...cornerBadgeStyle,
+              fontWeight: 700,
+              color: "rgba(226, 232, 240, 0.92)",
+              background: "rgba(15, 23, 42, 0.34)",
+              border: "1px solid rgba(148, 163, 184, 0.26)",
+            }}
+          >
+            {projectionModeHint}
+          </span>
+        ) : null}
+        {screenIdLabel ? (
+          <span
+            style={{
+              ...cornerBadgeStyle,
+              color: "rgba(226, 232, 240, 0.95)",
+              background: "rgba(91, 33, 182, 0.52)",
+              border: "1px solid rgba(196, 181, 253, 0.45)",
+              textTransform: "uppercase",
+            }}
+          >
+            Écran {screenIdLabel}
+          </span>
+        ) : null}
+      </div>
+    ) : null;
+
+  const wrapOut = (blackoutFlag, node) => (
     <>
       {ambientBg}
-      {projectionModeHint ? (
-        <div
-          style={{
-            position: "fixed",
-            top: "clamp(0.55rem, 1.6vh, 0.85rem)",
-            right: "clamp(0.6rem, 1.8vw, 1rem)",
-            zIndex: 92,
-            fontSize: "clamp(0.62rem, 1.05vw, 0.72rem)",
-            fontWeight: 700,
-            letterSpacing: "0.04em",
-            color: "rgba(226, 232, 240, 0.92)",
-            padding: "0.2rem 0.45rem",
-            borderRadius: "999px",
-            background: "rgba(15, 23, 42, 0.34)",
-            border: "1px solid rgba(148, 163, 184, 0.26)",
-            pointerEvents: "none",
-          }}
-        >
-          {projectionModeHint}
-        </div>
-      ) : null}
-      {screenIdLabel ? (
-        <div
-          style={{
-            position: "fixed",
-            top: projectionModeHint
-              ? "clamp(2.1rem, 5.2vh, 2.6rem)"
-              : "clamp(0.55rem, 1.6vh, 0.85rem)",
-            right: "clamp(0.6rem, 1.8vw, 1rem)",
-            zIndex: 92,
-            fontSize: "clamp(0.62rem, 1.05vw, 0.72rem)",
-            fontWeight: 800,
-            letterSpacing: "0.05em",
-            color: "rgba(226, 232, 240, 0.95)",
-            padding: "0.2rem 0.45rem",
-            borderRadius: "999px",
-            background: "rgba(91, 33, 182, 0.52)",
-            border: "1px solid rgba(196, 181, 253, 0.45)",
-            pointerEvents: "none",
-            textTransform: "uppercase",
-          }}
-        >
-          Écran {screenIdLabel}
-        </div>
-      ) : null}
-      {wrap(blackoutFlag, node)}
+      <ScreenStage
+        testMode={testMode}
+        showModeAuto={modeAutoProjection}
+        corner={corner}
+      >
+        {wrapWithBlackout(blackoutFlag, node)}
+      </ScreenStage>
     </>
   );
 
@@ -1288,11 +1355,10 @@ export function ScreenProjection({
     return wrapOut(
       ds === "black",
       <main style={shell}>
-        <p style={{ fontSize: "clamp(1.5rem, 4vw, 2.5rem)", color: "#94a3b8" }}>
+        <p style={{ fontSize: "2.4em", color: "#94a3b8" }}>
           {getLiveStateLabel(LIVE_UX_LOCAL.LOADING)}
         </p>
       </main>,
-      { hideStatePill: true },
     );
   }
 
@@ -1302,7 +1368,7 @@ export function ScreenProjection({
       <main style={shell}>
         <p
           style={{
-            fontSize: "clamp(1.25rem, 3vw, 2rem)",
+            fontSize: "2em",
             color: "#fca5a5",
           }}
           role="alert"
@@ -1310,7 +1376,6 @@ export function ScreenProjection({
           {error || getLiveStateLabel(LIVE_UX_LOCAL.ERROR)}
         </p>
       </main>,
-      { hideStatePill: true },
     );
   }
 
@@ -1332,7 +1397,6 @@ export function ScreenProjection({
         }
         waitingBody="Les participants choisissent et votent depuis leur téléphone. Scannez le QR pour rejoindre la salle."
       />,
-      { hideStatePill: true },
     );
   }
 
@@ -1349,7 +1413,6 @@ export function ScreenProjection({
     return wrapOut(
       false,
       <ScreenFinished shell={shell} eventTitle={eventTitle} />,
-      { hideStatePill: true },
     );
   }
 
@@ -1358,7 +1421,6 @@ export function ScreenProjection({
       return wrapOut(
         true,
         <main style={{ ...shell, background: "#000" }} aria-hidden />,
-        { hideStatePill: true },
       );
     }
     return wrapOut(
@@ -1368,7 +1430,6 @@ export function ScreenProjection({
         joinSlug={slugPublic}
         pollsProgress={questionProgress ?? pollsProgress}
       />,
-      { hideStatePill: true },
     );
   }
 
@@ -1377,7 +1438,6 @@ export function ScreenProjection({
     return wrapOut(
       true,
       <main style={{ ...shell, background: "#000" }} aria-hidden />,
-      { hideStatePill: true },
     );
   }
 
@@ -1431,7 +1491,6 @@ export function ScreenProjection({
         joinSlug={slugPublic}
         pollsProgress={questionProgress ?? pollsProgress}
       />,
-      { hideStatePill: true },
     );
   }
 
@@ -1445,7 +1504,7 @@ export function ScreenProjection({
           textAlign: "center",
         }}
       >
-        <p style={screenTitleStyle}>
+        <p style={{ ...screenTitleStyle, fontSize: "4.5em" }}>
           {getScreenDiffusionLabel("PAUSED")}
         </p>
       </main>,
@@ -1464,7 +1523,6 @@ export function ScreenProjection({
         joinSlug={slugPublic}
         pollsProgress={questionProgress ?? pollsProgress}
       />,
-      { hideStatePill: true },
     );
   }
 
@@ -1514,7 +1572,6 @@ export function ScreenProjection({
         joinSlug={slugPublic}
         pollsProgress={questionProgress ?? pollsProgress}
       />,
-      { hideStatePill: true },
     );
   }
 
@@ -1532,7 +1589,8 @@ export function ScreenProjection({
         style={{
           opacity: questionFadeOp,
           transition: "opacity 200ms ease-out",
-          minHeight: "100vh",
+          flex: "1 1 0",
+          minHeight: 0,
           width: "100%",
           display: "flex",
           flexDirection: "column",
@@ -1572,7 +1630,7 @@ export function ScreenProjection({
         <p
           style={{
             margin: 0,
-            fontSize: "clamp(1.75rem, 5vw, 3rem)",
+            fontSize: "3.6em",
             fontWeight: 700,
             color: "#94a3b8",
             letterSpacing: "-0.02em",
@@ -1596,7 +1654,8 @@ export function ScreenProjection({
       false,
       <div
         style={{
-          minHeight: "100vh",
+          flex: "1 1 0",
+          minHeight: 0,
           width: "100%",
           display: "flex",
           flexDirection: "column",

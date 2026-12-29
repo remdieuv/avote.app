@@ -133,6 +133,7 @@ import {
   stateBadgeTypography,
 } from "@/lib/liveStateVisual";
 import { ExperienceHeader } from "@/components/navigation/ExperienceHeader";
+import { ModeBanner, ModeStripe } from "@/components/ModeBanner";
 import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 import { useEventMode } from "@/lib/useEventMode";
@@ -368,6 +369,15 @@ function CarteVoteTermineAttenteResultats({
 }
 
 /** @param {Record<string, unknown> | null | undefined} tm */
+const RANKING_INSTRUCTION =
+  "De ta préférée à la dernière : utilise les flèches ou le glisser-déposer, puis confirme.";
+
+function getContributionInstruction(type) {
+  return String(type || "").toUpperCase() === "WORD_CLOUD"
+    ? "Écris un mot ou une expression courte, puis envoie-le. Une seule contribution par question."
+    : "Écris ta contribution, puis envoie-la. Une seule contribution par question.";
+}
+
 /**
  * @param {{
  *   getPollUrl: () => string;
@@ -2580,7 +2590,9 @@ export function PollExperience({
   /** Libellés canoniques resolveLiveUxState — pas getUxState (ignore pollStatus). */
   const votingLabel = isContributionPoll
     ? "Partage ta contribution"
-    : getLiveStateLabel(LIVE_UX_STATE.VOTING);
+    : isRankingPoll
+      ? "Classe les propositions"
+      : getLiveStateLabel(LIVE_UX_STATE.VOTING);
   const voteTakenLabel = isContributionPoll
     ? "Merci ! Ta contribution est prise en compte"
     : LIVE_UX_LABEL_VOTE_CONFIRMED;
@@ -2618,7 +2630,7 @@ export function PollExperience({
           : LEAD_COLLECTION_CLOSED_MESSAGE
       : isContributionPoll && pollUxPres.ux === LIVE_UX_STATE.CLOSED
         ? "Contributions fermées — les résultats arrivent bientôt"
-        : isContributionPoll && pollUxPres.ux === LIVE_UX_STATE.VOTING
+        : (isContributionPoll || isRankingPoll) && pollUxPres.ux === LIVE_UX_STATE.VOTING
           ? votingLabel
           : pollUxPres.title;
   /**
@@ -2793,9 +2805,7 @@ export function PollExperience({
       ) : null}
       <ShellTag
         className={
-          !embedded && (eventMode.isTestMode || eventModeFromSocket.isTestMode)
-            ? "poll-mode-test-shell"
-            : undefined
+          !embedded && isTestModeEffective ? "poll-mode-test-shell" : undefined
         }
         style={
           embedded
@@ -2815,9 +2825,6 @@ export function PollExperience({
       >
         <style>{`
           @media (max-width: 640px) {
-            .poll-mode-test-shell .experience-header-inner {
-              padding-top: 1.85rem;
-            }
             .poll-live-zone {
               padding: 0.8rem 0.8rem max(1.35rem, env(safe-area-inset-bottom, 0px)) !important;
             }
@@ -2836,6 +2843,8 @@ export function PollExperience({
             }
           }
         `}</style>
+        {!embedded && isTestModeEffective ? <ModeStripe mode="test" /> : null}
+
         {!embedded ? (
           <ExperienceHeader
             backHref={retourHref}
@@ -2846,32 +2855,16 @@ export function PollExperience({
             isDark={isDark}
             badgeText={isStandaloneResultsSheet ? "Résultats" : null}
             badgeColor={accent}
+            banner={
+              isTestModeEffective ? (
+                <ModeBanner mode="test" variant="participant" />
+              ) : null
+            }
           />
         ) : null}
 
-        {eventMode.isTestMode || eventModeFromSocket.isTestMode ? (
-          <div
-            style={{
-              position: "fixed",
-              top: "max(14px, env(safe-area-inset-top, 0px))",
-              left: "50%",
-              transform: "translateX(-50%)",
-              zIndex: 2147483647,
-              pointerEvents: "none",
-              background: "rgba(0,0,0,0.55)",
-              color: "#f8fafc",
-              border: "1px solid rgba(148,163,184,0.35)",
-              borderRadius: 9999,
-              padding: "0.35rem 0.8rem",
-              fontWeight: 900,
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-              fontSize: "0.78rem",
-            }}
-            aria-hidden
-          >
-            MODE TEST
-          </div>
+        {embedded && isArticleVariant && isTestModeEffective ? (
+          <ModeBanner mode="test" variant="participant" style={{ borderRadius: 8, marginBottom: "0.5rem" }} />
         ) : null}
 
         <div
@@ -3696,9 +3689,9 @@ export function PollExperience({
                   }}
                 >
                   {isContributionPoll
-                    ? "Envoie une seule contribution pour cette question."
+                    ? getContributionInstruction(poll?.type)
                     : isRankingPoll
-                    ? "Réorganise les propositions, puis confirme ton classement."
+                    ? RANKING_INSTRUCTION
                     : isRatingPoll
                       ? "Choisis une note, puis valide."
                       : isMultipleChoice
@@ -3738,6 +3731,7 @@ export function PollExperience({
               {isContributionPoll && !enModeDejaVote ? (
                 <OpenContributionBallot
                   type={poll?.type}
+                  instruction={isArticleVariant ? getContributionInstruction(poll?.type) : null}
                   disabled={votesBloques || voteSubmitting}
                   onSubmit={(text) => {
                     void submitContribution(text);
@@ -3752,6 +3746,7 @@ export function PollExperience({
                   }
                   shuffle={poll?.rankingShuffle !== false}
                   disabled={votesBloques}
+                  instruction={isArticleVariant ? RANKING_INSTRUCTION : null}
                   onConfirm={(orderedOptionIds) => {
                     void submitRanking(orderedOptionIds);
                   }}

@@ -104,6 +104,8 @@ import {
   isActivationShortageError,
   messageForStartRealErrorCode,
 } from "@/lib/testModeActivationCopy";
+import { getEventParticipationMode } from "@/lib/eventParticipationMode";
+import { ModeBanner, ModeStripe } from "@/components/ModeBanner";
 import { withRehearsalQuery } from "@/lib/publicTestParticipation";
 import {
   PartageAccessBlockShell,
@@ -6876,12 +6878,13 @@ export default function RegieEventPage() {
   const statePanel = getEventUxPanelStyles(ux.key);
   const sceneBadge = getEventUxSceneBadgeFromKey(ux.key);
   const pilotageTag = stateLabel;
+  const participationMode = getEventParticipationMode(eventData);
   const modeBadge = inTestMode
     ? {
         label: "MODE TEST",
-        bg: "#fee2e2",
-        color: "#991b1b",
-        border: "#fecaca",
+        bg: "#ffedd5",
+        color: "#9a3412",
+        border: "#fdba74",
       }
     : {
         label: eventLocked ? "MODE RÉEL • VERROUILLÉ" : "MODE RÉEL",
@@ -8892,6 +8895,12 @@ export default function RegieEventPage() {
         ...shellFont,
       }}
     >
+      {participationMode ? (
+        <>
+          <ModeBanner mode={participationMode} variant="regie" />
+          <ModeStripe mode={participationMode} />
+        </>
+      ) : null}
       <input
         ref={quickLandingPhotoInputRef}
         type="file"

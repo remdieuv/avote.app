@@ -3,6 +3,9 @@
 import { useMemo, useState } from "react";
 import { stableShuffle } from "@/lib/ratingRanking";
 
+const DEFAULT_INSTRUCTION =
+  "Réorganisez les propositions, de votre préférence principale à la dernière. Utilisez les flèches ou le glisser-déposer.";
+
 const moveButtonStyle = {
   minWidth: 44,
   minHeight: 44,
@@ -22,6 +25,7 @@ export function RankingBallot({
   shuffle,
   disabled,
   preview = false,
+  instruction = DEFAULT_INSTRUCTION,
   onConfirm,
 }) {
   const initial = useMemo(() => {
@@ -61,10 +65,11 @@ export function RankingBallot({
 
   return (
     <div>
-      <p style={{ margin: "0 0 0.65rem", fontSize: "0.86rem", color: "#475569" }}>
-        Réorganisez les propositions, de votre préférence principale à la dernière.
-        Utilisez les flèches ou le glisser-déposer.
-      </p>
+      {instruction ? (
+        <p style={{ margin: "0 0 0.65rem", fontSize: "0.86rem", color: "#475569" }}>
+          {instruction}
+        </p>
+      ) : null}
       <ol style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.45rem" }}>
         {order.map((id, index) => {
           const opt = byId.get(id);

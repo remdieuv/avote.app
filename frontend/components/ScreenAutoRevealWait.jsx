@@ -5,6 +5,7 @@ import {
   formatScreenQuestionProgressLabel,
   getScreenDiffusionLabel,
 } from "@/lib/diffusionUx";
+import { SCREEN_UNIT } from "@/lib/screenLayout";
 
 /**
  * Attente auto-reveal : vote terminé, résultats annoncés avec compte à rebours.
@@ -43,13 +44,15 @@ export function ScreenAutoRevealWait({
         alignItems: "center",
         justifyContent: "center",
         textAlign: "center",
+        overflow: "hidden",
+        fontSize: SCREEN_UNIT,
       }}
     >
       {progressLabel ? (
         <p
           style={{
-            margin: "0 0 clamp(0.55rem, 1.5vw, 0.9rem) 0",
-            fontSize: "clamp(0.9rem, 2.2vw, 1.25rem)",
+            margin: "0 0 0.6em 0",
+            fontSize: "1.9em",
             fontWeight: 900,
             letterSpacing: "0.14em",
             textTransform: "uppercase",
@@ -61,8 +64,8 @@ export function ScreenAutoRevealWait({
       ) : null}
       <p
         style={{
-          margin: "0 0 clamp(0.75rem, 2vw, 1.25rem) 0",
-          fontSize: "clamp(1.35rem, 4vw, 2.5rem)",
+          margin: "0 0 0.5em 0",
+          fontSize: "3.6em",
           fontWeight: 900,
           letterSpacing: "0.08em",
           textTransform: "uppercase",
@@ -74,12 +77,12 @@ export function ScreenAutoRevealWait({
       <h1
         style={{
           margin: 0,
-          fontSize: "clamp(1.75rem, 6vw, 4rem)",
+          fontSize: "6em",
           fontWeight: 800,
           letterSpacing: "-0.03em",
           color: "#f0fdfa",
           lineHeight: 1.15,
-          maxWidth: "22ch",
+          maxWidth: "14em",
         }}
       >
         Résultats dans{" "}

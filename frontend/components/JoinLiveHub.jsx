@@ -44,6 +44,7 @@ import {
   getLiveStateVisualTokens,
 } from "@/lib/liveStateVisual";
 import { ExperienceHeader } from "@/components/navigation/ExperienceHeader";
+import { ModeBanner, ModeStripe } from "@/components/ModeBanner";
 import { PollExperience } from "@/components/PollExperience";
 import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { SelfServiceJoinCatalog } from "@/components/SelfServiceJoinCatalog";
@@ -2056,9 +2057,6 @@ export function JoinLiveHub({ slug }) {
           50% { opacity: 1; }
         }
         @media (max-width: 640px) {
-          .join-mode-test-shell .experience-header-inner {
-            padding-top: 1.85rem;
-          }
           .join-live-zone {
             padding: 0.75rem 0.8rem max(1.25rem, env(safe-area-inset-bottom, 0px)) !important;
           }
@@ -2080,28 +2078,7 @@ export function JoinLiveHub({ slug }) {
       `}</style>
 
       {!loading && !error && isLiveConsumed === false ? (
-        <div
-          style={{
-            position: "fixed",
-            top: "max(14px, env(safe-area-inset-top, 0px))",
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 2147483646,
-            pointerEvents: "none",
-            background: "rgba(0,0,0,0.55)",
-            color: "#f8fafc",
-            border: "1px solid rgba(148,163,184,0.35)",
-            borderRadius: 9999,
-            padding: "0.35rem 0.8rem",
-            fontWeight: 900,
-            letterSpacing: "0.14em",
-            textTransform: "uppercase",
-            fontSize: "0.78rem",
-          }}
-          aria-label="Mode test"
-        >
-          MODE TEST
-        </div>
+        <ModeStripe mode="test" />
       ) : null}
 
       <ExperienceHeader
@@ -2112,6 +2089,11 @@ export function JoinLiveHub({ slug }) {
         logoUrl={effectiveLogoUrl}
         palette={palette}
         isDark={isDark}
+        banner={
+          !loading && !error && isLiveConsumed === false ? (
+            <ModeBanner mode="test" variant="participant" />
+          ) : null
+        }
       >
         {!loading && !error && landingEnabled ? (
           <div style={{ marginTop: "0.5rem" }}>
