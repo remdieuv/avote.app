@@ -59,7 +59,15 @@ export default function CgvPage() {
         </li>
         <li>
           <span>Contact</span>{" "}
-          <a href={`mailto:${o.email}`}>{o.email}</a> — {o.phoneDisplay}
+          <a href={`mailto:${o.email}`}>{o.email}</a>
+          {" — "}
+          <a href={`mailto:${o.pressEmail}`}>{o.pressEmail}</a>
+          {" — "}
+          <a href={`tel:${o.phoneTel}`}>{o.phoneDisplay}</a>
+          {" — "}
+          <a href={o.whatsappUrl} rel="noopener noreferrer" target="_blank">
+            WhatsApp Business
+          </a>
         </li>
       </ul>
 

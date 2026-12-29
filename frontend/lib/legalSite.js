@@ -4,7 +4,7 @@
  */
 
 /** Date affichée « Dernière mise à jour » (Europe/Paris). */
-export const LEGAL_DOCUMENTS_UPDATED_AT = "16 décembre 2026";
+export const LEGAL_DOCUMENTS_UPDATED_AT = "29 décembre 2026";
 
 export const LEGAL_OPERATOR = Object.freeze({
   legalName: "DUVAL REMI ANDRE EI",
@@ -20,9 +20,12 @@ export const LEGAL_OPERATOR = Object.freeze({
   addressOneLine: "6 rue de la Noue, 35530 Servon-sur-Vilaine, France",
   vatNumber: "FR22420817496",
   vatRegime: "franchise en base de TVA",
-  phoneDisplay: "06 45 57 67 02",
-  phoneTel: "+33645576702",
+  phoneDisplay: "09 72 12 95 42",
+  phoneDisplayIntl: "+33 9 72 12 95 42",
+  phoneTel: "+33972129542",
+  whatsappUrl: "https://wa.me/33972129542",
   email: "contact@avote.app",
+  pressEmail: "press@avote.app",
   siteUrl: "https://www.avote.app",
   siteDisplay: "www.avote.app",
   publicationDirector: "Rémi DUVAL",
@@ -103,5 +106,39 @@ export const LEGAL_TECH_PROCESSORS = Object.freeze([
     email: "support@resend.com",
     extra:
       "Lorsque Resend n’est pas utilisé, les e-mails peuvent être envoyés via un serveur SMTP configuré par l’éditeur.",
+  },
+]);
+
+/**
+ * Prestataires hors hébergement technique (téléphonie, messagerie).
+ * Distincts de LEGAL_TECH_PROCESSORS. Mention factuelle uniquement (analyse RGPD : JUR.4).
+ * Identités reprises des sources officielles des prestataires.
+ * @type {readonly {
+ *  role: string;
+ *  name: string;
+ *  address: string;
+ *  website?: string;
+ *  phone?: string;
+ *  email?: string;
+ *  extra?: string;
+ * }[]}
+ */
+export const LEGAL_OTHER_PROCESSORS = Object.freeze([
+  {
+    role: "Téléphonie professionnelle",
+    name: "OVH SAS (OVHcloud)",
+    address: "2 rue Kellermann, 59100 Roubaix, France",
+    website: "https://www.ovhcloud.com",
+    phone: "1007",
+    extra:
+      "Prestataire de la ligne professionnelle AVOTE (09 72 12 95 42).",
+  },
+  {
+    role: "Messagerie WhatsApp Business",
+    name: "Meta Platforms Ireland Limited",
+    address: "Merrion Road, Dublin 4, D04 X2K5, Ireland",
+    website: "https://www.whatsapp.com",
+    extra:
+      "Prestataire du canal WhatsApp Business utilisé comme contact professionnel AVOTE.",
   },
 ]);

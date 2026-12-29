@@ -10,6 +10,7 @@ import {
   LEGAL_DOCUMENTS_UPDATED_AT,
   LEGAL_NAV_ITEMS,
   LEGAL_OPERATOR,
+  LEGAL_OTHER_PROCESSORS,
   LEGAL_TECH_PROCESSORS,
 } from "../lib/legalSite.js";
 
@@ -42,12 +43,21 @@ test("Identité exploitant fournie (pas inventée)", () => {
   assert.equal(LEGAL_OPERATOR.rcs, "Rennes A 420 817 496");
   assert.equal(LEGAL_OPERATOR.vatNumber, "FR22420817496");
   assert.equal(LEGAL_OPERATOR.email, "contact@avote.app");
+  assert.equal(LEGAL_OPERATOR.pressEmail, "press@avote.app");
+  assert.equal(LEGAL_OPERATOR.phoneDisplay, "09 72 12 95 42");
+  assert.equal(LEGAL_OPERATOR.phoneDisplayIntl, "+33 9 72 12 95 42");
+  assert.equal(LEGAL_OPERATOR.phoneTel, "+33972129542");
+  assert.equal(LEGAL_OPERATOR.whatsappUrl, "https://wa.me/33972129542");
   assert.equal(LEGAL_OPERATOR.siteUrl, "https://www.avote.app");
   assert.equal(LEGAL_OPERATOR.publicationDirector, "Rémi DUVAL");
   assert.match(LEGAL_OPERATOR.vatRegime, /franchise/i);
-  assert.ok(LEGAL_DOCUMENTS_UPDATED_AT.length > 0);
+  assert.equal(LEGAL_DOCUMENTS_UPDATED_AT, "29 décembre 2026");
   assert.equal(LEGAL_NAV_ITEMS.length, 4);
   assert.ok(LEGAL_TECH_PROCESSORS.length >= 5);
+  assert.doesNotMatch(
+    JSON.stringify(LEGAL_OPERATOR),
+    /06 45 57 67 02|0645576702|\+33645576702/,
+  );
 });
 
 test("Hébergeurs : adresses officielles renseignées", () => {
@@ -84,9 +94,15 @@ test("Mentions légales : exploitant + hébergeurs + directeur", () => {
   const src = read("app/mentions-legales/page.jsx");
   assert.match(src, /LEGAL_OPERATOR/);
   assert.match(src, /LEGAL_TECH_PROCESSORS/);
+  assert.match(src, /LEGAL_OTHER_PROCESSORS/);
   assert.match(src, /Directeur de la publication/);
+  assert.match(src, /tel:\$\{o\.phoneTel\}/);
+  assert.match(src, /o\.whatsappUrl/);
+  assert.match(src, /o\.pressEmail/);
+  assert.match(src, /Autres prestataires/);
   assert.doesNotMatch(src, /À valider/);
   assert.doesNotMatch(src, /av-legal-callout/);
+  assert.doesNotMatch(src, /06 45 57 67 02|0645576702|\+33645576702/);
 });
 
 test("Politique confidentialité : traitements réels + pas de DPO inventé", () => {
@@ -106,12 +122,16 @@ test("Politique confidentialité : traitements réels + pas de DPO inventé", ()
   assert.match(src, /Google Analytics/);
   assert.match(src, /n’intègre|n'intègre/);
   assert.match(src, /CNIL/);
+  assert.match(src, /LEGAL_OTHER_PROCESSORS/);
+  assert.match(src, /tel:\$\{o\.phoneTel\}/);
+  assert.match(src, /o\.whatsappUrl/);
   assert.doesNotMatch(
     src,
     /ne propose pas d’interface en libre-service de\s+suppression de compte/,
   );
   assert.doesNotMatch(src, /À valider/);
   assert.doesNotMatch(src, /av-legal-callout/);
+  assert.doesNotMatch(src, /06 45 57 67 02|0645576702|\+33645576702/);
 });
 
 test("CGU : comptes, événements, pseudonymisation, responsabilités conso", () => {
@@ -123,8 +143,11 @@ test("CGU : comptes, événements, pseudonymisation, responsabilités conso", ()
   assert.match(src, /Responsabilité de l’organisateur|Responsabilité de l'organisateur/);
   assert.match(src, /irréductibles du consommateur/);
   assert.match(src, /Aucun plafond contractuel/);
+  assert.match(src, /tel:\$\{o\.phoneTel\}/);
+  assert.match(src, /o\.whatsappUrl/);
   assert.doesNotMatch(src, /À valider/);
   assert.doesNotMatch(src, /av-legal-callout/);
+  assert.doesNotMatch(src, /06 45 57 67 02|0645576702|\+33645576702/);
 });
 
 test("CGV : rétractation, formulaire type, garanties numériques, sans ODR", () => {
@@ -146,8 +169,28 @@ test("CGV : rétractation, formulaire type, garanties numériques, sans ODR", ()
   assert.match(src, /irréductibles du consommateur/);
   assert.doesNotMatch(src, /ec\.europa\.eu\/consumers\/odr/);
   assert.doesNotMatch(src, /plateforme européenne de règlement/);
+  assert.match(src, /tel:\$\{o\.phoneTel\}/);
+  assert.match(src, /o\.whatsappUrl/);
   assert.doesNotMatch(src, /À valider/);
   assert.doesNotMatch(src, /av-legal-callout/);
+  assert.doesNotMatch(src, /06 45 57 67 02|0645576702|\+33645576702/);
+});
+
+test("Prestataires hors hébergement : OVHcloud et Meta", () => {
+  assert.equal(LEGAL_OTHER_PROCESSORS.length, 2);
+  const blob = LEGAL_OTHER_PROCESSORS.map(
+    (p) => `${p.role} ${p.name} ${p.address} ${p.extra || ""}`,
+  ).join(" | ");
+  assert.match(blob, /OVHcloud|OVH SAS/);
+  assert.match(blob, /Roubaix/);
+  assert.match(blob, /Meta Platforms Ireland Limited/);
+  assert.match(blob, /WhatsApp Business/);
+  assert.match(blob, /Téléphonie professionnelle/);
+  const mentions = read("app/mentions-legales/page.jsx");
+  assert.match(mentions, /LEGAL_OTHER_PROCESSORS/);
+  const privacy = read("app/politique-de-confidentialite/page.jsx");
+  assert.match(privacy, /LEGAL_OTHER_PROCESSORS/);
+  assert.match(privacy, /distincts des/);
 });
 
 test("Mentions hébergeurs : téléphone ou e-mail de contact", () => {

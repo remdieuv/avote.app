@@ -253,8 +253,16 @@ export default function CguPage() {
         français sont compétents.
       </p>
       <p>
-        Contact : <a href={`mailto:${o.email}`}>{o.email}</a> —{" "}
-        {o.phoneDisplay}.
+        Contact : <a href={`mailto:${o.email}`}>{o.email}</a>
+        {" — "}
+        presse : <a href={`mailto:${o.pressEmail}`}>{o.pressEmail}</a>
+        {" — "}
+        <a href={`tel:${o.phoneTel}`}>{o.phoneDisplay}</a>
+        {" — "}
+        <a href={o.whatsappUrl} rel="noopener noreferrer" target="_blank">
+          WhatsApp Business
+        </a>
+        .
       </p>
     </LegalDocumentShell>
   );

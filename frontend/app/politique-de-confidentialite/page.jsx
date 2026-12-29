@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LegalDocumentShell } from "@/components/legal/LegalDocumentShell";
 import {
   LEGAL_OPERATOR,
+  LEGAL_OTHER_PROCESSORS,
   LEGAL_TECH_PROCESSORS,
 } from "@/lib/legalSite";
 import { canonicalUrl } from "@/lib/siteSeo";
@@ -58,7 +59,15 @@ export default function PolitiqueConfidentialitePage() {
         </li>
         <li>
           <span>Contact</span>{" "}
-          <a href={`mailto:${o.email}`}>{o.email}</a> — {o.phoneDisplay}
+          <a href={`mailto:${o.email}`}>{o.email}</a>
+          {" — "}
+          <a href={`mailto:${o.pressEmail}`}>{o.pressEmail}</a>
+          {" — "}
+          <a href={`tel:${o.phoneTel}`}>{o.phoneDisplay}</a>
+          {" — "}
+          <a href={o.whatsappUrl} rel="noopener noreferrer" target="_blank">
+            WhatsApp Business
+          </a>
         </li>
       </ul>
       <p>
@@ -219,6 +228,22 @@ export default function PolitiqueConfidentialitePage() {
       </p>
       <ul>
         {LEGAL_TECH_PROCESSORS.map((p) => (
+          <li key={p.role}>
+            <strong>{p.role} :</strong> {p.name}
+            {p.address ? ` — ${p.address}` : ""}
+            {p.phone ? ` — Tél. ${p.phone}` : ""}
+            {p.email ? ` — ${p.email}` : ""}
+            {p.extra ? ` ${p.extra}` : ""}
+          </li>
+        ))}
+      </ul>
+      <p>
+        AVOTE recourt également aux prestataires suivants, distincts des
+        hébergeurs techniques, pour la téléphonie professionnelle et le canal
+        WhatsApp Business :
+      </p>
+      <ul>
+        {LEGAL_OTHER_PROCESSORS.map((p) => (
           <li key={p.role}>
             <strong>{p.role} :</strong> {p.name}
             {p.address ? ` — ${p.address}` : ""}
