@@ -11,6 +11,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const page = readFileSync(join(root, "app/admin/event/[eventId]/page.jsx"), "utf8");
 const server = readFileSync(join(root, "../backend/server.js"), "utf8");
+const block = readFileSync(join(root, "components/admin/RegieQuestionActions.jsx"), "utf8");
+const rules = readFileSync(join(root, "lib/regieQuestionActions.js"), "utf8");
 let failed = 0;
 
 function test(name, fn) {
@@ -26,26 +28,25 @@ function test(name, fn) {
 
 test("consultation : bandeau et Retour au direct conservés, actions séparées", () => {
   assert.match(page, /Retour au direct/);
-  assert.match(page, /data-testid="regie-past-poll-actions"/);
-  assert.match(page, /Actions sur le direct/);
-  const block = page.slice(
-    page.indexOf('data-testid="regie-past-poll-actions"'),
-    page.indexOf('data-testid="regie-past-poll-actions"') + 9000,
-  );
+  assert.match(page, /\{questionActionsBlock\}/);
+  assert.match(block, /data-testid="regie-question-actions"/);
+  assert.match(block, /Actions sur le direct/);
   assert.match(block, /Reprojeter les résultats/);
   assert.match(block, /Rouvrir le vote/);
   assert.match(block, /Rejouer la question/);
-  assert.match(block, /\{inTestMode \? \(/);
-  assert.match(block, /desktop\s*\?\s*"repeat\(2, minmax\(0, 1fr\)\)"/);
-  assert.ok((block.match(/<ContextualHelp/g) || []).length >= 4);
+  assert.match(rules, /if \(input\.inTestMode\)/);
+  assert.match(block, /desktop && reproject && reopen\s*\?\s*"repeat\(2, minmax\(0, 1fr\)\)"/);
+  assert.equal((block.match(/help=\{\{/g) || []).length, 3);
+  assert.equal((block.match(/<ContextualHelp/g) || []).length, 2);
 });
 
 test("actions : reprojection, réouverture confirmée, rejeu TEST réutilisé", () => {
   assert.match(page, /\/reproject-results`/);
-  assert.match(page, /Rouvrir le vote de cette question \?/);
+  assert.match(rules, /Rouvrir le vote de cette question \?/);
+  assert.match(page, /getRegieReopenVoteConfirmMessage/);
   assert.match(page, /handleReplaySelectedTestPoll/);
-  assert.match(page, /voteStateUi === "open"\s*\?\s*"Fermez d’abord le vote en cours\."/);
-  assert.match(page, /Concours déjà tiré/);
+  assert.match(rules, /voteOpen\s*\?\s*"Fermez d’abord le vote en cours\."/);
+  assert.match(rules, /Concours déjà tiré/);
 });
 
 test("point de reprise : bouton dédié distinct du retour au direct, télécommande incluse", () => {
@@ -53,7 +54,6 @@ test("point de reprise : bouton dédié distinct du retour au direct, télécomm
   assert.match(page, /\/events\/\$\{eventId\}\/resume-live/);
   assert.match(page, /liveResumePoint !== undefined/);
   assert.match(page, /mode: "resume"/);
-  assert.match(page, /\{inTestMode && !selectedIsConsultOnly \? \(/);
 });
 
 test("REGIE.1.1 : la reprise ne bloque pas le pilotage de la question remise à l’antenne", () => {
