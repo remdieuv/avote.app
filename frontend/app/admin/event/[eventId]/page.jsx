@@ -186,7 +186,6 @@ import {
 } from "@/lib/normalizeLivePayload";
 import {
   canOfferReplayTestPoll,
-  getReplayTestPollBlockedLabel,
   getReplayTestPollConfirmMessage,
 } from "@/lib/testModeReplayPoll";
 import {
@@ -221,6 +220,12 @@ import {
   shouldUseTelecommandeChrome,
 } from "@/lib/regieTelecommande";
 import { RegieTelecommande } from "@/components/admin/RegieTelecommande";
+import { RegieQuestionActions } from "@/components/admin/RegieQuestionActions";
+import {
+  getRegieQuestionActions,
+  getRegieReopenVoteConfirmMessage,
+  isRegieContestDrawn,
+} from "@/lib/regieQuestionActions";
 import {
   SelfServiceRegieWorkspace,
   SelfServiceRoomPreview,
@@ -239,7 +244,6 @@ import {
 } from "@/components/admin/TelecommandeQrModal";
 import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
 import { isSelfServiceMode } from "@/lib/consultationMode";
-import { ContextualHelp } from "@/components/help/ContextualHelp";
 import { resolveRegieParticipantsCounterDisplay } from "@/lib/regieParticipantsDisplay";
 
 const VOTE_STATE_LABELS = {
@@ -7834,7 +7838,7 @@ export default function RegieEventPage() {
     });
 
   const telecommandeVoteToggle = getTelecommandeVoteToggle({
-    canOpenVote,
+    canOpenVote: canOpenVote && !isRegieContestDrawn(activePoll),
     canCloseVote,
     canShowResults: canShowResultsForActive,
     canDraw: canRunPrimaryDraw,
@@ -7881,6 +7885,16 @@ export default function RegieEventPage() {
     const action = telecommandeVoteToggle.action;
     if (action === "open") {
       if (!activePollIdJs || !canOpenVote) return;
+      if (
+        openVoteButtonCopy.isReopenWithoutWipe &&
+        !window.confirm(
+          getRegieReopenVoteConfirmMessage({
+            returnsToInterrupted: Boolean(liveResumePoint),
+          }),
+        )
+      ) {
+        return;
+      }
       await postAction(`/polls/${activePollIdJs}/open`, "Vote ouvert");
       return;
     }
@@ -7911,6 +7925,8 @@ export default function RegieEventPage() {
     canShowResultsForActive,
     canRunPrimaryDraw,
     postAction,
+    openVoteButtonCopy.isReopenWithoutWipe,
+    liveResumePoint,
   ]);
 
   const runTelecommandeNext = useCallback(async () => {
@@ -8122,62 +8138,37 @@ export default function RegieEventPage() {
     // postAction is stable enough via closure; replay gated on selected + flags
   ]);
 
-  /** REGIE.1 — actions sur le direct depuis la consultation d’une question passée. */
-  const pastPollActions = useMemo(() => {
-    if (!selectedIsConsultOnly || !selectedPoll) return null;
-    const status = String(selectedPoll.status || "").toUpperCase();
-    const type = String(selectedPoll.type || "").toUpperCase();
-    const contest = type === "CONTEST_ENTRY";
-    const lead = Boolean(selectedPoll.leadEnabled) && !contest;
-    const contestDrawn =
-      contest &&
-      (Number(selectedPoll.contestWinnersCount) > 0 ||
-        Number(selectedPoll._count?.contestWinners) > 0 ||
-        (Array.isArray(selectedPoll.contestWinners) &&
-          selectedPoll.contestWinners.length > 0));
-    const blocked =
-      busy || eventFinished || eventLocked
-        ? "Action indisponible."
-        : voteStateUi === "open"
-          ? "Fermez d’abord le vote en cours."
-          : status !== "CLOSED"
-            ? "Cette question n’a pas encore été jouée."
-            : null;
-    return {
-      blocked,
-      canReproject: !blocked && !lead && !contest,
-      canReopen: !blocked && !contestDrawn,
-      reopenBlockedLabel: contestDrawn
-        ? "Concours déjà tiré : le vote ne peut pas être rouvert."
-        : blocked,
-      canReplay: inTestMode && !blocked && canReplaySelected,
-    };
-  }, [
-    selectedIsConsultOnly,
-    selectedPoll,
+  /** REGIE.1.3 — mêmes « Actions sur le direct » en consultation et à l’antenne. */
+  const questionActions = getRegieQuestionActions({
+    poll: selectedPoll,
+    onAir: !selectedIsConsultOnly,
+    inTestMode,
     busy,
     eventFinished,
     eventLocked,
-    voteStateUi,
-    inTestMode,
-    canReplaySelected,
-  ]);
+    voteState: voteStateUi,
+    resultsDisplayed: displayIsResults,
+    primaryAction: primaryLiveAction,
+    replayGate: selectedReplayGate,
+  });
 
   const handleReprojectSelectedResults = useCallback(async () => {
-    if (!selectedPoll?.id || !pastPollActions?.canReproject) return;
+    if (!selectedPoll?.id || !questionActions?.reproject?.enabled) return;
     const pid = String(selectedPoll.id);
     const ok = await postAction(
       `/polls/${encodeURIComponent(pid)}/reproject-results`,
       "Résultats reprojetés",
     );
     if (ok) setSelectedPollId(pid);
-  }, [selectedPoll, pastPollActions, postAction]);
+  }, [selectedPoll, questionActions, postAction]);
 
   const handleReopenSelectedVote = useCallback(async () => {
-    if (!selectedPoll?.id || !pastPollActions?.canReopen) return;
+    if (!selectedPoll?.id || !questionActions?.reopen?.enabled) return;
     if (typeof window === "undefined") return;
     const ok = window.confirm(
-      "Rouvrir le vote de cette question ?\n\nLes votes déjà enregistrés sont conservés. Les participants ayant déjà voté ne pourront pas revoter. Le direct reviendra ensuite à la question interrompue.",
+      getRegieReopenVoteConfirmMessage({
+        returnsToInterrupted: selectedIsConsultOnly || Boolean(liveResumePoint),
+      }),
     );
     if (!ok) return;
     const pid = String(selectedPoll.id);
@@ -8186,7 +8177,23 @@ export default function RegieEventPage() {
       "Vote rouvert",
     );
     if (success) setSelectedPollId(pid);
-  }, [selectedPoll, pastPollActions, postAction]);
+  }, [
+    selectedPoll,
+    questionActions,
+    selectedIsConsultOnly,
+    liveResumePoint,
+    postAction,
+  ]);
+
+  const questionActionsBlock = (
+    <RegieQuestionActions
+      actions={questionActions}
+      desktop={desktop}
+      onReproject={() => void handleReprojectSelectedResults()}
+      onReopen={() => void handleReopenSelectedVote()}
+      onReplay={() => void handleReplaySelectedTestPoll()}
+    />
+  );
 
   const handleContestShortcut = useCallback(
     (poll) => {
@@ -10956,149 +10963,7 @@ export default function RegieEventPage() {
                         />
                       ) : null}
                     </div>
-                    {pastPollActions ? (
-                      <div
-                        data-testid="regie-past-poll-actions"
-                        style={{
-                          display: "grid",
-                          gap: "0.6rem",
-                          padding: "0.8rem 0.85rem",
-                          borderRadius: "14px",
-                          border: "1px solid rgba(15, 23, 42, 0.1)",
-                          background: "#fff",
-                        }}
-                      >
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "0.82rem",
-                            fontWeight: 800,
-                            color: "#0f172a",
-                          }}
-                        >
-                          Actions sur le direct
-                          <ContextualHelp
-                            label="Actions sur le direct"
-                            text="Ces actions changent ce que voient la salle, les écrans et OBS. La question en cours est mémorisée : « Reprendre le direct » la restaure ensuite, vote fermé."
-                          />
-                        </p>
-                        {pastPollActions.blocked ? (
-                          <p style={{ margin: 0, fontSize: "0.76rem", color: "#92400e", fontWeight: 700 }}>
-                            {pastPollActions.blocked}
-                          </p>
-                        ) : null}
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: desktop
-                              ? "repeat(2, minmax(0, 1fr))"
-                              : "minmax(0, 1fr)",
-                            gap: "0.55rem",
-                          }}
-                        >
-                          <span style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
-                            <button
-                              type="button"
-                              data-testid="regie-reproject-results"
-                              disabled={!pastPollActions.canReproject}
-                              title={
-                                pastPollActions.canReproject
-                                  ? "Affiche à nouveau les résultats de cette question, sans modifier les votes."
-                                  : pastPollActions.blocked ||
-                                    "Indisponible pour ce type de question."
-                              }
-                              onClick={() => void handleReprojectSelectedResults()}
-                              style={{
-                                flex: 1,
-                                minHeight: "2.75rem",
-                                borderRadius: "12px",
-                                border: "1px solid #6d28d9",
-                                background: pastPollActions.canReproject
-                                  ? "linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%)"
-                                  : "#f8fafc",
-                                color: pastPollActions.canReproject ? "#fff" : "#94a3b8",
-                                fontWeight: 800,
-                                fontSize: "0.84rem",
-                                cursor: pastPollActions.canReproject ? "pointer" : "not-allowed",
-                              }}
-                            >
-                              🖥 Reprojeter les résultats
-                            </button>
-                            <ContextualHelp
-                              label="Reprojeter les résultats"
-                              text="Remet cette question à l’antenne et affiche ses résultats. Aucun vote n’est modifié. La bonne réponse d’un Quiz n’est pas révélée par cette action."
-                            />
-                          </span>
-                          <span style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
-                            <button
-                              type="button"
-                              data-testid="regie-reopen-vote"
-                              disabled={!pastPollActions.canReopen}
-                              title={
-                                pastPollActions.canReopen
-                                  ? "Rouvre le vote en conservant les votes déjà enregistrés."
-                                  : pastPollActions.reopenBlockedLabel || "Action indisponible."
-                              }
-                              onClick={() => void handleReopenSelectedVote()}
-                              style={{
-                                flex: 1,
-                                minHeight: "2.75rem",
-                                borderRadius: "12px",
-                                border: "1px solid #15803d",
-                                background: pastPollActions.canReopen
-                                  ? "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)"
-                                  : "#f8fafc",
-                                color: pastPollActions.canReopen ? "#fff" : "#94a3b8",
-                                fontWeight: 800,
-                                fontSize: "0.84rem",
-                                cursor: pastPollActions.canReopen ? "pointer" : "not-allowed",
-                              }}
-                            >
-                              Rouvrir le vote
-                            </button>
-                            <ContextualHelp
-                              label="Rouvrir le vote"
-                              text="Rouvre le vote de cette question. Les votes existants sont conservés et personne ne peut voter deux fois. Confirmation demandée."
-                            />
-                          </span>
-                        </div>
-                        {inTestMode ? (
-                          <span style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
-                            <button
-                              type="button"
-                              data-testid="regie-replay-past-poll"
-                              disabled={!pastPollActions.canReplay}
-                              title={
-                                pastPollActions.canReplay
-                                  ? "Efface les données TEST de cette question puis la remet en attente d’ouverture."
-                                  : pastPollActions.blocked ||
-                                    getReplayTestPollBlockedLabel(selectedReplayGate.reason)
-                              }
-                              onClick={() => void handleReplaySelectedTestPoll()}
-                              style={{
-                                flex: 1,
-                                minHeight: "2.75rem",
-                                borderRadius: "12px",
-                                border: "1px solid #ea580c",
-                                background: pastPollActions.canReplay
-                                  ? "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)"
-                                  : "#f8fafc",
-                                color: pastPollActions.canReplay ? "#fff" : "#94a3b8",
-                                fontWeight: 800,
-                                fontSize: "0.84rem",
-                                cursor: pastPollActions.canReplay ? "pointer" : "not-allowed",
-                              }}
-                            >
-                              Rejouer la question
-                            </button>
-                            <ContextualHelp
-                              label="Rejouer la question"
-                              text="MODE TEST uniquement. Après confirmation, seules les participations TEST de cette question sont supprimées. La question revient à l’antenne en attente d’ouverture."
-                            />
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : null}
+                    {questionActionsBlock}
                   </div>
                 ) : (
                   <div
@@ -11631,6 +11496,8 @@ export default function RegieEventPage() {
                       ) : null}
                     </div>
 
+                    {questionActionsBlock}
+
                     <details
                       style={{
                         borderTop: "1px solid rgba(15, 23, 42, 0.06)",
@@ -11669,79 +11536,6 @@ export default function RegieEventPage() {
                             }
                             onSaved={() => fetchEvent({ silent: true })}
                           />
-                        ) : null}
-                        {canOpenVote &&
-                        openVoteButtonCopy.isReopenWithoutWipe ? (
-                          <button
-                            type="button"
-                            disabled={!canOpenVote}
-                            title={openVoteButtonCopy.title}
-                            onClick={async () => {
-                              if (!activePollIdJs || !canOpenVote) return;
-                              await postAction(
-                                `/polls/${activePollIdJs}/open`,
-                                "Vote ouvert",
-                              );
-                            }}
-                            style={{
-                              ...btnGhost,
-                              width: "100%",
-                              minHeight: "2.4rem",
-                              fontWeight: 700,
-                              fontSize: "0.8rem",
-                            }}
-                          >
-                            {openVoteButtonCopy.label}
-                          </button>
-                        ) : null}
-                        {inTestMode && !selectedIsConsultOnly ? (
-                          <div>
-                            <button
-                              type="button"
-                              disabled={!canReplaySelected || busy}
-                              onClick={() => void handleReplaySelectedTestPoll()}
-                              title={
-                                canReplaySelected
-                                  ? "Efface les données TEST de cette question puis la remet en attente d’ouverture."
-                                  : getReplayTestPollBlockedLabel(
-                                      selectedReplayGate.reason,
-                                    )
-                              }
-                              style={{
-                                width: "100%",
-                                minHeight: "2.4rem",
-                                padding: "0.5rem 0.75rem",
-                                fontSize: "0.8rem",
-                                fontWeight: 800,
-                                borderRadius: "12px",
-                                border: canReplaySelected
-                                  ? "1px solid #f59e0b"
-                                  : "1px solid #e2e8f0",
-                                background: canReplaySelected
-                                  ? "linear-gradient(180deg, #fef3c7 0%, #fde68a 100%)"
-                                  : "#f8fafc",
-                                color: canReplaySelected ? "#92400e" : "#94a3b8",
-                                cursor:
-                                  !canReplaySelected || busy
-                                    ? "not-allowed"
-                                    : "pointer",
-                                opacity: !canReplaySelected || busy ? 0.6 : 1,
-                              }}
-                            >
-                              Rejouer la question
-                            </button>
-                            <p
-                              style={{
-                                margin: "0.35rem 0 0 0",
-                                fontSize: "0.68rem",
-                                color: "#a16207",
-                                lineHeight: 1.35,
-                              }}
-                            >
-                              MODE TEST — confirmation avant suppression des
-                              données de cette question.
-                            </p>
-                          </div>
                         ) : null}
                         <p
                           style={{
