@@ -316,7 +316,7 @@ export function ScreenQuestion({
               style={{
                 margin: 0,
                 width: "100%",
-                maxWidth: "24em",
+                maxWidth: titleEm >= 3.8 ? "22em" : "none",
                 fontSize: `${titleEm}em`,
                 fontWeight: 900,
                 lineHeight: 1.1,
@@ -422,14 +422,14 @@ export function ScreenQuestion({
                     data-fit-text
                     style={{ textAlign: "left", maxWidth: "48%", minWidth: 0, overflowWrap: SCREEN_FIT_WRAP }}
                   >
-                    {ratingMin ? `${ratingScale[0]?.valeur ?? ""} — ${ratingMin}` : ""}
+                    {ratingMin ? `${ratingScale[0]?.valeur ?? ""}\u00a0— ${ratingMin}` : ""}
                   </span>
                   <span
                     data-fit-text
                     style={{ textAlign: "right", maxWidth: "48%", minWidth: 0, overflowWrap: SCREEN_FIT_WRAP }}
                   >
                     {ratingMax
-                      ? `${ratingMax} — ${ratingScale[ratingScale.length - 1]?.valeur ?? ""}`
+                      ? `${ratingMax}\u00a0—\u00a0${ratingScale[ratingScale.length - 1]?.valeur ?? ""}`
                       : ""}
                   </span>
                 </div>

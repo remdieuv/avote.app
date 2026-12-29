@@ -44,7 +44,7 @@ import {
   getLiveStateVisualTokens,
 } from "@/lib/liveStateVisual";
 import { ExperienceHeader } from "@/components/navigation/ExperienceHeader";
-import { ModeBanner } from "@/components/ModeBanner";
+import { ModeBanner, ModeStripe } from "@/components/ModeBanner";
 import { PollExperience } from "@/components/PollExperience";
 import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { SelfServiceJoinCatalog } from "@/components/SelfServiceJoinCatalog";
@@ -2076,6 +2076,10 @@ export function JoinLiveHub({ slug }) {
           display: none;
         }
       `}</style>
+
+      {!loading && !error && isLiveConsumed === false ? (
+        <ModeStripe mode="test" />
+      ) : null}
 
       <ExperienceHeader
         backHref="/"

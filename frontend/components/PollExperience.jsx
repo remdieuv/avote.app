@@ -133,7 +133,7 @@ import {
   stateBadgeTypography,
 } from "@/lib/liveStateVisual";
 import { ExperienceHeader } from "@/components/navigation/ExperienceHeader";
-import { ModeBanner } from "@/components/ModeBanner";
+import { ModeBanner, ModeStripe } from "@/components/ModeBanner";
 import { PublicTestWaitingPanel } from "@/components/PublicTestWaitingPanel";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 import { useEventMode } from "@/lib/useEventMode";
@@ -369,6 +369,15 @@ function CarteVoteTermineAttenteResultats({
 }
 
 /** @param {Record<string, unknown> | null | undefined} tm */
+const RANKING_INSTRUCTION =
+  "De ta préférée à la dernière : utilise les flèches ou le glisser-déposer, puis confirme.";
+
+function getContributionInstruction(type) {
+  return String(type || "").toUpperCase() === "WORD_CLOUD"
+    ? "Écris un mot ou une expression courte, puis envoie-le. Une seule contribution par question."
+    : "Écris ta contribution, puis envoie-la. Une seule contribution par question.";
+}
+
 /**
  * @param {{
  *   getPollUrl: () => string;
@@ -398,15 +407,6 @@ function CarteVoteTermineAttenteResultats({
  *   onDeferToSiblingResults?: (() => void) | null — article : clôturée + résultats → masque le wrapper
  * }} props
  */
-const RANKING_INSTRUCTION =
-  "Classe les propositions, de ta préférée à la dernière (flèches ou glisser-déposer), puis confirme.";
-
-function getContributionInstruction(type) {
-  return String(type || "").toUpperCase() === "WORD_CLOUD"
-    ? "Écris un mot ou une expression courte, puis envoie-le. Une seule contribution par question."
-    : "Écris ta contribution, puis envoie-la. Une seule contribution par question.";
-}
-
 export function PollExperience({
   getPollUrl,
   titrePage,
@@ -2590,7 +2590,9 @@ export function PollExperience({
   /** Libellés canoniques resolveLiveUxState — pas getUxState (ignore pollStatus). */
   const votingLabel = isContributionPoll
     ? "Partage ta contribution"
-    : getLiveStateLabel(LIVE_UX_STATE.VOTING);
+    : isRankingPoll
+      ? "Classe les propositions"
+      : getLiveStateLabel(LIVE_UX_STATE.VOTING);
   const voteTakenLabel = isContributionPoll
     ? "Merci ! Ta contribution est prise en compte"
     : LIVE_UX_LABEL_VOTE_CONFIRMED;
@@ -2628,7 +2630,7 @@ export function PollExperience({
           : LEAD_COLLECTION_CLOSED_MESSAGE
       : isContributionPoll && pollUxPres.ux === LIVE_UX_STATE.CLOSED
         ? "Contributions fermées — les résultats arrivent bientôt"
-        : isContributionPoll && pollUxPres.ux === LIVE_UX_STATE.VOTING
+        : (isContributionPoll || isRankingPoll) && pollUxPres.ux === LIVE_UX_STATE.VOTING
           ? votingLabel
           : pollUxPres.title;
   /**
@@ -2841,6 +2843,8 @@ export function PollExperience({
             }
           }
         `}</style>
+        {!embedded && isTestModeEffective ? <ModeStripe mode="test" /> : null}
+
         {!embedded ? (
           <ExperienceHeader
             backHref={retourHref}

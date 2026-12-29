@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
-/** Au-dessus de ce facteur, aucun mot ne doit être coupé en deux pour « rentrer ». */
+/** Aucun mot n’est coupé tant que le contenu tient à ce facteur ou plus. */
 const NO_WORD_BREAK_SCALE = 0.7;
 const SEARCH_STEPS = 9;
 
@@ -28,8 +28,7 @@ export function ScreenFit({ children, min = 0.3, max = 1.5, style, contentStyle 
     const content = contentRef.current;
     if (!area || !content || !area.clientHeight) return;
 
-    const fits = (scale) => {
-      const strict = scale >= NO_WORD_BREAK_SCALE;
+    const fits = (scale, strict) => {
       content.style.setProperty("--fit-wrap", strict ? "normal" : "anywhere");
       content.style.fontSize = `${scale}em`;
       if (content.offsetHeight > area.clientHeight + 1) return false;
@@ -40,18 +39,21 @@ export function ScreenFit({ children, min = 0.3, max = 1.5, style, contentStyle 
       );
     };
 
-    let best = max;
-    if (!fits(max)) {
-      let low = min;
+    const largest = (floor, strict) => {
+      if (fits(max, strict)) return max;
+      let low = floor;
       let high = max;
       for (let i = 0; i < SEARCH_STEPS; i += 1) {
         const mid = (low + high) / 2;
-        if (fits(mid)) low = mid;
+        if (fits(mid, strict)) low = mid;
         else high = mid;
       }
-      best = low;
-    }
-    fits(best);
+      return low;
+    };
+
+    const strict = fits(Math.min(max, NO_WORD_BREAK_SCALE), true);
+    const best = largest(strict ? Math.min(max, NO_WORD_BREAK_SCALE) : min, strict);
+    fits(best, strict);
   }, [min, max]);
 
   useLayoutEffect(() => {

@@ -279,6 +279,9 @@ function ScreenStatTile({ label, value, valueEm }) {
       style={{
         flex: "1 1 0",
         minWidth: "14em",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
         textAlign: "center",
         padding: "1.2em 1em",
         borderRadius: "1.2em",
@@ -356,7 +359,7 @@ function ScreenStatsLayout({ stats, children }) {
   );
 }
 
-function ScreenDistributionRow({ value, percent, meta, scale = 1, transition = "none" }) {
+function ScreenDistributionRow({ value, percent, meta, dense = false, scale = 1, transition = "none" }) {
   return (
     <li
       style={{
@@ -366,7 +369,8 @@ function ScreenDistributionRow({ value, percent, meta, scale = 1, transition = "
         gridTemplateColumns: "minmax(2em, auto) minmax(0, 1fr) auto",
         alignItems: "center",
         gap: "0.8em",
-        padding: "0.3em 0.7em",
+        padding: dense ? "0.08em 0.7em" : "0.3em 0.7em",
+        lineHeight: 1.2,
       }}
     >
       <span style={{ fontWeight: 900, fontSize: "1.25em", textAlign: "center", color: "#f8fafc" }}>
@@ -395,13 +399,16 @@ function ScreenDistributionRow({ value, percent, meta, scale = 1, transition = "
   );
 }
 
-const distributionListStyle = {
-  listStyle: "none",
-  margin: 0,
-  padding: 0,
-  display: "grid",
-  gap: "0.7em",
-};
+/** Échelles longues : lignes resserrées pour garder des barres et des textes larges. */
+function distributionListStyle(count) {
+  return {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "grid",
+    gap: count > 6 ? "0.35em" : "0.7em",
+  };
+}
 
 /**
  * Résultats pour échelle / notation : moyenne + histogramme compact, sans gagnant.
@@ -567,10 +574,11 @@ function ScreenResultsNotation({
               Pas encore de votes sur cette échelle.
             </p>
           ) : (
-            <ul style={distributionListStyle}>
+            <ul style={distributionListStyle(distribution.rows.length)}>
               {distribution.rows.map(({ opt, valeur, v }) => (
                 <ScreenDistributionRow
                   key={opt.id ?? valeur}
+                  dense={distribution.rows.length > 6}
                   value={opt.label}
                   percent={
                     distribution.maxC > 0
@@ -1024,10 +1032,11 @@ function ScreenResultsLotA({ shell, poll, voteOuvertResultats, questionProgress 
                   </span>
                 </div>
               ) : null}
-              <ul style={distributionListStyle}>
+              <ul style={distributionListStyle(rating.rows.length)}>
                 {rating.rows.map((row) => (
                   <ScreenDistributionRow
                     key={row.value}
+                    dense={rating.rows.length > 6}
                     value={row.value}
                     percent={rating.maxCount > 0 ? (row.count / rating.maxCount) * 100 : 0}
                     meta={`${row.count} vote${row.count > 1 ? "s" : ""} · ${formatStat(row.percent)} %`}

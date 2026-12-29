@@ -71,3 +71,29 @@ export function ModeBanner({ mode, variant, style }) {
     </div>
   );
 }
+
+/**
+ * Liseré fixe à la couleur du mode, pour les pages qui défilent. À placer hors de
+ * tout ancêtre filtré (`backdrop-filter`), sinon il défile avec lui.
+ * @param {{ mode: "test" | "real" }} props
+ */
+export function ModeStripe({ mode }) {
+  const colors = COLORS[mode];
+  if (!colors) return null;
+  return (
+    <div
+      aria-hidden
+      data-testid="mode-stripe"
+      style={{
+        position: "fixed",
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 4,
+        zIndex: 1000,
+        background: colors.background,
+        pointerEvents: "none",
+      }}
+    />
+  );
+}
