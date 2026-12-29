@@ -5648,7 +5648,24 @@ export default function RegieEventPage() {
   useEffect(() => {
     if (!eventId) return;
 
-    const socket = io(SOCKET, { transports: ["websocket", "polling"] });
+    const socket = io(SOCKET, {
+      transports: ["websocket", "polling"],
+      withCredentials: true,
+      auth: (cb) => {
+        adminFetch(`${apiBaseBrowser()}/auth/socket-token`, {
+          cache: "no-store",
+        })
+          .then(async (res) => {
+            const body = await res.json().catch(() => ({}));
+            const token =
+              res.ok && typeof body?.token === "string" ? body.token.trim() : "";
+            cb(token ? { token } : {});
+          })
+          .catch(() => {
+            cb({});
+          });
+      },
+    });
     socketRef.current = socket;
     joinedPollRoomsRef.current = [];
 

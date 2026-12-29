@@ -165,6 +165,10 @@ const {
   assertPollOwnedBy,
 } = require("./lib/eventAccess");
 const {
+  authorizeProjectionSocketCommand,
+  enqueueProjectionSocketCommand,
+} = require("./lib/socketProjectionAuth");
+const {
   buildAccountAnalyticsPayload,
   resolveAccountAnalyticsRange,
   toReadonlyAccountAnalyticsPayload,
@@ -3280,6 +3284,23 @@ app.get("/auth/me", async (req, res) => {
     });
   } catch (e) {
     console.error(e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+/**
+ * Jeton compte pour le handshake Socket.IO de la régie.
+ * Le cookie httpOnly reste sur l’origine front ; le socket parle à l’API.
+ */
+app.get("/auth/socket-token", requireAuth, async (req, res) => {
+  try {
+    const token = readTokenFromRequest(req);
+    if (!token) {
+      return res.status(401).json({ error: "Non authentifié." });
+    }
+    return res.json({ token });
+  } catch (e) {
+    console.error("auth/socket-token", e);
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
@@ -20061,9 +20082,10 @@ app.patch("/events/:eventId/auto-reveal-settings", requireAuth, async (req, res)
 });
 
 /**
- * Socket.IO : plan broadcast/subscribe (poll/event/screen).
- * Aucune action de compte n’est autorisée via JWT ici.
- * Les mutations compte / régie passent par HTTP `requireAuth` (JWT versionné).
+ * Socket.IO : plan broadcast/subscribe (poll/event/screen) public.
+ * Commandes de projection (screen:action, screen:auto_rotate, screen:b_mode) :
+ * JWT compte versionné + propriété de l’événement.
+ * Les mutations compte / régie HTTP restent sur `requireAuth`.
  * Jetons autonomes invité / QR / partage / reh : hors de ce mécanisme.
  */
 io.on("connection", (socket) => {
@@ -20183,23 +20205,26 @@ io.on("connection", (socket) => {
    * Régie → indication « mode automatique » sur les clients /screen (pas de persistance).
    */
   socket.on("screen:auto_rotate", (payload) => {
-    const eventId =
-      payload && typeof payload.eventId === "string"
-        ? payload.eventId.trim()
-        : "";
-    if (!eventId) return;
-    const screenId = normalizeScreenId(payload?.screenId);
-    const targetedRoom = screenId ? roomPourScreen(eventId, screenId) : null;
-    const enabled = Boolean(payload?.enabled);
-    const msg = { eventId, enabled, screenId };
-    if (targetedRoom) {
-      io.to(targetedRoom).emit("screen:auto_rotate", msg);
-      // Fallback robuste: passe aussi par la room event brute, filtrée côté client par screenId.
-      io.to(eventId).emit("screen:auto_rotate", msg);
-    } else {
-      io.to(eventId).emit("screen:auto_rotate", msg);
-    }
-    io.to(roomPourEvent(eventId)).emit("screen:auto_rotate", msg);
+    void enqueueProjectionSocketCommand(socket, async () => {
+      const eventId =
+        payload && typeof payload.eventId === "string"
+          ? payload.eventId.trim()
+          : "";
+      if (!eventId) return;
+      if (!(await authorizeProjectionSocketCommand(socket, eventId))) return;
+      const screenId = normalizeScreenId(payload?.screenId);
+      const targetedRoom = screenId ? roomPourScreen(eventId, screenId) : null;
+      const enabled = Boolean(payload?.enabled);
+      const msg = { eventId, enabled, screenId };
+      if (targetedRoom) {
+        io.to(targetedRoom).emit("screen:auto_rotate", msg);
+        // Fallback robuste: passe aussi par la room event brute, filtrée côté client par screenId.
+        io.to(eventId).emit("screen:auto_rotate", msg);
+      } else {
+        io.to(eventId).emit("screen:auto_rotate", msg);
+      }
+      io.to(roomPourEvent(eventId)).emit("screen:auto_rotate", msg);
+    });
   });
 
   /**
@@ -20207,72 +20232,73 @@ io.on("connection", (socket) => {
    * Relais socket pour multi-navigateurs ; clients B mémorisent aussi en localStorage.
    */
   socket.on("screen:b_mode", (payload) => {
-    const eventId =
-      payload && typeof payload.eventId === "string"
-        ? payload.eventId.trim()
-        : "";
-    if (!eventId) return;
-    const independent = Boolean(payload?.independent);
-    if (!independent) {
-      clearScreenBIndependentDisplay(eventId);
-    }
-    const syncFromRegie = String(payload?.syncDisplayState || "")
-      .trim()
-      .toLowerCase();
-    const syncOk = ["question", "results", "waiting", "black"].includes(
-      syncFromRegie,
-    )
-      ? syncFromRegie
-      : null;
-    const roomB = roomPourScreen(eventId, "b");
-
-    const emitMode = (syncDisplayState) => {
-      const msg = {
-        eventId,
-        independent,
-        screenId: "b",
-        syncDisplayState: syncDisplayState || null,
-      };
-      io.to(roomB).emit("screen:b_mode", msg);
-      io.to(eventId).emit("screen:b_mode", msg);
-      io.to(roomPourEvent(eventId)).emit("screen:b_mode", msg);
-      // Après retour sync : push aussi un screen:update global pour que B suive A
-      // même si un client a raté syncDisplayState sur b_mode.
-      if (!independent && syncDisplayState) {
-        const type =
-          syncDisplayState === "question"
-            ? "QUESTION"
-            : syncDisplayState === "results"
-              ? "RESULTS"
-              : syncDisplayState === "black"
-                ? "BLACK"
-                : "WAITING";
-        const updateMsg = {
-          eventId,
-          type,
-          displayState: syncDisplayState,
-          voteState: null,
-          pollId: null,
-          screenId: null,
-        };
-        io.to(roomB).emit("screen:update", updateMsg);
-        io.to(eventId).emit("screen:update", updateMsg);
-        io.to(roomPourEvent(eventId)).emit("screen:update", updateMsg);
+    void enqueueProjectionSocketCommand(socket, async () => {
+      const eventId =
+        payload && typeof payload.eventId === "string"
+          ? payload.eventId.trim()
+          : "";
+      if (!eventId) return;
+      if (!(await authorizeProjectionSocketCommand(socket, eventId))) return;
+      const independent = Boolean(payload?.independent);
+      if (!independent) {
+        clearScreenBIndependentDisplay(eventId);
       }
-    };
+      const syncFromRegie = String(payload?.syncDisplayState || "")
+        .trim()
+        .toLowerCase();
+      const syncOk = ["question", "results", "waiting", "black"].includes(
+        syncFromRegie,
+      )
+        ? syncFromRegie
+        : null;
+      const roomB = roomPourScreen(eventId, "b");
 
-    if (independent || syncOk) {
-      emitMode(syncOk);
-      return;
-    }
+      const emitMode = (syncDisplayState) => {
+        const msg = {
+          eventId,
+          independent,
+          screenId: "b",
+          syncDisplayState: syncDisplayState || null,
+        };
+        io.to(roomB).emit("screen:b_mode", msg);
+        io.to(eventId).emit("screen:b_mode", msg);
+        io.to(roomPourEvent(eventId)).emit("screen:b_mode", msg);
+        // Après retour sync : push aussi un screen:update global pour que B suive A
+        // même si un client a raté syncDisplayState sur b_mode.
+        if (!independent && syncDisplayState) {
+          const type =
+            syncDisplayState === "question"
+              ? "QUESTION"
+              : syncDisplayState === "results"
+                ? "RESULTS"
+                : syncDisplayState === "black"
+                  ? "BLACK"
+                  : "WAITING";
+          const updateMsg = {
+            eventId,
+            type,
+            displayState: syncDisplayState,
+            voteState: null,
+            pollId: null,
+            screenId: null,
+          };
+          io.to(roomB).emit("screen:update", updateMsg);
+          io.to(eventId).emit("screen:update", updateMsg);
+          io.to(roomPourEvent(eventId)).emit("screen:update", updateMsg);
+        }
+      };
 
-    // Décochage sans syncDisplayState : lire A en base puis emit (filet).
-    void prisma.event
-      .findUnique({
-        where: { id: eventId },
-        select: { screenDisplayState: true, displayState: true },
-      })
-      .then((ev) => {
+      if (independent || syncOk) {
+        emitMode(syncOk);
+        return;
+      }
+
+      // Décochage sans syncDisplayState : lire A en base puis emit (filet).
+      try {
+        const ev = await prisma.event.findUnique({
+          where: { id: eventId },
+          select: { screenDisplayState: true, displayState: true },
+        });
         if (!ev) {
           emitMode(null);
           return;
@@ -20283,77 +20309,80 @@ io.on("connection", (socket) => {
         emitMode(
           ["question", "results", "waiting", "black"].includes(ds) ? ds : "waiting",
         );
-      })
-      .catch((e) => {
+      } catch (e) {
         console.error("screen:b_mode syncDisplay", e);
         emitMode(null);
-      });
+      }
+    });
   });
 
   /** Régie → persistance displayState + écrans (ne modifie pas voteState) */
-  socket.on("screen:action", async (payload) => {
-    const eventId =
-      payload && typeof payload.eventId === "string"
-        ? payload.eventId.trim()
-        : "";
-    const type = payload && payload.type != null ? String(payload.type) : "";
-    const screenId = normalizeScreenId(payload?.screenId);
-    const targetedRoom = screenId ? roomPourScreen(eventId, screenId) : null;
-    if (!eventId || !type) return;
-    const allowed = new Set(["RESULTS", "QUESTION", "WAITING", "BLACK"]);
-    if (!allowed.has(type)) return;
-    const displayMap = {
-      RESULTS: "RESULTS",
-      QUESTION: "QUESTION",
-      WAITING: "WAITING",
-      BLACK: "BLACK",
-    };
-    const displayState = displayMap[type];
-    /**
-     * Ciblage B (et sid legacy) : emit synchrone SANS await Prisma.
-     * Sinon deux screen:action rapides (seed QUESTION à l’activation indep
-     * puis Attente/QR) se croisent au findUnique et la dernière complétée
-     * (souvent QUESTION) écrase WAITING ~200ms plus tard.
-     */
-    if (targetedRoom) {
-      const dsLower = String(displayState).toLowerCase();
-      if (screenId === "b") {
-        setScreenBIndependentDisplay(eventId, dsLower);
-      }
-      const msg = {
-        eventId,
-        type,
-        displayState: dsLower,
-        voteState: null,
-        pollId: null,
-        screenId,
+  socket.on("screen:action", (payload) => {
+    void enqueueProjectionSocketCommand(socket, async () => {
+      const eventId =
+        payload && typeof payload.eventId === "string"
+          ? payload.eventId.trim()
+          : "";
+      const type = payload && payload.type != null ? String(payload.type) : "";
+      const screenId = normalizeScreenId(payload?.screenId);
+      const targetedRoom = screenId ? roomPourScreen(eventId, screenId) : null;
+      if (!eventId || !type) return;
+      const allowed = new Set(["RESULTS", "QUESTION", "WAITING", "BLACK"]);
+      if (!allowed.has(type)) return;
+      if (!(await authorizeProjectionSocketCommand(socket, eventId))) return;
+      const displayMap = {
+        RESULTS: "RESULTS",
+        QUESTION: "QUESTION",
+        WAITING: "WAITING",
+        BLACK: "BLACK",
       };
-      io.to(targetedRoom).emit("screen:update", msg);
-      // Fallback robuste: passe aussi par la room event brute, filtrée côté client par screenId.
-      io.to(eventId).emit("screen:update", msg);
-      io.to(roomPourEvent(eventId)).emit("screen:update", msg);
-      return;
-    }
-    try {
-      await prisma.event.update({
-        where: { id: eventId },
-        data: { screenDisplayState: displayState },
-      });
-      const fresh = await prisma.event.findUnique({ where: { id: eventId } });
-      if (!fresh) return;
-      io.to(eventId).emit("screen:update", {
-        eventId,
-        type,
-        displayState: String(
-          fresh.screenDisplayState ?? fresh.displayState,
-        ).toLowerCase(),
-        voteState: String(fresh.voteState).toLowerCase(),
-        pollId: fresh.activePollId,
-        screenId: null,
-      });
-    } catch (e) {
-      console.error("screen:action", e);
-    }
+      const displayState = displayMap[type];
+      /**
+       * Ciblage B (et sid legacy) : emit synchrone SANS await Prisma.
+       * Sinon deux screen:action rapides (seed QUESTION à l’activation indep
+       * puis Attente/QR) se croisent au findUnique et la dernière complétée
+       * (souvent QUESTION) écrase WAITING ~200ms plus tard.
+       */
+      if (targetedRoom) {
+        const dsLower = String(displayState).toLowerCase();
+        if (screenId === "b") {
+          setScreenBIndependentDisplay(eventId, dsLower);
+        }
+        const msg = {
+          eventId,
+          type,
+          displayState: dsLower,
+          voteState: null,
+          pollId: null,
+          screenId,
+        };
+        io.to(targetedRoom).emit("screen:update", msg);
+        // Fallback robuste: passe aussi par la room event brute, filtrée côté client par screenId.
+        io.to(eventId).emit("screen:update", msg);
+        io.to(roomPourEvent(eventId)).emit("screen:update", msg);
+        return;
+      }
+      try {
+        await prisma.event.update({
+          where: { id: eventId },
+          data: { screenDisplayState: displayState },
+        });
+        const fresh = await prisma.event.findUnique({ where: { id: eventId } });
+        if (!fresh) return;
+        io.to(eventId).emit("screen:update", {
+          eventId,
+          type,
+          displayState: String(
+            fresh.screenDisplayState ?? fresh.displayState,
+          ).toLowerCase(),
+          voteState: String(fresh.voteState).toLowerCase(),
+          pollId: fresh.activePollId,
+          screenId: null,
+        });
+      } catch (e) {
+        console.error("screen:action", e);
+      }
+    });
   });
 
   socket.on("disconnect", () => {
