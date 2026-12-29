@@ -12,6 +12,7 @@ import {
   internalAdminNavItems,
 } from "@/lib/internalAdminNav";
 import { InternalAdminMfaPanel } from "@/components/internal-admin/InternalAdminMfaPanel";
+import { CguAcceptanceGate } from "@/components/legal/CguAcceptanceGate";
 
 const INTERNAL_SHELL_MAX = `${ADMIN_CONTENT_MAX_WORKSPACE}px`;
 
@@ -27,6 +28,7 @@ export function InternalAdminShell({ children }) {
   const [showModerationNav, setShowModerationNav] = useState(false);
   const [mfa, setMfa] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
+  const [cguRequired, setCguRequired] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,6 +56,7 @@ export function InternalAdminShell({ children }) {
           return;
         }
         setUser(u);
+        setCguRequired(data?.cgu?.required === true);
         const mfaRes = await adminFetch(`${apiBaseBrowser()}/internal/mfa/status`);
         const mfaBody = await mfaRes.json().catch(() => ({}));
         if (cancelled) return;
@@ -121,6 +124,15 @@ export function InternalAdminShell({ children }) {
       >
         Vérification de l’accès admin interne…
       </div>
+    );
+  }
+
+  if (cguRequired) {
+    return (
+      <CguAcceptanceGate
+        onAccepted={() => setCguRequired(false)}
+        onLogout={logout}
+      />
     );
   }
 

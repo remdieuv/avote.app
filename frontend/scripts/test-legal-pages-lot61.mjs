@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   LEGAL_DOCUMENTS_UPDATED_AT,
+  CGU_UPDATED_AT,
+  CURRENT_CGU_VERSION,
   LEGAL_NAV_ITEMS,
   LEGAL_OPERATOR,
   LEGAL_OTHER_PROCESSORS,
@@ -52,6 +54,8 @@ test("Identité exploitant fournie (pas inventée)", () => {
   assert.equal(LEGAL_OPERATOR.publicationDirector, "Rémi DUVAL");
   assert.match(LEGAL_OPERATOR.vatRegime, /franchise/i);
   assert.equal(LEGAL_DOCUMENTS_UPDATED_AT, "29 décembre 2026");
+  assert.equal(CGU_UPDATED_AT, "29 décembre 2026");
+  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-29");
   assert.equal(LEGAL_NAV_ITEMS.length, 4);
   assert.ok(LEGAL_TECH_PROCESSORS.length >= 5);
   assert.doesNotMatch(
@@ -145,6 +149,13 @@ test("CGU : comptes, événements, pseudonymisation, responsabilités conso", ()
   assert.match(src, /Aucun plafond contractuel/);
   assert.match(src, /tel:\$\{o\.phoneTel\}/);
   assert.match(src, /o\.whatsappUrl/);
+  assert.match(src, /\/admin\/account\/donnees/);
+  assert.match(src, /Mes données personnelles/);
+  assert.match(src, /manuellement/);
+  assert.doesNotMatch(
+    src,
+    /aucune\s+interface de suppression en libre-service n’est proposée/,
+  );
   assert.doesNotMatch(src, /À valider/);
   assert.doesNotMatch(src, /av-legal-callout/);
   assert.doesNotMatch(src, /06 45 57 67 02|0645576702|\+33645576702/);
@@ -208,7 +219,12 @@ test("Shell légal + footer public branchés", () => {
   assert.match(shell, /PublicSiteFooter/);
   assert.match(shell, /marketingContentShellStyle/);
   assert.match(shell, /LEGAL_DOCUMENTS_UPDATED_AT/);
+  assert.match(shell, /updatedAt/);
   assert.match(shell, /Dernière mise à jour/);
+  const cgu = read("app/cgu/page.jsx");
+  assert.match(cgu, /CGU_UPDATED_AT/);
+  const cgv = read("app/cgv/page.jsx");
+  assert.doesNotMatch(cgv, /CGU_UPDATED_AT/);
   // AV-290 — même largeur que pages marketing (pas de plafond interne type 46rem)
   assert.doesNotMatch(shell, /max-width:\s*46rem/);
   assert.match(shell, /\.av-legal-doc\s*\{[^}]*max-width:\s*none/s);

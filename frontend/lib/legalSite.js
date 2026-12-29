@@ -3,8 +3,17 @@
  * Source : données Lot 6.1 + coordonnées prestataires (sources officielles).
  */
 
-/** Date affichée « Dernière mise à jour » (Europe/Paris). */
+/** Date affichée « Dernière mise à jour » des mentions, confidentialité et CGV (Europe/Paris). */
 export const LEGAL_DOCUMENTS_UPDATED_AT = "29 décembre 2026";
+
+/** Date affichée des CGU, indépendante des autres documents légaux. */
+export const CGU_UPDATED_AT = "29 décembre 2026";
+
+/**
+ * Identifiant stable de la version CGU publiée (JUR.2).
+ * Doit rester aligné avec backend/lib/cguAcceptance.js.
+ */
+export const CURRENT_CGU_VERSION = "cgu-2026-12-29";
 
 export const LEGAL_OPERATOR = Object.freeze({
   legalName: "DUVAL REMI ANDRE EI",

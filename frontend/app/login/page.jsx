@@ -7,6 +7,8 @@ import { Suspense, useEffect, useState } from "react";
 import { invalidateAuthSession } from "@/components/navigation/useAuthMe";
 import { resolvePostAuthPath } from "@/lib/accountSpace";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
+import { CURRENT_CGU_VERSION } from "@/lib/cguAcceptance";
+import { CguAcceptanceFields } from "@/components/legal/CguAcceptanceFields";
 
 const field = {
   width: "100%",
@@ -35,6 +37,7 @@ function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [sessionChecked, setSessionChecked] = useState(false);
+  const [cguAccepted, setCguAccepted] = useState(false);
 
   useEffect(() => {
     const m = searchParams.get("mode");
@@ -72,13 +75,28 @@ function LoginForm() {
   async function submit(e) {
     e.preventDefault();
     setError(null);
+    if (mode === "register" && !cguAccepted) {
+      setError(
+        "Vous devez accepter les Conditions générales d’utilisation pour créer un compte.",
+      );
+      return;
+    }
     setBusy(true);
     try {
       const path = mode === "register" ? "/auth/register" : "/auth/login";
+      const payload =
+        mode === "register"
+          ? {
+              email: email.trim(),
+              password,
+              cguAccepted: true,
+              cguVersion: CURRENT_CGU_VERSION,
+            }
+          : { email: email.trim(), password };
       const res = await adminFetch(`${apiBaseBrowser()}${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify(payload),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -180,7 +198,13 @@ function LoginForm() {
                 Mot de passe oublié ?
               </Link>
             </p>
-          ) : null}
+          ) : (
+            <CguAcceptanceFields
+              checked={cguAccepted}
+              onCheckedChange={setCguAccepted}
+              idPrefix="register-cgu"
+            />
+          )}
 
           {error ? (
             <p role="alert" style={{ margin: 0, color: "#b91c1c", fontSize: "0.9rem" }}>
@@ -192,20 +216,6 @@ function LoginForm() {
             {busy ? "Patientez…" : mode === "register" ? "S’inscrire" : "Se connecter"}
           </button>
         </form>
-
-        {mode === "register" ? (
-          <p style={{ margin: "0.9rem 0 0", fontSize: "0.8rem", color: "#64748b", lineHeight: 1.45 }}>
-            En créant un compte, vous acceptez les{" "}
-            <Link href="/cgu" style={actionLink}>
-              CGU
-            </Link>{" "}
-            et la{" "}
-            <Link href="/politique-de-confidentialite" style={actionLink}>
-              politique de confidentialité
-            </Link>
-            .
-          </p>
-        ) : null}
 
         <p style={{ margin: "1.15rem 0 0", fontSize: "0.9rem", color: "#64748b" }}>
           {mode === "register" ? (

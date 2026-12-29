@@ -447,7 +447,12 @@ await test("HTTP inscription + login", async () => {
       "Content-Type": "application/json",
       Origin: process.env.CLIENT_URL,
     },
-    body: JSON.stringify({ email: emailReg, password: "Register1!" }),
+    body: JSON.stringify({
+      email: emailReg,
+      password: "Register1!",
+      cguAccepted: true,
+      cguVersion: "cgu-2026-12-29",
+    }),
   });
   const regBody = await reg.json().catch(() => ({}));
   assert.equal(reg.status, 201, JSON.stringify(regBody));

@@ -385,9 +385,38 @@ model User {
   exchangesAdminRestrictions   Event[]              @relation("EventExchangesAdminRestrictor")
   moderationCommunications     ModerationCommunicationLog[] @relation("ModerationCommRecipient")
   adminMfaRecoveryCodes        AdminMfaRecoveryCode[]
+  cguAcceptances               CguAcceptance[]
 
   @@index([dataClassification])
   @@index([accountSuspendedAt])
+}
+
+/**
+ * JUR.2 — texte publié d’une version des CGU, pour retrouver le document accepté.
+ */
+model CguDocumentVersion {
+  version     String   @id
+  publishedAt DateTime
+  title       String
+  content     String
+  createdAt   DateTime @default(now())
+  acceptances CguAcceptance[]
+}
+
+/**
+ * JUR.2 — historique des acceptations explicites des CGU.
+ * Aucune ligne n’est créée rétroactivement pour les comptes existants.
+ */
+model CguAcceptance {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version    String
+  document   CguDocumentVersion @relation(fields: [version], references: [version])
+  acceptedAt DateTime @default(now())
+
+  @@index([userId, acceptedAt])
+  @@index([version])
 }
 
 /**

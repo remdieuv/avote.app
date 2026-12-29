@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
@@ -8,6 +8,8 @@ import {
   seedAuthSession,
 } from "@/components/navigation/useAuthMe";
 import { buildProtectedRouteLoginHref } from "@/lib/createEventAuth";
+import { shouldDeferCguAcceptanceGate } from "@/lib/cguAcceptance";
+import { CguAcceptanceGate } from "@/components/legal/CguAcceptanceGate";
 import { AdminAccountBar } from "./AdminAccountBar";
 import { AdminUserContext } from "./AdminUserContext";
 
@@ -16,7 +18,10 @@ import { AdminUserContext } from "./AdminUserContext";
  */
 export function AdminAuthShell({ children }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [ready, setReady] = useState(false);
+  const [cguRequired, setCguRequired] = useState(false);
+  const [liveEventIds, setLiveEventIds] = useState(/** @type {string[]} */ ([]));
   const [user, setUser] = useState(
     /** @type {{
      *   id: string;
@@ -95,6 +100,12 @@ export function AdminAuthShell({ children }) {
           };
           setUser(nextUser);
           seedAuthSession(nextUser);
+          setCguRequired(data?.cgu?.required === true);
+          setLiveEventIds(
+            Array.isArray(data?.cgu?.liveEventIds)
+              ? data.cgu.liveEventIds.filter((id) => typeof id === "string")
+              : [],
+          );
           setReady(true);
           return;
         }
@@ -152,6 +163,20 @@ export function AdminAuthShell({ children }) {
       >
         Vérification de la session…
       </div>
+    );
+  }
+
+  const deferCgu = shouldDeferCguAcceptanceGate({
+    pathname,
+    liveEventIds,
+  });
+
+  if (cguRequired && !deferCgu) {
+    return (
+      <CguAcceptanceGate
+        onAccepted={() => setCguRequired(false)}
+        onLogout={logout}
+      />
     );
   }
 
