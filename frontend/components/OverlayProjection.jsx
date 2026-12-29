@@ -42,6 +42,8 @@ import {
 import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 import { formatTestModeVoteCountLabel } from "@/lib/testModeResultsMask";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
+import { ModeBanner } from "@/components/ModeBanner";
+import { resolveIsTestMode } from "@/lib/eventParticipationMode";
 
 const FADE_MS = 260;
 
@@ -457,6 +459,9 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
   const [liveScene, setLiveScene] = useState(null);
   const [displayState, setDisplayState] = useState(null);
   const [eventId, setEventId] = useState(null);
+  const [eventLiveConsumed, setEventLiveConsumed] = useState(
+    /** @type {boolean | null} */ (null),
+  );
   /** Couleur d’accent événement (#RRGGBB) pour le verre overlay */
   const [eventPrimaryHex, setEventPrimaryHex] = useState(null);
 
@@ -490,7 +495,10 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
     startedAt: /** @type {string | null} */ (null),
   });
   const pollId = poll?.id ?? null;
-  const isTestMode = poll?.eventIsLiveConsumed === false;
+  const isTestMode = resolveIsTestMode(
+    poll?.eventIsLiveConsumed,
+    eventLiveConsumed,
+  );
 
   useEffect(() => {
     if (typeof window === "undefined" || !slugPublic) return;
@@ -519,6 +527,9 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
 
   const applyEventSlugMeta = useCallback((meta) => {
     setEventId(meta.id);
+    setEventLiveConsumed(
+      typeof meta.isLiveConsumed === "boolean" ? meta.isLiveConsumed : null,
+    );
     setLiveScene(meta.liveState ?? null);
     setDisplayState(
       typeof meta.screenDisplayState === "string"
@@ -553,6 +564,7 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
             setError(getLiveStateLabel(LIVE_UX_LOCAL.ERROR));
           }
           setEventId(null);
+          setEventLiveConsumed(null);
           setEventPrimaryHex(null);
           setLoading(false);
           return;
@@ -1085,6 +1097,13 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
             : {}),
         }}
       >
+        {isTestMode ? (
+          <ModeBanner
+            mode="test"
+            variant="overlay"
+            style={qrOnly ? { fontSize: "0.62rem", letterSpacing: "0.02em" } : undefined}
+          />
+        ) : null}
         {children}
       </div>
     );
@@ -1167,42 +1186,6 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
       <main style={shell}>
         {wrapGlass(
           <>
-            {isTestMode ? (
-              <div
-                style={{
-                  position: "fixed",
-                  top: 14,
-                  left: "50%",
-                  transform: "translateX(-50%)",
-                  zIndex: 2147483647,
-                  pointerEvents: "none",
-                  background: "rgba(0,0,0,0.55)",
-                  color: "#f8fafc",
-                  border: "1px solid rgba(148,163,184,0.35)",
-                  borderRadius: 9999,
-                  padding: "0.35rem 0.8rem",
-                  fontWeight: 900,
-                  letterSpacing: "0.14em",
-                  textTransform: "uppercase",
-                  fontSize: "0.78rem",
-                }}
-                aria-hidden
-              >
-                MODE TEST
-                <div
-                  style={{
-                    marginTop: 4,
-                    fontSize: "0.72rem",
-                    fontWeight: 700,
-                    letterSpacing: "0.02em",
-                    textTransform: "none",
-                    color: "rgba(226,232,240,0.95)",
-                  }}
-                >
-                  Passez en mode réel pour une expérience complète.
-                </div>
-              </div>
-            ) : null}
             <p
               style={{
                 margin: "0 0 0.35rem 0",
@@ -1254,42 +1237,6 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
       <main style={shell}>
         {wrapGlass(
           <>
-            {isTestMode ? (
-              <div
-                style={{
-                  position: "fixed",
-                  top: 14,
-                  left: "50%",
-                  transform: "translateX(-50%)",
-                  zIndex: 2147483647,
-                  pointerEvents: "none",
-                  background: "rgba(0,0,0,0.55)",
-                  color: "#f8fafc",
-                  border: "1px solid rgba(148,163,184,0.35)",
-                  borderRadius: 9999,
-                  padding: "0.35rem 0.8rem",
-                  fontWeight: 900,
-                  letterSpacing: "0.14em",
-                  textTransform: "uppercase",
-                  fontSize: "0.78rem",
-                }}
-                aria-hidden
-              >
-                MODE TEST
-                <div
-                  style={{
-                    marginTop: 4,
-                    fontSize: "0.72rem",
-                    fontWeight: 700,
-                    letterSpacing: "0.02em",
-                    textTransform: "none",
-                    color: "rgba(226,232,240,0.95)",
-                  }}
-                >
-                  Passez en mode réel pour une expérience complète.
-                </div>
-              </div>
-            ) : null}
             <p
               style={{
                 margin: "0 0 0.6rem 0",
@@ -1676,42 +1623,6 @@ export function OverlayProjection({ slugPublic, getPollUrl }) {
     <main style={shell}>
       {wrapGlass(
         <>
-          {isTestMode ? (
-            <div
-              style={{
-                position: "fixed",
-                top: 14,
-                left: "50%",
-                transform: "translateX(-50%)",
-                zIndex: 2147483647,
-                pointerEvents: "none",
-                background: "rgba(0,0,0,0.55)",
-                color: "#f8fafc",
-                border: "1px solid rgba(148,163,184,0.35)",
-                borderRadius: 9999,
-                padding: "0.35rem 0.8rem",
-                fontWeight: 900,
-                letterSpacing: "0.14em",
-                textTransform: "uppercase",
-                fontSize: "0.78rem",
-              }}
-              aria-hidden
-            >
-              MODE TEST
-              <div
-                style={{
-                  marginTop: 4,
-                  fontSize: "0.72rem",
-                  fontWeight: 700,
-                  letterSpacing: "0.02em",
-                  textTransform: "none",
-                  color: "rgba(226,232,240,0.95)",
-                }}
-              >
-                Passez en mode réel pour une expérience complète.
-              </div>
-            </div>
-          ) : null}
           <div
             style={{
               display: "flex",

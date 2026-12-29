@@ -14,23 +14,32 @@ export function RatingScaleBallot({
   onSelect,
 }) {
   const list = Array.isArray(options) ? options : [];
-  const last = list.length > 0 ? list[list.length - 1] : null;
+  const columns = Math.max(1, list.length);
+  const narrowColumns = columns > 6 ? Math.ceil(columns / 2) : columns;
   return (
-    <div>
+    <div
+      style={{
+        width: "100%",
+        maxWidth: `${columns * 3.4}rem`,
+        margin: "0 auto",
+      }}
+    >
+      <style>{`
+        .avote-rating-scale { grid-template-columns: repeat(var(--rating-cols), minmax(0, 1fr)); }
+        @media (max-width: 480px) {
+          .avote-rating-scale { grid-template-columns: repeat(var(--rating-cols-narrow), minmax(0, 1fr)); }
+        }
+      `}</style>
       <div
+        className="avote-rating-scale"
+        data-testid="rating-scale-buttons"
         style={{
-          display: "flex",
-          justifyContent: "space-between",
-          gap: "0.75rem",
-          marginBottom: "0.55rem",
-          fontSize: "0.82rem",
-          color: mutedColor,
+          "--rating-cols": columns,
+          "--rating-cols-narrow": narrowColumns,
+          display: "grid",
+          gap: "0.4rem",
         }}
       >
-        <span>{minLabel || list[0]?.label}</span>
-        <span>{maxLabel || last?.label}</span>
-      </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
         {list.map((opt) => {
           const id = opt?.id ?? opt?.label;
           const selected = selectedOptionId != null && selectedOptionId === id;
@@ -42,12 +51,18 @@ export function RatingScaleBallot({
               aria-pressed={selected}
               onClick={() => onSelect?.(id)}
               style={{
-                minWidth: 42,
-                minHeight: 42,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                minWidth: 0,
+                minHeight: 44,
+                padding: 0,
                 borderRadius: 10,
                 border: selected ? "2px solid #7c3aed" : "1px solid #e9e0ff",
                 background: selected ? "#f5f3ff" : "#fff",
+                fontSize: "1rem",
                 fontWeight: 800,
+                fontVariantNumeric: "tabular-nums",
               }}
             >
               {opt?.label}
@@ -55,6 +70,27 @@ export function RatingScaleBallot({
           );
         })}
       </div>
+      {minLabel || maxLabel ? (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: "0.75rem",
+            marginTop: "0.4rem",
+            fontSize: "0.82rem",
+            lineHeight: 1.3,
+            color: mutedColor,
+          }}
+        >
+          <span style={{ textAlign: "left", minWidth: 0, maxWidth: "48%", overflowWrap: "anywhere" }}>
+            {minLabel}
+          </span>
+          <span style={{ textAlign: "right", minWidth: 0, maxWidth: "48%", overflowWrap: "anywhere", marginLeft: "auto" }}>
+            {maxLabel}
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -104,6 +104,8 @@ import {
   isActivationShortageError,
   messageForStartRealErrorCode,
 } from "@/lib/testModeActivationCopy";
+import { getEventParticipationMode } from "@/lib/eventParticipationMode";
+import { ModeBanner } from "@/components/ModeBanner";
 import { withRehearsalQuery } from "@/lib/publicTestParticipation";
 import {
   PartageAccessBlockShell,
@@ -4614,7 +4616,7 @@ function SidebarRegieDesktop(props) {
     <aside
       style={{
         position: "sticky",
-        top: "0.7rem",
+        top: "calc(0.7rem + var(--regie-mode-banner-h, 0px))",
         alignSelf: "stretch",
         width: "min(272px, 100%)",
         maxWidth: "272px",
@@ -6876,12 +6878,13 @@ export default function RegieEventPage() {
   const statePanel = getEventUxPanelStyles(ux.key);
   const sceneBadge = getEventUxSceneBadgeFromKey(ux.key);
   const pilotageTag = stateLabel;
+  const participationMode = getEventParticipationMode(eventData);
   const modeBadge = inTestMode
     ? {
         label: "MODE TEST",
-        bg: "#fee2e2",
-        color: "#991b1b",
-        border: "#fecaca",
+        bg: "#ffedd5",
+        color: "#9a3412",
+        border: "#fdba74",
       }
     : {
         label: eventLocked ? "MODE RÉEL • VERROUILLÉ" : "MODE RÉEL",
@@ -8889,9 +8892,17 @@ export default function RegieEventPage() {
         padding: 0,
         background:
           "radial-gradient(circle at top left, rgba(167, 139, 250, 0.18) 0%, rgba(241, 245, 249, 0) 28%), radial-gradient(circle at top right, rgba(59, 130, 246, 0.14) 0%, rgba(241, 245, 249, 0) 24%), linear-gradient(180deg, #f8fafc 0%, #f1f5f9 34%, #eef2ff 100%)",
+        "--regie-mode-banner-h": participationMode ? "2.4rem" : "0px",
         ...shellFont,
       }}
     >
+      {participationMode ? (
+        <ModeBanner
+          mode={participationMode}
+          variant="regie"
+          style={{ position: "sticky", top: 0, zIndex: 40 }}
+        />
+      ) : null}
       <input
         ref={quickLandingPhotoInputRef}
         type="file"
@@ -9926,7 +9937,7 @@ export default function RegieEventPage() {
             <div
               style={{
                 position: "sticky",
-                top: "0.7rem",
+                top: "calc(0.7rem + var(--regie-mode-banner-h, 0px))",
                 alignSelf: "stretch",
                 width: "2.75rem",
                 minWidth: "2.75rem",

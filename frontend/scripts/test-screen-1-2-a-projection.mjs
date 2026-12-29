@@ -173,13 +173,13 @@ test("écrans : résultats spéciaux sur le fond de projection, concours avec r�
     "<ScreenResultsContributions",
     "<ScreenResultsLotA",
     "Les contributions de cette question sont privées.",
-    "MODE TEST",
     "participantFetchInit(reh",
     "resolveRehearsalTokenForSlug(poll.eventSlug",
   ]) {
     assert.ok(results.includes(marker), `missing ${marker}`);
   }
   assert.match(results, /shell, textAlign: "left", overflow: "hidden"/);
+  assert.match(read("components/ScreenProjection.jsx"), /<ModeBanner mode="test" variant="screen" \/>/);
 });
 
 test("question : compteur contributions et échelle de notation", () => {

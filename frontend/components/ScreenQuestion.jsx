@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   chronoRestantSecondes,
@@ -23,15 +23,21 @@ import { RehearsalSupportBadge } from "@/components/RehearsalSupportBadge";
 import { buildParticipantAbsoluteUrl } from "@/lib/rehearsalJoinUrl";
 import { PollQuestionDescription } from "@/components/PollQuestionDescription";
 import { optionsNotationOrdonnees } from "@/lib/notationPoll";
-import { useEventMode } from "@/lib/useEventMode";
+import { ScreenFit, SCREEN_FIT_WRAP } from "@/components/screen/ScreenFit";
+import {
+  SCREEN_UNIT,
+  getScreenOptionsLayout,
+  getScreenRatingColumns,
+  getScreenTitleEm,
+  longestLabelLength,
+} from "@/lib/screenLayout";
 
 /**
- * QR secondaire (retardataires) — compact, ne rivalise pas avec question/réponses.
+ * QR de vote (colonne latérale) — bien lisible sans rivaliser avec la question.
  * @param {{ slug: string }} props
  */
 function BlocQrSecondaire({ slug }) {
   const [joinUrl, setJoinUrl] = useState("");
-  const [cotePx, setCotePx] = useState(112);
 
   useEffect(() => {
     if (!slug || typeof window === "undefined") return;
@@ -44,58 +50,47 @@ function BlocQrSecondaire({ slug }) {
     );
   }, [slug]);
 
-  useLayoutEffect(() => {
-    if (typeof window === "undefined") return;
-    const apply = () => {
-      const forced = Math.round(
-        Math.min(window.innerWidth * 0.14, window.innerHeight * 0.18),
-      );
-      setCotePx(Math.max(88, Math.min(forced, 160)));
-    };
-    apply();
-    window.addEventListener("resize", apply);
-    return () => window.removeEventListener("resize", apply);
-  }, []);
-
   if (!joinUrl) return null;
 
   return (
-    <aside
+    <div
       aria-label="Rejoindre pour voter"
+      className="avote-screen-qr"
       style={{
-        flexShrink: 0,
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        gap: "0.45rem",
-        padding: "0.55rem 0.65rem",
-        borderRadius: "14px",
+        gap: "0.5em",
+        padding: "0.8em",
+        borderRadius: "1em",
         background: "rgba(255,255,255,0.97)",
-        boxShadow: "0 10px 28px rgba(0,0,0,0.28)",
+        boxShadow: "0 0.6em 1.8em rgba(0,0,0,0.28)",
+        boxSizing: "border-box",
       }}
     >
       <RehearsalSupportBadge url={joinUrl} compact />
       <QRCodeSVG
         value={joinUrl}
-        size={cotePx}
+        size={512}
         level="M"
         marginSize={1}
         bgColor="#ffffff"
         fgColor="#0f172a"
+        style={{ width: "100%", height: "auto" }}
       />
       <p
         style={{
           margin: 0,
-          fontSize: "clamp(0.72rem, 1.35vw, 0.92rem)",
+          fontSize: "1.5em",
+          lineHeight: 1.15,
           fontWeight: 800,
           color: "#334155",
           textAlign: "center",
-          letterSpacing: "0.02em",
         }}
       >
         {SCREEN_QR_CTA_VOTE}
       </p>
-    </aside>
+    </div>
   );
 }
 
@@ -134,7 +129,6 @@ export function ScreenQuestion({
   fullScreenQr = false,
   compactChrono = false,
 }) {
-  const eventMode = useEventMode(poll);
   void qrScale;
   void fullScreenQr;
   const chronoClockSlotRef = useRef({
@@ -213,395 +207,432 @@ export function ScreenQuestion({
     voteOuvert ? "voting" : "closed",
   );
 
-  const optCount = options.length;
-  const gridCols =
-    optCount <= 2
-      ? "repeat(2, minmax(0, 1fr))"
-      : optCount === 3
-        ? "repeat(3, minmax(0, 1fr))"
-        : "repeat(2, minmax(0, 1fr))";
+  const pollType = String(poll?.type || "").toUpperCase();
+  const optionsLayout = getScreenOptionsLayout({
+    count: options.length,
+    longest: longestLabelLength(options),
+  });
+  const ratingColumns = getScreenRatingColumns(ratingScale.length);
+  const contributionHint =
+    voteOuvert && pollType === "WORD_CLOUD"
+      ? "Proposez un mot depuis votre téléphone"
+      : voteOuvert && pollType === "OPEN_TEXT"
+        ? "Répondez depuis votre téléphone"
+        : null;
+  const titleEm = getScreenTitleEm(questionAffichee) * (compactQuestionText ? 0.8 : 1);
 
   const chronoUrgent =
     secondesChronoVote !== null && secondesChronoVote <= 10;
+  const showChrono = Boolean(voteOuvert && chronometreApi);
+  const showAside = Boolean(voteOuvert && (slugQr || chronometreApi));
+
+  const ratingMin = String(poll?.ratingMinLabel || "").trim();
+  const ratingMax = String(poll?.ratingMaxLabel || "").trim();
 
   return (
     <main
+      data-testid="screen-question"
       style={{
         ...shell,
-        height: "100dvh",
-        minHeight: "100dvh",
-        maxHeight: "100dvh",
         overflow: "hidden",
         display: "flex",
         flexDirection: "column",
         alignItems: "stretch",
         textAlign: "center",
         boxSizing: "border-box",
-        padding:
-          "clamp(0.75rem, 2.2vw, 1.5rem) clamp(0.9rem, 3vw, 1.85rem)",
-        gap: "clamp(0.55rem, 1.6vw, 1rem)",
+        fontSize: SCREEN_UNIT,
+        padding: "1.2em 2em",
+        gap: "0.8em",
       }}
     >
-      {eventMode.isTestMode ? (
-        <div
+      <style>{`
+        .avote-screen-columns { flex-direction: row; }
+        .avote-screen-aside { width: 19em; flex-direction: column; }
+        .avote-screen-qr { width: 17em; max-width: 100%; }
+        @media (max-aspect-ratio: 1/1) {
+          .avote-screen-columns { flex-direction: column; }
+          .avote-screen-aside { width: 100%; flex-direction: row; flex-wrap: wrap; }
+          .avote-screen-qr { width: 11em; }
+        }
+      `}</style>
+
+      {progressLabel ? (
+        <p
           style={{
-            position: "fixed",
-            top: 14,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 2147483647,
-            pointerEvents: "none",
-            background: "rgba(0,0,0,0.55)",
-            color: "#f8fafc",
-            border: "1px solid rgba(148,163,184,0.35)",
-            borderRadius: 9999,
-            padding: "0.35rem 0.8rem",
+            flexShrink: 0,
+            margin: 0,
+            fontSize: "1.9em",
             fontWeight: 900,
             letterSpacing: "0.14em",
             textTransform: "uppercase",
-            fontSize: "0.78rem",
+            color: voteOuvert ? "#86efac" : "#cbd5e1",
           }}
-          aria-hidden
         >
-          MODE TEST
-        </div>
+          {progressLabel}
+        </p>
       ) : null}
 
-      <header
+      <div
+        className="avote-screen-columns"
         style={{
-          flexShrink: 0,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: "clamp(0.35rem, 1vw, 0.65rem)",
-        }}
-      >
-        {progressLabel ? (
-          <p
-            style={{
-              margin: 0,
-              fontSize: "clamp(0.95rem, 2.4vw, 1.45rem)",
-              fontWeight: 900,
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-              color: voteOuvert ? "#86efac" : "#cbd5e1",
-            }}
-          >
-            {progressLabel}
-          </p>
-        ) : null}
-
-        {!voteOuvert ? (
-          <p
-            style={{
-              margin: 0,
-              fontSize: "clamp(1.1rem, 3.6vw, 2.35rem)",
-              fontWeight: 900,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              color: "#f8fafc",
-              maxWidth: "22ch",
-              textWrap: "balance",
-            }}
-          >
-            {typeof closedBannerLabel === "string" && closedBannerLabel.trim()
-              ? closedBannerLabel.trim()
-              : SCREEN_CLOSED_LABEL}
-          </p>
-        ) : null}
-
-        <h1
-          style={{
-            margin: 0,
-            fontSize: compactQuestionText
-              ? "clamp(1.35rem, 4.2vw, 2.6rem)"
-              : "clamp(1.75rem, 5.5vw, 3.85rem)",
-            fontWeight: 900,
-            lineHeight: 1.08,
-            letterSpacing: "-0.03em",
-            color: "#f8fafc",
-            maxWidth: "28ch",
-            textWrap: "balance",
-          }}
-        >
-          {questionAffichee}
-        </h1>
-        <PollQuestionDescription
-          description={poll?.description}
-          variant="screen"
-          style={
-            compactQuestionText
-              ? { fontSize: "clamp(0.85rem, 2vw, 1.15rem)", maxWidth: "36ch" }
-              : undefined
-          }
-        />
-      </header>
-
-      {voteOuvert && chronometreApi ? (
-        <div
-          style={{
-            flexShrink: 0,
-            alignSelf: "center",
-            padding: compactChrono
-              ? "clamp(0.35rem, 1vw, 0.55rem) clamp(0.75rem, 2vw, 1.2rem)"
-              : "clamp(0.55rem, 1.4vw, 0.85rem) clamp(1.1rem, 3vw, 2rem)",
-            borderRadius: "16px",
-            background: chronoUrgent
-              ? "rgba(127, 29, 29, 0.55)"
-              : "rgba(15, 23, 42, 0.72)",
-            border: chronoUrgent
-              ? "2px solid rgba(251, 113, 133, 0.75)"
-              : "2px solid rgba(148, 163, 184, 0.35)",
-            minWidth: "min(280px, 90%)",
-          }}
-        >
-          <p
-            style={{
-              margin: 0,
-              fontSize: "clamp(0.7rem, 1.3vw, 0.85rem)",
-              color: chronoUrgent ? "#fecdd3" : "#94a3b8",
-              fontWeight: 800,
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-            }}
-          >
-            {chronometreApi.isPaused ? "Chrono en pause" : "Temps restant"}
-          </p>
-          <p
-            style={{
-              margin: "0.25rem 0 0 0",
-              fontSize: compactChrono
-                ? affichageChrono.chronoLong
-                  ? "clamp(1.2rem, 4vw, 2.2rem)"
-                  : "clamp(1.8rem, 6.5vw, 3.6rem)"
-                : affichageChrono.chronoLong
-                  ? "clamp(1.5rem, 5.5vw, 3.2rem)"
-                  : "clamp(2.6rem, 10vw, 5.5rem)",
-              fontWeight: 900,
-              fontVariantNumeric: "tabular-nums",
-              lineHeight: 1,
-              color: chronoUrgent ? "#fb7185" : "#f1f5f9",
-            }}
-          >
-            {affichageChrono.text}
-          </p>
-        </div>
-      ) : null}
-
-      {isRating ? (
-        <div
-          data-testid="screen-question-rating"
-          style={{
-            flex: "1 1 0",
-            minHeight: 0,
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "center",
-            alignItems: "center",
-            gap: "clamp(0.75rem, 2vw, 1.4rem)",
-            width: "100%",
-            maxWidth: "min(1200px, 100%)",
-            alignSelf: "center",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              justifyContent: "center",
-              gap: "clamp(0.5rem, 1.4vw, 1rem)",
-            }}
-          >
-            {ratingScale.map(({ opt, valeur, index }) => (
-              <span
-                key={String(opt?.id ?? index)}
-                style={{
-                  display: "grid",
-                  placeItems: "center",
-                  minWidth: "clamp(3.6rem, 8vw, 6rem)",
-                  minHeight: "clamp(3.6rem, 8vw, 6rem)",
-                  padding: "0.4rem 0.6rem",
-                  borderRadius: "18px",
-                  background: quizRevealedClosed
-                    ? "rgba(22, 163, 74, 0.28)"
-                    : "rgba(30, 41, 59, 0.72)",
-                  border: quizRevealedClosed
-                    ? "3px solid #4ade80"
-                    : "2px solid rgba(148, 163, 184, 0.28)",
-                  fontSize: "clamp(1.8rem, 4.6vw, 3.4rem)",
-                  fontWeight: 900,
-                  color: "#f8fafc",
-                }}
-              >
-                {String(opt?.label ?? valeur)}
-              </span>
-            ))}
-          </div>
-          {String(poll?.ratingMinLabel || "").trim() ||
-          String(poll?.ratingMaxLabel || "").trim() ? (
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                gap: "1rem",
-                width: "100%",
-                fontSize: "clamp(1rem, 2.4vw, 1.7rem)",
-                fontWeight: 700,
-                color: "#cbd5e1",
-              }}
-            >
-              <span style={{ textAlign: "left", maxWidth: "45%" }}>
-                {String(poll?.ratingMinLabel || "").trim()
-                  ? `${ratingScale[0]?.valeur ?? ""} — ${String(poll.ratingMinLabel).trim()}`
-                  : ""}
-              </span>
-              <span style={{ textAlign: "right", maxWidth: "45%" }}>
-                {String(poll?.ratingMaxLabel || "").trim()
-                  ? `${String(poll.ratingMaxLabel).trim()} — ${ratingScale[ratingScale.length - 1]?.valeur ?? ""}`
-                  : ""}
-              </span>
-            </div>
-          ) : null}
-        </div>
-      ) : (
-      <ul
-        style={{
-          listStyle: "none",
-          margin: 0,
-          padding: 0,
           flex: "1 1 0",
           minHeight: 0,
-          width: "100%",
-          maxWidth: "min(1200px, 100%)",
-          alignSelf: "center",
-          display: "grid",
-          gridTemplateColumns: gridCols,
-          gap: "clamp(0.55rem, 1.5vw, 1rem)",
-          alignContent: optCount <= 4 ? "center" : "start",
-          overflow: "auto",
+          display: "flex",
+          gap: "2em",
         }}
       >
-        {options.map((opt, idx) => {
-          const letter = screenOptionLetter(idx);
-          const label =
-            (typeof opt?.label === "string" && opt.label) || `Option ${letter}`;
-          const isCorrectHighlight =
-            quizRevealedClosed && Boolean(opt?.isCorrect);
-          const displayLabel = quizRevealedClosed
-            ? formatScreenOptionLine(letter, label)
-            : label;
-          return (
-            <li
-              key={String(opt.id ?? idx)}
+        <ScreenFit>
+          {!voteOuvert ? (
+            <p
+              data-fit-text
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "clamp(0.65rem, 1.8vw, 1.15rem)",
-                textAlign: "left",
-                padding:
-                  "clamp(0.75rem, 2vw, 1.25rem) clamp(0.85rem, 2.2vw, 1.35rem)",
-                borderRadius: "16px",
-                background: isCorrectHighlight
-                  ? "rgba(22, 163, 74, 0.28)"
-                  : "rgba(30, 41, 59, 0.72)",
-                border: isCorrectHighlight
-                  ? "3px solid #4ade80"
-                  : "2px solid rgba(148, 163, 184, 0.28)",
-                minHeight: "clamp(4.2rem, 10vh, 6.5rem)",
-                opacity:
-                  quizRevealedClosed && !isCorrectHighlight ? 0.55 : 1,
-                boxShadow: isCorrectHighlight
-                  ? "0 0 0 1px rgba(74, 222, 128, 0.35), 0 12px 36px rgba(22, 163, 74, 0.25)"
-                  : undefined,
+                margin: 0,
+                fontSize: "3em",
+                lineHeight: 1.1,
+                fontWeight: 900,
+                letterSpacing: "0.05em",
+                textTransform: "uppercase",
+                color: "#f8fafc",
+                textWrap: "balance",
+                overflowWrap: SCREEN_FIT_WRAP,
               }}
             >
-              <span
+              {typeof closedBannerLabel === "string" && closedBannerLabel.trim()
+                ? closedBannerLabel.trim()
+                : SCREEN_CLOSED_LABEL}
+            </p>
+          ) : null}
+
+          <header
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: "0.5em",
+            }}
+          >
+            <h1
+              data-fit-text
+              style={{
+                margin: 0,
+                width: "100%",
+                maxWidth: "24em",
+                fontSize: `${titleEm}em`,
+                fontWeight: 900,
+                lineHeight: 1.1,
+                letterSpacing: "-0.02em",
+                color: "#f8fafc",
+                textWrap: "balance",
+                overflowWrap: SCREEN_FIT_WRAP,
+              }}
+            >
+              {questionAffichee}
+            </h1>
+            <PollQuestionDescription
+              description={poll?.description}
+              variant="screen"
+              style={{
+                margin: 0,
+                fontSize: compactQuestionText ? "1.5em" : "1.8em",
+                maxWidth: "40em",
+              }}
+            />
+          </header>
+
+          {contributionHint ? (
+            <p
+              data-fit-text
+              style={{
+                margin: "0.4em 0 0 0",
+                fontSize: "2.6em",
+                fontWeight: 700,
+                color: "#cbd5e1",
+                overflowWrap: SCREEN_FIT_WRAP,
+              }}
+            >
+              {contributionHint}
+            </p>
+          ) : null}
+
+          {isRating ? (
+            <div
+              data-testid="screen-question-rating"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignSelf: "center",
+                gap: "0.9em",
+                width: "100%",
+                maxWidth: `${ratingColumns * 8}em`,
+                marginTop: "0.6em",
+              }}
+            >
+              <div
                 style={{
-                  flexShrink: 0,
-                  width: "clamp(2.4rem, 5vw, 3.4rem)",
-                  height: "clamp(2.4rem, 5vw, 3.4rem)",
-                  borderRadius: "12px",
                   display: "grid",
-                  placeItems: "center",
-                  fontWeight: 900,
-                  fontSize: "clamp(1.25rem, 3vw, 1.85rem)",
-                  color: "#0f172a",
-                  background: isCorrectHighlight
-                    ? "#4ade80"
-                    : voteOuvert
-                      ? "#86efac"
-                      : "#cbd5e1",
+                  gridTemplateColumns: `repeat(${ratingColumns}, minmax(0, 1fr))`,
+                  gap: "0.6em",
                 }}
               >
-                {letter}
-              </span>
-              <span
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.2rem",
-                  minWidth: 0,
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: "clamp(1.15rem, 3.2vw, 2.15rem)",
-                    fontWeight: 800,
-                    lineHeight: 1.15,
-                    color: "#f8fafc",
-                    textWrap: "balance",
-                  }}
-                >
-                  {displayLabel}
-                </span>
-                {isCorrectHighlight ? (
+                {ratingScale.map(({ opt, valeur, index }) => (
                   <span
+                    key={String(opt?.id ?? index)}
                     style={{
-                      fontSize: "clamp(0.85rem, 1.8vw, 1.15rem)",
-                      fontWeight: 900,
-                      letterSpacing: "0.08em",
-                      textTransform: "uppercase",
-                      color: "#bbf7d0",
+                      display: "grid",
+                      placeItems: "center",
+                      minHeight: "7em",
+                      minWidth: 0,
+                      borderRadius: "1em",
+                      background: quizRevealedClosed
+                        ? "rgba(22, 163, 74, 0.28)"
+                        : "rgba(30, 41, 59, 0.72)",
+                      border: quizRevealedClosed
+                        ? "0.18em solid #4ade80"
+                        : "0.14em solid rgba(148, 163, 184, 0.35)",
+                      color: "#f8fafc",
                     }}
                   >
-                    Bonne réponse
+                    <span
+                      style={{
+                        fontSize: ratingColumns > 7 ? "3em" : "4em",
+                        fontWeight: 900,
+                        lineHeight: 1,
+                        fontVariantNumeric: "tabular-nums",
+                      }}
+                    >
+                      {String(opt?.label ?? valeur)}
+                    </span>
                   </span>
-                ) : null}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      )}
+                ))}
+              </div>
+              {ratingMin || ratingMax ? (
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: "1em",
+                    fontSize: "2em",
+                    lineHeight: 1.2,
+                    fontWeight: 700,
+                    color: "#e2e8f0",
+                  }}
+                >
+                  <span
+                    data-fit-text
+                    style={{ textAlign: "left", maxWidth: "48%", minWidth: 0, overflowWrap: SCREEN_FIT_WRAP }}
+                  >
+                    {ratingMin ? `${ratingScale[0]?.valeur ?? ""} — ${ratingMin}` : ""}
+                  </span>
+                  <span
+                    data-fit-text
+                    style={{ textAlign: "right", maxWidth: "48%", minWidth: 0, overflowWrap: SCREEN_FIT_WRAP }}
+                  >
+                    {ratingMax
+                      ? `${ratingMax} — ${ratingScale[ratingScale.length - 1]?.valeur ?? ""}`
+                      : ""}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          ) : options.length > 0 ? (
+            <ul
+              data-testid="screen-question-options"
+              data-columns={optionsLayout.columns}
+              style={{
+                listStyle: "none",
+                margin: "0.6em 0 0 0",
+                padding: 0,
+                width: "100%",
+                display: "grid",
+                gridTemplateColumns: `repeat(${optionsLayout.columns}, minmax(0, 1fr))`,
+                gridAutoRows: "1fr",
+                gap: "1em",
+              }}
+            >
+              {options.map((opt, idx) => {
+                const letter = screenOptionLetter(idx);
+                const label =
+                  (typeof opt?.label === "string" && opt.label) || `Option ${letter}`;
+                const isCorrectHighlight =
+                  quizRevealedClosed && Boolean(opt?.isCorrect);
+                const displayLabel = quizRevealedClosed
+                  ? formatScreenOptionLine(letter, label)
+                  : label;
+                return (
+                  <li
+                    key={String(opt.id ?? idx)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.6em",
+                      textAlign: "left",
+                      minWidth: 0,
+                      fontSize: `${optionsLayout.fontEm}em`,
+                      padding: "0.55em 0.7em",
+                      borderRadius: "0.55em",
+                      background: isCorrectHighlight
+                        ? "rgba(22, 163, 74, 0.28)"
+                        : "rgba(30, 41, 59, 0.72)",
+                      border: isCorrectHighlight
+                        ? "0.1em solid #4ade80"
+                        : "0.06em solid rgba(148, 163, 184, 0.35)",
+                      opacity:
+                        quizRevealedClosed && !isCorrectHighlight ? 0.55 : 1,
+                      boxShadow: isCorrectHighlight
+                        ? "0 0.3em 1em rgba(22, 163, 74, 0.3)"
+                        : undefined,
+                    }}
+                  >
+                    <span
+                      style={{
+                        flexShrink: 0,
+                        width: "1.7em",
+                        height: "1.7em",
+                        borderRadius: "0.35em",
+                        display: "grid",
+                        placeItems: "center",
+                        fontWeight: 900,
+                        color: "#0f172a",
+                        background: isCorrectHighlight
+                          ? "#4ade80"
+                          : voteOuvert
+                            ? "#86efac"
+                            : "#cbd5e1",
+                      }}
+                    >
+                      {letter}
+                    </span>
+                    <span
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        flex: 1,
+                        minWidth: 0,
+                      }}
+                    >
+                      <span
+                        data-fit-text
+                        style={{
+                          fontWeight: 800,
+                          lineHeight: 1.15,
+                          color: "#f8fafc",
+                          overflowWrap: SCREEN_FIT_WRAP,
+                        }}
+                      >
+                        {displayLabel}
+                      </span>
+                      {isCorrectHighlight ? (
+                        <span
+                          style={{
+                            fontSize: "0.6em",
+                            fontWeight: 900,
+                            letterSpacing: "0.08em",
+                            textTransform: "uppercase",
+                            color: "#bbf7d0",
+                          }}
+                        >
+                          Bonne réponse
+                        </span>
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </ScreenFit>
 
-      <footer
-        style={{
-          flexShrink: 0,
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "flex-end",
-          justifyContent: slugQr && voteOuvert ? "space-between" : "center",
-          gap: "clamp(0.65rem, 2vw, 1.25rem)",
-          width: "100%",
-          maxWidth: "min(1200px, 100%)",
-          alignSelf: "center",
-        }}
-      >
-        <div
+        {showAside ? (
+          <aside
+            className="avote-screen-aside"
+            style={{
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "1em",
+              minHeight: 0,
+            }}
+          >
+            {showChrono ? (
+              <div
+                data-testid="screen-question-chrono"
+                style={{
+                  padding: compactChrono ? "0.4em 1em" : "0.7em 1.2em",
+                  borderRadius: "1em",
+                  minWidth: "13em",
+                  background: chronoUrgent
+                    ? "rgba(127, 29, 29, 0.55)"
+                    : "rgba(15, 23, 42, 0.72)",
+                  border: chronoUrgent
+                    ? "0.14em solid rgba(251, 113, 133, 0.75)"
+                    : "0.14em solid rgba(148, 163, 184, 0.35)",
+                }}
+              >
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "1.2em",
+                    color: chronoUrgent ? "#fecdd3" : "#cbd5e1",
+                    fontWeight: 800,
+                    letterSpacing: "0.1em",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  {chronometreApi.isPaused ? "Chrono en pause" : "Temps restant"}
+                </p>
+                <p
+                  style={{
+                    margin: "0.1em 0 0 0",
+                    fontSize: affichageChrono.chronoLong
+                      ? "3em"
+                      : compactChrono
+                        ? "4.5em"
+                        : "6em",
+                    fontWeight: 900,
+                    fontVariantNumeric: "tabular-nums",
+                    lineHeight: 1,
+                    color: chronoUrgent ? "#fb7185" : "#f1f5f9",
+                  }}
+                >
+                  {affichageChrono.text}
+                </p>
+              </div>
+            ) : null}
+            <p
+              style={{
+                margin: 0,
+                fontSize: "2.2em",
+                lineHeight: 1.2,
+                fontWeight: 800,
+                color: "#e2e8f0",
+              }}
+            >
+              {participationLabel}
+            </p>
+            {slugQr ? <BlocQrSecondaire slug={slugQr} /> : null}
+          </aside>
+        ) : null}
+      </div>
+
+      {!showAside ? (
+        <footer
           style={{
+            flexShrink: 0,
             display: "flex",
-            flexDirection: "column",
-            alignItems: voteOuvert ? "flex-start" : "center",
-            gap: "0.35rem",
+            flexWrap: "wrap",
+            alignItems: "baseline",
+            justifyContent: "center",
+            gap: "0.4em 2em",
           }}
         >
           <p
             style={{
               margin: 0,
-              fontSize: "clamp(1.1rem, 2.8vw, 1.85rem)",
+              fontSize: "2.2em",
               fontWeight: 800,
               color: "#e2e8f0",
-              letterSpacing: "-0.01em",
             }}
           >
             {participationLabel}
@@ -610,7 +641,7 @@ export function ScreenQuestion({
             <p
               style={{
                 margin: 0,
-                fontSize: "clamp(1rem, 2.4vw, 1.45rem)",
+                fontSize: "1.9em",
                 fontWeight: 700,
                 color: "#94a3b8",
               }}
@@ -618,10 +649,8 @@ export function ScreenQuestion({
               {closedAwaitLabel}
             </p>
           ) : null}
-        </div>
-
-        {slugQr && voteOuvert ? <BlocQrSecondaire slug={slugQr} /> : null}
-      </footer>
+        </footer>
+      ) : null}
     </main>
   );
 }

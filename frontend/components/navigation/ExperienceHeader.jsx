@@ -16,6 +16,7 @@ import Link from "next/link";
  *   badgeText?: string | null;
  *   badgeColor?: string | null;
  *   sticky?: boolean;
+ *   banner?: import("react").ReactNode;
  *   children?: import("react").ReactNode;
  * }} props
  */
@@ -30,6 +31,7 @@ export function ExperienceHeader({
   badgeText = null,
   badgeColor = null,
   sticky = true,
+  banner = null,
   children = null,
 }) {
   return (
@@ -37,8 +39,9 @@ export function ExperienceHeader({
       data-testid="experience-header"
       style={{
         flexShrink: 0,
-        padding:
-          "clamp(0.55rem, 2.2vw, 0.85rem) clamp(0.85rem, 3.5vw, 1.35rem)",
+        padding: banner
+          ? "0 clamp(0.85rem, 3.5vw, 1.35rem) clamp(0.55rem, 2.2vw, 0.85rem)"
+          : "clamp(0.55rem, 2.2vw, 0.85rem) clamp(0.85rem, 3.5vw, 1.35rem)",
         borderBottom: `1px solid ${palette.headerBorder}`,
         background: palette.headerBg,
         backdropFilter: "blur(8px)",
@@ -47,6 +50,16 @@ export function ExperienceHeader({
         zIndex: sticky ? 20 : undefined,
       }}
     >
+      {banner ? (
+        <div
+          style={{
+            margin:
+              "0 calc(-1 * clamp(0.85rem, 3.5vw, 1.35rem)) clamp(0.55rem, 2.2vw, 0.85rem)",
+          }}
+        >
+          {banner}
+        </div>
+      ) : null}
       <div
         className="experience-header-inner"
         style={{

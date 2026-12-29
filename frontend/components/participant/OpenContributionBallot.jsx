@@ -5,11 +5,18 @@
  * @param {{
  *   type: string;
  *   disabled?: boolean;
+ *   instruction?: string | null;
  *   onSubmit: (text: string) => void;
  * }} props
  */
-export function OpenContributionBallot({ type, disabled = false, onSubmit }) {
+export function OpenContributionBallot({ type, disabled = false, instruction, onSubmit }) {
   const wordCloud = String(type || "").toUpperCase() === "WORD_CLOUD";
+  const consigne =
+    instruction !== undefined
+      ? instruction
+      : wordCloud
+        ? "Écrivez un mot ou une expression courte."
+        : "Écrivez votre contribution.";
   const max = wordCloud ? 30 : 500;
   return (
     <form
@@ -22,11 +29,9 @@ export function OpenContributionBallot({ type, disabled = false, onSubmit }) {
       }}
       style={{ display: "grid", gap: "0.65rem" }}
     >
-      <p style={{ margin: 0, fontSize: "0.9rem" }}>
-        {wordCloud
-          ? "Écrivez un mot ou une expression courte."
-          : "Écrivez votre contribution."}
-      </p>
+      {consigne ? (
+        <p style={{ margin: 0, fontSize: "0.9rem" }}>{consigne}</p>
+      ) : null}
       {wordCloud ? (
         <input
           name="contribution"

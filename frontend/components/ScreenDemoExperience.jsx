@@ -23,7 +23,8 @@ const DEMO_POLL = {
 };
 
 const DEMO_SHELL = {
-  minHeight: "100vh",
+  height: "100%",
+  minHeight: 0,
   width: "100%",
   boxSizing: "border-box",
   display: "flex",
@@ -63,7 +64,16 @@ export function ScreenDemoExperience() {
   }, [scene]);
 
   return (
-    <div style={{ position: "relative", minHeight: "100vh" }}>
+    <div
+      style={{
+        position: "relative",
+        height: "100dvh",
+        overflow: "hidden",
+        boxSizing: "border-box",
+        paddingBottom: "4.5rem",
+        background: DEMO_SHELL.background,
+      }}
+    >
       {scene === "question" ? (
         <ScreenQuestion
           shell={DEMO_SHELL}

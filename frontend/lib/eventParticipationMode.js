@@ -43,6 +43,22 @@ export function getEventParticipationModeLabel(mode) {
   return "";
 }
 
+/** UI.1 — libellé des bandeaux de mode. */
+export function getEventModeBannerLabel(mode) {
+  if (mode === "test") return "MODE TEST — RÉPÉTITION";
+  return getEventParticipationModeLabel(mode);
+}
+
+/**
+ * Mode TEST à partir de plusieurs lectures d’`isLiveConsumed` (poll, meta).
+ * Le passage en réel est définitif : une seule lecture `true` suffit.
+ * @param {...unknown} values
+ */
+export function resolveIsTestMode(...values) {
+  if (values.includes(true)) return false;
+  return values.includes(false);
+}
+
 /**
  * @param {Array<{ isLiveConsumed?: unknown }>} events
  * @param {string} modeFilter
