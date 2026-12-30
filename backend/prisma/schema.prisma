@@ -386,6 +386,7 @@ model User {
   moderationCommunications     ModerationCommunicationLog[] @relation("ModerationCommRecipient")
   adminMfaRecoveryCodes        AdminMfaRecoveryCode[]
   cguAcceptances               CguAcceptance[]
+  cgvAcceptances               CgvAcceptance[]
 
   @@index([dataClassification])
   @@index([accountSuspendedAt])
@@ -417,6 +418,42 @@ model CguAcceptance {
 
   @@index([userId, acceptedAt])
   @@index([version])
+}
+
+/**
+ * JUR.3 — texte publié d’une version des CGV, pour retrouver le document accepté.
+ */
+model CgvDocumentVersion {
+  version     String   @id
+  publishedAt DateTime
+  title       String
+  content     String
+  createdAt   DateTime @default(now())
+  acceptances CgvAcceptance[]
+}
+
+/**
+ * JUR.3 — acceptation explicite des CGV avant création d’une session Checkout.
+ * Aucune acceptation n’est exigée pour la consommation normale des crédits.
+ */
+model CgvAcceptance {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version         String
+  document        CgvDocumentVersion @relation(fields: [version], references: [version])
+  acceptedAt      DateTime @default(now())
+  checkoutKind    String
+  packSize        Int?
+  quantity        Int?
+  eventId         String?
+  stripeSessionId String?  @unique
+  paymentId       String?
+  payment         Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([userId, acceptedAt])
+  @@index([version])
+  @@index([paymentId])
 }
 
 /**
@@ -1413,6 +1450,7 @@ model Payment {
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   event            Event?            @relation(fields: [eventId], references: [id], onDelete: SetNull)
   eventActivations EventActivation[]
+  cgvAcceptances   CgvAcceptance[]
 
   @@index([userId, createdAt])
   @@index([userId, kind, createdAt])

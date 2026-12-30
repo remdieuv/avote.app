@@ -61,7 +61,7 @@ export default function PolitiqueConfidentialitePage() {
           <span>Contact</span>{" "}
           <a href={`mailto:${o.email}`}>{o.email}</a>
           {" — "}
-          <a href={`mailto:${o.pressEmail}`}>{o.pressEmail}</a>
+          <a href={`mailto:${o.communicationEmail}`}>{o.communicationEmail}</a>
           {" — "}
           <a href={`tel:${o.phoneTel}`}>{o.phoneDisplay}</a>
           {" — "}

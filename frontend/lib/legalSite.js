@@ -4,16 +4,27 @@
  */
 
 /** Date affichée « Dernière mise à jour » des mentions, confidentialité et CGV (Europe/Paris). */
-export const LEGAL_DOCUMENTS_UPDATED_AT = "29 décembre 2026";
+export const LEGAL_DOCUMENTS_UPDATED_AT = "30 décembre 2026";
 
 /** Date affichée des CGU, indépendante des autres documents légaux. */
-export const CGU_UPDATED_AT = "29 décembre 2026";
+export const CGU_UPDATED_AT = "30 décembre 2026";
 
 /**
  * Identifiant stable de la version CGU publiée (JUR.2).
  * Doit rester aligné avec backend/lib/cguAcceptance.js.
+ * JUR.3 ne change que l’adresse de communication affichée : la version
+ * d’acceptation reste cgu-2026-12-29, sans nouvelle sollicitation.
  */
 export const CURRENT_CGU_VERSION = "cgu-2026-12-29";
+
+/** Date affichée des CGV (JUR.3). */
+export const CGV_UPDATED_AT = "30 décembre 2026";
+
+/**
+ * Identifiant stable de la version CGV publiée (JUR.3).
+ * Doit rester aligné avec backend/lib/cgvAcceptance.js.
+ */
+export const CURRENT_CGV_VERSION = "cgv-2026-12-30";
 
 export const LEGAL_OPERATOR = Object.freeze({
   legalName: "DUVAL REMI ANDRE EI",
@@ -34,7 +45,7 @@ export const LEGAL_OPERATOR = Object.freeze({
   phoneTel: "+33972129542",
   whatsappUrl: "https://wa.me/33972129542",
   email: "contact@avote.app",
-  pressEmail: "press@avote.app",
+  communicationEmail: "communication@avote.app",
   siteUrl: "https://www.avote.app",
   siteDisplay: "www.avote.app",
   publicationDirector: "Rémi DUVAL",

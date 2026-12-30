@@ -159,6 +159,12 @@ const {
   getCguDocumentVersion,
   listLiveEventIdsForCguGate,
 } = require("./lib/cguAcceptance");
+const {
+  parseCgvAcceptanceInput,
+  recordCgvAcceptance,
+  attachCgvAcceptanceToPayment,
+  getCgvDocumentVersion,
+} = require("./lib/cgvAcceptance");
 const { isDisallowedDemoQuestionText } = require("./lib/demoQuestionGuard");
 const {
   validateQuestionTextLength,
@@ -2441,6 +2447,10 @@ async function handleCheckoutCompleted(session, io) {
           note: "Recharge capacité événement (hors stock activations)",
         },
       });
+      await attachCgvAcceptanceToPayment(tx, {
+        stripeSessionId,
+        paymentId: payment.id,
+      });
       bumpedEventId = eventId;
     });
     if (bumpedEventId && io) {
@@ -2513,6 +2523,10 @@ async function handleCheckoutCompleted(session, io) {
         quantity: credits,
         paymentId: payment.id,
       },
+    });
+    await attachCgvAcceptanceToPayment(tx, {
+      stripeSessionId,
+      paymentId: payment.id,
     });
   });
   console.log(
@@ -3268,6 +3282,27 @@ app.post("/auth/cgu/accept", requireAuth, async (req, res) => {
   } catch (e) {
     console.error("auth/cgu/accept", e);
     return res.status(500).json({ error: "Acceptation des CGU impossible." });
+  }
+});
+
+app.get("/billing/cgv/versions/:version", async (req, res) => {
+  try {
+    const doc = await getCgvDocumentVersion(prisma, req.params.version);
+    if (!doc) {
+      return res.status(404).json({ error: "Version des CGV introuvable." });
+    }
+    return res.json({
+      version: doc.version,
+      publishedAt:
+        doc.publishedAt instanceof Date
+          ? doc.publishedAt.toISOString()
+          : doc.publishedAt,
+      title: doc.title,
+      content: doc.content,
+    });
+  } catch (e) {
+    console.error("billing/cgv/versions", e);
+    return res.status(500).json({ error: "Erreur serveur." });
   }
 });
 
@@ -4195,8 +4230,16 @@ app.get("/billing/packs", async (req, res) => {
 
 app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
   try {
-    assertFinancialStripeReady();
     const body = req.body || {};
+    const cgvGate = parseCgvAcceptanceInput(body);
+    if (!cgvGate.ok) {
+      return res.status(cgvGate.status).json({
+        error: cgvGate.code,
+        code: cgvGate.code,
+        message: cgvGate.error,
+      });
+    }
+    assertFinancialStripeReady();
     const pack =
       parseParticipantPackSize(body.pack ?? body.packSize) ||
       packSizeFromPlanType(body.plan);
@@ -4287,6 +4330,23 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
       cancel_url: `${clientUrl.replace(/\/$/, "")}/pricing`,
     });
     assertStripeObjectIsTestMode(session, "checkout.session");
+
+    try {
+      await recordCgvAcceptance(prisma, {
+        userId: req.userId,
+        version: cgvGate.version,
+        checkoutKind: "activation",
+        packSize: pack,
+        quantity,
+        stripeSessionId: session.id,
+      });
+    } catch (recordErr) {
+      console.error("billing/create-checkout-session cgv", recordErr);
+      return res.status(500).json({
+        error: "CGV_ACCEPTANCE_RECORD_FAILED",
+        message: "Impossible d’enregistrer l’acceptation des CGV.",
+      });
+    }
 
     return res.json({
       url: session.url,
@@ -4428,6 +4488,14 @@ app.post(
   requireAuth,
   async (req, res) => {
     try {
+      const cgvGate = parseCgvAcceptanceInput(req.body || {});
+      if (!cgvGate.ok) {
+        return res.status(cgvGate.status).json({
+          error: cgvGate.code,
+          code: cgvGate.code,
+          message: cgvGate.error,
+        });
+      }
       assertFinancialStripeReady();
       const { eventId } = req.params;
       const owned = await assertEventOwnedBy(eventId, req.userId);
@@ -4528,6 +4596,23 @@ app.post(
         cancel_url: `${successBase}?topup=cancel`,
       });
       assertStripeObjectIsTestMode(session, "checkout.session");
+      try {
+        await recordCgvAcceptance(prisma, {
+          userId: req.userId,
+          version: cgvGate.version,
+          checkoutKind: "topup",
+          packSize: pack,
+          quantity: 1,
+          eventId,
+          stripeSessionId: session.id,
+        });
+      } catch (recordErr) {
+        console.error("events/:eventId/billing/create-topup-session cgv", recordErr);
+        return res.status(500).json({
+          error: "CGV_ACCEPTANCE_RECORD_FAILED",
+          message: "Impossible d’enregistrer l’acceptation des CGV.",
+        });
+      }
       return res.json({ url: session.url, pack, eventId });
     } catch (e) {
       if (e instanceof StripeModeError) {

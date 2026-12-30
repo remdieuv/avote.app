@@ -31,6 +31,7 @@ function iso(d) {
  *   participations?: Array<Record<string, unknown>>;
  *   invitations?: Array<Record<string, unknown>>;
  *   cguAcceptances?: Array<Record<string, unknown>>;
+ *   cgvAcceptances?: Array<Record<string, unknown>>;
  *   consents: Array<Record<string, unknown>>;
  *   exportedAt?: string;
  * }} data
@@ -84,6 +85,20 @@ function buildPersonalDataPayload(data) {
         ? data.cguAcceptances.map((row) => ({
             version: typeof row.version === "string" ? row.version : null,
             acceptedAt: iso(row.acceptedAt),
+          }))
+        : [],
+      /** JUR.3 — historique des acceptations CGV liées aux commandes. */
+      cgvAcceptances: Array.isArray(data.cgvAcceptances)
+        ? data.cgvAcceptances.map((row) => ({
+            version: typeof row.version === "string" ? row.version : null,
+            acceptedAt: iso(row.acceptedAt),
+            checkoutKind:
+              typeof row.checkoutKind === "string" ? row.checkoutKind : null,
+            stripeSessionId:
+              typeof row.stripeSessionId === "string"
+                ? row.stripeSessionId
+                : null,
+            paymentId: typeof row.paymentId === "string" ? row.paymentId : null,
           }))
         : [],
       lastLoginAt: iso(/** @type {any} */ (u.lastLoginAt)),
@@ -369,6 +384,7 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
     participations,
     invitations,
     cguAcceptances,
+    cgvAcceptances,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -534,6 +550,19 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
         select: { version: true, acceptedAt: true },
       })
       .catch(() => []),
+    prisma.cgvAcceptance
+      .findMany({
+        where: { userId },
+        orderBy: { acceptedAt: "asc" },
+        select: {
+          version: true,
+          acceptedAt: true,
+          checkoutKind: true,
+          stripeSessionId: true,
+          paymentId: true,
+        },
+      })
+      .catch(() => []),
   ]);
 
   if (!user) {
@@ -570,6 +599,7 @@ async function collectAndBuildPersonalDataZip(prisma, userId) {
     participations,
     invitations,
     cguAcceptances,
+    cgvAcceptances,
     exchangesModeration,
     consents: listAccountConsents(),
   });

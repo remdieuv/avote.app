@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CheckoutEventButton } from "@/components/billing/CheckoutEventButton";
+import { CheckoutPrecontractualNotice } from "@/components/billing/CheckoutPrecontractualNotice";
 import {
   ACCOUNT_CARD,
   ACCOUNT_CARD_TITLE,
@@ -456,6 +457,7 @@ export function AccountActivationsPanel() {
         >
           Paiement sécurisé • Sans abonnement
         </p>
+        <CheckoutPrecontractualNotice compact />
       </article>
 
       {/* —— 3. Historique —— */}

@@ -17,6 +17,9 @@ import {
   formatEurosFromCents,
   totalAmountTtcCents,
 } from "@/lib/checkoutQuantity";
+import { CURRENT_CGV_VERSION } from "@/lib/cgvAcceptance";
+import { CgvAcceptanceFields } from "@/components/legal/CgvAcceptanceFields";
+import { CheckoutPrecontractualNotice } from "@/components/billing/CheckoutPrecontractualNotice";
 
 /**
  * Achat activations (qty ≥ 1). Prix unitaire = catalogue API (centimes).
@@ -46,6 +49,7 @@ export function CheckoutEventButton({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [quantity, setQuantity] = useState(CHECKOUT_QTY_MIN);
+  const [cgvAccepted, setCgvAccepted] = useState(false);
   const pack = parseParticipantPackSize(packProp);
   const resumeDoneRef = useRef(false);
 
@@ -80,6 +84,10 @@ export function CheckoutEventButton({
 
   async function startCheckout(qty) {
     if (loading || !pack) return;
+    if (!cgvAccepted) {
+      setError("Veuillez accepter les Conditions générales de vente.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -88,7 +96,12 @@ export function CheckoutEventButton({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pack, quantity: qty }),
+          body: JSON.stringify({
+            pack,
+            quantity: qty,
+            cgvAccepted: true,
+            cgvVersion: CURRENT_CGV_VERSION,
+          }),
         },
       );
       const body = await res.json().catch(() => ({}));
@@ -110,6 +123,13 @@ export function CheckoutEventButton({
       if (res.status === 400 && body?.error === "INVALID_PACK") {
         throw new Error("INVALID_PACK");
       }
+      if (
+        res.status === 400 &&
+        (body?.error === "CGV_ACCEPTANCE_REQUIRED" ||
+          body?.code === "CGV_ACCEPTANCE_REQUIRED")
+      ) {
+        throw new Error("CGV_ACCEPTANCE_REQUIRED");
+      }
       if (!res.ok || typeof body?.url !== "string" || !body.url) {
         throw new Error("CHECKOUT_FAILED");
       }
@@ -123,7 +143,9 @@ export function CheckoutEventButton({
             ? `Quantité invalide (${CHECKOUT_QTY_MIN}–${CHECKOUT_QTY_MAX}).`
             : msg === "INVALID_PACK"
               ? "Offre invalide."
-              : "Impossible de lancer le paiement. Réessayez.",
+              : msg === "CGV_ACCEPTANCE_REQUIRED"
+                ? "Veuillez accepter les Conditions générales de vente."
+                : "Impossible de lancer le paiement. Réessayez.",
       );
       setLoading(false);
     }
@@ -151,7 +173,7 @@ export function CheckoutEventButton({
     setQuantity(resume.quantity);
     if (resume.autoBuy) {
       consumeCheckoutAuthIntent();
-      void startCheckout(resume.quantity);
+      // JUR.3 : ne pas relancer le paiement sans acceptation CGV explicite.
     }
     // one-shot reprise post-login (pack+qty)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -257,13 +279,21 @@ export function CheckoutEventButton({
           ) : null}
         </div>
       ) : null}
+      <div style={{ marginBottom: "0.55rem" }}>
+        <CgvAcceptanceFields
+          idPrefix={`cgv-activation-${pack || "pack"}`}
+          checked={cgvAccepted}
+          onCheckedChange={setCgvAccepted}
+        />
+        <CheckoutPrecontractualNotice compact />
+      </div>
       <button
         type="button"
         onClick={handleClick}
-        disabled={loading || !pack}
+        disabled={loading || !pack || !cgvAccepted}
         style={{
           ...style,
-          cursor: loading || !pack ? "not-allowed" : "pointer",
+          cursor: loading || !pack || !cgvAccepted ? "not-allowed" : "pointer",
           opacity: loading ? 0.92 : 1,
           width: style?.width || "100%",
         }}

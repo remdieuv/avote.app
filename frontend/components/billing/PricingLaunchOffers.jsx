@@ -14,6 +14,7 @@ import {
   FREE_PARTICIPANTS_LIMIT,
 } from "@/lib/freeOffer";
 import { CreateEventCta } from "@/components/auth/CreateEventCta";
+import { CheckoutPrecontractualNotice } from "@/components/billing/CheckoutPrecontractualNotice";
 
 const btnPrimary = {
   display: "inline-flex",
@@ -88,6 +89,7 @@ export function PricingLaunchOffers() {
         Six offres, un même produit. L’événement gratuit peut être rechargé à
         tout moment avec les packs payants.
       </p>
+      <CheckoutPrecontractualNotice />
       <div className="pricing-grid pricing-grid-fun-event">
         <div className="pricing-card-wrap" key="free">
           <article className="pricing-card pricing-card-offer featured">
