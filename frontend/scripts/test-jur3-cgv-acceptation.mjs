@@ -40,21 +40,28 @@ test("libellé exact, version stable, e-mails", () => {
     CGV_ACCEPTANCE_LABEL,
     "J'ai lu et j'accepte les Conditions générales de vente d'AVOTE.",
   );
-  assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30");
+  assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30-2");
   assert.equal(FE_VERSION, CURRENT_CGV_VERSION);
   assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-29");
   assert.equal(LEGAL_OPERATOR.email, "contact@avote.app");
   assert.equal(LEGAL_OPERATOR.communicationEmail, "communication@avote.app");
 });
 
-test("checkout activations : case non précochée, CGV nouvel onglet", () => {
+test("checkout activations : modale, case non précochée, CGV nouvel onglet", () => {
   const btn = read("components/billing/CheckoutEventButton.jsx");
+  const modal = read("components/billing/CheckoutConfirmModal.jsx");
   const fields = read("components/legal/CgvAcceptanceFields.jsx");
   assert.match(btn, /useState\(false\)/);
-  assert.match(btn, /CgvAcceptanceFields/);
+  assert.match(btn, /CheckoutConfirmModal/);
   assert.match(btn, /cgvAccepted: true/);
   assert.match(btn, /!cgvAccepted/);
   assert.doesNotMatch(btn, /void startCheckout\(resume\.quantity\)/);
+  assert.match(modal, /CgvAcceptanceFields/);
+  assert.match(modal, /Commander et payer/);
+  assert.match(modal, /Paiement sécurisé par Stripe/);
+  assert.match(modal, /disabled=\{!canPay\}/);
+  assert.match(modal, /createPortal/);
+  assert.match(modal, /document\.body/);
   assert.match(fields, /CGV_ACCEPTANCE_LABEL/);
   assert.match(fields, /checked=\{checked\}/);
   assert.doesNotMatch(fields, /defaultChecked/);
@@ -64,26 +71,33 @@ test("checkout activations : case non précochée, CGV nouvel onglet", () => {
 
 test("recharge : acceptation CGV avant create-topup-session", () => {
   const regie = read("app/admin/event/[eventId]/page.jsx");
-  assert.match(regie, /CgvAcceptanceFields/);
+  assert.match(regie, /CheckoutConfirmModal/);
+  const account = read("components/account/AccountActivationsPanel.jsx");
+  assert.match(account, /CheckoutEventButton/);
   assert.match(regie, /topupCgvAccepted/);
   assert.match(regie, /cgvAccepted: true/);
   assert.match(regie, /create-topup-session/);
   assert.match(regie, /!topupCgvAccepted/);
 });
 
-test("information précontractuelle Tarifs et compte", () => {
+test("information précontractuelle dans la modale, sans MODE TEST commercial", () => {
   const notice = read("components/billing/CheckoutPrecontractualNotice.jsx");
+  const modal = read("components/billing/CheckoutConfirmModal.jsx");
   const pricing = read("components/billing/PricingLaunchOffers.jsx");
-  const account = read("components/account/AccountActivationsPanel.jsx");
-  assert.match(pricing, /CheckoutPrecontractualNotice/);
-  assert.match(account, /CheckoutPrecontractualNotice/);
+  const pricingPage = read("app/pricing/page.js");
+  assert.match(modal, /CheckoutPrecontractualNotice/);
   assert.match(notice, /293/);
-  assert.match(notice, /MODE TEST/);
+  assert.doesNotMatch(notice, /MODE TEST/);
   assert.match(notice, /obligation de paiement/);
   assert.match(notice, /rétractation/);
   assert.match(notice, /href="\/cgv"/);
-  assert.match(notice, /L221-28/);
-  assert.doesNotMatch(notice, /4,99|9,99|19,99|34,99|59,99/);
+  assert.match(notice, /expiration/);
+  assert.doesNotMatch(notice, /4,99|9,49|22,99|44,99|79,99/);
+  assert.doesNotMatch(pricing, /MODE TEST/);
+  assert.doesNotMatch(pricingPage, /MODE TEST/);
+  assert.match(pricing, /Plus de 1 000 participants \?/);
+  assert.match(pricing, /Nous contacter/);
+  assert.match(pricing, /mailto:/);
 });
 
 test("consommation des crédits : pas d’acceptation CGV supplémentaire", () => {

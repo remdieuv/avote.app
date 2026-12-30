@@ -37,10 +37,10 @@ function test(name, fn) {
 test("Cinq packs exacts, prix TTC figés", () => {
   assert.deepEqual([...PARTICIPANT_PACK_SIZES], [50, 100, 250, 500, 1000]);
   assert.equal(PARTICIPANT_PACKS[50].eurosTtc, 4.99);
-  assert.equal(PARTICIPANT_PACKS[100].eurosTtc, 9.99);
-  assert.equal(PARTICIPANT_PACKS[250].eurosTtc, 19.99);
-  assert.equal(PARTICIPANT_PACKS[500].eurosTtc, 34.99);
-  assert.equal(PARTICIPANT_PACKS[1000].eurosTtc, 59.99);
+  assert.equal(PARTICIPANT_PACKS[100].eurosTtc, 9.49);
+  assert.equal(PARTICIPANT_PACKS[250].eurosTtc, 22.99);
+  assert.equal(PARTICIPANT_PACKS[500].eurosTtc, 44.99);
+  assert.equal(PARTICIPANT_PACKS[1000].eurosTtc, 79.99);
   assert.equal(listParticipantPacksPublic().length, 5);
 });
 

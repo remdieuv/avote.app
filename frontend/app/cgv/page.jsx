@@ -104,11 +104,20 @@ export default function CgvPage() {
         Paliers de packs proposés par le catalogue produit (sous réserve
         d’évolution affichée sur la page Tarifs) : 50, 100, 250, 500 et
         1&nbsp;000 participants. Prix indicatifs de référence du catalogue
-        (TTC, EUR) : 4,99&nbsp;€ / 9,99&nbsp;€ / 19,99&nbsp;€ / 34,99&nbsp;€ /
-        59,99&nbsp;€. Les prix effectivement facturés sont ceux affichés au
+        (TTC, EUR) : 4,99&nbsp;€ / 9,49&nbsp;€ / 22,99&nbsp;€ / 44,99&nbsp;€ /
+        79,99&nbsp;€. Les prix effectivement facturés sont ceux affichés au
         moment du paiement. Une activation peut être achetée en quantité
         supérieure ou égale à 1 ; chaque unité crédite une activation du pack
         choisi sur le compte.
+      </p>
+      <p>
+        Au-delà de 1&nbsp;000 participants, une offre sur devis peut être
+        demandée auprès d’AVOTE (
+        <a href={`mailto:${o.email}`}>{o.email}</a>
+        {" — "}
+        <a href={`tel:${o.phoneTel}`}>{o.phoneDisplay}</a>
+        ). Cette demande n’ouvre pas de paiement en ligne et ne modifie pas
+        les plafonds techniques de la plateforme.
       </p>
       <p>
         Une <strong>offre gratuite permanente</strong> permet de démarrer un
@@ -143,14 +152,15 @@ export default function CgvPage() {
         pas accès aux données complètes de carte bancaire.
       </p>
       <p>
-        Avant la création de la session Stripe Checkout, l’acheteur doit
-        cocher une case obligatoire, non précochée : « J&apos;ai lu et
-        j&apos;accepte les Conditions générales de vente d&apos;AVOTE. » Les
-        CGV restent consultables avant paiement. Cette acceptation est exigée
-        pour les activations et les recharges. Elle n’est pas redemandée lors
-        de la consommation normale des crédits déjà acquis. L’acceptation est
-        enregistrée avec la version des CGV, l’horodatage, le compte et la
-        commande associée.
+        Avant la création de la session Stripe Checkout, une fenêtre de
+        confirmation de commande présente l’offre, la quantité et le montant
+        total. L’acheteur doit y cocher une case obligatoire, non précochée :
+        « J&apos;ai lu et j&apos;accepte les Conditions générales de vente
+        d&apos;AVOTE. » Les CGV restent consultables avant paiement. Cette
+        acceptation est exigée pour les activations et les recharges. Elle
+        n’est pas redemandée lors de la consommation normale des crédits déjà
+        acquis. L’acceptation est enregistrée avec la version des CGV,
+        l’horodatage, le compte et la commande associée.
       </p>
       <p>
         Le déclenchement du paiement constitue une commande avec obligation de

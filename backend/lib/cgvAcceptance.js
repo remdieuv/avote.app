@@ -3,7 +3,7 @@
  * Distinct de l’acceptation des CGU (JUR.2).
  */
 
-const CURRENT_CGV_VERSION = "cgv-2026-12-30";
+const CURRENT_CGV_VERSION = "cgv-2026-12-30-2";
 const CGV_PUBLISHED_AT = new Date("2026-12-30T00:00:00.000Z");
 const CGV_DOCUMENT_TITLE = "Conditions générales de vente d’AVOTE";
 
@@ -28,7 +28,9 @@ Les présentes CGV portent sur la vente de crédits de capacité participants po
 - Activations (packs de capacité pour démarrer ou configurer un événement) ;
 - Recharges (top-up) de capacité en cours d’événement, cumulatives.
 
-Paliers de packs proposés par le catalogue produit (sous réserve d’évolution affichée sur la page Tarifs) : 50, 100, 250, 500 et 1 000 participants. Prix indicatifs de référence du catalogue (TTC, EUR) : 4,99 € / 9,99 € / 19,99 € / 34,99 € / 59,99 €. Les prix effectivement facturés sont ceux affichés au moment du paiement. Une activation peut être achetée en quantité supérieure ou égale à 1 ; chaque unité crédite une activation du pack choisi sur le compte.
+Paliers de packs proposés par le catalogue produit (sous réserve d’évolution affichée sur la page Tarifs) : 50, 100, 250, 500 et 1 000 participants. Prix indicatifs de référence du catalogue (TTC, EUR) : 4,99 € / 9,49 € / 22,99 € / 44,99 € / 79,99 €. Les prix effectivement facturés sont ceux affichés au moment du paiement. Une activation peut être achetée en quantité supérieure ou égale à 1 ; chaque unité crédite une activation du pack choisi sur le compte.
+
+Au-delà de 1 000 participants, une offre sur devis peut être demandée auprès de AVOTE (contact@avote.app — 09 72 12 95 42). Cette demande n’ouvre pas de paiement en ligne et ne modifie pas les plafonds techniques de la plateforme.
 
 Une offre gratuite permanente permet de démarrer un événement avec 10 participants, sans carte bancaire. Il n’existe pas d’abonnement obligatoire dans le modèle commercial actuel.
 
@@ -42,7 +44,7 @@ Les prix sont indiqués en euros. L’exploitant relève de la franchise en base
 4. Commande et paiement (Stripe)
 La commande s’effectue en ligne depuis l’espace compte, la page Tarifs ou la régie d’événement via une session de paiement Stripe Checkout. Le paiement est traité par Stripe Payments Europe, Limited. AVOTE n’a pas accès aux données complètes de carte bancaire.
 
-Avant la création de la session Stripe Checkout, l’acheteur doit cocher une case obligatoire, non précochée : « J'ai lu et j'accepte les Conditions générales de vente d'AVOTE. » Les CGV restent consultables avant paiement. Cette acceptation est exigée pour les activations et les recharges. Elle n’est pas redemandée lors de la consommation normale des crédits déjà acquis. L’acceptation est enregistrée avec la version des CGV, l’horodatage, le compte et la commande associée.
+Avant la création de la session Stripe Checkout, une fenêtre de confirmation de commande présente l’offre, la quantité et le montant total. L’acheteur doit y cocher une case obligatoire, non précochée : « J'ai lu et j'accepte les Conditions générales de vente d'AVOTE. » Les CGV restent consultables avant paiement. Cette acceptation est exigée pour les activations et les recharges. Elle n’est pas redemandée lors de la consommation normale des crédits déjà acquis. L’acceptation est enregistrée avec la version des CGV, l’horodatage, le compte et la commande associée.
 
 Le déclenchement du paiement constitue une commande avec obligation de paiement du prix total affiché.
 

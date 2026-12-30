@@ -32,7 +32,10 @@ test("clamp + total montant", () => {
   assert.equal(clampCheckoutQuantity(0), CHECKOUT_QTY_MIN);
   assert.equal(clampCheckoutQuantity(999), CHECKOUT_QTY_MAX);
   assert.equal(totalAmountTtcCents(499, 3), 1497);
+  assert.equal(totalAmountTtcCents(949, 2), 1898);
+  assert.equal(totalAmountTtcCents(7999, 2), 15998);
   assert.match(formatEurosFromCents(1497), /14[,.]97/);
+  assert.match(formatEurosFromCents(1898), /18[,.]98/);
 });
 
 test("CheckoutEventButton qty + catalogue cents", () => {

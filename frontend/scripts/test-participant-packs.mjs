@@ -32,7 +32,10 @@ function test(name, fn) {
 test("Cinq packs TTC alignés commercial", () => {
   assert.deepEqual([...PARTICIPANT_PACK_SIZES], [50, 100, 250, 500, 1000]);
   assert.equal(PARTICIPANT_PACKS[50].priceLabel, "4,99 €");
-  assert.equal(PARTICIPANT_PACKS[1000].priceLabel, "59,99 €");
+  assert.equal(PARTICIPANT_PACKS[100].priceLabel, "9,49 €");
+  assert.equal(PARTICIPANT_PACKS[250].priceLabel, "22,99 €");
+  assert.equal(PARTICIPANT_PACKS[500].priceLabel, "44,99 €");
+  assert.equal(PARTICIPANT_PACKS[1000].priceLabel, "79,99 €");
   assert.equal(parseParticipantPackSize("250"), 250);
   assert.equal(packSizeFromPlanType("P500"), 500);
 });
@@ -89,7 +92,10 @@ test("PricingLaunchOffers lit le catalogue API", () => {
   assert.match(launch, /fetchBillingOffers/);
   assert.match(launch, /CheckoutEventButton/);
   assert.match(launch, /pricing-packs/);
+  assert.match(launch, /pricing-quote-banner/);
+  assert.match(launch, /Choisir cette offre/);
   assert.doesNotMatch(launch, /["']19€["']/);
+  assert.doesNotMatch(launch, /MODE TEST/);
 });
 
 if (failed) {

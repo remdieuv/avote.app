@@ -51,16 +51,20 @@ await test("Seed defs : FREE + 5 ACT + 5 TOPUP, grille lancement", () => {
   const act50 = OFFER_SEED_DEFS.find((d) => d.code === "ACT_50");
   assert.equal(act50?.amountTtcCents, 499);
   const act1000 = OFFER_SEED_DEFS.find((d) => d.code === "ACT_1000");
-  assert.equal(act1000?.amountTtcCents, 5999);
+  assert.equal(act1000?.amountTtcCents, 7999);
+  const act100 = OFFER_SEED_DEFS.find((d) => d.code === "ACT_100");
+  assert.equal(act100?.amountTtcCents, 949);
   const top250 = OFFER_SEED_DEFS.find((d) => d.code === "TOPUP_250");
-  assert.equal(top250?.amountTtcCents, 1999);
+  assert.equal(top250?.amountTtcCents, 2299);
+  const top500 = OFFER_SEED_DEFS.find((d) => d.code === "TOPUP_500");
+  assert.equal(top500?.amountTtcCents, 4499);
   assert.match(top250?.label || "", /Recharge/);
 });
 
 await test("formatEurosTtcLabel FR", () => {
   assert.equal(formatEurosTtcLabel(0), "0 €");
   assert.match(formatEurosTtcLabel(499), /4[,.]99/);
-  assert.match(formatEurosTtcLabel(5999), /59[,.]99/);
+  assert.match(formatEurosTtcLabel(7999), /79[,.]99/);
 });
 
 await test("bootstrapPublicOffers sépare kinds", () => {
@@ -98,12 +102,13 @@ await test("seedOfferCatalog idempotent (mock prisma)", async () => {
     },
     offerPrice: {
       findFirst: async ({ where }) => {
-        const hit = prices.find(
+        const matches = prices.filter(
           (p) =>
             p.offerId === where.offerId &&
             p.publishedAt != null &&
             (p.validTo == null || p.validTo > new Date()),
         );
+        const hit = matches.length ? matches[matches.length - 1] : null;
         return hit
           ? {
               id: hit.id,
@@ -116,6 +121,11 @@ await test("seedOfferCatalog idempotent (mock prisma)", async () => {
         const row = { id: `p${++idSeq}`, ...data };
         prices.push(row);
         return row;
+      },
+      update: async ({ where, data }) => {
+        const hit = prices.find((p) => p.id === where.id);
+        if (hit) Object.assign(hit, data);
+        return hit;
       },
     },
   };
@@ -132,6 +142,20 @@ await test("seedOfferCatalog idempotent (mock prisma)", async () => {
   const act50 = [...offers.values()].find((o) => o.code === "ACT_50");
   const price50 = prices.find((p) => p.offerId === act50.id);
   assert.equal(price50.amountTtcCents, 499);
+
+  // Rotation : ancien montant publié clôturé, nouveau prix créé, historique conservé.
+  const act100 = [...offers.values()].find((o) => o.code === "ACT_100");
+  const old100 = prices.find((p) => p.offerId === act100.id && p.validTo == null);
+  old100.amountTtcCents = 999;
+  const rotated = await seedOfferCatalog(prisma);
+  assert.equal(rotated.pricesCreated, 1);
+  const closed = prices.find((p) => p.id === old100.id);
+  assert.equal(closed.amountTtcCents, 999);
+  assert.ok(closed.validTo);
+  const current100 = prices.find(
+    (p) => p.offerId === act100.id && p.validTo == null,
+  );
+  assert.equal(current100.amountTtcCents, 949);
 });
 
 await test("Stripe guard : test OK, live/unknown/missing refusés", () => {
@@ -190,6 +214,8 @@ await test("server.js câble catalogue + garde Stripe", () => {
   assert.match(src, /resolveStripePriceIdForOffer/);
   assert.match(src, /seedOfferCatalog/);
   assert.match(src, /kindRaw === "TOPUP"/);
+  assert.match(src, /assertStripePriceMatchesCatalogAmount/);
+  assert.match(src, /STRIPE_PRICE_AMOUNT_MISMATCH/);
 });
 
 await test("Aucun tarif legacy 19/49/99 € dans pricing FE", () => {

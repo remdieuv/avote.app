@@ -603,6 +603,7 @@ const {
   listParticipantPacksFromCatalog,
   resolveStripePriceIdForOffer,
   seedOfferCatalog,
+  assertStripePriceMatchesCatalogAmount,
 } = require("./lib/offerCatalog");
 const {
   StripeModeError,
@@ -4292,6 +4293,24 @@ app.post("/billing/create-checkout-session", requireAuth, async (req, res) => {
     const planType = planTypeForPackSize(pack);
     const amountTtcCents = expectedAmountTtcCents(unitAmountTtcCents, quantity);
     const stripe = getStripeClient();
+    try {
+      const stripePrice = await assertStripePriceMatchesCatalogAmount(
+        stripe,
+        priceId,
+        unitAmountTtcCents,
+      );
+      assertStripeObjectIsTestMode(stripePrice, "price");
+    } catch (priceErr) {
+      if (priceErr?.code === "STRIPE_PRICE_AMOUNT_MISMATCH") {
+        return res.status(503).json({
+          error: "STRIPE_PRICE_AMOUNT_MISMATCH",
+          message:
+            "Le tarif Stripe ne correspond pas au catalogue. Paiement temporairement indisponible.",
+          pack,
+        });
+      }
+      throw priceErr;
+    }
     const { customerId, checkoutLocale } = await ensureStripeCustomer({
       stripe,
       prisma,
@@ -4557,6 +4576,24 @@ app.post(
       );
       const successBase = `${clientUrl.replace(/\/$/, "")}/admin/event/${encodeURIComponent(eventId)}`;
       const stripe = getStripeClient();
+      try {
+        const stripePrice = await assertStripePriceMatchesCatalogAmount(
+          stripe,
+          priceId,
+          unitAmountTtcCents,
+        );
+        assertStripeObjectIsTestMode(stripePrice, "price");
+      } catch (priceErr) {
+        if (priceErr?.code === "STRIPE_PRICE_AMOUNT_MISMATCH") {
+          return res.status(503).json({
+            error: "STRIPE_PRICE_AMOUNT_MISMATCH",
+            message:
+              "Le tarif Stripe ne correspond pas au catalogue. Paiement temporairement indisponible.",
+            pack,
+          });
+        }
+        throw priceErr;
+      }
       const { customerId, checkoutLocale } = await ensureStripeCustomer({
         stripe,
         prisma,

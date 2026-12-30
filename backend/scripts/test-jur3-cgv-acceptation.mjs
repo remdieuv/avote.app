@@ -51,9 +51,12 @@ await test("parse : refus sans acceptation", async () => {
 });
 
 await test("archive CGV : texte version courante, MODE TEST, pas de médiateur inventé", async () => {
-  assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30");
-  assert.match(CGV_DOCUMENT_CONTENT, /cgv-2026-12-30/);
+  assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30-2");
+  assert.match(CGV_DOCUMENT_CONTENT, /cgv-2026-12-30-2/);
   assert.match(CGV_DOCUMENT_CONTENT, /MODE TEST Stripe uniquement/);
+  assert.match(CGV_DOCUMENT_CONTENT, /9,49 €/);
+  assert.match(CGV_DOCUMENT_CONTENT, /79,99 €/);
+  assert.match(CGV_DOCUMENT_CONTENT, /offre sur devis/);
   assert.match(CGV_DOCUMENT_CONTENT, /aucun médiateur/);
   assert.match(CGV_DOCUMENT_CONTENT, /n’est donc pas écarté/);
   assert.match(CGV_DOCUMENT_CONTENT, /293 B/);

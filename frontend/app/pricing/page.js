@@ -8,7 +8,7 @@ import { canonicalUrl } from "@/lib/siteSeo";
 
 const PRICING_TITLE = "Tarifs Avote | Vote interactif en direct";
 const PRICING_DESCRIPTION =
-  "Offre gratuite permanente (10 participants) et cinq packs payants. Toutes les fonctionnalités incluses. Recharges cumulatives.";
+  "Offre gratuite permanente (10 participants) et cinq packs payants. Toutes les fonctionnalités incluses. Recharges cumulatives. Offre sur devis au-delà de 1 000 participants.";
 const PRICING_CANONICAL = canonicalUrl("/pricing");
 
 export const metadata = {
@@ -84,6 +84,7 @@ export default function PricingPage() {
               Démarrez gratuitement (10 participants), puis choisissez un pack si besoin.
               <br />
               Toutes les fonctionnalités sont incluses — recharges possibles à tout moment.
+              Au-delà de 1&nbsp;000 participants, contactez-nous pour une offre sur devis.
             </p>
             <p className="pricing-micro-reassurance">
               Aucun abonnement requis pour démarrer. Paiement sécurisé avec Stripe pour les packs.
@@ -463,8 +464,75 @@ export default function PricingPage() {
           margin-top: 0.9rem;
           display: flex;
         }
-        .pricing-card-cta a {
+        .pricing-card-cta a,
+        .pricing-card-cta button {
           width: 100%;
+        }
+        .pricing-card-cta {
+          margin-top: auto;
+          padding-top: 0.9rem;
+        }
+        .pricing-quote-banner {
+          margin-top: 1.15rem;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 1rem;
+          border-radius: 18px;
+          border: 1px solid #ddd6fe;
+          background:
+            radial-gradient(420px 140px at 8% -20%, rgba(124, 58, 237, 0.12), transparent 60%),
+            linear-gradient(160deg, #ffffff 0%, #faf5ff 100%);
+          box-shadow: 0 12px 32px rgba(76, 29, 149, 0.08);
+          padding: 1.15rem 1.25rem;
+        }
+        .pricing-quote-copy h3 {
+          margin: 0;
+          font-size: 1.08rem;
+          font-weight: 850;
+          letter-spacing: -0.02em;
+          color: #0f172a;
+        }
+        .pricing-quote-copy p {
+          margin: 0.4rem 0 0;
+          max-width: 58ch;
+          color: #64748b;
+          font-size: 0.9rem;
+          line-height: 1.45;
+        }
+        .pricing-quote-coords {
+          font-weight: 750;
+        }
+        .pricing-quote-coords a {
+          color: #6d28d9;
+          text-decoration: none;
+        }
+        .pricing-quote-cta {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0.75rem 1.2rem;
+          border-radius: 10px;
+          border: 1px solid #6d28d9;
+          background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 55%, #6d28d9 100%);
+          color: #fff;
+          text-decoration: none;
+          font-size: 0.95rem;
+          font-weight: 800;
+          box-shadow: 0 10px 24px rgba(109, 40, 217, 0.2);
+          white-space: nowrap;
+        }
+        @media (max-width: 639px) {
+          .pricing-quote-banner {
+            flex-direction: column;
+            align-items: stretch;
+            text-align: center;
+          }
+          .pricing-quote-copy p {
+            margin-left: auto;
+            margin-right: auto;
+          }
         }
         .pricing-pro-discovery-tag {
           margin: 0.52rem 0 0;

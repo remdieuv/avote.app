@@ -36,7 +36,10 @@ test("bootstrap grille lancement", () => {
   const packs = bootstrapBillingOffers("ACTIVATION");
   assert.equal(packs.length, 5);
   assert.equal(packs[0].amountTtcCents, 499);
-  assert.equal(packs[4].amountTtcCents, 5999);
+  assert.equal(packs[1].amountTtcCents, 949);
+  assert.equal(packs[2].amountTtcCents, 2299);
+  assert.equal(packs[3].amountTtcCents, 4499);
+  assert.equal(packs[4].amountTtcCents, 7999);
   const top = bootstrapBillingOffers("TOPUP");
   assert.equal(top.length, 5);
   assert.match(top[0].label, /Recharge/);
@@ -44,8 +47,8 @@ test("bootstrap grille lancement", () => {
 
 test("offerMetaForPack fallback", () => {
   const meta = offerMetaForPack([], 100);
-  assert.equal(meta?.eurosTtc, 9.99);
-  assert.match(meta?.priceLabel || "", /9[,.]99/);
+  assert.equal(meta?.eurosTtc, 9.49);
+  assert.match(meta?.priceLabel || "", /9[,.]49/);
 });
 
 test("nav Mes modèles ; titre page inchangé", () => {
