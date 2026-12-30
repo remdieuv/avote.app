@@ -401,20 +401,20 @@ export function buildConsentsProof(def, answers, opts = {}) {
   const consentFields = sortedFormFields(def).filter((f) => f.type === "consent");
   for (const f of consentFields) {
     const accepted = answers[f.id] === true;
-    if (!accepted) continue;
     const isMarketing =
       f.id.includes("marketing") ||
       /commercial|marketing|newsletter/i.test(f.label || "");
+    if (!accepted && !isMarketing) continue;
     const entry = {
-      accepted: true,
+      accepted,
       fieldId: f.id,
       labelSnapshot: f.label || FORM_RGPD_MARKETING_CONSENT_LABEL,
       acceptedAt: now,
-      choice: true,
+      choice: accepted,
     };
     if (isMarketing) {
       proof.marketing = entry;
-    } else {
+    } else if (accepted) {
       if (!Array.isArray(proof.other)) proof.other = [];
       /** @type {unknown[]} */ (proof.other).push(entry);
     }

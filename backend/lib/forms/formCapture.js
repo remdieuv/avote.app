@@ -530,20 +530,20 @@ function buildConsents(def, answers, _body) {
   for (const f of sortedFields(def)) {
     if (f.type !== "consent") continue;
     const accepted = answers[f.id] === true;
-    if (!accepted) continue;
     const isMarketing =
       String(f.id || "").includes("marketing") ||
       /commercial|marketing|newsletter/i.test(String(f.label || ""));
+    if (!accepted && !isMarketing) continue;
     const entry = {
-      accepted: true,
+      accepted,
       fieldId: f.id,
       labelSnapshot: f.label || FORM_RGPD_MARKETING_CONSENT_LABEL,
       acceptedAt: now,
-      choice: true,
+      choice: accepted,
     };
     if (isMarketing) {
       proof.marketing = entry;
-    } else {
+    } else if (accepted) {
       if (!Array.isArray(proof.other)) proof.other = [];
       proof.other.push(entry);
     }

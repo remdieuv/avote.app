@@ -34,12 +34,26 @@ export default function AdminUserDetailPage() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [deletionPreview, setDeletionPreview] = useState(null);
+  const [deletePhrase, setDeletePhrase] = useState("");
+  const [identityVerified, setIdentityVerified] = useState(false);
+  const [pendingMedia, setPendingMedia] = useState([]);
+  const [retryingMediaId, setRetryingMediaId] = useState(null);
 
   async function loadUser() {
     const res = await adminFetch(`${apiBaseBrowser()}/internal/users/${encodeURIComponent(userId)}`);
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
     setUser(body.user);
+  }
+
+  async function loadPendingMedia() {
+    const res = await adminFetch(
+      `${apiBaseBrowser()}/internal/personal-data/pending-cloudinary-deletions?userId=${encodeURIComponent(userId)}&pageSize=50`,
+    );
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+    setPendingMedia(Array.isArray(body?.deletions) ? body.deletions : []);
   }
 
   useEffect(() => {
@@ -49,6 +63,7 @@ export default function AdminUserDetailPage() {
       setError(null);
       try {
         await loadUser();
+        await loadPendingMedia();
       } catch (e) {
         if (!cancelled) setError(e?.message || "Erreur de chargement");
       } finally {
@@ -226,11 +241,120 @@ export default function AdminUserDetailPage() {
               const res = await adminFetch(`${apiBaseBrowser()}/internal/users/${encodeURIComponent(userId)}/deletion-preview`);
               const body = await res.json().catch(() => ({}));
               if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
-              const deps = body.dependencies || {};
-              window.alert(`${body.reason}\nProfils : ${deps.organizerProfiles}\nÉvénements : ${deps.events}\nÉvénements actifs : ${deps.activeEvents}\nParticipations : ${deps.participations}\nContributions : ${deps.contributions}\nAchats : ${deps.payments}\nActivations : ${deps.activations}`);
-            })}>Prévisualiser les dépendances</button>
+              setDeletionPreview(body);
+              setDeletePhrase("");
+              setIdentityVerified(false);
+            })}>Prévisualiser la suppression</button>
           </ActionMenu>
-          <p style={{ margin: 0, color: "#64748b", fontSize: "0.82rem" }}>La suppression définitive n’est pas disponible dans ce lot.</p>
+          {deletionPreview ? (
+            <section style={{ border: "1px solid #fecaca", background: "#fff7f7", borderRadius: "10px", padding: "0.8rem", display: "grid", gap: "0.45rem" }}>
+              <p style={{ margin: 0, fontWeight: 700 }}>Aperçu des conséquences</p>
+              <p style={{ margin: 0, fontSize: "0.86rem" }}>{deletionPreview.reason}</p>
+              {(deletionPreview.consequences || []).map((line) => (
+                <p key={line} style={{ margin: 0, fontSize: "0.82rem" }}>{line}</p>
+              ))}
+              {(deletionPreview.blockers || []).length ? (
+                <p style={{ margin: 0, color: "#b91c1c", fontSize: "0.82rem" }}>
+                  Blocages : {deletionPreview.blockers.join(" ")}
+                </p>
+              ) : null}
+              <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}>
+                <input
+                  type="checkbox"
+                  checked={identityVerified}
+                  onChange={(e) => setIdentityVerified(e.target.checked)}
+                />
+                Identité du demandeur vérifiée
+              </label>
+              <label style={{ display: "grid", gap: "0.25rem", fontSize: "0.82rem" }}>
+                Saisir exactement : supprimer le compte
+                <input value={deletePhrase} onChange={(e) => setDeletePhrase(e.target.value)} style={controlStyle} />
+              </label>
+              <button
+                type="button"
+                style={controlStyle}
+                disabled={
+                  !deletionPreview.deletionAvailable ||
+                  !identityVerified ||
+                  deletePhrase.trim().toLowerCase() !== "supprimer le compte"
+                }
+                onClick={() => void run(async () => {
+                  const reason = window.prompt("Motif de l’intervention");
+                  if (!reason || reason.trim().length < 3) return;
+                  const password = window.prompt("Mot de passe administrateur pour confirmer");
+                  if (!password) return;
+                  if (!window.confirm("Confirmer la suppression définitive de ce compte ?")) return;
+                  const res = await adminFetch(`${apiBaseBrowser()}/internal/users/${encodeURIComponent(userId)}/delete-account`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      confirm: true,
+                      reason: reason.trim(),
+                      password,
+                      confirmPhrase: deletePhrase,
+                      identityVerified: true,
+                    }),
+                  });
+                  const body = await res.json().catch(() => ({}));
+                  if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+                  setNotice(
+                    body?.pendingCloudinaryDeletions
+                      ? "Compte supprimé. Des médias n’ont pas pu être détruits : relancez la suppression ci-dessous."
+                      : "Compte supprimé. Les factures ont été conservées.",
+                  );
+                  setDeletionPreview(null);
+                  await loadUser();
+                  await loadPendingMedia();
+                })}
+              >
+                Supprimer définitivement
+              </button>
+            </section>
+          ) : (
+            <p style={{ margin: 0, color: "#64748b", fontSize: "0.82rem" }}>
+              La suppression n’est possible qu’après aperçu, levée des blocages et confirmation explicite.
+            </p>
+          )}
+          {pendingMedia.length ? (
+            <section style={{ border: "1px solid #fde68a", background: "#fffbeb", borderRadius: "10px", padding: "0.8rem", display: "grid", gap: "0.45rem" }}>
+              <p style={{ margin: 0, fontWeight: 700 }}>Suppressions média en échec</p>
+              {pendingMedia.map((row) => (
+                <div key={row.id} style={{ display: "grid", gap: "0.25rem", fontSize: "0.82rem" }}>
+                  <p style={{ margin: 0, fontFamily: "monospace" }}>{row.publicId} · {row.resourceType}</p>
+                  {row.lastError ? <p style={{ margin: 0, color: "#92400e" }}>{row.lastError}</p> : null}
+                  <button
+                    type="button"
+                    style={controlStyle}
+                    disabled={retryingMediaId === row.id}
+                    onClick={() => void run(async () => {
+                      const reason = window.prompt("Motif de l’intervention");
+                      if (!reason || reason.trim().length < 3) return;
+                      if (!window.confirm("Relancer la suppression de ce média ?")) return;
+                      setRetryingMediaId(row.id);
+                      try {
+                        const res = await adminFetch(
+                          `${apiBaseBrowser()}/internal/personal-data/pending-cloudinary-deletions/${encodeURIComponent(row.id)}/retry`,
+                          {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ confirm: true, reason: reason.trim() }),
+                          },
+                        );
+                        const body = await res.json().catch(() => ({}));
+                        if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+                        setNotice("Média supprimé. La référence résiduelle a été retirée.");
+                        await loadPendingMedia();
+                      } finally {
+                        setRetryingMediaId(null);
+                      }
+                    })}
+                  >
+                    Relancer la suppression
+                  </button>
+                </div>
+              ))}
+            </section>
+          ) : null}
         </section>
       ) : null}
 

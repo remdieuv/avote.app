@@ -20,7 +20,9 @@ assert.match(userDetail, /Organisateurs/);
 assert.match(userDetail, /Achats/);
 assert.match(userDetail, /Historique/);
 assert.match(userDetail, /deletion-preview/);
-assert.doesNotMatch(userDetail, /Supprimer définitivement/);
+assert.match(userDetail, /Supprimer définitivement/);
+assert.match(userDetail, /delete-account/);
+assert.match(userDetail, /supprimer le compte/);
 assert.match(organizerDetail, /visibility-restriction/);
 assert.match(organizerDetail, /Classification héritée|classification/);
 

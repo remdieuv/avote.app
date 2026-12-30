@@ -59,7 +59,43 @@ export function ContactsWorkspace({ scope, eventId = null }) {
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState("");
   const [detailLead, setDetailLead] = useState(null);
+  const [deletingId, setDeletingId] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  async function deleteContact(lead) {
+    const phrase = window.prompt(
+      "Suppression définitive. Saisissez exactement : supprimer ce contact",
+    );
+    if (phrase == null) return;
+    if (
+      !window.confirm(
+        "Ce contact sera définitivement supprimé. Les votes et résultats associés sont conservés.",
+      )
+    ) {
+      return;
+    }
+    setDeletingId(lead.id);
+    setError(null);
+    try {
+      const path = isGlobal
+        ? `/me/leads/${encodeURIComponent(lead.id)}`
+        : `/events/${encodeURIComponent(eventId)}/leads/${encodeURIComponent(lead.id)}`;
+      const res = await adminFetch(`${apiBaseBrowser()}${path}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmPhrase: phrase }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+      if (detailLead?.id === lead.id) setDetailLead(null);
+      setRows((current) => current.filter((row) => row.id !== lead.id));
+      setTotal((n) => Math.max(0, n - 1));
+    } catch (e) {
+      setError(e?.message || "Suppression impossible");
+    } finally {
+      setDeletingId("");
+    }
+  }
+
   const debounceRef = useRef(null);
   const exportRef = useRef(null);
 
@@ -781,6 +817,14 @@ export function ContactsWorkspace({ scope, eventId = null }) {
                         >
                           Détail
                         </button>
+                        <button
+                          type="button"
+                          className="av-contacts-mini"
+                          disabled={deletingId === r.id}
+                          onClick={() => void deleteContact(r)}
+                        >
+                          Supprimer
+                        </button>
                       </div>
                     </Td>
                   </tr>
@@ -832,6 +876,14 @@ export function ContactsWorkspace({ scope, eventId = null }) {
                   onClick={() => setDetailLead(r)}
                 >
                   Détail
+                </button>
+                <button
+                  type="button"
+                  className="av-contacts-mini"
+                  disabled={deletingId === r.id}
+                  onClick={() => void deleteContact(r)}
+                >
+                  Supprimer
                 </button>
               </div>
             </article>

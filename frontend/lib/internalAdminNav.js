@@ -28,6 +28,7 @@ export const INTERNAL_ADMIN_NAV_GROUPS = [
     label: "Plateforme",
     items: [
       { href: "/admin-internal/configuration", label: "Configuration générale" },
+      { href: "/admin-internal/donnees-personnelles", label: "Données personnelles — RGPD" },
       { href: "/admin-internal/journal", label: "Journal administratif" },
     ],
   },

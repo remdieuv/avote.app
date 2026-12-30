@@ -116,8 +116,14 @@ test("preuve consent — version + snapshot + choix", () => {
   const proof = buildConsentsProof(def, {
     [FORM_MARKETING_CONSENT_FIELD_ID]: false,
   });
-  assert.equal(proof.marketing, undefined);
+  assert.equal(proof.marketing.accepted, false);
+  assert.equal(proof.marketing.choice, false);
   assert.ok(proof.infoAcknowledgedAt);
+
+  const absent = buildConsentsProof(buildFormDefinitionFromTemplate("contact"), {
+    fld_firstName: "Ada",
+  });
+  assert.equal(absent.marketing, undefined);
 });
 
 test("Détail CRM — lignes preuve", () => {

@@ -348,6 +348,11 @@ model User {
    * Null = compte actif. Distincte de la restriction des contributions.
    */
   accountSuspendedAt DateTime?
+  /**
+   * JUR.4.2 — compte rendu définitivement inutilisable après suppression administrative.
+   * L’e-mail d’origine n’est plus conservé en clair. Null = compte non supprimé.
+   */
+  accountDeletedAt DateTime?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   events       Event[]
@@ -390,6 +395,7 @@ model User {
 
   @@index([dataClassification])
   @@index([accountSuspendedAt])
+  @@index([accountDeletedAt])
 }
 
 /**
@@ -457,22 +463,43 @@ model CgvAcceptance {
 }
 
 /**
- * V1A Lot 6.2 — demande de suppression de compte (traitement manuel uniquement).
- * Aucune cascade destructive automatique depuis ce modèle.
+ * V1A Lot 6.2 / JUR.4.2 — file des demandes d’exercice des droits.
+ * Couvre les demandes de suppression compte et les autres droits saisis par l’admin.
+ * userId nullable : une demande peut arriver par e-mail sans compte rattaché,
+ * et le lien compte peut être détaché après suppression.
  */
 model AccountDeletionRequest {
   id          String    @id @default(cuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /** PENDING | CANCELLED | PROCESSED */
-  status      String    @default("PENDING")
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /**
+   * TO_PROCESS | IN_PROGRESS | COMPLETED | REFUSED
+   * Anciens : PENDING (→ à traiter), CANCELLED, PROCESSED (→ traitée).
+   */
+  status      String    @default("TO_PROCESS")
+  /** ACCOUNT_DELETION | ACCESS | RECTIFICATION | OPPOSITION | RESTRICTION | PORTABILITY | OTHER */
+  requestKind String    @default("ACCOUNT_DELETION")
+  requesterEmail String?
+  requesterName  String?
+  receivedAt  DateTime  @default(now())
+  /** Échéance légale : 1 mois calendaire après réception. */
+  dueAt       DateTime?
+  extendedDueAt DateTime?
+  extensionReason String?
   note        String?
+  internalNote String?
+  refusalReason String?
+  identityVerifiedAt DateTime?
+  /** Journal d’actions append-only (JSON array). */
+  actionLog   Json?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   processedAt DateTime?
 
   @@index([userId, status, createdAt])
   @@index([status, createdAt])
+  @@index([dueAt])
+  @@index([requestKind, status])
 }
 
 /** Jetons de réinitialisation mot de passe (usage unique, hashés). */
@@ -562,7 +589,7 @@ model SecurityActivity {
 model Event {
   id           String      @id @default(cuid())
   userId       String?
-  user         User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
   title        String
   /** Texte optionnel régie + salle /join */
   description  String?
@@ -805,6 +832,45 @@ model Event {
   favorites EventFavorite[]
   participations EventParticipation[]
   advancedQuizzes AdvancedQuiz[]
+  anonymizedPollResults AnonymizedPollResult[]
+}
+
+/**
+ * JUR.4.2 — agrégats statistiques anonymes conservés après suppression de compte.
+ * Aucun voterSessionId, aucun identifiant de participant, aucune donnée personnelle.
+ */
+model AnonymizedPollResult {
+  id          String   @id @default(cuid())
+  eventId     String
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  pollId      String
+  pollType    String
+  optionId    String?
+  voteCount   Int      @default(0)
+  capturedAt  DateTime @default(now())
+
+  @@index([eventId])
+  @@index([pollId])
+}
+
+/**
+ * JUR.4.2 — identifiant technique Cloudinary conservé après échec de suppression.
+ * publicId + type de ressource uniquement. Aucun secret Cloudinary.
+ * Pas de relation User : la ligne reste après anonymisation du compte.
+ */
+model PendingCloudinaryDeletion {
+  id           String   @id @default(cuid())
+  publicId     String
+  resourceType String
+  userId       String
+  lastError    String?
+  attemptCount Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([publicId, resourceType])
+  @@index([userId])
+  @@index([createdAt])
 }
 
 /**
@@ -1423,7 +1489,8 @@ model AccountReportShareToken {
 
 model Payment {
   id              String   @id @default(cuid())
-  userId          String
+  /** Nullable JUR.4.2 : conservation facture 10 ans après suppression / détachement du compte. */
+  userId          String?
   stripeSessionId String   @unique
   amount          Int
   credits         Int
@@ -1447,7 +1514,7 @@ model Payment {
   hostedInvoiceUrl     String?
   stripeCustomerId     String?
 
-  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
   event            Event?            @relation(fields: [eventId], references: [id], onDelete: SetNull)
   eventActivations EventActivation[]
   cgvAcceptances   CgvAcceptance[]
@@ -1464,7 +1531,8 @@ model Payment {
  */
 model BillingProfile {
   id           String   @id @default(cuid())
-  userId       String   @unique
+  /** Nullable JUR.4.2 : conservation des données de facturation légalement nécessaires. */
+  userId       String?  @unique
   /** individual | business */
   clientType   String   @default("individual")
   /** Raison sociale ou nom affiché (snapshot libre). */
@@ -1486,7 +1554,7 @@ model BillingProfile {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 }
 
 model EventActivation {
