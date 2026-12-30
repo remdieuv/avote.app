@@ -47,6 +47,8 @@ function test(name, fn) {
 test("D7 — info texte présent et non vide", () => {
   assert.ok(FORM_RGPD_INFO_TEXT.length > 40);
   assert.match(FORM_RGPD_INFO_TEXT, /organisateur/i);
+  assert.match(FORM_RGPD_INFO_TEXT, /responsable/i);
+  assert.match(FORM_RGPD_INFO_TEXT, /droits/i);
 });
 
 test("D7 — consent defaults jamais précochés", () => {
@@ -167,6 +169,8 @@ test("UI FormRenderer info RGPD + FormBuilder toggle", () => {
     "utf8",
   );
   assert.ok(renderer.includes("FORM_RGPD_INFO_TEXT"));
+  assert.ok(renderer.includes("politique-de-confidentialite"));
+  assert.ok(renderer.includes("formRgpdControllerLabel"));
   assert.ok(renderer.includes("data-rgpd-info"));
   assert.ok(renderer.includes("data-consent-field"));
   assert.ok(builder.includes("setMarketingConsentEnabled"));

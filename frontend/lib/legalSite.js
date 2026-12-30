@@ -10,12 +10,12 @@ export const LEGAL_DOCUMENTS_UPDATED_AT = "30 décembre 2026";
 export const CGU_UPDATED_AT = "30 décembre 2026";
 
 /**
- * Identifiant stable de la version CGU publiée (JUR.2).
+ * Identifiant stable de la version CGU publiée.
  * Doit rester aligné avec backend/lib/cguAcceptance.js.
- * JUR.3 ne change que l’adresse de communication affichée : la version
- * d’acceptation reste cgu-2026-12-29, sans nouvelle sollicitation.
+ * JUR.4.1 ajoute l’accord de sous-traitance (art. 28 RGPD) : nouvelle
+ * version additive cgu-2026-12-30. L’archive cgu-2026-12-29 est conservée.
  */
-export const CURRENT_CGU_VERSION = "cgu-2026-12-29";
+export const CURRENT_CGU_VERSION = "cgu-2026-12-30";
 
 /** Date affichée des CGV (JUR.3). */
 export const CGV_UPDATED_AT = "30 décembre 2026";

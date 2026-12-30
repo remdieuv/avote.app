@@ -91,6 +91,19 @@ function IllicitReportForm() {
         Ce dispositif est distinct d’un désaccord ou d’un signalement ordinaire de commentaire.
         Aucun compte AVOTE n’est obligatoire. Les coordonnées peuvent être demandées pour le suivi.
       </p>
+      <p style={{ ...p, fontSize: "0.88rem" }}>
+        AVOTE (DUVAL REMI ANDRE EI) est responsable du traitement de ce signalement.
+        Les données servent à instruire le signalement et, le cas échéant, à vous recontacter.
+        Vous pouvez exercer vos droits auprès de{" "}
+        <a href="mailto:contact@avote.app" style={{ color: "#1d4ed8" }}>
+          contact@avote.app
+        </a>
+        {" "}et consulter la{" "}
+        <Link href="/politique-de-confidentialite" style={{ color: "#1d4ed8" }}>
+          politique de confidentialité
+        </Link>
+        .
+      </p>
       {error ? <p style={{ color: "#b91c1c" }}>{error}</p> : null}
       <form onSubmit={onSubmit} style={{ display: "grid", gap: "0.75rem" }}>
         <label style={label}>

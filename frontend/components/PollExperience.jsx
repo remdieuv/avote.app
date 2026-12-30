@@ -3544,6 +3544,7 @@ export function PollExperience({
                     submitting={leadSubmitting}
                     onSubmit={submitLead}
                     error={leadError}
+                    controllerName={eventTitleFromApi}
                     accent={accent}
                     textColor={palette.fg}
                     mutedColor={palette.muted}

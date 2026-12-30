@@ -43,7 +43,7 @@ test("libellé exact et version stable", () => {
     CGU_ACCEPTANCE_LABEL,
     "J'ai lu et j'accepte les Conditions générales d'utilisation d'AVOTE.",
   );
-  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-29");
+  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-30");
   assert.equal(FE_VERSION, CURRENT_CGU_VERSION);
   assert.equal(CGU_UPDATED_AT, "30 décembre 2026");
   assert.equal(LEGAL_DOCUMENTS_UPDATED_AT, "30 décembre 2026");
@@ -119,6 +119,7 @@ test("backend : register exige l’acceptation, Google reste reporté", () => {
   assert.match(block, /recordCguAcceptance/);
   assert.match(server, /app\.post\("\/auth\/cgu\/accept"/);
   assert.match(server, /GOOGLE_AUTH_DEFERRED/);
+  assert.match(lib, /cgu-2026-12-30/);
   assert.match(lib, /cgu-2026-12-29/);
   assert.doesNotMatch(lib, /contributionRulesAcceptedVersion\s*:/);
 });

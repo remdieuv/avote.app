@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import {
   EXCHANGES_BODY_MAX,
@@ -198,6 +199,29 @@ export function ExchangesComposeForm({
           style={{ margin: 0, color: "#166534", fontSize: "0.88rem", fontWeight: 650 }}
         >
           {statusMessage}
+        </p>
+      ) : null}
+      {mode !== "edit" ? (
+        <p
+          data-testid="exchanges-compose-privacy"
+          style={{
+            margin: 0,
+            fontSize: "0.75rem",
+            lineHeight: 1.4,
+            color: "#64748b",
+          }}
+        >
+          Votre commentaire est associé à votre compte et à votre nom
+          d’affichage public. L’organisateur de cet événement et AVOTE peuvent
+          le modérer.{" "}
+          <Link
+            href="/politique-de-confidentialite"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: accent, fontWeight: 700 }}
+          >
+            Politique de confidentialité
+          </Link>
         </p>
       ) : null}
       {footer}
