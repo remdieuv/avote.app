@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { LegalDocumentShell } from "@/components/legal/LegalDocumentShell";
-import { LEGAL_OPERATOR } from "@/lib/legalSite";
+import {
+  CGV_UPDATED_AT,
+  CURRENT_CGV_VERSION,
+  LEGAL_OPERATOR,
+} from "@/lib/legalSite";
 import { canonicalUrl } from "@/lib/siteSeo";
 
 const PATH = "/cgv";
@@ -36,7 +40,11 @@ export default function CgvPage() {
       title={TITLE}
       lead="Les présentes CGV s’appliquent aux achats d’activations et de recharges de capacité participants sur AVOTE."
       currentPath={PATH}
+      updatedAt={CGV_UPDATED_AT}
     >
+      <p>
+        Version : <strong>{CURRENT_CGV_VERSION}</strong>
+      </p>
       <h2>1. Vendeur</h2>
       <ul className="av-legal-meta-list">
         <li>
@@ -61,7 +69,7 @@ export default function CgvPage() {
           <span>Contact</span>{" "}
           <a href={`mailto:${o.email}`}>{o.email}</a>
           {" — "}
-          <a href={`mailto:${o.pressEmail}`}>{o.pressEmail}</a>
+          <a href={`mailto:${o.communicationEmail}`}>{o.communicationEmail}</a>
           {" — "}
           <a href={`tel:${o.phoneTel}`}>{o.phoneDisplay}</a>
           {" — "}
@@ -70,6 +78,11 @@ export default function CgvPage() {
           </a>
         </li>
       </ul>
+      <p>
+        Les demandes juridiques, relatives aux données personnelles, les
+        réclamations et les rétractations sont adressées à{" "}
+        <a href={`mailto:${o.email}`}>{o.email}</a>.
+      </p>
 
       <h2>2. Objet — prestations concernées</h2>
       <p>
@@ -93,13 +106,20 @@ export default function CgvPage() {
         1&nbsp;000 participants. Prix indicatifs de référence du catalogue
         (TTC, EUR) : 4,99&nbsp;€ / 9,99&nbsp;€ / 19,99&nbsp;€ / 34,99&nbsp;€ /
         59,99&nbsp;€. Les prix effectivement facturés sont ceux affichés au
-        moment du paiement.
+        moment du paiement. Une activation peut être achetée en quantité
+        supérieure ou égale à 1 ; chaque unité crédite une activation du pack
+        choisi sur le compte.
       </p>
       <p>
         Une <strong>offre gratuite permanente</strong> permet de démarrer un
         événement avec <strong>10 participants</strong>, sans carte bancaire.
         Il n’existe pas d’abonnement obligatoire dans le modèle commercial
         actuel.
+      </p>
+      <p>
+        Les présentes CGV s’appliquent aux acheteurs particuliers
+        (consommateurs) et professionnels. Les règles protectrices du Code de
+        la consommation s’appliquent aux consommateurs.
       </p>
       <p>
         Les présentes CGV ne couvrent pas la vente de biens physiques. L’usage
@@ -117,10 +137,24 @@ export default function CgvPage() {
 
       <h2>4. Commande et paiement (Stripe)</h2>
       <p>
-        La commande s’effectue en ligne depuis l’espace compte ou événement via
-        une session de paiement Stripe Checkout. Le paiement est traité par
-        Stripe Payments Europe, Limited. AVOTE n’a pas accès aux données
-        complètes de carte bancaire.
+        La commande s’effectue en ligne depuis l’espace compte, la page Tarifs
+        ou la régie d’événement via une session de paiement Stripe Checkout.
+        Le paiement est traité par Stripe Payments Europe, Limited. AVOTE n’a
+        pas accès aux données complètes de carte bancaire.
+      </p>
+      <p>
+        Avant la création de la session Stripe Checkout, l’acheteur doit
+        cocher une case obligatoire, non précochée : « J&apos;ai lu et
+        j&apos;accepte les Conditions générales de vente d&apos;AVOTE. » Les
+        CGV restent consultables avant paiement. Cette acceptation est exigée
+        pour les activations et les recharges. Elle n’est pas redemandée lors
+        de la consommation normale des crédits déjà acquis. L’acceptation est
+        enregistrée avec la version des CGV, l’horodatage, le compte et la
+        commande associée.
+      </p>
+      <p>
+        Le déclenchement du paiement constitue une commande avec obligation de
+        paiement du prix total affiché.
       </p>
       <p>
         <strong>État actuel :</strong> les paiements sont opérés en{" "}
@@ -146,7 +180,7 @@ export default function CgvPage() {
         <a href={`mailto:${o.email}`}>{o.email}</a>.
       </p>
 
-      <h2>6. Exécution de la prestation</h2>
+      <h2>6. Exécution de la prestation — livraison et disponibilité</h2>
       <p>
         Après paiement confirmé, AVOTE crédite la capacité participants
         correspondante (activation et/ou recharge) sur le compte ou
@@ -154,7 +188,17 @@ export default function CgvPage() {
       </p>
       <p>
         La prestation a un caractère numérique : le crédit de capacité est
-        délivré dès confirmation du paiement.
+        délivré dès confirmation du paiement. Une activation achetée est
+        ajoutée au stock du compte et devient disponible pour démarrer un
+        événement en mode réel. Une recharge augmente la capacité de
+        l’événement concerné dès confirmation du paiement, si l’événement est
+        en mode réel et n’est pas terminé.
+      </p>
+      <p>
+        Le service n’applique aucune date d’expiration automatique aux
+        activations non consommées ni aux recharges déjà créditées. Aucune
+        durée de validité commerciale distincte n’est paramétrée dans le
+        produit à ce jour.
       </p>
 
       <h2>7. Droit de rétractation (consommateurs)</h2>
@@ -178,9 +222,18 @@ export default function CgvPage() {
         consommateur et renoncement exprès à son droit de rétractation. À la
         date des présentes CGV, le parcours de paiement ne recueille pas encore
         ce double consentement formalisé : en l’état, le droit de rétractation
-        du consommateur n’est donc pas écarté sur ce fondement. Aucune
-        modification du parcours Checkout n’est apportée par les présentes
-        CGV.
+        du consommateur n’est donc pas écarté sur ce fondement. Aucune case de
+        renonciation n’est ajoutée au parcours Checkout.
+      </p>
+      <p>
+        Les crédits sont mis à disposition dès confirmation du paiement. Une
+        activation peut ensuite être consommée en démarrant un événement en
+        mode réel ; une recharge augmente immédiatement la capacité de
+        l’événement. Les présentes CGV n’excluent pas automatiquement un
+        remboursement au seul motif que des crédits auraient été consommés en
+        tout ou partie. Toute demande, y compris après consommation, est
+        examinée manuellement via{" "}
+        <a href={`mailto:${o.email}`}>{o.email}</a>.
       </p>
 
       <h3>7.1. Formulaire type de rétractation</h3>
@@ -212,7 +265,11 @@ export default function CgvPage() {
       </ul>
       <p>(*) Rayez la mention inutile.</p>
 
-      <h2>8. Remboursements</h2>
+      <h2>8. Réclamations et remboursements</h2>
+      <p>
+        Toute réclamation peut être adressée à{" "}
+        <a href={`mailto:${o.email}`}>{o.email}</a>.
+      </p>
       <p>
         En dehors des cas de rétractation ou des garanties légales, toute
         demande de remboursement peut être adressée à{" "}

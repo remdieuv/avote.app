@@ -89,8 +89,8 @@ export default function MentionsLegalesPage() {
           <a href={`mailto:${o.email}`}>{o.email}</a>
         </li>
         <li>
-          <span>Presse</span>{" "}
-          <a href={`mailto:${o.pressEmail}`}>{o.pressEmail}</a>
+          <span>Communication</span>{" "}
+          <a href={`mailto:${o.communicationEmail}`}>{o.communicationEmail}</a>
         </li>
         <li>
           <span>Téléphone</span>{" "}

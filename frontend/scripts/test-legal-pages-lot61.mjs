@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 import {
   LEGAL_DOCUMENTS_UPDATED_AT,
   CGU_UPDATED_AT,
+  CGV_UPDATED_AT,
   CURRENT_CGU_VERSION,
+  CURRENT_CGV_VERSION,
   LEGAL_NAV_ITEMS,
   LEGAL_OPERATOR,
   LEGAL_OTHER_PROCESSORS,
@@ -45,7 +47,8 @@ test("Identité exploitant fournie (pas inventée)", () => {
   assert.equal(LEGAL_OPERATOR.rcs, "Rennes A 420 817 496");
   assert.equal(LEGAL_OPERATOR.vatNumber, "FR22420817496");
   assert.equal(LEGAL_OPERATOR.email, "contact@avote.app");
-  assert.equal(LEGAL_OPERATOR.pressEmail, "press@avote.app");
+  assert.equal(LEGAL_OPERATOR.communicationEmail, "communication@avote.app");
+  assert.equal(LEGAL_OPERATOR.pressEmail, undefined);
   assert.equal(LEGAL_OPERATOR.phoneDisplay, "09 72 12 95 42");
   assert.equal(LEGAL_OPERATOR.phoneDisplayIntl, "+33 9 72 12 95 42");
   assert.equal(LEGAL_OPERATOR.phoneTel, "+33972129542");
@@ -53,15 +56,18 @@ test("Identité exploitant fournie (pas inventée)", () => {
   assert.equal(LEGAL_OPERATOR.siteUrl, "https://www.avote.app");
   assert.equal(LEGAL_OPERATOR.publicationDirector, "Rémi DUVAL");
   assert.match(LEGAL_OPERATOR.vatRegime, /franchise/i);
-  assert.equal(LEGAL_DOCUMENTS_UPDATED_AT, "29 décembre 2026");
-  assert.equal(CGU_UPDATED_AT, "29 décembre 2026");
+  assert.equal(LEGAL_DOCUMENTS_UPDATED_AT, "30 décembre 2026");
+  assert.equal(CGU_UPDATED_AT, "30 décembre 2026");
+  assert.equal(CGV_UPDATED_AT, "30 décembre 2026");
   assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-29");
+  assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30");
   assert.equal(LEGAL_NAV_ITEMS.length, 4);
   assert.ok(LEGAL_TECH_PROCESSORS.length >= 5);
   assert.doesNotMatch(
     JSON.stringify(LEGAL_OPERATOR),
     /06 45 57 67 02|0645576702|\+33645576702/,
   );
+  assert.doesNotMatch(JSON.stringify(LEGAL_OPERATOR), /press@avote\.app|hello@avote\.app/);
 });
 
 test("Hébergeurs : adresses officielles renseignées", () => {
@@ -102,7 +108,7 @@ test("Mentions légales : exploitant + hébergeurs + directeur", () => {
   assert.match(src, /Directeur de la publication/);
   assert.match(src, /tel:\$\{o\.phoneTel\}/);
   assert.match(src, /o\.whatsappUrl/);
-  assert.match(src, /o\.pressEmail/);
+  assert.match(src, /o\.communicationEmail/);
   assert.match(src, /Autres prestataires/);
   assert.doesNotMatch(src, /À valider/);
   assert.doesNotMatch(src, /av-legal-callout/);
@@ -178,6 +184,16 @@ test("CGV : rétractation, formulaire type, garanties numériques, sans ODR", ()
   assert.match(src, /n’est donc pas écarté|n'est donc pas écarté/);
   assert.match(src, /aucun médiateur/i);
   assert.match(src, /irréductibles du consommateur/);
+  assert.match(src, /CURRENT_CGV_VERSION/);
+  assert.match(src, /J&apos;ai lu et/);
+  assert.match(src, /j&apos;accepte les Conditions générales de vente/);
+  assert.match(src, /n’excluent pas automatiquement un/);
+  assert.match(src, /Aucune case de/);
+  assert.match(src, /o\.communicationEmail/);
+  assert.match(src, /acheteurs particuliers/);
+  assert.match(src, /obligation de/);
+  assert.match(src, /paiement du prix total affiché/);
+  assert.doesNotMatch(src, /press@avote\.app|hello@avote\.app|o\.pressEmail/);
   assert.doesNotMatch(src, /ec\.europa\.eu\/consumers\/odr/);
   assert.doesNotMatch(src, /plateforme européenne de règlement/);
   assert.match(src, /tel:\$\{o\.phoneTel\}/);
@@ -225,6 +241,7 @@ test("Shell légal + footer public branchés", () => {
   assert.match(cgu, /CGU_UPDATED_AT/);
   const cgv = read("app/cgv/page.jsx");
   assert.doesNotMatch(cgv, /CGU_UPDATED_AT/);
+  assert.match(cgv, /CGV_UPDATED_AT/);
   // AV-290 — même largeur que pages marketing (pas de plafond interne type 46rem)
   assert.doesNotMatch(shell, /max-width:\s*46rem/);
   assert.match(shell, /\.av-legal-doc\s*\{[^}]*max-width:\s*none/s);

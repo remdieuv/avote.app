@@ -45,8 +45,8 @@ test("libellé exact et version stable", () => {
   );
   assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-29");
   assert.equal(FE_VERSION, CURRENT_CGU_VERSION);
-  assert.equal(CGU_UPDATED_AT, "29 décembre 2026");
-  assert.equal(LEGAL_DOCUMENTS_UPDATED_AT, "29 décembre 2026");
+  assert.equal(CGU_UPDATED_AT, "30 décembre 2026");
+  assert.equal(LEGAL_DOCUMENTS_UPDATED_AT, "30 décembre 2026");
 });
 
 test("inscription : case non précochée, CGU nouvel onglet, confidentialité séparée", () => {

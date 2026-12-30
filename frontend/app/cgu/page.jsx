@@ -264,7 +264,8 @@ export default function CguPage() {
       <p>
         Contact : <a href={`mailto:${o.email}`}>{o.email}</a>
         {" — "}
-        presse : <a href={`mailto:${o.pressEmail}`}>{o.pressEmail}</a>
+        communication :{" "}
+        <a href={`mailto:${o.communicationEmail}`}>{o.communicationEmail}</a>
         {" — "}
         <a href={`tel:${o.phoneTel}`}>{o.phoneDisplay}</a>
         {" — "}

@@ -169,6 +169,9 @@ import {
   getRegieToolGlossary,
 } from "@/lib/regieLiveFlowSteps";
 import { RegieLiveFlowStepper } from "@/components/admin/RegieLiveFlowStepper";
+import { CgvAcceptanceFields } from "@/components/legal/CgvAcceptanceFields";
+import { CheckoutPrecontractualNotice } from "@/components/billing/CheckoutPrecontractualNotice";
+import { CURRENT_CGV_VERSION } from "@/lib/cgvAcceptance";
 import { RegieModeSelector } from "@/components/admin/RegieModeSelector";
 import { RegieTopBar } from "@/components/admin/RegieTopBar";
 import {
@@ -4902,6 +4905,7 @@ export default function RegieEventPage() {
   const [topupBusyPack, setTopupBusyPack] = useState(
     /** @type {number | null} */ (null),
   );
+  const [topupCgvAccepted, setTopupCgvAccepted] = useState(false);
   const [activationOffers, setActivationOffers] = useState(() =>
     bootstrapBillingOffers("ACTIVATION").filter((o) => o.pack != null),
   );
@@ -5377,6 +5381,7 @@ export default function RegieEventPage() {
       setToastNotif("Recharge annulée");
       window.setTimeout(() => setToastNotif(null), 2800);
     } else if (topup === "open") {
+      setTopupCgvAccepted(false);
       setTopupModalOpen(true);
     }
     params.delete("topup");
@@ -6276,6 +6281,10 @@ export default function RegieEventPage() {
     if (!eventId || !eventData?.isLiveConsumed || eventLocked) return;
     const packSize = parseParticipantPackSize(pack);
     if (!packSize || topupBusyPack != null) return;
+    if (!topupCgvAccepted) {
+      setActionError("Veuillez accepter les Conditions générales de vente.");
+      return;
+    }
     setTopupBusyPack(packSize);
     setActionError(null);
     try {
@@ -6284,7 +6293,11 @@ export default function RegieEventPage() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pack: packSize }),
+          body: JSON.stringify({
+            pack: packSize,
+            cgvAccepted: true,
+            cgvVersion: CURRENT_CGV_VERSION,
+          }),
         },
       );
       const body = await res.json().catch(() => ({}));
@@ -9396,6 +9409,7 @@ export default function RegieEventPage() {
           onClick={(e) => {
             if (e.target === e.currentTarget && topupBusyPack == null) {
               setTopupModalOpen(false);
+              setTopupCgvAccepted(false);
             }
           }}
         >
@@ -9433,6 +9447,14 @@ export default function RegieEventPage() {
               Capacité actuelle : {effectiveParticipantsUsed}
               {hasParticipantsLimit ? ` / ${participantsLimitValue}` : ""}. Les packs s’additionnent après confirmation du paiement.
             </p>
+            <div style={{ marginTop: "0.85rem" }}>
+              <CgvAcceptanceFields
+                idPrefix="cgv-topup"
+                checked={topupCgvAccepted}
+                onCheckedChange={setTopupCgvAccepted}
+              />
+              <CheckoutPrecontractualNotice compact />
+            </div>
             <div style={{ display: "grid", gap: "0.65rem", marginTop: "0.85rem" }}>
               {PARTICIPANT_PACK_SIZES.map((size) => {
                 const meta = offerMetaForPack(topupOffers, size);
@@ -9441,7 +9463,7 @@ export default function RegieEventPage() {
                   <button
                     key={size}
                     type="button"
-                    disabled={topupBusyPack != null}
+                    disabled={topupBusyPack != null || !topupCgvAccepted}
                     onClick={() => void startTopupCheckout(size)}
                     style={{
                       display: "flex",
@@ -9456,9 +9478,15 @@ export default function RegieEventPage() {
                       color: "#5b21b6",
                       fontWeight: 800,
                       fontSize: "0.9rem",
-                      cursor: topupBusyPack != null ? "not-allowed" : "pointer",
+                      cursor:
+                        topupBusyPack != null || !topupCgvAccepted
+                          ? "not-allowed"
+                          : "pointer",
                       textAlign: "left",
-                      opacity: topupBusyPack != null && !busyPack ? 0.55 : 1,
+                      opacity:
+                        (topupBusyPack != null && !busyPack) || !topupCgvAccepted
+                          ? 0.55
+                          : 1,
                     }}
                   >
                     <span>{meta?.label || `${size} participants`}</span>
@@ -9474,7 +9502,10 @@ export default function RegieEventPage() {
             <button
               type="button"
               disabled={topupBusyPack != null}
-              onClick={() => setTopupModalOpen(false)}
+              onClick={() => {
+                setTopupModalOpen(false);
+                setTopupCgvAccepted(false);
+              }}
               style={{
                 marginTop: "0.85rem",
                 padding: "0.45rem 0.65rem",
@@ -10461,7 +10492,10 @@ export default function RegieEventPage() {
                         type="button"
                         data-testid="regie-add-participants"
                         disabled={busy || topupBusyPack != null}
-                        onClick={() => setTopupModalOpen(true)}
+                        onClick={() => {
+                          setTopupCgvAccepted(false);
+                          setTopupModalOpen(true);
+                        }}
                         style={{
                           display: "inline-flex",
                           alignItems: "center",

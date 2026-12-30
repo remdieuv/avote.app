@@ -41,7 +41,8 @@ test("CheckoutEventButton qty + catalogue cents", () => {
     "utf8",
   );
   assert.match(btn, /unitAmountTtcCents/);
-  assert.match(btn, /JSON\.stringify\(\{ pack, quantity: qty \}\)/);
+  assert.match(btn, /cgvAccepted: true/);
+  assert.match(btn, /cgvVersion: CURRENT_CGV_VERSION/);
   assert.match(btn, /Quantité/);
   assert.match(btn, /status === 401/);
 });
