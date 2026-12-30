@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { sortedFormFields } from "@/lib/forms/formTemplates";
 import {
   FORM_RGPD_INFO_SHORT,
   FORM_RGPD_INFO_TEXT,
+  FORM_RGPD_POLICY_HINT,
+  formRgpdControllerLabel,
   formUiTitleForPollKind,
 } from "@/lib/forms/formConstants";
 
@@ -29,6 +32,7 @@ import {
  *   accent?: string;
  *   inputStyle?: React.CSSProperties;
  *   labelStyle?: React.CSSProperties;
+ *   controllerName?: string | null;
  * }} props
  */
 export function FormRenderer({
@@ -51,11 +55,13 @@ export function FormRenderer({
   mutedColor = "#64748b",
   inputStyle,
   labelStyle,
+  controllerName = null,
 }) {
   const fields = sortedFormFields(definition).slice(0, 5);
   const title =
     (definition && definition.title) || formUiTitleForPollKind(pollKind);
   const isContest = String(pollKind || "").toUpperCase() === "CONTEST_ENTRY";
+  const controllerLabel = formRgpdControllerLabel(controllerName);
 
   const baseInput = {
     width: "100%",
@@ -392,7 +398,7 @@ export function FormRenderer({
                 color: textColor,
               }}
             >
-              {FORM_RGPD_INFO_TEXT}
+              Responsable : {controllerLabel}. {FORM_RGPD_INFO_TEXT}
             </p>
             <p
               style={{
@@ -402,7 +408,16 @@ export function FormRenderer({
                 color: mutedColor,
               }}
             >
-              {FORM_RGPD_INFO_SHORT}
+              {FORM_RGPD_INFO_SHORT} {FORM_RGPD_POLICY_HINT}{" "}
+              <Link
+                href="/politique-de-confidentialite"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: accent, fontWeight: 700 }}
+              >
+                Politique de confidentialité
+              </Link>
+              .
             </p>
           </div>
         ) : null}

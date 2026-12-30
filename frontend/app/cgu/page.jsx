@@ -172,11 +172,12 @@ export default function CguPage() {
         authentifié.
       </p>
       <p>
-        L’organisateur est responsable du respect de la réglementation
-        applicable à ses traitements (information des personnes, bases légales,
-        conservation, communications marketing, etc.). AVOTE fournit l’outil et
-        des mentions ainsi que des cases de consentement dans le parcours
-        produit.
+        Pour ces collectes, l’organisateur est responsable du traitement.
+        AVOTE agit comme sous-traitant, dans les conditions de l’article 12.
+        L’organisateur reste responsable du respect de la réglementation
+        applicable (information des personnes, bases légales, conservation,
+        communications marketing, etc.). AVOTE fournit l’outil et des mentions
+        ainsi que des cases de consentement dans le parcours produit.
       </p>
 
       <h2>8. Contenu et responsabilités</h2>
@@ -215,7 +216,7 @@ export default function CguPage() {
         présentes CGU.
       </p>
 
-      <h2>9. Comportements interdits</h2>
+      <h2>9. Comportements interdits et usages sensibles</h2>
       <p>Il est notamment interdit :</p>
       <ul>
         <li>
@@ -231,6 +232,20 @@ export default function CguPage() {
           automatisation hostile, etc.).
         </li>
       </ul>
+      <p>
+        AVOTE peut être utilisé par des collectivités, des associations, des
+        organisations politiques ou des établissements scolaires. Ces usages
+        ne sont pas exclus de façon systématique. Ils ne sont pas anodins :
+        des votes, textes libres ou formulaires peuvent révéler des opinions,
+        notamment politiques, ou d’autres données sensibles. L’organisateur
+        ne collecte pas plus de données que nécessaire. Il reste responsable
+        de la base légale applicable et, le cas échéant, des conditions de
+        l’article 9 du RGPD. AVOTE ne met pas en place de contrôle d’âge.
+      </p>
+      <p>
+        Les votes sont pseudonymisés. Cette pseudonymisation ne constitue pas
+        une anonymisation.
+      </p>
       <p>
         AVOTE peut suspendre ou restreindre l’accès en cas de manquement, sans
         préjudice des recours légaux.
@@ -255,7 +270,172 @@ export default function CguPage() {
         réserve des dispositions légales impératives.
       </p>
 
-      <h2>12. Droit applicable et litiges</h2>
+      <h2>12. Accord de sous-traitance (article 28 du RGPD)</h2>
+      <p>
+        Lorsque AVOTE traite des données personnelles pour le compte d’un
+        organisateur, les présentes clauses constituent l’accord de
+        sous-traitance au sens de l’article 28 du RGPD. Elles s’appliquent
+        notamment aux contacts, formulaires et concours nominatifs, aux
+        données de participation liées à l’événement de l’organisateur, aux
+        contenus d’événement contenant des données de tiers, et aux
+        commentaires ouverts sur le mini-site de l’organisateur.
+      </p>
+      <p>
+        Elles ne s’appliquent pas aux traitements dont AVOTE est responsable
+        (comptes, authentification, sécurité de la plateforme, facturation,
+        support AVOTE, signalements traités par AVOTE).
+      </p>
+
+      <h3>12.1. Objet, durée, nature et finalité</h3>
+      <p>
+        <strong>Objet.</strong> Fourniture de la plateforme AVOTE pour
+        collecter, héberger, afficher, exporter et, le cas échéant, modérer
+        des données liées aux événements de l’organisateur.
+      </p>
+      <p>
+        <strong>Durée.</strong> La sous-traitance dure tant que l’organisateur
+        utilise le service pour ces traitements, puis le temps nécessaire à
+        la restitution ou à la suppression des données, sous réserve des
+        obligations légales de conservation applicables à AVOTE.
+      </p>
+      <p>
+        <strong>Nature.</strong> Collecte, enregistrement, organisation,
+        conservation, consultation, export, hébergement, et suppression ou
+        restitution selon les instructions documentées.
+      </p>
+      <p>
+        <strong>Finalité.</strong> Permettre à l’organisateur d’animer son
+        événement, d’en consulter les résultats et, s’il les a configurés, de
+        gérer les contacts et inscriptions qu’il collecte.
+      </p>
+
+      <h3>12.2. Types de données et catégories de personnes</h3>
+      <p>Peuvent notamment être traités pour le compte de l’organisateur :</p>
+      <ul>
+        <li>
+          données d’identification et de contact saisies dans un formulaire
+          ou un concours (prénom, nom, téléphone, e-mail, réponses,
+          consentements) ;
+        </li>
+        <li>
+          données de participation pseudonymisées (votes, classements,
+          contributions, quiz, likes), sans que cette pseudonymisation
+          constitue une anonymisation ;
+        </li>
+        <li>
+          contenus publiés par l’organisateur pouvant contenir des données de
+          tiers (textes, photos, messages) ;
+        </li>
+        <li>
+          commentaires et éléments de modération liés à l’événement, lorsque
+          les échanges sont ouverts.
+        </li>
+      </ul>
+      <p>
+        Personnes concernées : participants, personnes inscrites ou
+        contactées via un formulaire ou un concours, et, le cas échéant,
+        personnes apparaissant dans les contenus de l’événement.
+      </p>
+
+      <h3>12.3. Instructions documentées</h3>
+      <p>
+        AVOTE traite ces données uniquement sur instructions documentées de
+        l’organisateur, y compris celles résultant de la configuration de
+        l’événement, des présentes CGU et de la Politique de confidentialité,
+        sauf obligation légale. Si AVOTE considère qu’une instruction
+        constitue une violation du RGPD, il en informe l’organisateur.
+      </p>
+
+      <h3>12.4. Confidentialité</h3>
+      <p>
+        Les personnes autorisées par AVOTE à traiter ces données s’engagent à
+        en respecter la confidentialité ou sont soumises à une obligation
+        légale appropriée de confidentialité.
+      </p>
+
+      <h3>12.5. Sécurité</h3>
+      <p>
+        AVOTE met en œuvre des mesures techniques et organisationnelles
+        raisonnables adaptées au service (accès authentifié de l’organisateur,
+        absence d’affichage des contacts en salle ou en projection, hachage
+        des mots de passe, cookie de session httpOnly). Aucune mesure ne
+        garantit une sécurité absolue.
+      </p>
+
+      <h3>12.6. Sous-traitants ultérieurs</h3>
+      <p>
+        L’organisateur autorise AVOTE à recourir aux prestataires techniques
+        listés dans la Politique de confidentialité et les mentions légales
+        pour l’hébergement, la base de données, les médias, les paiements et
+        l’envoi d’e-mails. AVOTE informe l’organisateur de tout changement
+        prévu concernant l’ajout ou le remplacement de ces sous-traitants,
+        afin de permettre à l’organisateur d’émettre des objections. AVOTE
+        impose à ces prestataires, dans la mesure des contrats effectivement
+        conclus, des obligations de protection des données. Les contrats, les
+        régions d’hébergement et les mécanismes de transfert avec ces
+        prestataires restent à confirmer ; ils ne sont pas présentés ici
+        comme déjà vérifiés.
+      </p>
+
+      <h3>12.7. Assistance pour les droits des personnes</h3>
+      <p>
+        AVOTE aide l’organisateur, dans la mesure du possible et compte tenu
+        de la nature du traitement, à répondre aux demandes d’exercice des
+        droits des personnes. Les demandes relatives aux contacts d’un
+        événement sont d’abord adressées à l’organisateur. Un outil de
+        suppression unitaire d’un contact par l’organisateur n’est pas encore
+        proposé dans l’interface à la date des présentes CGU ; AVOTE peut
+        assister par intervention technique.
+      </p>
+
+      <h3>12.8. Violations de données</h3>
+      <p>
+        AVOTE notifie à l’organisateur, dans les meilleurs délais après en
+        avoir pris connaissance, toute violation de données personnelles
+        affectant les traitements réalisés pour son compte, et lui communique
+        les informations utiles dont il dispose pour permettre à
+        l’organisateur de respecter ses propres obligations.
+      </p>
+
+      <h3>12.9. Audits</h3>
+      <p>
+        AVOTE met à la disposition de l’organisateur les informations
+        nécessaires pour démontrer le respect des présentes clauses, et
+        permet des audits raisonnables, y compris des inspections, conduits
+        par l’organisateur ou un auditeur mandaté, dans le respect de la
+        confidentialité, de la sécurité de la plateforme et d’un préavis
+        raisonnable. Un audit ne doit pas compromettre les données d’autres
+        organisateurs.
+      </p>
+
+      <h3>12.10. Restitution ou suppression en fin de contrat</h3>
+      <p>
+        Au terme de la sous-traitance, selon le choix de l’organisateur et
+        les fonctionnalités disponibles, AVOTE restitue ou supprime les
+        données traitées pour son compte, sauf obligation légale de
+        conservation. L’organisateur peut déjà exporter ses contacts depuis
+        son espace authentifié. La suppression d’un événement, lorsqu’elle
+        est possible, entraîne la suppression en cascade des données
+        associées en base. Aucune suppression automatique des événements
+        n’est mise en place à la date des présentes CGU.
+      </p>
+
+      <h3>12.11. Transferts</h3>
+      <p>
+        Certains prestataires d’AVOTE ont un siège publié hors de l’Espace
+        économique européen. Les garanties de transfert, les régions
+        d’hébergement et les contrats correspondants ne sont pas confirmés
+        dans le produit à la date des présentes CGU. AVOTE ne décrit donc
+        pas ici de mécanisme de transfert comme déjà établi. Les informations
+        disponibles figurent dans la{" "}
+        <Link href="/politique-de-confidentialite">
+          Politique de confidentialité
+        </Link>
+        . Les confirmations contractuelles feront l’objet d’une vérification
+        distincte.
+      </p>
+
+      <h2>13. Droit applicable et litiges</h2>
       <p>
         Les présentes CGU sont régies par le droit français. Sous réserve des
         règles impératives applicables aux consommateurs, les tribunaux

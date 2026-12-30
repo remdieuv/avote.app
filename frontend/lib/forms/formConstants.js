@@ -87,10 +87,23 @@ export const FORM_LIMITS = {
  * Aucune case précochée : le rendu devra toujours partir de `false`.
  */
 export const FORM_RGPD_INFO_TEXT =
-  "Les informations saisies sont destinées à l’organisateur de cet événement pour traiter votre participation ou votre demande. Elles ne sont pas affichées publiquement sur l’écran de diffusion ni dans la salle.";
+  "Les informations saisies sont destinées à l’organisateur de cet événement pour traiter votre participation ou votre demande. L’organisateur est responsable de ce traitement. Elles ne sont pas affichées publiquement sur l’écran de diffusion ni dans la salle. Vous pouvez exercer vos droits (accès, rectification, effacement, etc.) auprès de l’organisateur.";
 
 export const FORM_RGPD_INFO_SHORT =
   "Vos données sont transmises à l’organisateur et restent confidentielles (hors affichage public).";
+
+export const FORM_RGPD_POLICY_HINT =
+  "Pour les traitements réalisés par AVOTE, consultez la politique de confidentialité.";
+
+/**
+ * Libellé du responsable côté participant.
+ * @param {string | null | undefined} organizerOrEventName
+ */
+export function formRgpdControllerLabel(organizerOrEventName) {
+  const name = String(organizerOrEventName || "").trim();
+  if (name) return name;
+  return "l’organisateur de cet événement";
+}
 
 export const FORM_RGPD_MARKETING_CONSENT_LABEL =
   "J’accepte de recevoir des communications commerciales de la part de l’organisateur.";

@@ -3,7 +3,7 @@
  * Identifiant de version aligné avec backend/lib/cguAcceptance.js.
  */
 
-export const CURRENT_CGU_VERSION = "cgu-2026-12-29";
+export const CURRENT_CGU_VERSION = "cgu-2026-12-30";
 
 export const CGU_ACCEPTANCE_LABEL =
   "J'ai lu et j'accepte les Conditions générales d'utilisation d'AVOTE.";

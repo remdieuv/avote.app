@@ -70,6 +70,8 @@ test("formulaire illicite : honeypot + bonne foi + sans compte", () => {
   assert.match(src, /honeypot|website/);
   assert.match(src, /submitIllicitContentReport/);
   assert.match(src, /potentiellement illicite/);
+  assert.match(src, /politique-de-confidentialite/);
+  assert.match(src, /responsable du traitement/);
 });
 
 test("lien illicite depuis actions commentaires", () => {

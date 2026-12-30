@@ -59,7 +59,7 @@ test("Identité exploitant fournie (pas inventée)", () => {
   assert.equal(LEGAL_DOCUMENTS_UPDATED_AT, "30 décembre 2026");
   assert.equal(CGU_UPDATED_AT, "30 décembre 2026");
   assert.equal(CGV_UPDATED_AT, "30 décembre 2026");
-  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-29");
+  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-30");
   assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30-2");
   assert.equal(LEGAL_NAV_ITEMS.length, 4);
   assert.ok(LEGAL_TECH_PROCESSORS.length >= 5);
@@ -128,7 +128,17 @@ test("Politique confidentialité : traitements réels + pas de DPO inventé", ()
   assert.match(src, /\/admin\/account\/donnees/);
   assert.match(src, /export ZIP/);
   assert.match(src, /demande de suppression de compte/);
-  assert.match(src, /chapitre\s+V\s+du\s+RGPD/);
+  assert.match(src, /siège publié hors/);
+  assert.match(src, /vérification contractuelle distincte/);
+  assert.doesNotMatch(src, /chapitre\s+V\s+du\s+RGPD/);
+  assert.match(src, /pseudonymis/);
+  assert.match(src, /90 jours/);
+  assert.match(src, /10 ans/);
+  assert.match(src, /purge régulière/);
+  assert.match(src, /n’est pas encore opérationnelle|n'est pas encore opérationnelle/);
+  assert.match(src, /MFA/);
+  assert.match(src, /sous-traitant/);
+  assert.doesNotMatch(src, /Hostinger/);
   assert.match(src, /Google Analytics/);
   assert.match(src, /n’intègre|n'intègre/);
   assert.match(src, /CNIL/);
@@ -158,6 +168,16 @@ test("CGU : comptes, événements, pseudonymisation, responsabilités conso", ()
   assert.match(src, /\/admin\/account\/donnees/);
   assert.match(src, /Mes données personnelles/);
   assert.match(src, /manuellement/);
+  assert.match(src, /article 28/);
+  assert.match(src, /conditions de l’article 12|conditions de l'article 12/);
+  assert.doesNotMatch(src, /conditions de l’article 13|conditions de l'article 13/);
+  assert.match(src, /sous-traitant/);
+  assert.match(src, /instructions documentées/);
+  assert.match(src, /sous-traitants ultérieurs|Sous-traitants ultérieurs/);
+  assert.match(src, /Violations de données/);
+  assert.match(src, /Audits/);
+  assert.match(src, /Restitution ou suppression/);
+  assert.doesNotMatch(src, /Hostinger/);
   assert.doesNotMatch(
     src,
     /aucune\s+interface de suppression en libre-service n’est proposée/,

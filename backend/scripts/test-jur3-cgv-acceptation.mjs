@@ -65,10 +65,14 @@ await test("archive CGV : texte version courante, MODE TEST, pas de médiateur i
   assert.doesNotMatch(CGV_DOCUMENT_CONTENT, /press@avote\.app|hello@avote\.app/);
 });
 
-await test("archive CGU JUR.2 intacte, version inchangée", async () => {
-  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-29");
-  assert.match(CGU_DOCUMENT_CONTENT, /cgu-2026-12-29/);
-  assert.match(CGU_DOCUMENT_CONTENT, /press@avote\.app/);
+await test("archive CGU JUR.2 intacte, version courante additive", async () => {
+  const { CGU_DOCUMENT_CONTENT_2026_12_29 } = require("../lib/cguAcceptance");
+  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-30");
+  assert.match(CGU_DOCUMENT_CONTENT, /cgu-2026-12-30/);
+  assert.match(CGU_DOCUMENT_CONTENT, /article 28/);
+  assert.match(CGU_DOCUMENT_CONTENT_2026_12_29, /cgu-2026-12-29/);
+  assert.match(CGU_DOCUMENT_CONTENT_2026_12_29, /press@avote\.app/);
+  assert.doesNotMatch(CGU_DOCUMENT_CONTENT, /press@avote\.app/);
 });
 
 await test("verrou Stripe LIVE inchangé", async () => {

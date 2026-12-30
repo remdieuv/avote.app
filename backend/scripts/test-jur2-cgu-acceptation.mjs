@@ -49,7 +49,8 @@ await test("parse : refus sans acceptation", async () => {
 });
 
 await test("archive : texte version courante retrouvable", async () => {
-  assert.match(CGU_DOCUMENT_CONTENT, /cgu-2026-12-29/);
+  assert.match(CGU_DOCUMENT_CONTENT, /cgu-2026-12-30/);
+  assert.match(CGU_DOCUMENT_CONTENT, /article 28/);
   assert.match(CGU_DOCUMENT_CONTENT, /Mes données personnelles/);
   assert.match(CGU_DOCUMENT_CONTENT, /traitée manuellement/);
   assert.doesNotMatch(

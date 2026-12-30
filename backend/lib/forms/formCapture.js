@@ -22,7 +22,7 @@ const TITLE_CONTEST = "Formulaire de participation";
 
 /** Copy info usage données (aligné frontend FORM_RGPD_INFO_TEXT — D7). */
 const FORM_RGPD_INFO_TEXT =
-  "Les informations saisies sont destinées à l’organisateur de cet événement pour traiter votre participation ou votre demande. Elles ne sont pas affichées publiquement sur l’écran de diffusion ni dans la salle.";
+  "Les informations saisies sont destinées à l’organisateur de cet événement pour traiter votre participation ou votre demande. L’organisateur est responsable de ce traitement. Elles ne sont pas affichées publiquement sur l’écran de diffusion ni dans la salle. Vous pouvez exercer vos droits (accès, rectification, effacement, etc.) auprès de l’organisateur.";
 
 const FORM_RGPD_MARKETING_CONSENT_LABEL =
   "J’accepte de recevoir des communications commerciales de la part de l’organisateur.";
