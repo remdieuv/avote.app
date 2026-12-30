@@ -42,6 +42,7 @@ test("groupes et libellés définitifs, sans Leads", () => {
     "Achats et activations",
     "Modération",
     "Configuration générale",
+    "Données personnelles — RGPD",
     "Journal administratif",
   ]);
   assert.equal(labels.includes("Leads"), false);
@@ -58,6 +59,7 @@ test("chaque lien a une page", () => {
     "/admin-internal/achats-activations": "app/admin-internal/achats-activations/page.jsx",
     "/admin-internal/moderation": "app/admin-internal/moderation/page.jsx",
     "/admin-internal/configuration": "app/admin-internal/configuration/page.jsx",
+    "/admin-internal/donnees-personnelles": "app/admin-internal/donnees-personnelles/page.jsx",
     "/admin-internal/journal": "app/admin-internal/journal/page.jsx",
   };
   for (const item of internalAdminNavItems(true)) {
@@ -80,7 +82,6 @@ test("rubrique active, y compris sous-pages", () => {
 test("pages transitoires et journal en lecture seule", () => {
   for (const rel of [
     "app/admin-internal/statistiques/page.jsx",
-    "app/admin-internal/organisateurs/page.jsx",
     "app/admin-internal/achats-activations/page.jsx",
     "app/admin-internal/configuration/page.jsx",
   ]) {

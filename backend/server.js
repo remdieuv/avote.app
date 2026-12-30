@@ -77,6 +77,14 @@ const {
   setAccountSuspended,
   setOrganizerVisibilityRestriction,
 } = require("./lib/adminDirectory");
+const { executeAccountDeletion } = require("./lib/executeAccountDeletion");
+const {
+  listPersonalDataRequests,
+  getPersonalDataRequest,
+  createManualPersonalDataRequest,
+  updatePersonalDataRequest,
+} = require("./lib/personalDataRequests");
+const { deleteOrganizerLead } = require("./lib/organizerLeadDeletion");
 const { platformSetContributionsSuspended } = require("./lib/eventCommentsAdmin");
 const {
   encryptSecret,
@@ -2726,6 +2734,15 @@ function resolvePublicTestParticipationGate(event, req) {
   });
 }
 
+async function isEventOwnerDeleted(userId) {
+  if (!userId) return false;
+  const owner = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { accountDeletedAt: true },
+  });
+  return Boolean(owner?.accountDeletedAt);
+}
+
 async function requireAdminRole(req, res, next) {
   try {
     const user = await prisma.user.findUnique({
@@ -3204,10 +3221,17 @@ app.post("/auth/login", authAttemptLimiter, async (req, res) => {
         emailVerifiedAt: true,
         preferredSpace: true,
         accountSuspendedAt: true,
+        accountDeletedAt: true,
       },
     });
     if (!user || !(await verifyPassword(pass, user.passwordHash))) {
       return res.status(401).json({ error: "E-mail ou mot de passe incorrect." });
+    }
+    if (user.accountDeletedAt) {
+      return res.status(403).json({
+        error: "Ce compte n’est plus disponible.",
+        code: "ACCOUNT_DELETED",
+      });
     }
     if (user.accountSuspendedAt) {
       return res.status(403).json({
@@ -7384,6 +7408,162 @@ app.get("/internal/users/:userId/deletion-preview", requireAuth, requireAdmin, a
   }
 });
 
+app.post("/internal/users/:userId/delete-account", requireAuth, requireAdmin, async (req, res) => {
+  const { userId } = req.params;
+  const gate = parseCriticalIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: "USER_ACCOUNT_DELETE",
+      targetType: "USER",
+      targetId: userId,
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  const reauth = await confirmCriticalReauth(req, gate);
+  if (!reauth.ok) {
+    await recordAdminFailure(req, {
+      action: "USER_ACCOUNT_DELETE",
+      targetType: "USER",
+      targetId: userId,
+      reason: reauth.code,
+    });
+    return res.status(reauth.status).json({ error: reauth.error, code: reauth.code });
+  }
+  try {
+    const result = await executeAccountDeletion(prisma, {
+      userId,
+      actorUserId: req.userId,
+      reason: gate.reason,
+      confirmPhrase: typeof req.body?.confirmPhrase === "string" ? req.body.confirmPhrase : "",
+      identityVerified: req.body?.identityVerified === true,
+      destroyUserPhoto: destroyStoredUserPhoto,
+      unlinkLocalUpload: (url) => {
+        const rel = String(url || "").replace(/^\/uploads\//, "");
+        if (!rel || rel.includes("..")) return;
+        const full = path.join(UPLOAD_ROOT, rel);
+        try {
+          if (fs.existsSync(full)) fs.unlinkSync(full);
+        } catch (_) {
+          /* ignore */
+        }
+      },
+    });
+    return res.json(result);
+  } catch (e) {
+    if (e?.status) {
+      await recordAdminFailure(req, {
+        action: "USER_ACCOUNT_DELETE",
+        targetType: "USER",
+        targetId: userId,
+        reason: e.code || e.message,
+      });
+      return res.status(e.status).json({ error: e.message, code: e.code, blockers: e.blockers });
+    }
+    console.error("internal/users/:userId/delete-account", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/personal-data/requests", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const data = await listPersonalDataRequests(prisma, req.query);
+    return res.json(data);
+  } catch (e) {
+    console.error("internal/personal-data/requests", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post("/internal/personal-data/requests", requireAuth, requireAdmin, async (req, res) => {
+  const gate = parseSensitiveIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: "PERSONAL_DATA_REQUEST_CREATE",
+      targetType: "PERSONAL_DATA_REQUEST",
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  try {
+    const request = await createManualPersonalDataRequest(prisma, {
+      actorUserId: req.userId,
+      requestKind: req.body?.requestKind,
+      requesterEmail: req.body?.requesterEmail,
+      requesterName: req.body?.requesterName,
+      userId: req.body?.userId,
+      receivedAt: req.body?.receivedAt,
+      note: req.body?.note,
+      reason: gate.reason,
+    });
+    await recordAdminJournal(prisma, {
+      actorUserId: req.userId,
+      action: "PERSONAL_DATA_REQUEST_CREATE",
+      targetType: "PERSONAL_DATA_REQUEST",
+      targetId: request.id,
+      newValue: request.requestKind,
+      reason: gate.reason,
+      result: "SUCCESS",
+    });
+    return res.json({ request });
+  } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message, code: e.code });
+    console.error("POST internal/personal-data/requests", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.get("/internal/personal-data/requests/:id", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const request = await getPersonalDataRequest(prisma, req.params.id);
+    if (!request) return res.status(404).json({ error: "Demande introuvable." });
+    return res.json({ request });
+  } catch (e) {
+    console.error("internal/personal-data/requests/:id", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.patch("/internal/personal-data/requests/:id", requireAuth, requireAdmin, async (req, res) => {
+  const gate = parseSensitiveIntervention(req.body);
+  if (!gate.ok) {
+    await recordAdminFailure(req, {
+      action: "PERSONAL_DATA_REQUEST_UPDATE",
+      targetType: "PERSONAL_DATA_REQUEST",
+      targetId: req.params.id,
+      reason: gate.code,
+    });
+    return res.status(gate.status).json({ error: gate.error, code: gate.code });
+  }
+  try {
+    const request = await updatePersonalDataRequest(prisma, {
+      id: req.params.id,
+      actorUserId: req.userId,
+      reason: gate.reason,
+      status: req.body?.status,
+      internalNote: req.body?.internalNote,
+      refusalReason: req.body?.refusalReason,
+      extendDueAt: req.body?.extendDueAt,
+      extensionReason: req.body?.extensionReason,
+      identityVerified: req.body?.identityVerified === true,
+    });
+    await recordAdminJournal(prisma, {
+      actorUserId: req.userId,
+      action: "PERSONAL_DATA_REQUEST_UPDATE",
+      targetType: "PERSONAL_DATA_REQUEST",
+      targetId: request.id,
+      newValue: request.status,
+      reason: gate.reason,
+      result: "SUCCESS",
+    });
+    return res.json({ request });
+  } catch (e) {
+    if (e?.status) return res.status(e.status).json({ error: e.message, code: e.code });
+    console.error("PATCH internal/personal-data/requests/:id", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
 app.post("/internal/users/:userId/email-verification", requireAuth, requireAdmin, async (req, res) => {
   const { userId } = req.params;
   const gate = parseSensitiveIntervention(req.body);
@@ -8326,6 +8506,9 @@ app.get("/events/slug/:slug", optionalAuth, async (req, res) => {
     if (!eventApres) {
       return res.status(404).json({ error: "Événement introuvable." });
     }
+    if (await isEventOwnerDeleted(eventApres.userId)) {
+      return res.status(404).json({ error: "Événement introuvable." });
+    }
 
     const publicTestGate = resolvePublicTestParticipationGate(eventApres, req);
     if (publicTestGate.locked && !publicTestGate.allowed) {
@@ -8627,6 +8810,9 @@ app.get("/events/slug/:slug/landing", optionalAuth, async (req, res) => {
       },
     });
     if (!event) {
+      return res.status(404).json({ error: "Événement introuvable." });
+    }
+    if (await isEventOwnerDeleted(event.userId)) {
       return res.status(404).json({ error: "Événement introuvable." });
     }
     if (!event.landingEnabled) {
@@ -18818,6 +19004,54 @@ app.get("/events/:eventId/leads", requireAuth, async (req, res) => {
   } catch (e) {
     console.error("events/:eventId/leads", e);
     return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.delete("/me/leads/:leadId", requireAuth, async (req, res) => {
+  try {
+    const originGate = assertSameOriginMutation(req);
+    if (!originGate.ok) {
+      return res.status(originGate.status).json({ error: originGate.error });
+    }
+    const result = await deleteOrganizerLead(prisma, {
+      leadId: req.params.leadId,
+      userId: req.userId,
+      confirmPhrase: req.body?.confirmPhrase,
+    });
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error, code: result.code });
+    }
+    return res.json({ ok: true, deletedId: result.deletedId });
+  } catch (e) {
+    console.error("DELETE /me/leads/:leadId", e);
+    return res.status(500).json({ error: "Impossible de supprimer ce contact." });
+  }
+});
+
+app.delete("/events/:eventId/leads/:leadId", requireAuth, async (req, res) => {
+  const eventId = String(req.params.eventId || "").trim();
+  try {
+    const originGate = assertSameOriginMutation(req);
+    if (!originGate.ok) {
+      return res.status(originGate.status).json({ error: originGate.error });
+    }
+    const owned = await assertEventOwnedBy(eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+    const result = await deleteOrganizerLead(prisma, {
+      leadId: req.params.leadId,
+      userId: req.userId,
+      eventId,
+      confirmPhrase: req.body?.confirmPhrase,
+    });
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error, code: result.code });
+    }
+    return res.json({ ok: true, deletedId: result.deletedId });
+  } catch (e) {
+    console.error("DELETE /events/:eventId/leads/:leadId", e);
+    return res.status(500).json({ error: "Impossible de supprimer ce contact." });
   }
 });
 

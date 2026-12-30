@@ -34,6 +34,9 @@ export default function AdminUserDetailPage() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [deletionPreview, setDeletionPreview] = useState(null);
+  const [deletePhrase, setDeletePhrase] = useState("");
+  const [identityVerified, setIdentityVerified] = useState(false);
 
   async function loadUser() {
     const res = await adminFetch(`${apiBaseBrowser()}/internal/users/${encodeURIComponent(userId)}`);
@@ -226,11 +229,75 @@ export default function AdminUserDetailPage() {
               const res = await adminFetch(`${apiBaseBrowser()}/internal/users/${encodeURIComponent(userId)}/deletion-preview`);
               const body = await res.json().catch(() => ({}));
               if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
-              const deps = body.dependencies || {};
-              window.alert(`${body.reason}\nProfils : ${deps.organizerProfiles}\nÉvénements : ${deps.events}\nÉvénements actifs : ${deps.activeEvents}\nParticipations : ${deps.participations}\nContributions : ${deps.contributions}\nAchats : ${deps.payments}\nActivations : ${deps.activations}`);
-            })}>Prévisualiser les dépendances</button>
+              setDeletionPreview(body);
+              setDeletePhrase("");
+              setIdentityVerified(false);
+            })}>Prévisualiser la suppression</button>
           </ActionMenu>
-          <p style={{ margin: 0, color: "#64748b", fontSize: "0.82rem" }}>La suppression définitive n’est pas disponible dans ce lot.</p>
+          {deletionPreview ? (
+            <section style={{ border: "1px solid #fecaca", background: "#fff7f7", borderRadius: "10px", padding: "0.8rem", display: "grid", gap: "0.45rem" }}>
+              <p style={{ margin: 0, fontWeight: 700 }}>Aperçu des conséquences</p>
+              <p style={{ margin: 0, fontSize: "0.86rem" }}>{deletionPreview.reason}</p>
+              {(deletionPreview.consequences || []).map((line) => (
+                <p key={line} style={{ margin: 0, fontSize: "0.82rem" }}>{line}</p>
+              ))}
+              {(deletionPreview.blockers || []).length ? (
+                <p style={{ margin: 0, color: "#b91c1c", fontSize: "0.82rem" }}>
+                  Blocages : {deletionPreview.blockers.join(" ")}
+                </p>
+              ) : null}
+              <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}>
+                <input
+                  type="checkbox"
+                  checked={identityVerified}
+                  onChange={(e) => setIdentityVerified(e.target.checked)}
+                />
+                Identité du demandeur vérifiée
+              </label>
+              <label style={{ display: "grid", gap: "0.25rem", fontSize: "0.82rem" }}>
+                Saisir exactement : supprimer le compte
+                <input value={deletePhrase} onChange={(e) => setDeletePhrase(e.target.value)} style={controlStyle} />
+              </label>
+              <button
+                type="button"
+                style={controlStyle}
+                disabled={
+                  !deletionPreview.deletionAvailable ||
+                  !identityVerified ||
+                  deletePhrase.trim().toLowerCase() !== "supprimer le compte"
+                }
+                onClick={() => void run(async () => {
+                  const reason = window.prompt("Motif de l’intervention");
+                  if (!reason || reason.trim().length < 3) return;
+                  const password = window.prompt("Mot de passe administrateur pour confirmer");
+                  if (!password) return;
+                  if (!window.confirm("Confirmer la suppression définitive de ce compte ?")) return;
+                  const res = await adminFetch(`${apiBaseBrowser()}/internal/users/${encodeURIComponent(userId)}/delete-account`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      confirm: true,
+                      reason: reason.trim(),
+                      password,
+                      confirmPhrase: deletePhrase,
+                      identityVerified: true,
+                    }),
+                  });
+                  const body = await res.json().catch(() => ({}));
+                  if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+                  setNotice("Compte supprimé. Les factures ont été conservées.");
+                  setDeletionPreview(null);
+                  await loadUser();
+                })}
+              >
+                Supprimer définitivement
+              </button>
+            </section>
+          ) : (
+            <p style={{ margin: 0, color: "#64748b", fontSize: "0.82rem" }}>
+              La suppression n’est possible qu’après aperçu, levée des blocages et confirmation explicite.
+            </p>
+          )}
         </section>
       ) : null}
 

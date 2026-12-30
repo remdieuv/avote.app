@@ -5,6 +5,7 @@
 
 const { recordAdminJournal } = require("./adminJournal");
 const { isDataClassification } = require("./dataClassification");
+const { previewAccountDeletion } = require("./executeAccountDeletion");
 
 const PAGE_SIZES = new Set([25, 50, 100]);
 
@@ -481,61 +482,6 @@ async function getOrganizerActivity(prisma, profileId) {
   };
 }
 
-async function previewAccountDeletion(prisma, userId) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, email: true, role: true },
-  });
-  if (!user) return null;
-  const [
-    organizerProfiles,
-    events,
-    activeEvents,
-    participations,
-    comments,
-    payments,
-    activations,
-    journalAsActor,
-  ] = await Promise.all([
-    prisma.organizerProfile.count({ where: { ownerUserId: userId } }),
-    prisma.event.count({ where: { userId } }),
-    prisma.event.count({
-      where: {
-        userId,
-        OR: [{ status: "LIVE" }, { liveState: { in: ["VOTING", "PAUSED", "RESULTS"] } }],
-      },
-    }),
-    prisma.eventParticipation.count({ where: { userId } }),
-    prisma.eventComment.count({ where: { authorUserId: userId } }),
-    prisma.payment.count({ where: { userId } }),
-    prisma.eventActivation.count({ where: { userId } }),
-    prisma.adminJournalEntry.count({ where: { actorUserId: userId } }),
-  ]);
-  const blockers = [];
-  if (payments > 0) blockers.push("Des achats existent et doivent être conservés.");
-  if (journalAsActor > 0) blockers.push("Le journal administratif lié à ce compte doit être conservé.");
-  if (activeEvents > 0) blockers.push("Un événement actif est encore rattaché à ce compte.");
-  return {
-    userId,
-    email: user.email,
-    deletionAvailable: false,
-    deletionDeferred: true,
-    reason:
-      "La suppression définitive est différée : les règles de conservation ne sont pas établies pour ce lot.",
-    dependencies: {
-      organizerProfiles,
-      events,
-      activeEvents,
-      participations,
-      contributions: comments,
-      payments,
-      activations,
-      adminJournalEntries: journalAsActor,
-    },
-    blockers,
-  };
-}
-
 async function countActiveOwnedEvents(prisma, userId) {
   return prisma.event.count({
     where: {
@@ -567,7 +513,7 @@ async function setAccountSuspended(prisma, input) {
     }
     if (suspend && String(user.role || "").toUpperCase() === "ADMIN") {
       const adminCount = await tx.user.count({
-        where: { role: "ADMIN", accountSuspendedAt: null },
+        where: { role: "ADMIN", accountSuspendedAt: null, accountDeletedAt: null },
       });
       if (adminCount <= 1) {
         const err = new Error("Le dernier administrateur actif ne peut pas être suspendu.");

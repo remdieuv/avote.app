@@ -108,9 +108,10 @@ assert.ok(suspendedUser.accountSuspendedAt);
 assert.equal(suspendedUser.authTokenVersion, 1);
 
 const preview = await previewAccountDeletion(prisma, owner.id);
-assert.equal(preview.deletionAvailable, false);
-assert.equal(preview.deletionDeferred, true);
+assert.equal(preview.deletionAvailable, true);
+assert.equal(preview.deletionDeferred, false);
 assert.equal(preview.dependencies.organizerProfiles, 1);
+assert.equal(preview.dependencies.payments, 0);
 
 const journal = await prisma.adminJournalEntry.count({
   where: { actorUserId: admin.id, result: "SUCCESS" },

@@ -71,7 +71,9 @@ async function run() {
     const src = fs.readFileSync(path.join(root, "prisma/schema.prisma"), "utf8");
     assert.match(src, /model AccountDeletionRequest/);
     assert.match(src, /accountDeletionRequests/);
-    assert.match(src, /status\s+String\s+@default\("PENDING"\)/);
+    assert.match(src, /status\s+String\s+@default\("TO_PROCESS"\)/);
+    assert.match(src, /requestKind/);
+    assert.match(src, /dueAt/);
   });
 
   await test("listAccountConsents vide (pas de marketing/notif inventé)", () => {

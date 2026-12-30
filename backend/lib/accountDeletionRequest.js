@@ -8,11 +8,21 @@ const {
   buildAccountDeletionRequestStaffEmail,
   buildAccountDeletionRequestUserEmail,
 } = require("./mail");
+const {
+  REQUEST_STATUS,
+  OPEN_STATUSES,
+  REQUEST_KIND,
+  addCalendarMonth,
+} = require("./personalDataRequests");
 
 const DELETION_STATUS = Object.freeze({
   PENDING: "PENDING",
   CANCELLED: "CANCELLED",
   PROCESSED: "PROCESSED",
+  TO_PROCESS: REQUEST_STATUS.TO_PROCESS,
+  IN_PROGRESS: REQUEST_STATUS.IN_PROGRESS,
+  COMPLETED: REQUEST_STATUS.COMPLETED,
+  REFUSED: REQUEST_STATUS.REFUSED,
 });
 
 const STAFF_INBOX = "contact@avote.app";
@@ -94,7 +104,7 @@ async function createAccountDeletionRequest(prisma, opts) {
   }
 
   const existing = await prisma.accountDeletionRequest.findFirst({
-    where: { userId, status: DELETION_STATUS.PENDING },
+    where: { userId, status: { in: [...OPEN_STATUSES] } },
     orderBy: { createdAt: "desc" },
   });
   if (existing) {
@@ -115,11 +125,24 @@ async function createAccountDeletionRequest(prisma, opts) {
     where: { userId, consumedAt: null },
   });
 
+  const receivedAt = new Date();
+  const requesterName = [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || null;
   const request = await prisma.accountDeletionRequest.create({
     data: {
       userId,
-      status: DELETION_STATUS.PENDING,
+      status: REQUEST_STATUS.TO_PROCESS,
+      requestKind: REQUEST_KIND.ACCOUNT_DELETION,
+      requesterEmail: user.email,
+      requesterName,
+      receivedAt,
+      dueAt: addCalendarMonth(receivedAt),
       note,
+      actionLog: [
+        {
+          at: receivedAt.toISOString(),
+          action: "CREATED_BY_USER",
+        },
+      ],
     },
   });
 
@@ -178,9 +201,9 @@ async function createAccountDeletionRequest(prisma, opts) {
  */
 async function getPendingDeletionRequest(prisma, userId) {
   const row = await prisma.accountDeletionRequest.findFirst({
-    where: { userId, status: DELETION_STATUS.PENDING },
+    where: { userId, status: { in: [...OPEN_STATUSES] } },
     orderBy: { createdAt: "desc" },
-    select: { id: true, status: true, createdAt: true, note: true },
+    select: { id: true, status: true, createdAt: true, note: true, dueAt: true, requestKind: true },
   });
   if (!row) return null;
   return {
@@ -188,6 +211,8 @@ async function getPendingDeletionRequest(prisma, userId) {
     status: row.status,
     createdAt: row.createdAt.toISOString(),
     note: row.note,
+    dueAt: row.dueAt ? row.dueAt.toISOString() : null,
+    requestKind: row.requestKind || REQUEST_KIND.ACCOUNT_DELETION,
   };
 }
 
