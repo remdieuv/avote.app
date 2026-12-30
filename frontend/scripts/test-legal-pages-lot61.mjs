@@ -169,6 +169,8 @@ test("CGU : comptes, événements, pseudonymisation, responsabilités conso", ()
   assert.match(src, /Mes données personnelles/);
   assert.match(src, /manuellement/);
   assert.match(src, /article 28/);
+  assert.match(src, /conditions de l’article 12|conditions de l'article 12/);
+  assert.doesNotMatch(src, /conditions de l’article 13|conditions de l'article 13/);
   assert.match(src, /sous-traitant/);
   assert.match(src, /instructions documentées/);
   assert.match(src, /sous-traitants ultérieurs|Sous-traitants ultérieurs/);

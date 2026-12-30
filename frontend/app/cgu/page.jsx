@@ -173,7 +173,7 @@ export default function CguPage() {
       </p>
       <p>
         Pour ces collectes, l’organisateur est responsable du traitement.
-        AVOTE agit comme sous-traitant, dans les conditions de l’article 13.
+        AVOTE agit comme sous-traitant, dans les conditions de l’article 12.
         L’organisateur reste responsable du respect de la réglementation
         applicable (information des personnes, bases légales, conservation,
         communications marketing, etc.). AVOTE fournit l’outil et des mentions
