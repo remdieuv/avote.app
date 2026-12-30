@@ -247,17 +247,60 @@ async function migrateUploadToAuthenticated(publicId) {
 }
 
 /**
- * Supprime une ressource Cloudinary (best-effort, ignore si non configuré).
+ * Message d’erreur Cloudinary sans secret (clé, signature, jeton).
+ * @param {unknown} value
+ */
+function sanitizeCloudinaryError(value) {
+  let text = String(value || "Échec de suppression Cloudinary").trim();
+  text = text.replace(
+    /(api[_-]?secret|api[_-]?key|authorization|signature|token)\s*[:=]\s*\S+/gi,
+    "$1=[redacted]",
+  );
+  if (text.length > 240) text = text.slice(0, 240);
+  return text || "Échec de suppression Cloudinary";
+}
+
+/**
+ * Interprète le retour destroy Cloudinary.
+ * `ok` et `not found` confirment l’absence effective de la ressource.
+ * @param {unknown} err
+ * @param {{ result?: string } | null | undefined} result
+ */
+function interpretCloudinaryDestroyResult(err, result) {
+  if (err) {
+    return {
+      ok: false,
+      absent: false,
+      error: sanitizeCloudinaryError(err?.message || err),
+    };
+  }
+  const status = String(result?.result || "");
+  if (status === "ok") return { ok: true, absent: false, error: null };
+  if (status === "not found") return { ok: false, absent: true, error: null };
+  return {
+    ok: false,
+    absent: false,
+    error: sanitizeCloudinaryError(status || "Échec de suppression Cloudinary"),
+  };
+}
+
+/**
+ * Suppression Cloudinary avec détail ok / déjà absent / échec.
  * @param {string | null | undefined} publicId
  * @param {{ type?: "upload"|"authenticated"|"private" }} [opts]
+ * @returns {Promise<{ ok: boolean, absent: boolean, error: string | null }>}
  */
-function destroyCloudinaryByPublicId(publicId, opts = {}) {
+function destroyCloudinaryByPublicIdDetailed(publicId, opts = {}) {
   const id = typeof publicId === "string" ? publicId.trim() : "";
-  if (!id) return Promise.resolve(false);
+  if (!id) return Promise.resolve({ ok: false, absent: true, error: null });
   try {
     assertCloudinaryConfigured();
-  } catch {
-    return Promise.resolve(false);
+  } catch (e) {
+    return Promise.resolve({
+      ok: false,
+      absent: false,
+      error: sanitizeCloudinaryError(e?.message || "Cloudinary non configuré"),
+    });
   }
   const type = opts.type || "upload";
   return new Promise((resolve) => {
@@ -265,21 +308,32 @@ function destroyCloudinaryByPublicId(publicId, opts = {}) {
       id,
       { resource_type: "image", type },
       (err, result) => {
-        if (err) {
-          console.warn("cloudinary.destroy", id, err.message || err);
-          resolve(false);
-          return;
+        const interpreted = interpretCloudinaryDestroyResult(err, result);
+        if (!interpreted.ok && !interpreted.absent) {
+          console.warn("cloudinary.destroy", id, interpreted.error);
         }
-        resolve(result?.result === "ok");
+        resolve(interpreted);
       },
     );
   });
+}
+
+/**
+ * Supprime une ressource Cloudinary (best-effort, ignore si non configuré).
+ * @param {string | null | undefined} publicId
+ * @param {{ type?: "upload"|"authenticated"|"private" }} [opts]
+ */
+function destroyCloudinaryByPublicId(publicId, opts = {}) {
+  return destroyCloudinaryByPublicIdDetailed(publicId, opts).then((result) => result.ok);
 }
 
 module.exports = {
   SIGNED_URL_TTL_SEC,
   uploadImageBufferToCloudinary,
   destroyCloudinaryByPublicId,
+  destroyCloudinaryByPublicIdDetailed,
+  interpretCloudinaryDestroyResult,
+  sanitizeCloudinaryError,
   signedAuthenticatedImageUrl,
   migrateUploadToAuthenticated,
 };

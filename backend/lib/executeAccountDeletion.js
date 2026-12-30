@@ -6,9 +6,13 @@
 
 const { recordAdminJournal } = require("./adminJournal");
 const { prepareAccountExchangesDeletion } = require("./eventCommentsAdmin");
-const { destroyCloudinaryByPublicId } = require("./cloudinary");
 const { parseStoredPhotoRef } = require("./userProfile");
 const { OPEN_STATUSES, REQUEST_STATUS } = require("./personalDataRequests");
+const {
+  destroyTrackedCloudinaryAsset,
+  inferCloudinaryResourceType,
+  uniqueCloudinaryAssets,
+} = require("./pendingCloudinaryDeletion");
 
 const DELETE_CONFIRM_PHRASE = "supprimer le compte";
 
@@ -155,7 +159,7 @@ async function previewAccountDeletion(prisma, userId) {
 }
 
 async function collectEventMedia(prisma, eventIds) {
-  if (!eventIds.length) return { publicIds: [], localUrls: [] };
+  if (!eventIds.length) return { publicIds: [], assets: [], localUrls: [] };
   const [events, photos, showcase, articles, partners] = await Promise.all([
     prisma.event.findMany({
       where: { id: { in: eventIds } },
@@ -178,10 +182,16 @@ async function collectEventMedia(prisma, eventIds) {
       select: { logoUrl: true, cloudinaryPublicId: true },
     }),
   ]);
-  const publicIds = [];
+  const collected = [];
   const localUrls = [];
   const pushMedia = (url, publicId) => {
-    if (publicId) publicIds.push(publicId);
+    if (publicId) {
+      collected.push({
+        publicId,
+        resourceType: inferCloudinaryResourceType(url),
+        url,
+      });
+    }
     if (typeof url === "string" && url.startsWith("/uploads/")) localUrls.push(url);
   };
   for (const e of events) {
@@ -193,7 +203,8 @@ async function collectEventMedia(prisma, eventIds) {
   for (const p of showcase) pushMedia(p.url, p.cloudinaryPublicId);
   for (const a of articles) pushMedia(a.coverUrl, a.coverCloudinaryPublicId);
   for (const p of partners) pushMedia(p.logoUrl, p.cloudinaryPublicId);
-  return { publicIds, localUrls };
+  const assets = uniqueCloudinaryAssets(collected);
+  return { publicIds: assets.map((a) => a.publicId), assets, localUrls };
 }
 
 async function anonymizeEventVotes(tx, eventId) {
@@ -255,6 +266,7 @@ async function anonymizeEventVotes(tx, eventId) {
  *   identityVerified: boolean;
  *   destroyUserPhoto?: (storedRef: string | null) => Promise<void>;
  *   unlinkLocalUpload?: (url: string) => void;
+ *   destroyCloudinary?: (publicId: string, opts?: { type?: string }) => Promise<{ ok: boolean, absent: boolean, error: string | null }>;
  * }} input
  */
 async function executeAccountDeletion(prisma, input) {
@@ -473,18 +485,29 @@ async function executeAccountDeletion(prisma, input) {
     });
   });
 
-  if (typeof input.destroyUserPhoto === "function") {
-    await input.destroyUserPhoto(user.photoUrl);
-  } else if (user.photoUrl) {
+  const assets = [...(media.assets || [])];
+  if (user.photoUrl) {
     const parsed = parseStoredPhotoRef(user.photoUrl);
     if (parsed?.kind === "cldauth") {
-      await destroyCloudinaryByPublicId(parsed.publicId, { type: "authenticated" });
+      assets.push({ publicId: parsed.publicId, resourceType: "authenticated" });
+    } else if (typeof input.destroyUserPhoto === "function") {
+      await input.destroyUserPhoto(user.photoUrl);
     }
   }
-  for (const publicId of media.publicIds) {
-    await destroyCloudinaryByPublicId(publicId, { type: "authenticated" });
-    await destroyCloudinaryByPublicId(publicId, { type: "upload" });
+
+  let pendingCloudinaryDeletions = 0;
+  for (const asset of uniqueCloudinaryAssets(assets)) {
+    const outcome = await destroyTrackedCloudinaryAsset(prisma, {
+      publicId: asset.publicId,
+      resourceType: asset.resourceType,
+      userId,
+      actorUserId: input.actorUserId,
+      reason: input.reason,
+      destroyFn: input.destroyCloudinary,
+    });
+    pendingCloudinaryDeletions += outcome.pending.length;
   }
+
   if (typeof input.unlinkLocalUpload === "function") {
     for (const url of media.localUrls) input.unlinkLocalUpload(url);
   }
@@ -500,6 +523,7 @@ async function executeAccountDeletion(prisma, input) {
     unpublishedEvents: eventIds.length,
     invoicesPreserved: paymentsCount,
     stripeCustomerKept: keepStripeCustomer,
+    pendingCloudinaryDeletions,
   };
 }
 

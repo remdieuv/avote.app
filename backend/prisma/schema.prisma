@@ -854,6 +854,26 @@ model AnonymizedPollResult {
 }
 
 /**
+ * JUR.4.2 — identifiant technique Cloudinary conservé après échec de suppression.
+ * publicId + type de ressource uniquement. Aucun secret Cloudinary.
+ * Pas de relation User : la ligne reste après anonymisation du compte.
+ */
+model PendingCloudinaryDeletion {
+  id           String   @id @default(cuid())
+  publicId     String
+  resourceType String
+  userId       String
+  lastError    String?
+  attemptCount Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([publicId, resourceType])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+/**
  * Lot F — invitation acceptée (compte → événement privé protégé).
  * Le renouvellement du code ne révoque pas ces grants.
  */

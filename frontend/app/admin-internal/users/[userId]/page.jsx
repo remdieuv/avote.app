@@ -37,12 +37,23 @@ export default function AdminUserDetailPage() {
   const [deletionPreview, setDeletionPreview] = useState(null);
   const [deletePhrase, setDeletePhrase] = useState("");
   const [identityVerified, setIdentityVerified] = useState(false);
+  const [pendingMedia, setPendingMedia] = useState([]);
+  const [retryingMediaId, setRetryingMediaId] = useState(null);
 
   async function loadUser() {
     const res = await adminFetch(`${apiBaseBrowser()}/internal/users/${encodeURIComponent(userId)}`);
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
     setUser(body.user);
+  }
+
+  async function loadPendingMedia() {
+    const res = await adminFetch(
+      `${apiBaseBrowser()}/internal/personal-data/pending-cloudinary-deletions?userId=${encodeURIComponent(userId)}&pageSize=50`,
+    );
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+    setPendingMedia(Array.isArray(body?.deletions) ? body.deletions : []);
   }
 
   useEffect(() => {
@@ -52,6 +63,7 @@ export default function AdminUserDetailPage() {
       setError(null);
       try {
         await loadUser();
+        await loadPendingMedia();
       } catch (e) {
         if (!cancelled) setError(e?.message || "Erreur de chargement");
       } finally {
@@ -285,9 +297,14 @@ export default function AdminUserDetailPage() {
                   });
                   const body = await res.json().catch(() => ({}));
                   if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
-                  setNotice("Compte supprimé. Les factures ont été conservées.");
+                  setNotice(
+                    body?.pendingCloudinaryDeletions
+                      ? "Compte supprimé. Des médias n’ont pas pu être détruits : relancez la suppression ci-dessous."
+                      : "Compte supprimé. Les factures ont été conservées.",
+                  );
                   setDeletionPreview(null);
                   await loadUser();
+                  await loadPendingMedia();
                 })}
               >
                 Supprimer définitivement
@@ -298,6 +315,46 @@ export default function AdminUserDetailPage() {
               La suppression n’est possible qu’après aperçu, levée des blocages et confirmation explicite.
             </p>
           )}
+          {pendingMedia.length ? (
+            <section style={{ border: "1px solid #fde68a", background: "#fffbeb", borderRadius: "10px", padding: "0.8rem", display: "grid", gap: "0.45rem" }}>
+              <p style={{ margin: 0, fontWeight: 700 }}>Suppressions média en échec</p>
+              {pendingMedia.map((row) => (
+                <div key={row.id} style={{ display: "grid", gap: "0.25rem", fontSize: "0.82rem" }}>
+                  <p style={{ margin: 0, fontFamily: "monospace" }}>{row.publicId} · {row.resourceType}</p>
+                  {row.lastError ? <p style={{ margin: 0, color: "#92400e" }}>{row.lastError}</p> : null}
+                  <button
+                    type="button"
+                    style={controlStyle}
+                    disabled={retryingMediaId === row.id}
+                    onClick={() => void run(async () => {
+                      const reason = window.prompt("Motif de l’intervention");
+                      if (!reason || reason.trim().length < 3) return;
+                      if (!window.confirm("Relancer la suppression de ce média ?")) return;
+                      setRetryingMediaId(row.id);
+                      try {
+                        const res = await adminFetch(
+                          `${apiBaseBrowser()}/internal/personal-data/pending-cloudinary-deletions/${encodeURIComponent(row.id)}/retry`,
+                          {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ confirm: true, reason: reason.trim() }),
+                          },
+                        );
+                        const body = await res.json().catch(() => ({}));
+                        if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+                        setNotice("Média supprimé. La référence résiduelle a été retirée.");
+                        await loadPendingMedia();
+                      } finally {
+                        setRetryingMediaId(null);
+                      }
+                    })}
+                  >
+                    Relancer la suppression
+                  </button>
+                </div>
+              ))}
+            </section>
+          ) : null}
         </section>
       ) : null}
 

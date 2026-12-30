@@ -79,6 +79,10 @@ const {
 } = require("./lib/adminDirectory");
 const { executeAccountDeletion } = require("./lib/executeAccountDeletion");
 const {
+  listPendingCloudinaryDeletions,
+  retryPendingCloudinaryDeletion,
+} = require("./lib/pendingCloudinaryDeletion");
+const {
   listPersonalDataRequests,
   getPersonalDataRequest,
   createManualPersonalDataRequest,
@@ -7464,6 +7468,61 @@ app.post("/internal/users/:userId/delete-account", requireAuth, requireAdmin, as
     return res.status(500).json({ error: "Erreur serveur." });
   }
 });
+
+app.get("/internal/personal-data/pending-cloudinary-deletions", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const data = await listPendingCloudinaryDeletions(prisma, req.query);
+    return res.json(data);
+  } catch (e) {
+    console.error("internal/personal-data/pending-cloudinary-deletions", e);
+    return res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+app.post(
+  "/internal/personal-data/pending-cloudinary-deletions/:id/retry",
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    const gate = parseSensitiveIntervention(req.body);
+    if (!gate.ok) {
+      await recordAdminFailure(req, {
+        action: "CLOUDINARY_MEDIA_DELETE_RETRY",
+        targetType: "PENDING_CLOUDINARY_DELETION",
+        targetId: req.params.id,
+        reason: gate.code,
+      });
+      return res.status(gate.status).json({ error: gate.error, code: gate.code });
+    }
+    try {
+      const result = await retryPendingCloudinaryDeletion(prisma, {
+        id: req.params.id,
+        actorUserId: req.userId,
+        reason: gate.reason,
+      });
+      if (!result.ok) {
+        return res.status(502).json({
+          error: result.error || "La suppression Cloudinary a encore échoué.",
+          code: "CLOUDINARY_DESTROY_FAILED",
+          deletion: result.deletion,
+        });
+      }
+      return res.json(result);
+    } catch (e) {
+      if (e?.status) {
+        await recordAdminFailure(req, {
+          action: "CLOUDINARY_MEDIA_DELETE_RETRY",
+          targetType: "PENDING_CLOUDINARY_DELETION",
+          targetId: req.params.id,
+          reason: e.code || e.message,
+        });
+        return res.status(e.status).json({ error: e.message, code: e.code });
+      }
+      console.error("internal/personal-data/pending-cloudinary-deletions/:id/retry", e);
+      return res.status(500).json({ error: "Erreur serveur." });
+    }
+  },
+);
 
 app.get("/internal/personal-data/requests", requireAuth, requireAdmin, async (req, res) => {
   try {

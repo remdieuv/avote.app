@@ -58,6 +58,9 @@ export default function AdminPersonalDataRequestsPage() {
   const [notice, setNotice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [pendingMedia, setPendingMedia] = useState([]);
+  const [pendingLoading, setPendingLoading] = useState(true);
+  const [retryingId, setRetryingId] = useState(null);
 
   async function load() {
     const params = new URLSearchParams();
@@ -70,6 +73,13 @@ export default function AdminPersonalDataRequestsPage() {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
     setData(body);
+  }
+
+  async function loadPendingMedia() {
+    const res = await adminFetch(`${apiBaseBrowser()}/internal/personal-data/pending-cloudinary-deletions?pageSize=50`);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+    setPendingMedia(Array.isArray(body?.deletions) ? body.deletions : []);
   }
 
   useEffect(() => {
@@ -87,6 +97,21 @@ export default function AdminPersonalDataRequestsPage() {
       cancelled = true;
     };
   }, [page, q, status, requestKind]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPendingLoading(true);
+    loadPendingMedia()
+      .catch((e) => {
+        if (!cancelled) setError(e?.message || "Erreur de chargement des médias");
+      })
+      .finally(() => {
+        if (!cancelled) setPendingLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function createManual() {
     const requesterEmail = window.prompt("E-mail du demandeur");
@@ -124,6 +149,34 @@ export default function AdminPersonalDataRequestsPage() {
       setError(e?.message || "Enregistrement impossible");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function retryPendingMedia(row) {
+    const reason = window.prompt("Motif de l’intervention");
+    if (!reason || reason.trim().length < 3) return;
+    if (!window.confirm("Relancer la suppression de ce média ?")) return;
+    setRetryingId(row.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/internal/personal-data/pending-cloudinary-deletions/${encodeURIComponent(row.id)}/retry`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ confirm: true, reason: reason.trim() }),
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+      setNotice("Média supprimé. La référence résiduelle a été retirée.");
+      await loadPendingMedia();
+    } catch (e) {
+      setError(e?.message || "Relance impossible");
+      await loadPendingMedia().catch(() => {});
+    } finally {
+      setRetryingId(null);
     }
   }
 
@@ -220,6 +273,58 @@ export default function AdminPersonalDataRequestsPage() {
         onPage={setPage}
         onPageSize={() => {}}
       />
+      <section style={{ display: "grid", gap: "0.55rem" }}>
+        <h2 style={{ margin: 0, fontSize: "1rem" }}>Suppressions média en échec</h2>
+        <p style={{ margin: 0, color: "#64748b", fontSize: "0.86rem" }}>
+          Identifiants techniques conservés après un échec Cloudinary. La référence n’est retirée qu’après suppression confirmée.
+        </p>
+        <TableWrap>
+          {pendingLoading ? (
+            <EmptyState text="Chargement des suppressions média…" />
+          ) : !pendingMedia.length ? (
+            <EmptyState text="Aucune suppression média en échec." />
+          ) : (
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "760px" }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: "left", padding: "0.55rem" }}>publicId</th>
+                  <th style={{ textAlign: "left", padding: "0.55rem" }}>Type</th>
+                  <th style={{ textAlign: "left", padding: "0.55rem" }}>Compte</th>
+                  <th style={{ textAlign: "left", padding: "0.55rem" }}>Dernier échec</th>
+                  <th style={{ textAlign: "left", padding: "0.55rem" }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingMedia.map((row) => (
+                  <tr key={row.id}>
+                    <td style={{ padding: "0.55rem", fontFamily: "monospace", fontSize: "0.82rem" }}>{row.publicId}</td>
+                    <td style={{ padding: "0.55rem" }}>{row.resourceType}</td>
+                    <td style={{ padding: "0.55rem" }}>
+                      <Link href={`/admin-internal/users/${encodeURIComponent(row.userId)}`} style={{ color: "#6d28d9" }}>
+                        {row.userId}
+                      </Link>
+                    </td>
+                    <td style={{ padding: "0.55rem", fontSize: "0.82rem" }}>
+                      {fmtParis(row.updatedAt || row.createdAt)}
+                      {row.lastError ? ` · ${row.lastError}` : ""}
+                    </td>
+                    <td style={{ padding: "0.55rem" }}>
+                      <button
+                        type="button"
+                        style={controlStyle}
+                        disabled={retryingId === row.id}
+                        onClick={() => void retryPendingMedia(row)}
+                      >
+                        Relancer la suppression
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </TableWrap>
+      </section>
     </div>
   );
 }

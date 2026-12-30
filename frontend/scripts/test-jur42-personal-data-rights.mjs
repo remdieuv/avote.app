@@ -46,6 +46,9 @@ assert.match(list, /Données personnelles — RGPD/);
 assert.match(list, /Europe\/Paris/);
 assert.match(list, /\/internal\/personal-data\/requests/);
 assert.match(list, /À traiter/);
+assert.match(list, /Suppressions média en échec/);
+assert.match(list, /Relancer la suppression/);
+assert.match(list, /pending-cloudinary-deletions/);
 
 const detail = read("app/admin-internal/donnees-personnelles/[requestId]/page.jsx");
 assert.match(detail, /Note interne/);
@@ -58,6 +61,8 @@ assert.match(user, /Prévisualiser la suppression/);
 assert.match(user, /delete-account/);
 assert.match(user, /identityVerified/);
 assert.match(user, /supprimer le compte/);
+assert.match(user, /Relancer la suppression/);
+assert.match(user, /pending-cloudinary-deletions/);
 
 const contacts = read("components/admin/contacts/ContactsWorkspace.jsx");
 assert.match(contacts, /supprimer ce contact/);
