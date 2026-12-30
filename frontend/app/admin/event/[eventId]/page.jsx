@@ -169,8 +169,7 @@ import {
   getRegieToolGlossary,
 } from "@/lib/regieLiveFlowSteps";
 import { RegieLiveFlowStepper } from "@/components/admin/RegieLiveFlowStepper";
-import { CgvAcceptanceFields } from "@/components/legal/CgvAcceptanceFields";
-import { CheckoutPrecontractualNotice } from "@/components/billing/CheckoutPrecontractualNotice";
+import { CheckoutConfirmModal } from "@/components/billing/CheckoutConfirmModal";
 import { CURRENT_CGV_VERSION } from "@/lib/cgvAcceptance";
 import { RegieModeSelector } from "@/components/admin/RegieModeSelector";
 import { RegieTopBar } from "@/components/admin/RegieTopBar";
@@ -4906,6 +4905,9 @@ export default function RegieEventPage() {
     /** @type {number | null} */ (null),
   );
   const [topupCgvAccepted, setTopupCgvAccepted] = useState(false);
+  const [topupConfirmPack, setTopupConfirmPack] = useState(
+    /** @type {number | null} */ (null),
+  );
   const [activationOffers, setActivationOffers] = useState(() =>
     bootstrapBillingOffers("ACTIVATION").filter((o) => o.pack != null),
   );
@@ -6307,6 +6309,7 @@ export default function RegieEventPage() {
         );
       }
       setTopupModalOpen(false);
+      setTopupConfirmPack(null);
       window.location.href = body.url;
     } catch (e) {
       setActionError(e.message || "Recharge impossible.");
@@ -9410,6 +9413,7 @@ export default function RegieEventPage() {
             if (e.target === e.currentTarget && topupBusyPack == null) {
               setTopupModalOpen(false);
               setTopupCgvAccepted(false);
+              setTopupConfirmPack(null);
             }
           }}
         >
@@ -9447,14 +9451,6 @@ export default function RegieEventPage() {
               Capacité actuelle : {effectiveParticipantsUsed}
               {hasParticipantsLimit ? ` / ${participantsLimitValue}` : ""}. Les packs s’additionnent après confirmation du paiement.
             </p>
-            <div style={{ marginTop: "0.85rem" }}>
-              <CgvAcceptanceFields
-                idPrefix="cgv-topup"
-                checked={topupCgvAccepted}
-                onCheckedChange={setTopupCgvAccepted}
-              />
-              <CheckoutPrecontractualNotice compact />
-            </div>
             <div style={{ display: "grid", gap: "0.65rem", marginTop: "0.85rem" }}>
               {PARTICIPANT_PACK_SIZES.map((size) => {
                 const meta = offerMetaForPack(topupOffers, size);
@@ -9463,8 +9459,11 @@ export default function RegieEventPage() {
                   <button
                     key={size}
                     type="button"
-                    disabled={topupBusyPack != null || !topupCgvAccepted}
-                    onClick={() => void startTopupCheckout(size)}
+                    disabled={topupBusyPack != null}
+                    onClick={() => {
+                      setTopupCgvAccepted(false);
+                      setTopupConfirmPack(size);
+                    }}
                     style={{
                       display: "flex",
                       flexDirection: "column",
@@ -9473,27 +9472,22 @@ export default function RegieEventPage() {
                       width: "100%",
                       padding: "0.75rem 0.9rem",
                       borderRadius: "12px",
-                      border: "1px solid #c4b5fd",
-                      background: "linear-gradient(180deg, #faf5ff 0%, #ede9fe 100%)",
-                      color: "#5b21b6",
+                      border: "1px solid #6d28d9",
+                      background:
+                        "linear-gradient(180deg, #8b5cf6 0%, #7c3aed 55%, #6d28d9 100%)",
+                      color: "#fff",
                       fontWeight: 800,
                       fontSize: "0.9rem",
-                      cursor:
-                        topupBusyPack != null || !topupCgvAccepted
-                          ? "not-allowed"
-                          : "pointer",
+                      cursor: topupBusyPack != null ? "not-allowed" : "pointer",
                       textAlign: "left",
-                      opacity:
-                        (topupBusyPack != null && !busyPack) || !topupCgvAccepted
-                          ? 0.55
-                          : 1,
+                      opacity: topupBusyPack != null && !busyPack ? 0.55 : 1,
                     }}
                   >
                     <span>{meta?.label || `${size} participants`}</span>
                     <span style={{ fontSize: "0.78rem", fontWeight: 700, opacity: 0.9 }}>
                       {busyPack
                         ? "Redirection Stripe…"
-                        : `${meta?.priceLabel || ""} TTC`}
+                        : `${meta?.priceLabel || ""}`}
                     </span>
                   </button>
                 );
@@ -9505,6 +9499,7 @@ export default function RegieEventPage() {
               onClick={() => {
                 setTopupModalOpen(false);
                 setTopupCgvAccepted(false);
+                setTopupConfirmPack(null);
               }}
               style={{
                 marginTop: "0.85rem",
@@ -9521,6 +9516,35 @@ export default function RegieEventPage() {
             </button>
           </div>
         </div>
+      ) : null}
+      {topupConfirmPack != null ? (
+        <CheckoutConfirmModal
+          open
+          title="Confirmer la recharge"
+          offerLabel={
+            offerMetaForPack(topupOffers, topupConfirmPack)?.label ||
+            `${topupConfirmPack} participants`
+          }
+          packSize={topupConfirmPack}
+          quantity={1}
+          unitPriceLabel={
+            offerMetaForPack(topupOffers, topupConfirmPack)?.priceLabel || ""
+          }
+          totalPriceLabel={
+            offerMetaForPack(topupOffers, topupConfirmPack)?.priceLabel || ""
+          }
+          cgvAccepted={topupCgvAccepted}
+          onCgvAcceptedChange={setTopupCgvAccepted}
+          onClose={() => {
+            if (topupBusyPack != null) return;
+            setTopupConfirmPack(null);
+            setTopupCgvAccepted(false);
+          }}
+          onConfirm={() => void startTopupCheckout(topupConfirmPack)}
+          loading={topupBusyPack != null}
+          error=""
+          idPrefix="cgv-topup"
+        />
       ) : null}
       {contestDrawModalOpen && String(activePoll?.type || "").toUpperCase() === "CONTEST_ENTRY" ? (
         <div
@@ -10494,6 +10518,7 @@ export default function RegieEventPage() {
                         disabled={busy || topupBusyPack != null}
                         onClick={() => {
                           setTopupCgvAccepted(false);
+                          setTopupConfirmPack(null);
                           setTopupModalOpen(true);
                         }}
                         style={{

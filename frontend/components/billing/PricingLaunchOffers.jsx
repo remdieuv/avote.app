@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { CheckoutEventButton } from "@/components/billing/CheckoutEventButton";
 import {
   bootstrapBillingOffers,
@@ -14,7 +13,7 @@ import {
   FREE_PARTICIPANTS_LIMIT,
 } from "@/lib/freeOffer";
 import { CreateEventCta } from "@/components/auth/CreateEventCta";
-import { CheckoutPrecontractualNotice } from "@/components/billing/CheckoutPrecontractualNotice";
+import { LEGAL_OPERATOR } from "@/lib/legalSite";
 
 const btnPrimary = {
   display: "inline-flex",
@@ -29,15 +28,12 @@ const btnPrimary = {
   fontSize: "0.95rem",
   fontWeight: 800,
   boxShadow: "0 10px 24px rgba(109, 40, 217, 0.2)",
+  width: "100%",
 };
 
-const btnSecondary = {
-  ...btnPrimary,
-  background: "#fff",
-  border: "1px solid #d8b4fe",
-  color: "#5b21b6",
-  boxShadow: "none",
-};
+const QUOTE_MAILTO = `mailto:${LEGAL_OPERATOR.email}?subject=${encodeURIComponent(
+  "Offre sur devis — plus de 1 000 participants",
+)}`;
 
 /**
  * Grille offres lancement (FREE + activations) — source API catalogue.
@@ -87,9 +83,9 @@ export function PricingLaunchOffers() {
       </h2>
       <p className="pricing-section-subtitle">
         Six offres, un même produit. L’événement gratuit peut être rechargé à
-        tout moment avec les packs payants.
+        tout moment avec les packs payants. Au-delà de 1&nbsp;000 participants,
+        une offre sur devis est disponible.
       </p>
-      <CheckoutPrecontractualNotice />
       <div className="pricing-grid pricing-grid-fun-event">
         <div className="pricing-card-wrap" key="free">
           <article className="pricing-card pricing-card-offer featured">
@@ -122,7 +118,7 @@ export function PricingLaunchOffers() {
             </div>
           </article>
         </div>
-        {paid.map((meta, index) => {
+        {paid.map((meta) => {
           const featured = meta.pack === 250 || meta.pack === 500;
           return (
             <div className="pricing-card-wrap" key={meta.code || meta.pack}>
@@ -140,12 +136,15 @@ export function PricingLaunchOffers() {
                   <div className="pricing-price-box">
                     <p className="pricing-price">
                       <strong>{meta.priceLabel}</strong>
-                      <span> TTC</span>
                     </p>
                   </div>
                 </div>
                 <ul className="pricing-features pricing-offer-features">
-                  <li>Jusqu’à {meta.capacity} participants uniques</li>
+                  <li>
+                    Jusqu’à{" "}
+                    {Number(meta.capacity).toLocaleString("fr-FR")} participants
+                    uniques
+                  </li>
                   <li>Toutes les fonctionnalités incluses</li>
                   <li>QR, votes live, projection, stats</li>
                   <li>Recharge possible pendant l’événement</li>
@@ -155,10 +154,8 @@ export function PricingLaunchOffers() {
                     pack={/** @type {50|100|250|500|1000} */ (meta.pack)}
                     unitAmountTtcCents={meta.amountTtcCents}
                     unitPriceLabel={meta.priceLabel}
-                    label={`Choisir ${meta.priceLabel}`}
-                    style={
-                      featured || index === 2 ? btnPrimary : btnSecondary
-                    }
+                    label="Choisir cette offre"
+                    style={btnPrimary}
                   />
                 </div>
               </article>
@@ -166,6 +163,26 @@ export function PricingLaunchOffers() {
           );
         })}
       </div>
+
+      <aside className="pricing-quote-banner" aria-labelledby="pricing-quote-title">
+        <div className="pricing-quote-copy">
+          <h3 id="pricing-quote-title">Plus de 1 000 participants ?</h3>
+          <p>
+            Vous organisez un événement de grande ampleur ? Contactez-nous pour
+            une offre adaptée à vos besoins.
+          </p>
+          <p className="pricing-quote-coords">
+            <a href={`mailto:${LEGAL_OPERATOR.email}`}>{LEGAL_OPERATOR.email}</a>
+            <span aria-hidden="true"> · </span>
+            <a href={`tel:${LEGAL_OPERATOR.phoneTel}`}>
+              {LEGAL_OPERATOR.phoneDisplay}
+            </a>
+          </p>
+        </div>
+        <a className="pricing-quote-cta" href={QUOTE_MAILTO}>
+          Nous contacter
+        </a>
+      </aside>
     </section>
   );
 }

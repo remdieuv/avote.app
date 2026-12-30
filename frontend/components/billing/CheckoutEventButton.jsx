@@ -18,11 +18,11 @@ import {
   totalAmountTtcCents,
 } from "@/lib/checkoutQuantity";
 import { CURRENT_CGV_VERSION } from "@/lib/cgvAcceptance";
-import { CgvAcceptanceFields } from "@/components/legal/CgvAcceptanceFields";
-import { CheckoutPrecontractualNotice } from "@/components/billing/CheckoutPrecontractualNotice";
+import { CheckoutConfirmModal } from "@/components/billing/CheckoutConfirmModal";
 
 /**
  * Achat activations (qty ≥ 1). Prix unitaire = catalogue API (centimes).
+ * Clic → modale de confirmation + CGV, puis Stripe Checkout.
  * Visiteur non connecté / session expirée → login (pack+qty conservés).
  * @param {{
  *   label: string;
@@ -49,6 +49,7 @@ export function CheckoutEventButton({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [quantity, setQuantity] = useState(CHECKOUT_QTY_MIN);
+  const [modalOpen, setModalOpen] = useState(false);
   const [cgvAccepted, setCgvAccepted] = useState(false);
   const pack = parseParticipantPackSize(packProp);
   const resumeDoneRef = useRef(false);
@@ -82,6 +83,23 @@ export function CheckoutEventButton({
     });
   }
 
+  function openConfirmModal() {
+    if (loading || !pack) {
+      if (!pack) setError("Pack invalide.");
+      return;
+    }
+    setError("");
+    setCgvAccepted(false);
+    setModalOpen(true);
+  }
+
+  function closeConfirmModal() {
+    if (loading) return;
+    setModalOpen(false);
+    setCgvAccepted(false);
+    setError("");
+  }
+
   async function startCheckout(qty) {
     if (loading || !pack) return;
     if (!cgvAccepted) {
@@ -106,14 +124,14 @@ export function CheckoutEventButton({
       );
       const body = await res.json().catch(() => ({}));
       if (res.status === 401) {
-        // Non connecté ou session expirée → connexion / création compte.
         redirectToLogin(qty);
         return;
       }
       if (
         res.status === 503 &&
         (body?.error === "STRIPE_PRICE_MISSING" ||
-          body?.error === "OFFER_PRICE_MISSING")
+          body?.error === "OFFER_PRICE_MISSING" ||
+          body?.error === "STRIPE_PRICE_AMOUNT_MISMATCH")
       ) {
         throw new Error("PRICE_MISSING");
       }
@@ -151,12 +169,8 @@ export function CheckoutEventButton({
     }
   }
 
-  async function handleClick() {
+  async function handleConfirm() {
     if (loading) return;
-    if (!pack) {
-      setError("Pack invalide.");
-      return;
-    }
     await startCheckout(clampCheckoutQuantity(quantity));
   }
 
@@ -173,7 +187,8 @@ export function CheckoutEventButton({
     setQuantity(resume.quantity);
     if (resume.autoBuy) {
       consumeCheckoutAuthIntent();
-      // JUR.3 : ne pas relancer le paiement sans acceptation CGV explicite.
+      setCgvAccepted(false);
+      setModalOpen(true);
     }
     // one-shot reprise post-login (pack+qty)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -269,31 +284,23 @@ export function CheckoutEventButton({
                 lineHeight: 1.35,
               }}
             >
-              <div>
-                {unitLabel} / activation
-              </div>
-              <div style={{ color: "#0f172a", fontWeight: 850, fontSize: "0.88rem" }}>
+              <div>{unitLabel} / activation</div>
+              <div
+                style={{ color: "#0f172a", fontWeight: 850, fontSize: "0.88rem" }}
+              >
                 Total {totalLabel}
               </div>
             </div>
           ) : null}
         </div>
       ) : null}
-      <div style={{ marginBottom: "0.55rem" }}>
-        <CgvAcceptanceFields
-          idPrefix={`cgv-activation-${pack || "pack"}`}
-          checked={cgvAccepted}
-          onCheckedChange={setCgvAccepted}
-        />
-        <CheckoutPrecontractualNotice compact />
-      </div>
       <button
         type="button"
-        onClick={handleClick}
-        disabled={loading || !pack || !cgvAccepted}
+        onClick={openConfirmModal}
+        disabled={loading || !pack}
         style={{
           ...style,
-          cursor: loading || !pack || !cgvAccepted ? "not-allowed" : "pointer",
+          cursor: loading || !pack ? "not-allowed" : "pointer",
           opacity: loading ? 0.92 : 1,
           width: style?.width || "100%",
         }}
@@ -304,13 +311,9 @@ export function CheckoutEventButton({
             : label
         }
       >
-        {loading
-          ? loadingLabel
-          : quantity > 1 && totalLabel
-            ? `${label} · ${totalLabel}`
-            : label}
+        {loading ? loadingLabel : label}
       </button>
-      {error ? (
+      {error && !modalOpen ? (
         <p
           role="alert"
           style={{
@@ -324,6 +327,21 @@ export function CheckoutEventButton({
           {error}
         </p>
       ) : null}
+      <CheckoutConfirmModal
+        open={modalOpen}
+        offerLabel={pack ? `${pack} participants` : label}
+        packSize={pack || ""}
+        quantity={quantity}
+        unitPriceLabel={unitLabel}
+        totalPriceLabel={totalLabel}
+        cgvAccepted={cgvAccepted}
+        onCgvAcceptedChange={setCgvAccepted}
+        onClose={closeConfirmModal}
+        onConfirm={() => void handleConfirm()}
+        loading={loading}
+        error={error}
+        idPrefix={`cgv-activation-${pack || "pack"}`}
+      />
     </div>
   );
 }

@@ -24,7 +24,7 @@ export const CGV_UPDATED_AT = "30 décembre 2026";
  * Identifiant stable de la version CGV publiée (JUR.3).
  * Doit rester aligné avec backend/lib/cgvAcceptance.js.
  */
-export const CURRENT_CGV_VERSION = "cgv-2026-12-30";
+export const CURRENT_CGV_VERSION = "cgv-2026-12-30-2";
 
 export const LEGAL_OPERATOR = Object.freeze({
   legalName: "DUVAL REMI ANDRE EI",

@@ -50,7 +50,8 @@ test("parseCheckoutQuantity : défaut 1, bornes, refus", () => {
 test("expectedAmountTtcCents = unit × qty (jamais trust FE)", () => {
   assert.equal(expectedAmountTtcCents(499, 1), 499);
   assert.equal(expectedAmountTtcCents(499, 3), 1497);
-  assert.equal(expectedAmountTtcCents(5999, 2), 11998);
+  assert.equal(expectedAmountTtcCents(7999, 2), 15998);
+  assert.equal(expectedAmountTtcCents(949, 3), 2847);
   assert.equal(expectedAmountTtcCents(999, 0), 0);
 });
 

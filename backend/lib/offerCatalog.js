@@ -76,8 +76,9 @@ function formatEurosTtcLabel(cents) {
 }
 
 /**
- * Seed idempotent : upsert offres ; crée un prix publié seulement s’il n’en existe pas.
- * Ne mute jamais amountTtcCents d’un prix déjà publié.
+ * Seed idempotent : upsert offres ; crée un prix publié s’il n’en existe pas.
+ * Si le montant catalogue change, clôture le prix publié (validTo) et publie
+ * une nouvelle ligne. Ne mute jamais amountTtcCents d’un prix déjà publié.
  * @param {import("@prisma/client").PrismaClient | import("@prisma/client").Prisma.TransactionClient} prisma
  */
 async function seedOfferCatalog(prisma) {
@@ -117,7 +118,21 @@ async function seedOfferCatalog(prisma) {
       orderBy: { publishedAt: "desc" },
       select: { id: true, stripePriceId: true, amountTtcCents: true },
     });
-    if (existingPublished) continue;
+    if (
+      existingPublished &&
+      existingPublished.amountTtcCents === def.amountTtcCents
+    ) {
+      continue;
+    }
+
+    const now = new Date();
+    if (existingPublished) {
+      // Nouvelle vente : clôturer le prix publié sans muter son montant.
+      await prisma.offerPrice.update({
+        where: { id: existingPublished.id },
+        data: { validTo: now },
+      });
+    }
 
     let stripePriceId = null;
     if (def.kind === "ACTIVATION" || def.kind === "TOPUP") {
@@ -133,8 +148,8 @@ async function seedOfferCatalog(prisma) {
         amountTtcCents: def.amountTtcCents,
         currency: "EUR",
         stripePriceId,
-        publishedAt: new Date(),
-        validFrom: new Date(),
+        publishedAt: now,
+        validFrom: now,
         validTo: null,
       },
     });
@@ -356,6 +371,35 @@ async function listParticipantPacksFromCatalog(prisma) {
     }));
 }
 
+/**
+ * Vérifie que le Price Stripe facture exactement le montant catalogue (centimes).
+ * @param {import("stripe").Stripe} stripe
+ * @param {string} priceId
+ * @param {number} expectedUnitCents
+ */
+async function assertStripePriceMatchesCatalogAmount(
+  stripe,
+  priceId,
+  expectedUnitCents,
+) {
+  const expected = Math.max(0, Math.trunc(Number(expectedUnitCents) || 0));
+  const price = await stripe.prices.retrieve(String(priceId || "").trim());
+  const unit = Number.isFinite(Number(price?.unit_amount))
+    ? Math.trunc(Number(price.unit_amount))
+    : -1;
+  const currency = String(price?.currency || "")
+    .trim()
+    .toLowerCase();
+  if (unit !== expected || currency !== "eur") {
+    const err = new Error(
+      "Le tarif Stripe ne correspond pas au catalogue AVOTE.",
+    );
+    err.code = "STRIPE_PRICE_AMOUNT_MISMATCH";
+    throw err;
+  }
+  return price;
+}
+
 module.exports = {
   OFFER_SEED_DEFS,
   formatEurosTtcLabel,
@@ -365,6 +409,7 @@ module.exports = {
   listParticipantPacksFromCatalog,
   resolveStripePriceIdForOffer,
   bootstrapPublicOffers,
+  assertStripePriceMatchesCatalogAmount,
   // réexport transition
   listParticipantPacksPublic,
 };

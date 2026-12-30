@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CheckoutEventButton } from "@/components/billing/CheckoutEventButton";
-import { CheckoutPrecontractualNotice } from "@/components/billing/CheckoutPrecontractualNotice";
 import {
   ACCOUNT_CARD,
   ACCOUNT_CARD_TITLE,
@@ -40,13 +39,6 @@ const PLAN_BTN_PRIMARY = {
   boxShadow: "0 12px 24px rgba(124,58,237,0.26)",
 };
 
-const PLAN_BTN_SECONDARY = {
-  ...PLAN_BTN_PRIMARY,
-  border: "1px solid #d8b4fe",
-  background: "#fff",
-  color: "#5b21b6",
-  boxShadow: "none",
-};
 
 const HISTORY_KINDS = [
   { value: "", label: "Tous" },
@@ -411,7 +403,7 @@ export function AccountActivationsPanel() {
             : "Choisissez un pack selon votre événement."}
         </p>
         <div className="account-plan-grid">
-          {PARTICIPANT_PACK_SIZES.map((size, index) => {
+          {PARTICIPANT_PACK_SIZES.map((size) => {
             const meta = offerMetaForPack(packOffers, size);
             const featured = size === 250 || size === 500;
             return (
@@ -436,11 +428,7 @@ export function AccountActivationsPanel() {
                     unitAmountTtcCents={meta?.amountTtcCents}
                     unitPriceLabel={meta?.priceLabel}
                     label={`Acheter`}
-                    style={
-                      featured || index === 2
-                        ? PLAN_BTN_PRIMARY
-                        : PLAN_BTN_SECONDARY
-                    }
+                    style={PLAN_BTN_PRIMARY}
                   />
                 </div>
               </div>
@@ -457,7 +445,6 @@ export function AccountActivationsPanel() {
         >
           Paiement sécurisé • Sans abonnement
         </p>
-        <CheckoutPrecontractualNotice compact />
       </article>
 
       {/* —— 3. Historique —— */}

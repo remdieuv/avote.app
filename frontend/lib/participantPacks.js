@@ -11,13 +11,13 @@ export const PARTICIPANT_PACK_SIZES = Object.freeze([50, 100, 250, 500, 1000]);
 /** @type {Record<ParticipantPackSize, { eurosTtc: number; label: string; priceLabel: string }>} */
 export const PARTICIPANT_PACKS = Object.freeze({
   50: { eurosTtc: 4.99, label: "50 participants", priceLabel: "4,99 €" },
-  100: { eurosTtc: 9.99, label: "100 participants", priceLabel: "9,99 €" },
-  250: { eurosTtc: 19.99, label: "250 participants", priceLabel: "19,99 €" },
-  500: { eurosTtc: 34.99, label: "500 participants", priceLabel: "34,99 €" },
+  100: { eurosTtc: 9.49, label: "100 participants", priceLabel: "9,49 €" },
+  250: { eurosTtc: 22.99, label: "250 participants", priceLabel: "22,99 €" },
+  500: { eurosTtc: 44.99, label: "500 participants", priceLabel: "44,99 €" },
   1000: {
-    eurosTtc: 59.99,
+    eurosTtc: 79.99,
     label: "1 000 participants",
-    priceLabel: "59,99 €",
+    priceLabel: "79,99 €",
   },
 });
 

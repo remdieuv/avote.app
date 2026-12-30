@@ -60,7 +60,7 @@ test("Identité exploitant fournie (pas inventée)", () => {
   assert.equal(CGU_UPDATED_AT, "30 décembre 2026");
   assert.equal(CGV_UPDATED_AT, "30 décembre 2026");
   assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-29");
-  assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30");
+  assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30-2");
   assert.equal(LEGAL_NAV_ITEMS.length, 4);
   assert.ok(LEGAL_TECH_PROCESSORS.length >= 5);
   assert.doesNotMatch(
@@ -171,6 +171,11 @@ test("CGV : rétractation, formulaire type, garanties numériques, sans ODR", ()
   const src = read("app/cgv/page.jsx");
   assert.match(src, /Activations/);
   assert.match(src, /Recharges|top-up/i);
+  assert.match(src, /9,49/);
+  assert.match(src, /22,99/);
+  assert.match(src, /44,99/);
+  assert.match(src, /79,99/);
+  assert.doesNotMatch(src, /9,99&nbsp;€ \/ 19,99/);
   assert.match(src, /o\.vatRegime/);
   assert.match(LEGAL_OPERATOR.vatRegime, /franchise/i);
   assert.match(src, /293/);
