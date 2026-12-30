@@ -60,6 +60,8 @@ test("checkout activations : modale, case non précochée, CGV nouvel onglet", (
   assert.match(modal, /Commander et payer/);
   assert.match(modal, /Paiement sécurisé par Stripe/);
   assert.match(modal, /disabled=\{!canPay\}/);
+  assert.match(modal, /createPortal/);
+  assert.match(modal, /document\.body/);
   assert.match(fields, /CGV_ACCEPTANCE_LABEL/);
   assert.match(fields, /checked=\{checked\}/);
   assert.doesNotMatch(fields, /defaultChecked/);
@@ -70,6 +72,8 @@ test("checkout activations : modale, case non précochée, CGV nouvel onglet", (
 test("recharge : acceptation CGV avant create-topup-session", () => {
   const regie = read("app/admin/event/[eventId]/page.jsx");
   assert.match(regie, /CheckoutConfirmModal/);
+  const account = read("components/account/AccountActivationsPanel.jsx");
+  assert.match(account, /CheckoutEventButton/);
   assert.match(regie, /topupCgvAccepted/);
   assert.match(regie, /cgvAccepted: true/);
   assert.match(regie, /create-topup-session/);

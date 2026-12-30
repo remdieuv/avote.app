@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { CgvAcceptanceFields } from "@/components/legal/CgvAcceptanceFields";
 import { CheckoutPrecontractualNotice } from "@/components/billing/CheckoutPrecontractualNotice";
 
@@ -73,23 +74,34 @@ export function CheckoutConfirmModal({
   error = "",
   idPrefix = "cgv-checkout",
 }) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   useEffect(() => {
     if (!open) return undefined;
     function onKey(ev) {
       if (ev.key === "Escape" && !loading) onClose?.();
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [open, loading, onClose]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
   const payLabel = totalPriceLabel
     ? `Commander et payer ${totalPriceLabel}`
     : "Commander et payer";
   const canPay = Boolean(cgvAccepted) && !loading;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -223,6 +235,7 @@ export function CheckoutConfirmModal({
           Annuler
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
