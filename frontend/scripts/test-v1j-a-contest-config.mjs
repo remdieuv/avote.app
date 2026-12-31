@@ -12,6 +12,9 @@ import {
   contestMatchesSearch,
   emptyContestDraft,
   summarizeContestPrizes,
+  contestMinScoreChoices,
+  emptyQuestionDraft,
+  nextPrizeAttributionOrder,
 } from "../lib/contestModule.js";
 import { CONTEST_HELP } from "../lib/contestHelp.js";
 
@@ -64,20 +67,40 @@ test("exécuté — aides contestuelles du lot seulement", () => {
   assert.ok(CONTEST_HELP.marketingConsent.includes("décoché"));
 });
 
+test("exécuté — seuil, ordre des lots et question sans bonne réponse présélectionnée", () => {
+  const choices = contestMinScoreChoices([{ points: 1 }, { points: 1 }]);
+  assert.equal(choices.length, 2);
+  assert.match(choices[0].label, /1 bonne réponse sur 2/);
+  assert.match(choices[1].label, /2 bonnes réponses sur 2/);
+  assert.equal(nextPrizeAttributionOrder([{ attributionOrder: 1 }, { attributionOrder: 3 }]), 4);
+  assert.equal(emptyQuestionDraft().options.every((option) => option.isCorrect === false), true);
+});
+
 test("source — éditeur, GQ, formulaire existant, concours historiques", () => {
   const editor = read("components/admin/ContestEditor.jsx");
+  const questionEditor = read("components/admin/ContestQuestionEditor.jsx");
+  const form = read("components/admin/FormBuilderPanel.jsx");
   const workspace = read("components/admin/LandingQuestionsWorkspace.jsx");
   const page = read("app/admin/events/[eventId]/customization/page.jsx");
   assert.match(editor, /FormBuilderPanel/);
   assert.match(editor, /ContextualHelp/);
   assert.match(editor, /contest-preview/);
   assert.match(editor, /CONTEST_RULES_DISCLAIMER/);
+  assert.match(editor, /Valeur unitaire/);
+  assert.match(editor, /Générer le règlement/);
+  assert.match(editor, /Enregistrer le brouillon/);
+  assert.match(editor, /contest-readiness/);
+  assert.match(editor, /WITH_QUESTIONS/);
+  assert.match(questionEditor, /QuestionOptionsBulkDialog/);
+  assert.match(questionEditor, /Supprimer la proposition/);
+  assert.match(form, /helpText/);
   assert.match(workspace, /Créer un concours/);
   assert.match(workspace, /CONTEST_ENTRY/);
   assert.match(workspace, /ContestEditor/);
   assert.match(page, /landingContests/);
   assert.doesNotMatch(editor, /max-width:\s*1440/);
   assert.doesNotMatch(workspace, /CONTEST_MODULE_ENABLED/);
+  assert.doesNotMatch(editor, /Aperçu synchronisé à droite/);
 });
 
 if (failed) {

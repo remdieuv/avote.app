@@ -16,11 +16,16 @@ const {
   contestReadiness,
   applyContestConfigPatch,
   RULES_DISCLAIMER,
+  parseBulkContestQuestions,
+  minScoreChoices,
+  reconcileMinScore,
 } = require("../lib/contestModule.js");
 const {
   createContest,
   updateContest,
   createContestQuestion,
+  deleteContestQuestion,
+  importContestQuestions,
   validateContestRules,
   markContestReady,
   listEventContests,
@@ -78,8 +83,29 @@ const template = buildContestRulesTemplate({
 assert.match(template, /Tombola/);
 assert.match(template, /gratuite/);
 assert.match(template, /90 jours/);
-assert.match(template, /juridiquement certifié/);
+assert.doesNotMatch(template, /juridiquement certifié/);
+assert.match(template, /case d’acceptation/);
+assert.match(template, /valeur unitaire|Lots/);
 assert.equal(RULES_DISCLAIMER.includes("juridiquement certifié"), true);
+assert.doesNotMatch(
+  buildContestRulesTemplate({
+    title: "Seuil",
+    selectionMode: "MIN_SCORE",
+    questionMode: "WITH_QUESTIONS",
+    minScore: null,
+    questions: [{ points: 1 }, { points: 1 }],
+    prizes: [],
+  }),
+  /score minimum de 0/,
+);
+assert.equal(minScoreChoices([{ points: 1 }, { points: 1 }])[0].label.includes("1 bonne réponse sur 2"), true);
+assert.equal(reconcileMinScore({ selectionMode: "MIN_SCORE", minScore: 4, questions: [{ points: 1 }] }), 1);
+const bulk = parseBulkContestQuestions(
+  "Capitale ?\n* Paris\nLyon\n\n2 + 2 ?\n* 4\n5",
+);
+assert.equal(bulk.ok, true);
+assert.equal(bulk.questions.length, 2);
+assert.equal(bulk.questions[0].options[0].isCorrect, true);
 
 const noneScore = applyContestConfigPatch(
   {
@@ -208,6 +234,26 @@ async function main() {
   });
   assert.equal(question.ok, true, question.error);
   assert.equal(question.contest.questionCount, 1);
+
+  const imported = await importContestQuestions(prisma, {
+    eventId: event.id,
+    contestId: created.contest.id,
+    body: {
+      text: "Deuxième question ?\n* Oui\nNon",
+    },
+  });
+  assert.equal(imported.ok, true, imported.error);
+  assert.equal(imported.contest.questionCount, 2);
+  assert.equal(imported.contest.questions[1].options.some((option) => option.isCorrect), true);
+
+  const removed = await deleteContestQuestion(prisma, {
+    eventId: event.id,
+    contestId: created.contest.id,
+    questionId: imported.contest.questions[1].id,
+  });
+  assert.equal(removed.ok, true, removed.error);
+  assert.equal(removed.contest.questionCount, 1);
+  assert.equal(removed.contest.minScore, 2);
 
   const reloaded = await prisma.contest.findUnique({
     where: { id: created.contest.id },

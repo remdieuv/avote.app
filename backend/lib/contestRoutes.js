@@ -16,6 +16,7 @@ const {
   createContestQuestion,
   updateContestQuestion,
   deleteContestQuestion,
+  importContestQuestions,
   duplicateContest,
   deleteContest,
 } = require("./contestService");
@@ -230,6 +231,29 @@ function registerContestRoutes(app, deps) {
         );
       } catch (error) {
         console.error("ready contest", error);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/events/:eventId/contests/:contestId/questions/bulk",
+    requireAuth,
+    async (req, res) => {
+      try {
+        const eventId = await owned(req, res);
+        if (!eventId) return;
+        return send(
+          res,
+          await importContestQuestions(prisma, {
+            eventId,
+            contestId: req.params.contestId,
+            body: req.body || {},
+          }),
+          201,
+        );
+      } catch (error) {
+        console.error("POST contest questions bulk", error);
         return res.status(500).json({ error: "Erreur serveur." });
       }
     },

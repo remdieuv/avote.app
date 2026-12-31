@@ -74,11 +74,54 @@ export function emptyQuestionDraft() {
     description: "",
     points: 1,
     options: [
-      { id: "opt_1", label: "", isCorrect: true },
+      { id: "opt_1", label: "", isCorrect: false },
       { id: "opt_2", label: "", isCorrect: false },
     ],
   };
 }
+
+export function nextPrizeAttributionOrder(prizes) {
+  const list = Array.isArray(prizes) ? prizes : [];
+  let max = 0;
+  for (const prize of list) {
+    const order = Number(prize?.attributionOrder);
+    if (Number.isFinite(order) && order > max) max = order;
+  }
+  return max + 1;
+}
+
+export function contestMaxScore(questions) {
+  const list = Array.isArray(questions) ? questions : [];
+  return list.reduce((sum, question) => {
+    const points = Number(question?.points);
+    return sum + (Number.isFinite(points) && points > 0 ? points : 1);
+  }, 0);
+}
+
+export function contestMinScoreChoices(questions) {
+  const list = Array.isArray(questions) ? questions : [];
+  const max = contestMaxScore(list);
+  const unit =
+    list.length > 0 &&
+    list.every((question) => {
+      const points = Number(question?.points);
+      return !Number.isFinite(points) || points === 1;
+    });
+  const choices = [];
+  for (let score = 1; score <= max; score += 1) {
+    const percent = max > 0 ? Math.round((score / max) * 100) : 0;
+    choices.push({
+      score,
+      label: unit
+        ? `Au moins ${score} bonne${score > 1 ? "s" : ""} réponse${score > 1 ? "s" : ""} sur ${list.length} (${percent} %)`
+        : `Au moins ${score} point${score > 1 ? "s" : ""} sur ${max} (${percent} %)`,
+    });
+  }
+  return choices;
+}
+
+export const CONTEST_BULK_QUESTIONS_HELP =
+  "Une question par bloc, séparée par une ligne vide. Première ligne : l’intitulé. Lignes suivantes : les propositions. Une bonne réponse commence par *.";
 
 export function summarizeContestPrizes(prizes) {
   const list = Array.isArray(prizes) ? prizes : [];

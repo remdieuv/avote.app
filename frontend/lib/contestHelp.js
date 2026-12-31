@@ -11,7 +11,7 @@ export const CONTEST_HELP = Object.freeze({
   selectionFullDraw:
     "Tous les participants éligibles ont la même chance d’être tirés au sort.",
   selectionMinScore:
-    "Seuls les participants ayant atteint le score minimum entrent dans le tirage.",
+    "Choisissez combien de bonnes réponses, ou de points, sont nécessaires pour entrer dans le tirage. Le seuil suit le nombre de questions.",
   selectionRanking:
     "Les lots sont attribués selon le classement des scores, du plus élevé au plus bas.",
   freeParticipation:
@@ -32,7 +32,7 @@ export const CONTEST_HELP = Object.freeze({
   prizes:
     "Ajoutez un ou plusieurs lots. La quantité et la valeur totale se calculent automatiquement lorsque toutes les valeurs sont renseignées.",
   prizeValue:
-    "Valeur indicative facultative. Elle n’entre dans le total que si chaque lot a une valeur.",
+    "Valeur unitaire indicative d’un exemplaire. Elle n’entre dans le total que si chaque lot a une valeur.",
   substitutes:
     "Nombre de suppléants prévus si un gagnant ne peut pas recevoir le lot.",
   attributionOrder:

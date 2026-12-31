@@ -35,6 +35,7 @@ import {
  *   error?: string | null;
  *   usedFieldIds?: Iterable<string> | null;
  *   usedOptionIdsByField?: Record<string, Iterable<string>> | null;
+ *   helpText?: string | null;
  * }} props
  */
 export function FormBuilderPanel({
@@ -46,6 +47,7 @@ export function FormBuilderPanel({
   error = null,
   usedFieldIds = null,
   usedOptionIdsByField = null,
+  helpText = null,
 }) {
   const kind =
     String(pollKind || "").toUpperCase() === "CONTEST_ENTRY"
@@ -90,8 +92,8 @@ export function FormBuilderPanel({
       <div className="admin-form-builder-head">
         <h3 className="admin-form-builder-title">{sectionTitle}</h3>
         <p className="admin-form-builder-help">
-          Modèle prêt à l’emploi, puis personnalisez jusqu’à {FORM_MAX_FIELDS}{" "}
-          champs. Aperçu synchronisé à droite.
+          {helpText ||
+            `Modèle prêt à l’emploi, puis personnalisez jusqu’à ${FORM_MAX_FIELDS} champs. Aperçu synchronisé à droite.`}
         </p>
         {softLockActive ? (
           <p className="admin-form-builder-hint" data-testid="form-soft-lock-hint">
