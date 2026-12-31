@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ContestQuestionEditor } from "@/components/admin/ContestQuestionEditor";
 import { FormBuilderPanel } from "@/components/admin/FormBuilderPanel";
 import { ContextualHelp } from "@/components/help/ContextualHelp";
 import { QuestionEditorCloseConfirm } from "@/components/question-editor/QuestionEditorCloseConfirm";
@@ -24,6 +25,9 @@ import {
   emptyPrizeDraft,
   emptyQuestionDraft,
   isContestConfigDirty,
+  CONTEST_BULK_QUESTIONS_HELP,
+  contestMinScoreChoices,
+  nextPrizeAttributionOrder,
   prizeDraftFromServer,
   snapshotContestConfig,
   summarizeContestPrizes,
@@ -101,6 +105,8 @@ export function ContestEditor({
   const [persisted, setPersisted] = useState(contest?.id ? contest : null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [questionDraft, setQuestionDraft] = useState(null);
+  const [bulkQuestionsText, setBulkQuestionsText] = useState("");
+  const [focusField, setFocusField] = useState(null);
   const wasOpenRef = useRef(false);
   const saveLockRef = useRef(false);
 
@@ -140,6 +146,24 @@ export function ContestEditor({
     if (!open || !contest?.id) return;
     setPersisted(contest);
   }, [open, contest]);
+
+  useEffect(() => {
+    if (config.questionMode !== "WITH_QUESTIONS" && tab === "questions") {
+      setTab("config");
+    }
+  }, [config.questionMode, tab]);
+
+  useEffect(() => {
+    if (!focusField) return undefined;
+    const node =
+      document.getElementById(focusField) ||
+      document.querySelector(`[data-testid="${focusField}"]`);
+    if (node && typeof node.focus === "function") node.focus();
+    if (node && typeof node.scrollIntoView === "function") {
+      node.scrollIntoView({ block: "center" });
+    }
+    return undefined;
+  }, [focusField, tab]);
 
   useEffect(() => {
     if (!open || !contest?.id || !eventId) return undefined;
@@ -340,7 +364,7 @@ export function ContestEditor({
                 onClick={() => void persistConfig({ notifySuccess: true })}
                 data-testid="contest-save-config"
               >
-                {saving || busy ? "Enregistrement…" : "Enregistrer"}
+                {saving || busy ? "Enregistrement…" : "Enregistrer le brouillon"}
               </button>
             ) : null}
           </div>
@@ -368,7 +392,9 @@ export function ContestEditor({
           </div>
 
           <div className="aq-tabs" role="tablist">
-            {TABS.map((item) => (
+            {TABS.filter(
+              (item) => item.id !== "questions" || config.questionMode === "WITH_QUESTIONS",
+            ).map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -388,6 +414,44 @@ export function ContestEditor({
               {error}
             </p>
           ) : null}
+
+          {live?.status === "READY" ? (
+            <p className="contest-ready-ok" data-testid="contest-ready-banner">
+              Votre concours est prêt
+            </p>
+          ) : null}
+          {live?.rulesValidated ? (
+            <p className="contest-ready-ok" data-testid="contest-rules-validated">
+              Règlement validé
+            </p>
+          ) : null}
+
+          <div data-testid="contest-readiness">
+            <p className="aq-label">Pour finaliser le concours</p>
+            <ul className="contest-checklist">
+              {(Array.isArray(live?.readinessItems) ? live.readinessItems : []).map(
+                (item) => (
+                  <li key={`${item.tab}-${item.field}-${item.message}`}>
+                    <button
+                      type="button"
+                      className={item.ok ? "is-ok" : "is-missing"}
+                      onClick={() => {
+                        setTab(item.tab || "config");
+                        setFocusField(item.field || null);
+                      }}
+                    >
+                      {item.ok ? "Validé" : "À compléter"} — {item.message}
+                    </button>
+                  </li>
+                ),
+              )}
+            </ul>
+            {!live?.id ? (
+              <p className="qe-help">
+                Enregistrez le brouillon pour voir les éléments validés et ceux qui manquent.
+              </p>
+            ) : null}
+          </div>
 
           <div className="contest-editor-scroll aq-editor-scroll">
             {tab === "config" ? (
@@ -508,17 +572,38 @@ export function ContestEditor({
                         label="Score minimum"
                         help={CONTEST_HELP.selectionMinScore}
                       />
-                      <input
+                      <select
                         id="contest-min-score"
                         className="aq-input"
-                        type="number"
-                        min={0}
-                        value={config.minScore}
+                        value={config.minScore === "" || config.minScore == null ? "" : String(config.minScore)}
                         disabled={locked}
                         onChange={(e) =>
                           setConfig({ ...config, minScore: e.target.value })
                         }
-                      />
+                      >
+                        <option value="">Choisir le seuil</option>
+                        {(live?.minScoreChoices?.length
+                          ? live.minScoreChoices
+                          : contestMinScoreChoices(live?.questions || [])
+                        ).map((choice) => (
+                          <option key={choice.score} value={choice.score}>
+                            {choice.label}
+                          </option>
+                        ))}
+                        {config.minScore &&
+                        !(live?.minScoreChoices || contestMinScoreChoices(live?.questions || [])).some(
+                          (choice) => String(choice.score) === String(config.minScore),
+                        ) ? (
+                          <option value={config.minScore}>
+                            Seuil enregistré : {config.minScore}
+                          </option>
+                        ) : null}
+                      </select>
+                      {!((live?.questions || []).length) ? (
+                        <p className="qe-help">
+                          Ajoutez d’abord les questions pour choisir un seuil adapté.
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -814,6 +899,7 @@ export function ContestEditor({
                 </label>
                 {(config.prizes || []).map((prize, index) => (
                   <div className="contest-prize-card" key={prize.id || `prize-${index}`}>
+                    <h4 className="contest-prize-head">Lot n°{index + 1}</h4>
                     <div className="contest-prize-row">
                       <div className="aq-field">
                         <label className="aq-label">Nom du lot</label>
@@ -840,7 +926,7 @@ export function ContestEditor({
                       </div>
                       <div className="aq-field">
                         <HelpLabel
-                          label="Valeur (€)"
+                          label="Valeur unitaire (€)"
                           help={CONTEST_HELP.prizeValue}
                         />
                         <input
@@ -922,7 +1008,7 @@ export function ContestEditor({
                     {!locked ? (
                       <button
                         type="button"
-                        className="qe-btn qe-btn-secondary"
+                        className="contest-remove-prize"
                         onClick={() =>
                           setConfig({
                             ...config,
@@ -938,7 +1024,7 @@ export function ContestEditor({
                 {!locked ? (
                   <button
                     type="button"
-                    className="qe-btn qe-btn-secondary"
+                    className="contest-add-prize"
                     data-testid="contest-add-prize"
                     onClick={() =>
                       setConfig({
@@ -947,13 +1033,13 @@ export function ContestEditor({
                           ...config.prizes,
                           {
                             ...emptyPrizeDraft(),
-                            attributionOrder: config.prizes.length,
+                            attributionOrder: nextPrizeAttributionOrder(config.prizes),
                           },
                         ],
                       })
                     }
                   >
-                    Ajouter un lot
+                    + Ajouter un lot
                   </button>
                 ) : null}
               </div>
@@ -1008,105 +1094,77 @@ export function ContestEditor({
                       </div>
                     ))}
                     {!locked ? (
-                      <button
-                        type="button"
-                        className="qe-btn qe-btn-secondary"
-                        data-testid="contest-add-question"
-                        onClick={() => setQuestionDraft(emptyQuestionDraft())}
-                      >
-                        Ajouter une question
-                      </button>
+                      <div className="qe-option-actions">
+                        <button
+                          type="button"
+                          className="qe-add-btn"
+                          data-testid="contest-add-question"
+                          onClick={() => setQuestionDraft(emptyQuestionDraft())}
+                        >
+                          Ajouter une question
+                        </button>
+                      </div>
                     ) : null}
-                    {questionDraft ? (
-                      <div className="contest-question-card">
-                        <div className="aq-field">
-                          <label className="aq-label">Question</label>
-                          <input
-                            className="aq-input"
-                            value={questionDraft.question}
-                            onChange={(e) =>
-                              setQuestionDraft({
-                                ...questionDraft,
-                                question: e.target.value,
-                              })
-                            }
+                    {!locked ? (
+                      <div className="aq-field">
+                        <div className="aq-label-row">
+                          <label className="aq-label" htmlFor="contest-bulk-questions">
+                            Ajouter des questions en masse
+                          </label>
+                          <ContextualHelp
+                            text={CONTEST_BULK_QUESTIONS_HELP}
+                            label="Questions en masse"
                           />
                         </div>
-                        {(questionDraft.options || []).map((option, index) => (
-                          <div className="contest-inline-fields" key={option.id || index}>
-                            <input
-                              className="aq-input"
-                              value={option.label}
-                              placeholder={`Proposition ${index + 1}`}
-                              onChange={(e) => {
-                                const options = questionDraft.options.slice();
-                                options[index] = {
-                                  ...options[index],
-                                  label: e.target.value,
-                                };
-                                setQuestionDraft({ ...questionDraft, options });
-                              }}
-                            />
-                            <label className="aq-check">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(option.isCorrect)}
-                                onChange={(e) => {
-                                  const options = questionDraft.options.slice();
-                                  options[index] = {
-                                    ...options[index],
-                                    isCorrect: e.target.checked,
-                                  };
-                                  setQuestionDraft({ ...questionDraft, options });
-                                }}
-                              />
-                              Bonne réponse
-                            </label>
-                          </div>
-                        ))}
-                        <div className="aq-card-actions">
-                          <button
-                            type="button"
-                            className="qe-btn qe-btn-secondary"
-                            onClick={() =>
-                              setQuestionDraft({
-                                ...questionDraft,
-                                options: [
-                                  ...questionDraft.options,
-                                  {
-                                    id: `opt_${questionDraft.options.length + 1}`,
-                                    label: "",
-                                    isCorrect: false,
-                                  },
-                                ],
-                              })
-                            }
-                          >
-                            Ajouter une proposition
-                          </button>
-                          <button
-                            type="button"
-                            className="qe-btn qe-btn-primary"
-                            data-testid="contest-save-question"
-                            onClick={async () => {
-                              const savedContest = live?.id
-                                ? live
-                                : await persistConfig();
-                              if (!savedContest?.id) return;
-                              const path = questionDraft.id
-                                ? `/questions/${encodeURIComponent(questionDraft.id)}`
-                                : "/questions";
-                              const body = await call(path, {
-                                method: questionDraft.id ? "PATCH" : "POST",
-                                body: JSON.stringify(questionDraft),
-                              });
-                              if (body) setQuestionDraft(null);
-                            }}
-                          >
-                            Enregistrer la question
-                          </button>
-                        </div>
+                        <textarea
+                          id="contest-bulk-questions"
+                          className="aq-input"
+                          rows={6}
+                          value={bulkQuestionsText}
+                          onChange={(e) => setBulkQuestionsText(e.target.value)}
+                          data-testid="contest-bulk-questions"
+                        />
+                        <button
+                          type="button"
+                          className="qe-add-btn qe-bulk-btn"
+                          data-testid="contest-import-questions"
+                          onClick={async () => {
+                            const savedContest = live?.id
+                              ? live
+                              : await persistConfig();
+                            if (!savedContest?.id) return;
+                            const body = await call("/questions/bulk", {
+                              method: "POST",
+                              body: JSON.stringify({ text: bulkQuestionsText }),
+                            });
+                            if (body) setBulkQuestionsText("");
+                          }}
+                        >
+                          Importer les questions
+                        </button>
                       </div>
+                    ) : null}
+                    {questionDraft ? (
+                      <ContestQuestionEditor
+                        draft={questionDraft}
+                        disabled={locked || busy}
+                        onChange={setQuestionDraft}
+                        onCancel={() => setQuestionDraft(null)}
+                        onSave={async () => {
+                          const savedContest = live?.id
+                            ? live
+                            : await persistConfig();
+                          if (!savedContest?.id) return;
+                          const path = questionDraft.id
+                            ? `/questions/${encodeURIComponent(questionDraft.id)}`
+                            : "/questions";
+                          const body = await call(path, {
+                            method: questionDraft.id ? "PATCH" : "POST",
+                            body: JSON.stringify(questionDraft),
+                          });
+                          if (body) setQuestionDraft(null);
+                        }}
+                      />
                     ) : null}
                   </>
                 )}
@@ -1143,6 +1201,7 @@ export function ContestEditor({
                     formTemplateKey={config.formTemplateKey}
                     formDefinition={config.formDefinition}
                     disabled={locked}
+                    helpText="Modèle prêt à l’emploi, puis personnalisez les champs du formulaire de participation."
                     onChange={(next) =>
                       setConfig({
                         ...config,
@@ -1213,6 +1272,32 @@ export function ContestEditor({
                     </span>
                   </label>
                 </div>
+                {!locked ? (
+                  <button
+                    type="button"
+                    className="qe-btn qe-btn-secondary"
+                    data-testid="contest-generate-rules"
+                    onClick={async () => {
+                      const currentText = String(config.rulesText || "").trim();
+                      if (
+                        config.rulesSource === "CUSTOM" &&
+                        currentText &&
+                        !window.confirm(
+                          "Régénérer le règlement remplacera le texte personnalisé. Continuer ?",
+                        )
+                      ) {
+                        return;
+                      }
+                      const savedContest = await persistConfig();
+                      if (!savedContest?.id) return;
+                      await call("/rules/generate", { method: "POST" });
+                    }}
+                  >
+                    {String(config.rulesText || "").trim()
+                      ? "Régénérer le règlement"
+                      : "Générer le règlement"}
+                  </button>
+                ) : null}
                 <textarea
                   className="aq-input"
                   rows={14}
@@ -1252,20 +1337,9 @@ export function ContestEditor({
                   <div className="aq-card-actions">
                     <button
                       type="button"
-                      className="qe-btn qe-btn-secondary"
-                      data-testid="contest-generate-rules"
-                      onClick={async () => {
-                        const savedContest = await persistConfig();
-                        if (!savedContest?.id) return;
-                        await call("/rules/generate", { method: "POST" });
-                      }}
-                    >
-                      Régénérer le modèle
-                    </button>
-                    <button
-                      type="button"
                       className="qe-btn qe-btn-primary"
                       data-testid="contest-validate-rules"
+                      disabled={Boolean(live?.rulesValidated) && !dirty}
                       onClick={async () => {
                         const savedContest = await persistConfig();
                         if (!savedContest?.id) return;
@@ -1276,36 +1350,40 @@ export function ContestEditor({
                         if (body) onNotice?.("Règlement validé");
                       }}
                     >
-                      Valider le règlement
+                      {live?.rulesValidated && !dirty
+                        ? "Règlement validé"
+                        : "Valider le règlement"}
                     </button>
                     <button
                       type="button"
                       className="qe-btn qe-btn-secondary"
                       data-testid="contest-mark-ready"
+                      disabled={live?.status === "READY" && !dirty}
                       onClick={async () => {
                         const savedContest = await persistConfig();
                         if (!savedContest?.id) return;
                         const body = await call("/ready", { method: "POST" });
-                        if (body) onNotice?.("Concours prêt");
+                        if (body) onNotice?.("Votre concours est prêt");
                       }}
                     >
-                      Marquer comme prêt
+                      {live?.status === "READY" ? "Concours prêt" : "Passer au statut Prêt"}
                     </button>
                   </div>
                 ) : null}
-                {live?.rulesValidated ? (
-                  <p className="qe-help" data-testid="contest-rules-validated">
-                    Règlement validé.
-                  </p>
-                ) : (
+                {live?.organizerComplete === false ? (
                   <p className="qe-help">
-                    Validez le règlement avant de marquer le concours comme prêt.{" "}
+                    Complétez l’identité et les coordonnées de l’organisateur dans le profil organisateur pour les reprendre dans le règlement.
+                  </p>
+                ) : null}
+                {!live?.rulesValidated ? (
+                  <p className="qe-help">
+                    Validez le règlement avant de passer le concours au statut Prêt.{" "}
                     <ContextualHelp
                       text={CONTEST_HELP.rulesValidate}
                       label="Validation du règlement"
                     />
                   </p>
-                )}
+                ) : null}
               </div>
             ) : null}
 

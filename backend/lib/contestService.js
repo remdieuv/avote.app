@@ -19,13 +19,55 @@ const {
   applyContestConfigPatch,
   contestReadiness,
   rulesAreValidated,
+  contestMaxScore,
+  minScoreChoices,
+  reconcileMinScore,
+  parseBulkContestQuestions,
 } = require("./contestModule");
 const { buildContestDefinition, FORM_DEFINITION_VERSION } = require("./forms/formCapture");
 
 const contestInclude = {
   prizes: { orderBy: [{ attributionOrder: "asc" }, { createdAt: "asc" }] },
   questions: { orderBy: { position: "asc" } },
+  event: {
+    select: {
+      startsAt: true,
+      organizerProfile: {
+        select: {
+          displayName: true,
+          publicEmail: true,
+          publicPhone: true,
+          websiteUrl: true,
+          city: true,
+        },
+      },
+      user: { select: { firstName: true, lastName: true } },
+    },
+  },
 };
+
+function withContestContext(contest) {
+  if (!contest) return contest;
+  const profile = contest.event?.organizerProfile;
+  const user = contest.event?.user;
+  const displayName =
+    profile?.displayName ||
+    [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() ||
+    null;
+  return {
+    ...contest,
+    eventStartsAt: contest.event?.startsAt || null,
+    organizer: displayName
+      ? {
+          displayName,
+          publicEmail: profile?.publicEmail || null,
+          publicPhone: profile?.publicPhone || null,
+          websiteUrl: profile?.websiteUrl || null,
+          city: profile?.city || null,
+        }
+      : null,
+  };
+}
 
 function serializePrize(prize) {
   return {
@@ -52,6 +94,7 @@ function serializeQuestion(question) {
 }
 
 function serializeContest(contest, { includeDetails = true } = {}) {
+  contest = withContestContext(contest);
   const prizes = Array.isArray(contest.prizes) ? contest.prizes : [];
   const questions = Array.isArray(contest.questions) ? contest.questions : [];
   const summary = summarizePrizes(prizes);
@@ -100,6 +143,16 @@ function serializeContest(contest, { includeDetails = true } = {}) {
     questionCount: questions.length || Number(contest._count?.questions || 0),
     ready: readiness.ok,
     readinessErrors: readiness.errors,
+    readinessItems: readiness.items,
+    maxScore: contestMaxScore(questions),
+    minScoreChoices: minScoreChoices(questions),
+    organizer: contest.organizer,
+    organizerComplete: Boolean(
+      contest.organizer?.displayName &&
+        (contest.organizer.publicEmail ||
+          contest.organizer.publicPhone ||
+          contest.organizer.websiteUrl),
+    ),
     locked: false,
     prizes: includeDetails ? prizes.map(serializePrize) : undefined,
     questions: includeDetails ? questions.map(serializeQuestion) : undefined,
@@ -167,7 +220,17 @@ async function createContest(db, input) {
       formDefinition,
       formTemplateKey: formDefinition.templateKey,
       formSchemaVersion: FORM_DEFINITION_VERSION,
-      rulesText: buildContestRulesTemplate(draft),
+      rulesText: buildContestRulesTemplate(
+        withContestContext({
+          ...draft,
+          event: (
+            await db.event.findUnique({
+              where: { id: input.eventId },
+              select: contestInclude.event.select,
+            })
+          ),
+        }),
+      ),
       retentionDays: DEFAULT_RETENTION_DAYS,
     },
     include: contestInclude,
@@ -254,7 +317,7 @@ async function updateContest(db, input) {
     if (fresh.rulesSource === "GENERATED" && input.body?.rulesText === undefined) {
       await tx.contest.update({
         where: { id: current.id },
-        data: { rulesText: buildContestRulesTemplate(fresh) },
+        data: { rulesText: buildContestRulesTemplate(withContestContext(fresh)) },
       });
     }
     await invalidateRulesIfNeeded(tx, current.id);
@@ -276,7 +339,7 @@ async function regenerateContestRules(db, input) {
   if (!writable.ok) return writable;
   const current = await loadContestForOwner(db, input.eventId, input.contestId);
   if (!current) return fail(404, "Concours introuvable.");
-  const rulesText = buildContestRulesTemplate(current);
+  const rulesText = buildContestRulesTemplate(withContestContext(current));
   await db.contest.update({
     where: { id: current.id },
     data: {
@@ -298,7 +361,7 @@ async function validateContestRules(db, input) {
   if (!current) return fail(404, "Concours introuvable.");
   let rulesText = cleanText(input.body?.rulesText ?? current.rulesText, 20000);
   if (!rulesText && current.rulesSource === "GENERATED") {
-    rulesText = buildContestRulesTemplate(current);
+    rulesText = buildContestRulesTemplate(withContestContext(current));
   }
   if (!rulesText) return fail(400, "Le règlement est obligatoire avant validation.");
   const next = { ...current, rulesText };
@@ -353,10 +416,7 @@ async function createContestQuestion(db, input) {
       ...parsed.question,
     },
   });
-  await db.contest.update({
-    where: { id: current.id },
-    data: { status: "DRAFT", rulesValidatedAt: null, rulesValidatedHash: null },
-  });
+  await reconcileContestScore(db, current.id);
   const contest = await loadContestForOwner(db, input.eventId, input.contestId);
   return { ok: true, contest: serializeContest(contest) };
 }
@@ -374,10 +434,7 @@ async function updateContestQuestion(db, input) {
     where: { id: existing.id },
     data: parsed.question,
   });
-  await db.contest.update({
-    where: { id: current.id },
-    data: { status: "DRAFT", rulesValidatedAt: null, rulesValidatedHash: null },
-  });
+  await reconcileContestScore(db, current.id);
   const contest = await loadContestForOwner(db, input.eventId, input.contestId);
   return { ok: true, contest: serializeContest(contest) };
 }
@@ -408,6 +465,61 @@ async function deleteContestQuestion(db, input) {
       data: { status: "DRAFT", rulesValidatedAt: null, rulesValidatedHash: null },
     });
   });
+  await reconcileContestScore(db, current.id);
+  const contest = await loadContestForOwner(db, input.eventId, input.contestId);
+  return { ok: true, contest: serializeContest(contest) };
+}
+
+async function reconcileContestScore(db, contestId) {
+  const contest = await db.contest.findUnique({
+    where: { id: contestId },
+    include: { questions: { orderBy: { position: "asc" } } },
+  });
+  if (!contest || contest.selectionMode !== "MIN_SCORE") {
+    await db.contest.update({
+      where: { id: contestId },
+      data: { status: "DRAFT", rulesValidatedAt: null, rulesValidatedHash: null },
+    });
+    return;
+  }
+  const nextScore = reconcileMinScore(contest);
+  await db.contest.update({
+    where: { id: contestId },
+    data: {
+      minScore: nextScore,
+      status: "DRAFT",
+      rulesValidatedAt: null,
+      rulesValidatedHash: null,
+    },
+  });
+}
+
+async function importContestQuestions(db, input) {
+  const writable = await assertEventWritable(db, input.eventId);
+  if (!writable.ok) return writable;
+  const current = await loadContestForOwner(db, input.eventId, input.contestId);
+  if (!current) return fail(404, "Concours introuvable.");
+  if (current.questionMode !== "WITH_QUESTIONS") {
+    return fail(400, "Passez le concours en mode « avec questions » pour en ajouter.");
+  }
+  const parsed = parseBulkContestQuestions(input.body?.text);
+  if (!parsed.ok) return parsed;
+  const existing = (current.questions || []).length;
+  if (existing + parsed.questions.length > MAX_QUESTIONS) {
+    return fail(400, `Maximum ${MAX_QUESTIONS} questions.`);
+  }
+  await db.$transaction(async (tx) => {
+    for (let i = 0; i < parsed.questions.length; i += 1) {
+      await tx.contestQuestion.create({
+        data: {
+          contestId: current.id,
+          position: existing + i,
+          ...parsed.questions[i],
+        },
+      });
+    }
+  });
+  await reconcileContestScore(db, current.id);
   const contest = await loadContestForOwner(db, input.eventId, input.contestId);
   return { ok: true, contest: serializeContest(contest) };
 }
@@ -546,6 +658,7 @@ module.exports = {
   createContestQuestion,
   updateContestQuestion,
   deleteContestQuestion,
+  importContestQuestions,
   duplicateContest,
   deleteContest,
   copyContestsForDuplicate,

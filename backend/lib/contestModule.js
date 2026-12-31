@@ -89,6 +89,63 @@ function formatEurosFromCents(cents) {
   });
 }
 
+function formatDateTimeFr(value) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("fr-FR", {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "Europe/Paris",
+  });
+}
+
+function questionPoints(question) {
+  const points = asInt(question?.points, 1);
+  return points && points > 0 ? points : 1;
+}
+
+function contestMaxScore(questions) {
+  const list = Array.isArray(questions) ? questions : [];
+  return list.reduce((sum, question) => sum + questionPoints(question), 0);
+}
+
+function questionsUseUnitPoints(questions) {
+  const list = Array.isArray(questions) ? questions : [];
+  return list.length > 0 && list.every((question) => questionPoints(question) === 1);
+}
+
+function minScoreChoices(questions) {
+  const list = Array.isArray(questions) ? questions : [];
+  const max = contestMaxScore(list);
+  const unit = questionsUseUnitPoints(list);
+  const choices = [];
+  for (let score = 1; score <= max; score += 1) {
+    const percent = max > 0 ? Math.round((score / max) * 100) : 0;
+    const label = unit
+      ? `Au moins ${score} bonne${score > 1 ? "s" : ""} réponse${score > 1 ? "s" : ""} sur ${list.length} (${percent} %)`
+      : `Au moins ${score} point${score > 1 ? "s" : ""} sur ${max} (${percent} %)`;
+    choices.push({ score, label, maxScore: max, questionCount: list.length });
+  }
+  return choices;
+}
+
+function reconcileMinScore(contest) {
+  if (contest?.selectionMode !== "MIN_SCORE") return contest?.minScore ?? null;
+  const max = contestMaxScore(contest?.questions);
+  const current = asInt(contest?.minScore, null);
+  if (current == null || current < 1) return null;
+  if (max < 1) return null;
+  return Math.min(current, max);
+}
+
+function organizerFromContest(contest) {
+  if (contest?.organizer && typeof contest.organizer === "object") {
+    return contest.organizer;
+  }
+  return null;
+}
+
 function selectionLabel(mode) {
   if (mode === "MIN_SCORE") return "tirage conditionné à un score minimum";
   if (mode === "RANKING") return "classement";
@@ -159,13 +216,31 @@ function buildContestRulesTemplate(contest) {
   const prizes = (Array.isArray(contest?.prizes) ? contest.prizes : [])
     .slice()
     .sort((a, b) => (a.attributionOrder || 0) - (b.attributionOrder || 0));
+  const organizer = organizerFromContest(contest);
   const lines = [
     `Règlement du concours « ${String(contest?.title || "Concours").trim() || "Concours"} »`,
     "",
-    RULES_DISCLAIMER,
-    "",
     "1. Organisateur",
-    "Le concours est organisé par l’organisateur de l’événement. AVOTE fournit l’outil technique et n’est pas l’organisateur du concours.",
+  ];
+  if (organizer?.displayName) {
+    lines.push(`Le concours est organisé par ${organizer.displayName}.`);
+    const contacts = [organizer.publicEmail, organizer.publicPhone, organizer.websiteUrl, organizer.city]
+      .map((value) => (typeof value === "string" ? value.trim() : ""))
+      .filter(Boolean);
+    if (contacts.length) {
+      lines.push(`Coordonnées de l’organisateur : ${contacts.join(" · ")}.`);
+    } else {
+      lines.push(
+        "Les coordonnées de l’organisateur doivent être complétées avant publication du règlement.",
+      );
+    }
+  } else {
+    lines.push(
+      "L’identité et les coordonnées de l’organisateur doivent être complétées avant publication du règlement.",
+    );
+  }
+  lines.push(
+    "AVOTE fournit l’outil technique et n’est pas l’organisateur du concours.",
     "",
     "2. Participation",
     "La participation est gratuite et ne nécessite pas de compte AVOTE.",
@@ -182,30 +257,66 @@ function buildContestRulesTemplate(contest) {
     "3. Déroulement",
     `Le concours est ${questionModeLabel(contest?.questionMode)}.`,
     `La sélection des gagnants se fait par ${selectionLabel(contest?.selectionMode)}.`,
-  ];
+  );
   if (contest?.selectionMode === "MIN_SCORE") {
-    lines.push(
-      `Seuls les participants ayant atteint le score minimum de ${asInt(contest?.minScore, 0) || 0} peuvent être tirés au sort.`,
-    );
+    const minScore = asInt(contest?.minScore, null);
+    const maxScore = contestMaxScore(contest?.questions);
+    if (minScore && minScore > 0) {
+      const unit = questionsUseUnitPoints(contest?.questions);
+      const count = Array.isArray(contest?.questions) ? contest.questions.length : 0;
+      lines.push(
+        unit
+          ? `Seuls les participants ayant au moins ${minScore} bonne${minScore > 1 ? "s" : ""} réponse${minScore > 1 ? "s" : ""} sur ${count} peuvent être tirés au sort.`
+          : `Seuls les participants ayant atteint au moins ${minScore} point${minScore > 1 ? "s" : ""}${maxScore ? ` sur ${maxScore}` : ""} peuvent être tirés au sort.`,
+      );
+    } else {
+      lines.push(
+        "Le score minimum sera indiqué par l’organisateur. Aucun seuil n’est encore fixé.",
+      );
+    }
   }
   if (contest?.questionMode === "WITH_QUESTIONS") {
     const count = Array.isArray(contest?.questions) ? contest.questions.length : 0;
     lines.push(`Le concours comporte ${count} question${count > 1 ? "s" : ""}.`);
   }
-  lines.push(
-    contest?.scheduleMode === "SCHEDULED"
-      ? "L’ouverture et la clôture sont programmées selon les dates indiquées par l’organisateur."
-      : "L’ouverture et la clôture sont déclenchées manuellement par l’organisateur, selon le mode de l’événement.",
-  );
-  lines.push("", "4. Conditions d’éligibilité");
-  if (contest?.eligibilityMinAge) {
-    lines.push(`Âge minimum : ${contest.eligibilityMinAge} ans.`);
+  const openLabel = formatDateTimeFr(contest?.scheduledOpenAt);
+  const closeLabel = formatDateTimeFr(contest?.scheduledCloseAt);
+  if (contest?.scheduleMode === "SCHEDULED" && openLabel && closeLabel) {
+    lines.push(`Ouverture : ${openLabel}. Clôture : ${closeLabel}.`);
+  } else if (contest?.scheduleMode === "SCHEDULED") {
+    lines.push(
+      "L’ouverture et la clôture sont programmées. Les dates seront celles enregistrées par l’organisateur.",
+    );
+  } else {
+    lines.push(
+      "L’ouverture et la clôture sont déclenchées manuellement par l’organisateur, selon le mode de l’événement.",
+    );
+    const eventStart = formatDateTimeFr(contest?.eventStartsAt);
+    if (eventStart) {
+      lines.push(`L’événement est prévu à partir du ${eventStart}.`);
+    }
   }
-  lines.push(
-    contest?.eligibilityText
-      ? String(contest.eligibilityText)
-      : "Les conditions d’éligibilité sont celles indiquées par l’organisateur.",
-  );
+  lines.push("", "4. Conditions d’éligibilité");
+  const eligibilityBits = [];
+  if (contest?.eligibilityMinAge) {
+    eligibilityBits.push(`Âge minimum : ${contest.eligibilityMinAge} ans.`);
+  }
+  const eligibilityText = cleanText(contest?.eligibilityText, 2000);
+  if (eligibilityText) {
+    const alreadyHasAge =
+      contest?.eligibilityMinAge &&
+      new RegExp(`âge minimum\\s*:\\s*${contest.eligibilityMinAge}`, "i").test(
+        eligibilityText,
+      );
+    if (!alreadyHasAge) eligibilityBits.push(eligibilityText);
+    else if (!eligibilityBits.length) eligibilityBits.push(eligibilityText);
+  }
+  if (!eligibilityBits.length) {
+    eligibilityBits.push(
+      "Les conditions d’éligibilité sont celles indiquées par l’organisateur.",
+    );
+  }
+  lines.push(...eligibilityBits);
   lines.push("", "5. Lots");
   if (!prizes.length) {
     lines.push("Les lots seront précisés par l’organisateur.");
@@ -213,7 +324,7 @@ function buildContestRulesTemplate(contest) {
     prizes.forEach((prize, index) => {
       const value =
         prize.valueCents != null
-          ? ` — valeur indicative ${formatEurosFromCents(prize.valueCents)} €`
+          ? ` — valeur unitaire indicative ${formatEurosFromCents(prize.valueCents)} €`
           : "";
       lines.push(
         `${index + 1}. ${prize.name} × ${prize.quantity}${value}${
@@ -222,7 +333,15 @@ function buildContestRulesTemplate(contest) {
             : ""
         }`,
       );
-      if (prize.description) lines.push(`   ${prize.description}`);
+      const description = cleanText(prize.description, 1000);
+      if (
+        description &&
+        description.localeCompare(String(prize.name || "").trim(), "fr", {
+          sensitivity: "accent",
+        }) !== 0
+      ) {
+        lines.push(`   ${description}`);
+      }
     });
     lines.push(`Nombre total de lots : ${summary.prizeCount}.`);
     if (summary.totalValueComplete) {
@@ -239,15 +358,53 @@ function buildContestRulesTemplate(contest) {
   lines.push(
     "",
     "6. Données personnelles",
-    "L’organisateur est responsable du traitement des données collectées. AVOTE agit comme sous-traitant.",
+    "L’organisateur est responsable du traitement des données collectées pour ce concours. AVOTE héberge ces données pour le compte de l’organisateur et n’en fait pas un usage commercial propre.",
+    "Les données servent à gérer la participation, vérifier l’éligibilité et remettre les lots. Elles ne sont pas affichées publiquement dans la salle ni sur l’écran de diffusion.",
+    "Le participant peut demander l’accès, la rectification, l’effacement, la limitation ou l’opposition au traitement de ses données auprès de l’organisateur. Il peut aussi introduire une réclamation auprès de la CNIL.",
     "L’acceptation du règlement est obligatoire pour participer. Elle est distincte de tout consentement commercial.",
     "Le consentement à des communications commerciales, s’il est proposé, est facultatif et n’est jamais précoché.",
     `Les données sont conservées ${asInt(contest?.retentionDays, DEFAULT_RETENTION_DAYS) || DEFAULT_RETENTION_DAYS} jours après la clôture, sous réserve des obligations légales applicables.`,
     "",
     "7. Acceptation",
-    "La participation vaut acceptation du présent règlement. L’acceptation est enregistrée.",
+    "Pour participer, le participant doit cocher la case d’acceptation du règlement. Cette case n’est pas précochée. L’acceptation est obligatoire, distincte de tout autre consentement, et sera enregistrée.",
   );
   return lines.join("\n");
+}
+
+function parseBulkContestQuestions(text) {
+  const blocks = String(text || "")
+    .split(/\n\s*\n/)
+    .map((block) => block.trim())
+    .filter(Boolean);
+  if (!blocks.length) return fail(400, "Collez au moins une question.");
+  const questions = [];
+  for (const block of blocks) {
+    const lines = block
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (lines.length < 3) {
+      return fail(
+        400,
+        "Chaque question doit avoir un intitulé et au moins deux propositions.",
+      );
+    }
+    const options = [];
+    for (let i = 1; i < lines.length; i += 1) {
+      const raw = lines[i];
+      const marked = raw.startsWith("*");
+      const label = marked ? raw.slice(1).trim() : raw.replace(/^[-•]\s*/, "");
+      options.push({ label, isCorrect: marked });
+    }
+    const parsed = normalizeQuestionInput({
+      question: lines[0].replace(/^[-•]\s*/, ""),
+      options,
+      points: 1,
+    });
+    if (!parsed.ok) return parsed;
+    questions.push(parsed.question);
+  }
+  return { ok: true, questions };
 }
 
 function normalizePrizeInput(raw, index) {
@@ -498,6 +655,18 @@ function applyContestConfigPatch(current, body) {
   if (next.selectionMode === "MIN_SCORE" && next.questionMode !== "WITH_QUESTIONS") {
     return fail(400, "Le score minimum nécessite un concours avec questions.");
   }
+  if (next.selectionMode === "MIN_SCORE" && next.minScore != null) {
+    const maxScore = contestMaxScore(current.questions || next.questions);
+    if (next.minScore < 1) {
+      return fail(400, "Le score minimum doit être d’au moins 1.");
+    }
+    if (maxScore > 0 && next.minScore > maxScore) {
+      return fail(
+        400,
+        `Le score minimum ne peut pas dépasser ${maxScore}, score maximal actuel.`,
+      );
+    }
+  }
   if (next.selectionMode === "RANKING" && next.questionMode !== "WITH_QUESTIONS") {
     return fail(400, "Le classement nécessite un concours avec questions.");
   }
@@ -530,37 +699,52 @@ function applyContestConfigPatch(current, body) {
 }
 
 function contestReadiness(contest) {
-  const errors = [];
-  if (!cleanText(contest?.title, 160)) errors.push("Le titre du concours est obligatoire.");
-  const prizes = Array.isArray(contest?.prizes) ? contest.prizes : [];
-  if (!prizes.length) errors.push("Ajoutez au moins un lot.");
-  for (const prize of prizes) {
-    if (!cleanText(prize?.name, 160)) errors.push("Chaque lot doit avoir un nom.");
-    if ((asInt(prize?.quantity, 0) || 0) < 1) errors.push("Chaque lot doit avoir une quantité.");
+  const items = [];
+  function add(ok, message, tab, field) {
+    items.push({ ok, message, tab, field });
   }
+  add(Boolean(cleanText(contest?.title, 160)), "Titre du concours", "config", "contest-title");
+  const prizes = Array.isArray(contest?.prizes) ? contest.prizes : [];
+  add(prizes.length > 0, "Au moins un lot", "prizes", "contest-add-prize");
+  prizes.forEach((prize, index) => {
+    add(Boolean(cleanText(prize?.name, 160)), `Nom du lot n°${index + 1}`, "prizes", `contest-prize-name-${index}`);
+    add((asInt(prize?.quantity, 0) || 0) >= 1, `Quantité du lot n°${index + 1}`, "prizes", `contest-prize-name-${index}`);
+  });
   if (contest?.questionMode === "WITH_QUESTIONS") {
     const questions = Array.isArray(contest?.questions) ? contest.questions : [];
-    if (!questions.length) errors.push("Ajoutez au moins une question.");
+    add(questions.length > 0, "Au moins une question", "questions", "contest-add-question");
   }
-  if (contest?.selectionMode === "MIN_SCORE" && (contest?.minScore == null || contest.minScore < 0)) {
-    errors.push("Indiquez le score minimum.");
+  if (contest?.selectionMode === "MIN_SCORE") {
+    const minScore = asInt(contest?.minScore, null);
+    const maxScore = contestMaxScore(contest?.questions);
+    add(
+      minScore != null && minScore >= 1 && (maxScore < 1 || minScore <= maxScore),
+      "Score minimum cohérent avec les questions",
+      "config",
+      "contest-min-score",
+    );
   }
   if (contest?.scheduleMode === "SCHEDULED") {
-    if (!contest?.scheduledOpenAt || !contest?.scheduledCloseAt) {
-      errors.push("Indiquez les dates d’ouverture et de clôture.");
-    }
+    add(
+      Boolean(contest?.scheduledOpenAt && contest?.scheduledCloseAt),
+      "Dates d’ouverture et de clôture",
+      "config",
+      "contest-open-at",
+    );
   }
   if (contest?.identityMode === "NOMINATIVE" || contest?.collectContacts) {
-    if (!contest?.formDefinition) errors.push("Configurez le formulaire de participation.");
+    add(Boolean(contest?.formDefinition), "Formulaire de participation", "form", "contest-form");
   }
-  if (!cleanText(contest?.rulesText, 20000)) {
-    errors.push("Rédigez ou générez le règlement.");
-  }
+  add(Boolean(cleanText(contest?.rulesText, 20000)), "Règlement rédigé", "rules", "contest-rules-text");
   const hash = contestConfigHash(contest);
-  if (!contest?.rulesValidatedAt || contest?.rulesValidatedHash !== hash) {
-    errors.push("Validez le règlement avant de marquer le concours comme prêt.");
-  }
-  return { ok: errors.length === 0, errors, hash };
+  add(
+    Boolean(contest?.rulesValidatedAt && contest?.rulesValidatedHash === hash),
+    "Règlement validé",
+    "rules",
+    "contest-validate-rules",
+  );
+  const errors = items.filter((item) => !item.ok).map((item) => item.message);
+  return { ok: errors.length === 0, errors, items, hash };
 }
 
 function rulesAreValidated(contest) {
@@ -585,4 +769,9 @@ module.exports = {
   applyContestConfigPatch,
   contestReadiness,
   rulesAreValidated,
+  contestMaxScore,
+  minScoreChoices,
+  reconcileMinScore,
+  parseBulkContestQuestions,
+  questionsUseUnitPoints,
 };
