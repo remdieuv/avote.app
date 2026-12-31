@@ -165,10 +165,14 @@ test("source — EventLivePreview branche description + PollQuestionDescription"
   );
 });
 
-test("source — page /admin passe questions (avec description d’état) à EventLivePreview", () => {
+test("source — page /admin ne porte plus l’aperçu questions (préparation après création)", () => {
   const src = readFileSync(join(root, "app/admin/page.js"), "utf8");
-  assert.match(src, /<EventLivePreview[\s\S]*?questions=\{questions\}/);
-  assert.match(src, /onDescriptionChange=\{\(description\) =>[\s\S]*?majQuestion\(item\.id, \{ description \}\)/);
+  assert.doesNotMatch(src, /<EventLivePreview/);
+  const workspace = readFileSync(
+    join(root, "components/admin/LandingQuestionsWorkspace.jsx"),
+    "utf8",
+  );
+  assert.match(workspace, /QuestionEditorFields|AjouterQuestionLiveModal|RegieEditQuestionModal/);
 });
 
 test("source — PollQuestionDescription : vide → null, wrap long, pre-wrap", () => {

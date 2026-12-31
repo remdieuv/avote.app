@@ -55,7 +55,7 @@ export const HELP_FAQ_CATEGORIES = Object.freeze([
       {
         id: "premier-evenement",
         question: "Comment créer mon premier événement ?",
-        answerHtml: `<p>Depuis <a href="/admin">Créer</a>, renseignez un titre, ajoutez vos questions, choisissez l’intention public ou privé, puis validez. Vous êtes ensuite redirigé vers la régie de l’événement pour préparer le live.</p>`,
+        answerHtml: `<p>Depuis <a href="/admin">Créer</a>, renseignez le titre, la date, le lieu, les thèmes, la visibilité et le profil organisateur, puis validez. Vous êtes ensuite redirigé vers la Gestion des questions pour préparer les contenus de participation.</p>`,
       },
       {
         id: "decouvrir-demos",

@@ -183,7 +183,10 @@ test("trois éditeurs exposent PollDescriptionField", () => {
     join(here, "../app/admin/event/[eventId]/page.jsx"),
     "utf8",
   );
-  assert.ok(create.includes("QuestionEditorFields") || create.includes("PollDescriptionField"));
+  assert.equal(
+    create.includes("QuestionEditorFields") || create.includes("PollDescriptionField"),
+    false,
+  );
   assert.ok(live.includes("QuestionEditorFields") || live.includes("PollDescriptionField"));
   assert.ok(regie.includes("RegieEditQuestionModal") || regie.includes("PollDescriptionField"));
   const shared = readFileSync(

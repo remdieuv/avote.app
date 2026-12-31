@@ -44,8 +44,9 @@ test("création : ordre des sections et colonne persistante", () => {
   const src = readFileSync(join(root, "app/admin/page.js"), "utf8");
   const info = src.indexOf('data-testid="create-event-info"');
   const vis = src.indexOf('data-testid="create-event-visibility"');
-  const questions = src.indexOf('data-testid="create-event-questions"');
-  assert.ok(info > 0 && vis > info && questions > vis);
+  const organizer = src.indexOf("create-event-organizer-template");
+  assert.ok(info > 0 && vis > info && organizer > vis);
+  assert.equal(src.indexOf('data-testid="create-event-questions"'), -1);
   assert.match(src, /Date, lieu et thèmes/);
   assert.match(src, /position: sticky/);
   assert.match(src, /Live animé/);

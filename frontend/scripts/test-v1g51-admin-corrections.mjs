@@ -82,12 +82,13 @@ test("création : colonne étirée, sticky et bouton hors défilement", () => {
   assert.match(src, /max-height: calc\(100vh - 6rem\)/);
   const scrollOpen = src.indexOf('className="admin-side-scroll"');
   const checklist = src.indexOf("<CreateEventPrepChecklist");
-  const preview = src.indexOf("<EventLivePreview");
+  const nextStep = src.indexOf("Prochaine étape");
   const created = src.indexOf("Ce qui sera créé");
   const scrollClose = src.indexOf("</div>", created);
   const desktopCta = src.indexOf('className="admin-create-cta desktop"');
-  assert.ok(scrollOpen > 0 && checklist > scrollOpen && preview > checklist);
-  assert.ok(created > preview && scrollClose > created && desktopCta > scrollClose);
+  assert.ok(scrollOpen > 0 && checklist > scrollOpen && nextStep > checklist);
+  assert.ok(created > nextStep && scrollClose > created && desktopCta > scrollClose);
+  assert.equal(src.indexOf("<EventLivePreview"), -1);
   assert.match(src, /Brouillon récupéré automatiquement/);
   assert.match(src, /Continuer/);
   assert.match(src, /Repartir de zéro/);

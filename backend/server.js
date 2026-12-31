@@ -7022,13 +7022,6 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
     const independentSourcePolls = (source.polls || []).filter(
       (poll) => !poll.advancedQuizQuestion,
     );
-    const sourceQuizCount = await prisma.advancedQuiz.count({
-      where: { eventId },
-    });
-    if (independentSourcePolls.length < 1 && sourceQuizCount < 1) {
-      return res.status(400).json({ error: "Aucune question à dupliquer." });
-    }
-
     const slug = await slugEvenementUnique();
     const duplicated = await prisma.$transaction(async (tx) => {
       const event = await tx.event.create({
@@ -13881,6 +13874,9 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
   }
 
   try {
+    const priorIndependentPollCount = await prisma.poll.count({
+      where: { eventId, advancedQuizQuestion: { is: null } },
+    });
     const nextOrder = await nextPlaylistOrder(prisma, eventId);
     const titreCourt =
       questionBrute.length > 120
@@ -13933,6 +13929,18 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
       });
     }
 
+    if (priorIndependentPollCount === 0 && !launchNow) {
+      created = await prisma.poll.update({
+        where: { id: created.id },
+        data: { status: "ACTIVE" },
+        include: { options: { orderBy: { order: "asc" } } },
+      });
+      await prisma.event.update({
+        where: { id: eventId },
+        data: { activePollId: created.id },
+      });
+    }
+
     if (launchNow) {
       await annulationAutoRevealProgrammee(eventId);
       const launched = await prisma.$transaction(async (tx) => {
@@ -13962,6 +13970,9 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
               selfServiceSelectedPollIds: [
                 ...new Set([...prevSelected, created.id]),
               ],
+              ...(priorIndependentPollCount === 0
+                ? { activePollId: created.id }
+                : {}),
             },
           });
           return { ok: true };
@@ -14452,6 +14463,12 @@ app.post("/events/:eventId/consultation/open", requireAuth, async (req, res) => 
     if (!decision.ok) {
       return res.status(decision.status).json({ error: decision.error });
     }
+    if (!(await eventHasValidPlayableQuestion(eventId))) {
+      return res.status(409).json({
+        error:
+          "Ajoutez au moins une question valide avant d’ouvrir les votes.",
+      });
+    }
     if (decision.unchanged) {
       return res.json({
         ok: true,
@@ -14735,6 +14752,17 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
   }
   const planType = isFreeStart ? FREE_PLAN_TYPE : planTypeForPackSize(pack);
   try {
+    const owned = await assertEventOwnedBy(eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+    if (!(await eventHasValidPlayableQuestion(eventId))) {
+      return res.status(409).json({
+        error: "NO_VALID_QUESTION",
+        message:
+          "Préparez au moins une question valide avant de passer en MODE RÉEL.",
+      });
+    }
     const result = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${req.userId} FOR UPDATE`;
       await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`;
@@ -14765,6 +14793,15 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
       if (event.isLiveConsumed) {
         const err = new Error("EVENT_ALREADY_CONSUMED");
         err.code = "EVENT_ALREADY_CONSUMED";
+        throw err;
+      }
+      const playablePolls = await tx.poll.findMany({
+        where: { eventId },
+        select: { question: true, title: true, status: true },
+      });
+      if (!playablePolls.some((poll) => pollHasValidQuestionText(poll))) {
+        const err = new Error("NO_VALID_QUESTION");
+        err.code = "NO_VALID_QUESTION";
         throw err;
       }
       // Garde pure : wipe uniquement false→true (déjà couvert ci-dessus).
@@ -14986,6 +15023,13 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
     if (e?.code === "EVENT_ALREADY_CONSUMED") {
       return res.status(403).json({ error: "Mode réel déjà démarré pour cet événement." });
     }
+    if (e?.code === "NO_VALID_QUESTION") {
+      return res.status(409).json({
+        error: "NO_VALID_QUESTION",
+        message:
+          "Préparez au moins une question valide avant de passer en MODE RÉEL.",
+      });
+    }
     if (e?.code === "NO_ACTIVATION_AVAILABLE") {
       return res.status(402).json({
         error: "NO_ACTIVATION_AVAILABLE",
@@ -15046,6 +15090,14 @@ app.post("/polls/:pollId/open", requireAuth, async (req, res) => {
           ok: false,
           status: 400,
           error: "Impossible d'ouvrir un sondage archivé.",
+        };
+      }
+      if (!pollHasValidQuestionText(fresh)) {
+        return {
+          ok: false,
+          status: 409,
+          error:
+            "Ajoutez au moins une question valide avant d’ouvrir les votes.",
         };
       }
 
@@ -15910,8 +15962,23 @@ function extraireTableauPolls(body) {
       return null;
     }
   }
-  if (!Array.isArray(src) || src.length === 0) return null;
+  if (!Array.isArray(src)) return null;
   return src;
+}
+
+/** Question jouable : texte non vide et non archivée. */
+function pollHasValidQuestionText(poll) {
+  const text = String(poll?.question || poll?.title || "").trim();
+  if (!text) return false;
+  return String(poll?.status || "").toUpperCase() !== "ARCHIVED";
+}
+
+async function eventHasValidPlayableQuestion(eventId) {
+  const polls = await prisma.poll.findMany({
+    where: { eventId },
+    select: { question: true, title: true, status: true },
+  });
+  return polls.some((poll) => pollHasValidQuestionText(poll));
 }
 
 /** Description optionnelle à la création d’événement (POST /polls). */
@@ -16059,7 +16126,7 @@ app.post("/polls", requireAuth, async (req, res) => {
     const userId = req.userId;
     const body = req.body ?? {};
 
-    /** --- Mode multi-questions : tableau `polls` (ou `questions`) non vide --- */
+    /** --- Mode multi-questions : tableau `polls` (ou `questions`), éventuellement vide --- */
     const pollsListe = extraireTableauPolls(body);
     if (pollsListe) {
       const eventTitle =
@@ -16067,7 +16134,7 @@ app.post("/polls", requireAuth, async (req, res) => {
       if (!eventTitle) {
         return res.status(400).json({
           error:
-            'Le champ "title" (titre de l’événement) est requis lorsque tu envoies plusieurs questions dans "polls".',
+            'Le champ "title" (titre de l’événement) est requis pour créer un événement.',
         });
       }
 
@@ -16257,7 +16324,7 @@ app.post("/polls", requireAuth, async (req, res) => {
 
       const slug = await slugEvenementUnique();
 
-      const firstPollId = await prisma.$transaction(async (tx) => {
+      const createdEvent = await prisma.$transaction(async (tx) => {
         const event = await tx.event.create({
           data: {
             userId,
@@ -16334,16 +16401,25 @@ app.post("/polls", requireAuth, async (req, res) => {
           data: { activePollId: premierId },
         });
 
-        return premierId;
+        return { eventId: event.id, firstPollId: premierId };
       });
 
-      const full = await loadPollFull(firstPollId);
+      if (!createdEvent.firstPollId) {
+        return res.status(201).json({
+          eventId: createdEvent.eventId,
+          eventSlug: slug,
+          activePollId: null,
+          polls: [],
+        });
+      }
+
+      const full = await loadPollFull(createdEvent.firstPollId);
       if (!full) {
         return res.status(500).json({ error: "Création incomplète." });
       }
       return res.status(201).json({
         ...pollToJson(full),
-        activePollId: firstPollId,
+        activePollId: createdEvent.firstPollId,
       });
     }
 
