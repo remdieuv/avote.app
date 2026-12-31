@@ -97,8 +97,12 @@ test("Mes événements : enregistrer comme modèle", () => {
     path.join(root, "components/admin/EventDashboardCard.jsx"),
     "utf8",
   );
+  const shared = fs.readFileSync(
+    path.join(root, "components/admin/OrganizedEventShared.jsx"),
+    "utf8",
+  );
   assert.match(card, /onSaveAsTemplate/);
-  assert.match(card, /En modèle/);
+  assert.match(shared, /En modèle/);
 });
 
 if (failed > 0) {

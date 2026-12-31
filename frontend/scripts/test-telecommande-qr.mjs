@@ -21,6 +21,10 @@ const cardSrc = readFileSync(
   join(here, "../components/admin/EventDashboardCard.jsx"),
   "utf8",
 );
+const sharedSrc = readFileSync(
+  join(here, "../components/admin/OrganizedEventShared.jsx"),
+  "utf8",
+);
 const pageSrc = readFileSync(
   join(here, "../app/admin/event/[eventId]/page.jsx"),
   "utf8",
@@ -89,10 +93,11 @@ test("Copy — distingue organisateur du QR participation", () => {
 });
 
 test("Mes événements — icône Télécommande sur carte", () => {
-  assert.match(cardSrc, /TelecommandeQrModal/);
-  assert.match(cardSrc, /event-card-telecommande-qr/);
-  assert.match(cardSrc, /TELECOMMANDE_QR_COPY\.triggerAria/);
-  assert.match(cardSrc, /canShowTelecommandeQr/);
+  assert.match(cardSrc, /OrganizedEventActions/);
+  assert.match(sharedSrc, /TelecommandeQrModal/);
+  assert.match(sharedSrc, /event-card-telecommande-qr/);
+  assert.match(sharedSrc, /TELECOMMANDE_QR_COPY\.triggerAria/);
+  assert.match(sharedSrc, /!event\._localOnly/);
   assert.match(cardSrc, /_localOnly/);
 });
 

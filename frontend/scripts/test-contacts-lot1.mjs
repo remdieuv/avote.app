@@ -130,9 +130,9 @@ test("ContactsWorkspace — terminologie + filtres + export", () => {
 test("nav + carte événement — Mes contacts / Contacts", () => {
   assert.match(read("lib/siteNav.js"), /Mes contacts/);
   assert.doesNotMatch(read("lib/siteNav.js"), /Mes leads/);
-  const card = read("components/admin/EventDashboardCard.jsx");
-  assert.match(card, />\s*Contacts\s*/);
-  assert.match(card, /nouveaux contacts/);
+  const shared = read("components/admin/OrganizedEventShared.jsx");
+  assert.match(shared, /ORGANIZED_EVENT_ACTION_LABELS\.contacts/);
+  assert.match(shared, /nouveaux contacts/);
 });
 
 test("régie — tuile Contacts + Voir les contacts", () => {

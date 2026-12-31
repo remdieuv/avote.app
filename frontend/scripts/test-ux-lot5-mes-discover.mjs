@@ -192,10 +192,15 @@ test("EventDashboardCard : terminé → régie + packs selon éligibilité", () 
     join(root, "components/admin/EventDashboardCard.jsx"),
     "utf8",
   );
-  assert.match(src, /Ouvrir la régie/);
-  assert.match(src, /ux\.key !== "finished"/);
-  assert.match(src, /Packs participants/);
+  const shared = readFileSync(
+    join(root, "components/admin/OrganizedEventShared.jsx"),
+    "utf8",
+  );
+  assert.match(shared, /Ouvrir la régie/);
+  assert.match(shared, /ux\.key !== "finished"/);
+  assert.match(shared, /Packs participants/);
   assert.doesNotMatch(src, /Voir les souvenirs/);
+  assert.doesNotMatch(shared, /Voir les souvenirs/);
 });
 
 test("API Discover : privés exclus (pas de nouvelle règle FE)", () => {
