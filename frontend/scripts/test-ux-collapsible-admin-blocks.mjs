@@ -41,41 +41,43 @@ test("Création : Informations événement repliable, ouvert par défaut", () =>
 
 test("Mes événements : cartes repliées par défaut, régie + accès directs visibles", () => {
   const src = read("components/admin/EventDashboardCard.jsx");
+  const shared = read("components/admin/OrganizedEventShared.jsx");
+  const combined = `${src}\n${shared}`;
   assert.match(src, /useState\(false\)/);
   assert.match(src, /detailsOpen/);
   assert.match(src, /avote-event-card--collapsed/);
-  assert.match(src, /data-testid="event-card-toggle"/);
+  assert.match(combined, /data-testid="event-card-toggle"/);
   assert.match(src, /data-testid="event-card-collapsed-summary"/);
   assert.match(src, /data-testid="event-card-details"/);
   assert.match(src, /hidden=\{!detailsOpen\}/);
-  assert.match(src, /Ouvrir la régie/);
+  assert.match(shared, /Ouvrir la régie/);
   assert.match(src, /visibilityLabel/);
   assert.match(src, /resolvePublicationVisibilityStatus/);
   assert.match(src, /event-card-visibility-badge/);
   assert.match(src, /public-incomplete/);
-  assert.match(src, /event-card-universe-actions/);
-  assert.match(src, /event-card-salle-live/);
-  assert.match(src, /event-card-minisite/);
+  assert.match(shared, /event-card-universe-actions/);
+  assert.match(shared, /event-card-salle-live/);
+  assert.match(shared, /event-card-minisite/);
   assert.match(src, /event-card-edit-info-link/);
   // Actions dépliées conservées (sans duplication Salle live / Mini-site)
-  assert.match(src, /Dupliquer/);
-  assert.match(src, /Supprimer/);
-  assert.match(src, /Statistiques/);
-  assert.match(src, /Contacts|Leads/);
-  assert.match(src, /Packs participants/);
-  assert.match(src, /event-card-packs-participants/);
+  assert.match(shared, /Dupliquer/);
+  assert.match(shared, /Supprimer/);
+  assert.match(shared, /Statistiques/);
+  assert.match(shared, /Contacts|Leads/);
+  assert.match(shared, /Packs participants/);
+  assert.match(shared, /event-card-packs-participants/);
   // Accès redondants retirés des cartes
-  assert.doesNotMatch(src, /Ouvrir la salle/);
-  assert.doesNotMatch(src, /Voir l’écran|Voir l'écran/);
-  assert.doesNotMatch(src, /Voir les souvenirs/);
-  const universeStart = src.indexOf("event-card-universe-actions");
+  assert.doesNotMatch(combined, /Ouvrir la salle/);
+  assert.doesNotMatch(combined, /Voir l’écran|Voir l'écran/);
+  assert.doesNotMatch(combined, /Voir les souvenirs/);
+  const universeStart = shared.indexOf("event-card-universe-actions");
   assert.ok(universeStart > 0);
-  const universeBlock = src.slice(universeStart, universeStart + 1200);
-  assert.match(universeBlock, /\/admin\/events\/\$\{ev\.id\}\/live/);
-  assert.match(universeBlock, /\/admin\/events\/\$\{ev\.id\}\/landing/);
+  const universeBlock = shared.slice(universeStart, universeStart + 1200);
+  assert.match(universeBlock, /\/admin\/events\/\$\{event\.id\}\/live/);
+  assert.match(universeBlock, /\/admin\/events\/\$\{event\.id\}\/landing/);
   // Pas de duplication Salle live / Mini-site dans la partie dépliée
   const detailsStart = src.indexOf('data-testid="event-card-details"');
-  const detailsEnd = src.indexOf("avote-event-card-actions");
+  const detailsEnd = src.indexOf("<OrganizedEventActions");
   assert.ok(detailsStart > 0 && detailsEnd > detailsStart);
   const detailsBlock = src.slice(detailsStart, detailsEnd);
   assert.doesNotMatch(detailsBlock, /avote-universe-link--live/);

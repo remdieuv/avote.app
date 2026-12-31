@@ -137,12 +137,14 @@ test("libellés Mini-site (plus de Landing UI clé)", () => {
   assert.doesNotMatch(fields, /textes libres de la Landing/);
 
   const card = read("components/admin/EventDashboardCard.jsx");
-  assert.match(card, /EVENT_PAGE_VIEW_CTA|EVENT_PAGE_NAV_SHORT_EMOJI/);
+  const shared = read("components/admin/OrganizedEventShared.jsx");
+  assert.match(shared, /EVENT_PAGE_VIEW_CTA|EVENT_PAGE_NAV_SHORT_EMOJI/);
   assert.doesNotMatch(card, />Voir la landing</);
+  assert.doesNotMatch(shared, />Voir la landing</);
   assert.doesNotMatch(card, />✨ Landing</);
 
   // Routes/API inchangées
-  assert.match(card, /\/admin\/events\/\$\{ev\.id\}\/landing/);
+  assert.match(shared, /\/admin\/events\/\$\{event\.id\}\/landing/);
   assert.match(createPage, /\/admin\/event\//);
 });
 

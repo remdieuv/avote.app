@@ -4,16 +4,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { getEventUxState } from "@/lib/eventUxState";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
-import { LiveMicroLabel } from "@/components/admin/LiveMicroIcon";
-import {
-  TelecommandeIcon,
-  TelecommandeQrModal,
-} from "@/components/admin/TelecommandeQrModal";
-import { EVENT_PAGE_NAV_SHORT_EMOJI } from "@/lib/eventPageLabels";
 import { resolvePublicationVisibilityStatus } from "@/lib/eventDiscoverMeta";
 import { landingAdminHref } from "@/lib/landingAdminSections";
-import { TELECOMMANDE_QR_COPY } from "@/lib/telecommandeQr";
 import { EventParticipationModeBadge } from "@/components/admin/EventParticipationModeBadge";
+import {
+  OrganizedEventActions,
+  OrganizedEventTitleLink,
+} from "@/components/admin/OrganizedEventShared";
 
 /**
  * @param {{
@@ -82,7 +79,6 @@ export function EventDashboardCard({
   const [draftTitle, setDraftTitle] = useState("");
   const [renameError, setRenameError] = useState("");
   const [renameSaving, setRenameSaving] = useState(false);
-  const [telecommandeQrOpen, setTelecommandeQrOpen] = useState(false);
   /** Cartes repliées par défaut — dépliage indépendant, état local conservé */
   const [detailsOpen, setDetailsOpen] = useState(false);
   const titleInputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
@@ -90,7 +86,6 @@ export function EventDashboardCard({
 
   const isLiveUx = ux.key === "voting";
   const canRename = Boolean(onRename) && !ev._localOnly && Boolean(ev.id);
-  const canShowTelecommandeQr = !ev._localOnly && Boolean(ev.id);
   const publication = resolvePublicationVisibilityStatus({
     visibility: ev.visibility,
     startsAt: ev.startsAt,
@@ -103,13 +98,6 @@ export function EventDashboardCard({
   const isPublicIncomplete = publication.key === "public-incomplete";
   const visibilityLabel = publication.label;
   const generalConfigHref = landingAdminHref(ev.id, "general");
-  const questionsAdminHref = landingAdminHref(ev.id, "questions");
-  /** Aligné backend create-topup-session : réel + non terminé (avant/après saturation). */
-  const canTopupCapacity =
-    !ev._localOnly &&
-    ev.isLiveConsumed === true &&
-    ux.key !== "finished";
-  const packsHref = `/admin/event/${encodeURIComponent(ev.id)}?topup=open`;
 
   useEffect(() => {
     const prev = prevUxKeyRef.current;
@@ -332,36 +320,6 @@ export function EventDashboardCard({
               minWidth: 0,
             }}
           >
-            <button
-              type="button"
-              className="avote-event-card-toggle"
-              aria-expanded={detailsOpen}
-              aria-label={
-                detailsOpen
-                  ? "Replier les détails de l’événement"
-                  : "Déplier les détails de l’événement"
-              }
-              data-testid="event-card-toggle"
-              onClick={() => setDetailsOpen((v) => !v)}
-              style={{
-                flexShrink: 0,
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: "2rem",
-                height: "2rem",
-                padding: 0,
-                borderRadius: "8px",
-                border: "1px solid #e2e8f0",
-                background: "#f8fafc",
-                color: "#334155",
-                fontSize: "0.85rem",
-                fontWeight: 800,
-                cursor: "pointer",
-              }}
-            >
-              {detailsOpen ? "▾" : "▸"}
-            </button>
             {editingTitle ? (
               <input
                 ref={titleInputRef}
@@ -394,75 +352,15 @@ export function EventDashboardCard({
                 }}
               />
             ) : (
-              <h2
+              <OrganizedEventTitleLink
+                event={ev}
+                as="h2"
                 style={{
-                  margin: 0,
                   fontSize: "1.08rem",
-                  fontWeight: 800,
-                  color: "#0f172a",
-                  letterSpacing: "-0.02em",
-                  lineHeight: 1.3,
                   flex: "1 1 auto",
-                  minWidth: 0,
                 }}
-              >
-                {ev.title}
-              </h2>
+              />
             )}
-            {!editingTitle && detailsOpen && canRename ? (
-              <button
-                type="button"
-                onClick={startTitleEdit}
-                disabled={actionBusy || renameSaving}
-                aria-label="Renommer l’événement"
-                title="Renommer"
-                style={{
-                  flexShrink: 0,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  width: "2rem",
-                  height: "2rem",
-                  padding: 0,
-                  borderRadius: "8px",
-                  border: "1px solid #e2e8f0",
-                  background: "#f8fafc",
-                  color: "#475569",
-                  fontSize: "0.9rem",
-                  cursor: actionBusy || renameSaving ? "not-allowed" : "pointer",
-                  opacity: actionBusy || renameSaving ? 0.55 : 1,
-                }}
-              >
-                ✏️
-              </button>
-            ) : null}
-            {!editingTitle && detailsOpen && canShowTelecommandeQr ? (
-              <button
-                type="button"
-                onClick={() => setTelecommandeQrOpen(true)}
-                disabled={actionBusy}
-                aria-label={TELECOMMANDE_QR_COPY.triggerAria}
-                title={TELECOMMANDE_QR_COPY.triggerButton}
-                data-testid="event-card-telecommande-qr"
-                style={{
-                  flexShrink: 0,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  width: "2rem",
-                  height: "2rem",
-                  padding: 0,
-                  borderRadius: "8px",
-                  border: "1px solid rgba(15, 118, 110, 0.28)",
-                  background: "rgba(20, 184, 166, 0.08)",
-                  color: "#0f766e",
-                  cursor: actionBusy ? "not-allowed" : "pointer",
-                  opacity: actionBusy ? 0.55 : 1,
-                }}
-              >
-                <TelecommandeIcon size={16} />
-              </button>
-            ) : null}
           </div>
           {editingTitle ? (
             <p
@@ -813,52 +711,6 @@ export function EventDashboardCard({
               {participantsHint}
             </p>
           ) : null}
-          {canTopupCapacity ? (
-            <Link
-              href={packsHref}
-              data-testid="event-card-packs-participants"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                marginTop: "0.55rem",
-                padding: "0.42rem 0.85rem",
-                borderRadius: "999px",
-                border: "1px solid #c4b5fd",
-                background: "linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%)",
-                color: "#fff",
-                fontSize: "0.76rem",
-                fontWeight: 800,
-                textDecoration: "none",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Packs participants
-            </Link>
-          ) : null}
-        </div>
-      ) : canTopupCapacity ? (
-        <div style={{ margin: "0 0 0.75rem" }}>
-          <Link
-            href={packsHref}
-            data-testid="event-card-packs-participants"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "0.42rem 0.85rem",
-              borderRadius: "999px",
-              border: "1px solid #c4b5fd",
-              background: "linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%)",
-              color: "#fff",
-              fontSize: "0.76rem",
-              fontWeight: 800,
-              textDecoration: "none",
-              whiteSpace: "nowrap",
-            }}
-          >
-            Packs participants
-          </Link>
         </div>
       ) : null}
 
@@ -890,335 +742,23 @@ export function EventDashboardCard({
         <div style={{ marginBottom: "1rem" }} />
       )}
 
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: "0.55rem",
-          marginBottom: "0.55rem",
-        }}
-        className="avote-event-card-secondary-actions"
-      >
-        {ev._localOnly ? (
-          <span
-            title="Créez l’événement sur le serveur pour personnaliser la salle."
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "0.55rem 0.95rem",
-              fontSize: "0.84rem",
-              fontWeight: 600,
-              borderRadius: "10px",
-              border: "1px solid #e2e8f0",
-              background: "#f8fafc",
-              color: "#94a3b8",
-              cursor: "not-allowed",
-              textAlign: "center",
-            }}
-          >
-            Configuration indisponible
-          </span>
-        ) : (
-          <>
-            <div
-              style={{
-                marginTop: "0.1rem",
-                fontSize: "0.62rem",
-                fontWeight: 700,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: "rgba(148, 163, 184, 0.82)",
-              }}
-            >
-              Configuration
-            </div>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                gap: "0.45rem",
-              }}
-            >
-              <Link
-                href={`/admin/event/${ev.id}/leads`}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "0.55rem 0.95rem",
-                  fontSize: "0.84rem",
-                  fontWeight: 700,
-                  borderRadius: "10px",
-                  textDecoration: "none",
-                  border: "1px solid #bbf7d0",
-                  background: "#f0fdf4",
-                  color: "#166534",
-                  textAlign: "center",
-                }}
-              >
-                Contacts
-                {newLeadCount > 0 ? (
-                  <span
-                    style={{
-                      marginLeft: "0.35rem",
-                      display: "inline-flex",
-                      minWidth: "1.1rem",
-                      height: "1.1rem",
-                      borderRadius: "999px",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      padding: "0 0.3rem",
-                      background: "#dcfce7",
-                      border: "1px solid #86efac",
-                      color: "#166534",
-                      fontSize: "0.66rem",
-                      fontWeight: 800,
-                      lineHeight: 1,
-                    }}
-                    aria-label={`${newLeadCount} nouveaux contacts`}
-                    title={`${newLeadCount} nouveaux contacts`}
-                  >
-                    {newLeadCount > 99 ? "99+" : newLeadCount}
-                  </span>
-                ) : null}
-              </Link>
-              <Link
-                href={`/admin/event/${ev.id}/analytics`}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "0.55rem 0.95rem",
-                  fontSize: "0.84rem",
-                  fontWeight: 700,
-                  borderRadius: "10px",
-                  textDecoration: "none",
-                  border: "1px solid #bfdbfe",
-                  background: "#eff6ff",
-                  color: "#1d4ed8",
-                  textAlign: "center",
-                }}
-              >
-                Statistiques
-              </Link>
-              {exchangesAdminAvailable ? (
-                <Link
-                  href={`/admin/event/${ev.id}/comments`}
-                  data-testid="event-card-comments-link"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: "0.55rem 0.95rem",
-                    fontSize: "0.84rem",
-                    fontWeight: 700,
-                    borderRadius: "10px",
-                    textDecoration: "none",
-                    border: "1px solid #fde68a",
-                    background: "#fffbeb",
-                    color: "#92400e",
-                    textAlign: "center",
-                    gridColumn: "1 / -1",
-                  }}
-                >
-                  Commentaires
-                </Link>
-              ) : null}
-            </div>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: "0.45rem",
-              }}
-            >
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => onDuplicate?.(ev.id)}
-                style={{
-                  padding: "0.5rem 0.75rem",
-                  fontSize: "0.8rem",
-                  fontWeight: 700,
-                  borderRadius: "9px",
-                  border: "1px solid #cbd5e1",
-                  background: "#fff",
-                  color: actionBusy ? "#94a3b8" : "#334155",
-                  cursor: actionBusy ? "not-allowed" : "pointer",
-                }}
-              >
-                {actionBusy ? "..." : "Dupliquer"}
-              </button>
-              {typeof onSaveAsTemplate === "function" ? (
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => onSaveAsTemplate(ev.id)}
-                  style={{
-                    padding: "0.5rem 0.75rem",
-                    fontSize: "0.8rem",
-                    fontWeight: 700,
-                    borderRadius: "9px",
-                    border: "1px solid #ddd6fe",
-                    background: "#f5f3ff",
-                    color: actionBusy ? "#c4b5fd" : "#5b21b6",
-                    cursor: actionBusy ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {actionBusy ? "..." : "En modèle"}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => onDelete?.(ev.id)}
-                style={{
-                  padding: "0.5rem 0.75rem",
-                  fontSize: "0.8rem",
-                  fontWeight: 700,
-                  borderRadius: "9px",
-                  border: "1px solid #fecaca",
-                  background: "#fff5f5",
-                  color: actionBusy ? "#fda4af" : "#b91c1c",
-                  cursor: actionBusy ? "not-allowed" : "pointer",
-                  gridColumn: typeof onSaveAsTemplate === "function" ? "1 / -1" : undefined,
-                }}
-              >
-                {actionBusy ? "..." : "Supprimer"}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
       </div>
 
-      <div
-        style={{
-          marginTop: "auto",
-          display: "flex",
-          flexDirection: "column",
-          gap: "0.55rem",
-        }}
-        className="avote-event-card-actions"
-        data-testid="event-card-primary-actions"
-      >
-        <Link
-          href={`/admin/event/${ev.id}`}
-          data-testid="event-card-regie"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            minHeight: "44px",
-            padding: "0.72rem 1rem",
-            fontSize: "0.88rem",
-            fontWeight: 800,
-            borderRadius: "10px",
-            textDecoration: "none",
-            border: "1px solid #1e40af",
-            background: "linear-gradient(180deg, #2563eb, #1d4ed8)",
-            color: "#fff",
-            boxShadow: "0 2px 10px rgba(37, 99, 235, 0.32)",
-            boxSizing: "border-box",
-            textAlign: "center",
-          }}
-        >
-          Ouvrir la régie
-        </Link>
-
-        {!ev._localOnly ? (
-          <div
-            className="avote-event-card-universe-row"
-            data-testid="event-card-universe-actions"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-              gap: "0.45rem",
-            }}
-          >
-            <Link
-              href={`/admin/events/${ev.id}/live`}
-              className="avote-universe-link avote-universe-link--live"
-              data-testid="event-card-salle-live"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                minHeight: "40px",
-                padding: "0.55rem 0.95rem",
-                fontSize: "0.84rem",
-                fontWeight: 600,
-                borderRadius: "10px",
-                textDecoration: "none",
-                border: "1px solid rgba(59, 130, 246, 0.24)",
-                background: "rgba(59, 130, 246, 0.12)",
-                color: "#1e3a8a",
-                textAlign: "center",
-                boxSizing: "border-box",
-              }}
-            >
-              <LiveMicroLabel />
-            </Link>
-            <Link
-              href={`/admin/events/${ev.id}/landing`}
-              className="avote-universe-link avote-universe-link--landing"
-              data-testid="event-card-minisite"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                minHeight: "40px",
-                padding: "0.55rem 0.95rem",
-                fontSize: "0.84rem",
-                fontWeight: 700,
-                borderRadius: "10px",
-                textDecoration: "none",
-                border: "1px solid rgba(168, 85, 247, 0.24)",
-                background: "rgba(168, 85, 247, 0.12)",
-                color: "#6d28d9",
-                textAlign: "center",
-                boxSizing: "border-box",
-              }}
-            >
-              {EVENT_PAGE_NAV_SHORT_EMOJI}
-            </Link>
-          </div>
-        ) : null}
-
-        {!ev._localOnly ? (
-          <Link
-            href={questionsAdminHref}
-            data-testid="event-card-questions"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              minHeight: "40px",
-              padding: "0.5rem 0.9rem",
-              fontSize: "0.82rem",
-              fontWeight: 700,
-              borderRadius: "10px",
-              textDecoration: "none",
-              border: "1px solid rgba(109, 40, 217, 0.22)",
-              background: "#fff",
-              color: "#6d28d9",
-              textAlign: "center",
-              boxSizing: "border-box",
-            }}
-          >
-            Gestion des questions
-          </Link>
-        ) : null}
-
-        {canShowTelecommandeQr ? (
-          <TelecommandeQrModal
-            open={telecommandeQrOpen}
-            onClose={() => setTelecommandeQrOpen(false)}
-            eventId={ev.id}
-            eventTitle={ev.title}
-          />
-        ) : null}
+      <div style={{ marginTop: "auto" }}>
+        <OrganizedEventActions
+          event={ev}
+          newLeadCount={newLeadCount}
+          actionBusy={actionBusy}
+          exchangesAdminAvailable={exchangesAdminAvailable}
+          onDuplicate={onDuplicate}
+          onSaveAsTemplate={onSaveAsTemplate}
+          onDelete={onDelete}
+          onRename={onRename}
+          onStartRename={canRename ? startTitleEdit : undefined}
+          moreOpen={detailsOpen}
+          onToggleMore={() => setDetailsOpen((v) => !v)}
+          layout="card"
+        />
       </div>
 
       <style>{`

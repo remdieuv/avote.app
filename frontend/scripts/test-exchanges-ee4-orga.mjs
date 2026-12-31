@@ -84,6 +84,7 @@ await test("config + workspace branchés available API", () => {
   const page = read("app/admin/events/[eventId]/customization/page.jsx");
   const shell = read("components/admin/LandingAdminShell.jsx");
   const card = read("components/admin/EventDashboardCard.jsx");
+  const shared = read("components/admin/OrganizedEventShared.jsx");
   const eventsPage = read("app/admin/events/page.js");
   const commentsPage = read("app/admin/event/[eventId]/comments/page.jsx");
 
@@ -100,7 +101,7 @@ await test("config + workspace branchés available API", () => {
   assert.match(page, /exchangesAdminAvailable/);
   assert.match(shell, /sections\s*=/);
   assert.match(card, /exchangesAdminAvailable/);
-  assert.match(card, /\/comments/);
+  assert.match(shared, /\/comments/);
   assert.match(eventsPage, /exchangesAdminAvailable/);
   assert.match(commentsPage, /EventCommentsWorkspace/);
 });

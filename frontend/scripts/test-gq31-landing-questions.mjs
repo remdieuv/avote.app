@@ -277,6 +277,7 @@ await test("source — page, shell, accès, mini-site désactivé, pas de mutati
   const shell = read("components/admin/LandingAdminShell.jsx");
   const workspace = read("components/admin/LandingQuestionsWorkspace.jsx");
   const card = read("components/admin/EventDashboardCard.jsx");
+  const shared = read("components/admin/OrganizedEventShared.jsx");
   const regie = read("app/admin/event/[eventId]/page.jsx");
   const landing = read("app/admin/events/[eventId]/landing/page.jsx");
 
@@ -309,11 +310,12 @@ await test("source — page, shell, accès, mini-site désactivé, pas de mutati
   assert.doesNotMatch(workspace, /Ajouter et lancer/);
   assert.doesNotMatch(workspace, /\/open|\/close|show-results|display-question/);
 
-  assert.match(card, /event-card-questions/);
-  assert.match(card, /landingAdminHref\(ev\.id, "questions"\)/);
-  assert.match(card, /event-card-regie/);
-  assert.match(card, /event-card-minisite/);
-  assert.match(card, /event-card-salle-live/);
+  assert.match(card, /OrganizedEventActions/);
+  assert.match(shared, /event-card-questions/);
+  assert.match(shared, /landingAdminHref\(event\.id, "questions"\)/);
+  assert.match(shared, /event-card-regie/);
+  assert.match(shared, /event-card-minisite/);
+  assert.match(shared, /event-card-salle-live/);
 
   assert.match(regie, /File de questions/);
   assert.match(regie, /regie-questions-admin-link/);
