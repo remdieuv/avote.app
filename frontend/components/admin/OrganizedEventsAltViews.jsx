@@ -195,19 +195,19 @@ export function OrganizedEventsList({
 
 const TABLE_COLGROUP = (
   <colgroup>
-    <col style={{ width: "22%" }} />
-    <col style={{ width: "14%" }} />
-    <col style={{ width: "8%" }} />
+    <col style={{ width: "16%" }} />
+    <col style={{ width: "12%" }} />
     <col style={{ width: "7%" }} />
-    <col style={{ width: "12%" }} />
-    <col style={{ width: "12%" }} />
-    <col style={{ width: "11%" }} />
-    <col style={{ width: "14%" }} />
+    <col style={{ width: "6%" }} />
+    <col style={{ width: "10%" }} />
+    <col style={{ width: "9%" }} />
+    <col style={{ width: "8%" }} />
+    <col style={{ width: "32%" }} />
   </colgroup>
 );
 
 const tableCell = {
-  padding: "0.55rem 0.6rem",
+  padding: "0.42rem 0.5rem",
   verticalAlign: "middle",
   whiteSpace: "nowrap",
 };
@@ -251,7 +251,7 @@ function OrganizedEventTableRows({
         <td style={tableCell}>
           <EventParticipationModeBadge event={ev} />
         </td>
-        <td style={{ ...tableCell, whiteSpace: "normal" }}>
+        <td style={{ ...tableCell, whiteSpace: "nowrap" }}>
           <OrganizedEventActions
             event={ev}
             newLeadCount={newLeadCounts[ev.id] || 0}
@@ -264,6 +264,7 @@ function OrganizedEventTableRows({
             moreOpen={moreOpen}
             onToggleMore={() => setMoreOpen((v) => !v)}
             showExtra={false}
+            layout="table"
           />
         </td>
       </tr>
@@ -321,6 +322,7 @@ export function OrganizedEventsTable({
         className="organized-events-table"
         style={{
           width: "100%",
+          minWidth: "1080px",
           tableLayout: "fixed",
           borderCollapse: "collapse",
           background: "#fff",
@@ -335,7 +337,7 @@ export function OrganizedEventsTable({
               <th
                 key={label}
                 style={{
-                  padding: "0.55rem 0.6rem",
+                  padding: "0.42rem 0.5rem",
                   fontSize: "0.7rem",
                   fontWeight: 800,
                   color: "#64748b",

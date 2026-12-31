@@ -167,6 +167,7 @@ export function OrganizedEventTitleLink({
 export function OrganizedEventMoreToggle({
   open,
   onToggle,
+  compact = false,
 }) {
   return (
     <button
@@ -176,6 +177,9 @@ export function OrganizedEventMoreToggle({
       data-testid="event-card-toggle"
       style={{
         ...actionBtn,
+        ...(compact
+          ? { minHeight: "32px", padding: "0.28rem 0.48rem", fontSize: "0.72rem" }
+          : null),
         border: "1px solid #cbd5e1",
         background: "#fff",
         color: "#334155",
@@ -204,7 +208,7 @@ export function OrganizedEventMoreToggle({
  *   onToggleMore: () => void;
  *   showExtra?: boolean;
  *   extraOnly?: boolean;
- *   layout?: "row" | "card";
+ *   layout?: "row" | "card" | "table";
  * }} props
  */
 export function OrganizedEventActions({
@@ -232,6 +236,14 @@ export function OrganizedEventActions({
   const canTopup =
     !event._localOnly && event.isLiveConsumed === true && ux.key !== "finished";
   const stacked = layout === "card";
+  const table = layout === "table";
+  const tableBtn = table
+    ? { minHeight: "32px", padding: "0.28rem 0.48rem", fontSize: "0.72rem" }
+    : null;
+  const regieLabel = table ? "Régie" : ORGANIZED_EVENT_ACTION_LABELS.regie;
+  const questionsLabel = table
+    ? "Questions"
+    : ORGANIZED_EVENT_ACTION_LABELS.questions;
 
   async function saveTitle() {
     const trimmed = draft.trim();
@@ -464,10 +476,11 @@ export function OrganizedEventActions({
     >
       <div
         data-testid="event-card-universe-actions"
+        data-layout={layout}
         style={{
           display: "flex",
-          flexWrap: "wrap",
-          gap: "0.35rem",
+          flexWrap: table ? "nowrap" : "wrap",
+          gap: table ? "0.28rem" : "0.35rem",
           alignItems: "center",
         }}
       >
@@ -476,13 +489,14 @@ export function OrganizedEventActions({
           data-testid="event-card-regie"
           style={{
             ...actionBtn,
+            ...tableBtn,
             border: "1px solid #1e40af",
             background: "#1d4ed8",
             color: "#fff",
             ...(stacked ? { minHeight: "40px", fontWeight: 800 } : null),
           }}
         >
-          {ORGANIZED_EVENT_ACTION_LABELS.regie}
+          {regieLabel}
         </Link>
         {!event._localOnly ? (
           <>
@@ -491,6 +505,7 @@ export function OrganizedEventActions({
               data-testid="event-card-salle-live"
               style={{
                 ...actionBtn,
+                ...tableBtn,
                 border: "1px solid rgba(59, 130, 246, 0.24)",
                 background: "rgba(59, 130, 246, 0.12)",
                 color: "#1e3a8a",
@@ -503,28 +518,34 @@ export function OrganizedEventActions({
               data-testid="event-card-minisite"
               style={{
                 ...actionBtn,
+                ...tableBtn,
                 border: "1px solid rgba(168, 85, 247, 0.24)",
                 background: "rgba(168, 85, 247, 0.12)",
                 color: "#6d28d9",
               }}
             >
-              {EVENT_PAGE_NAV_SHORT_EMOJI}
+              {table ? "Mini-site" : EVENT_PAGE_NAV_SHORT_EMOJI}
             </Link>
             <Link
               href={questionsHref}
               data-testid="event-card-questions"
               style={{
                 ...actionBtn,
+                ...tableBtn,
                 border: "1px solid rgba(109, 40, 217, 0.22)",
                 background: "#fff",
                 color: "#6d28d9",
               }}
             >
-              {ORGANIZED_EVENT_ACTION_LABELS.questions}
+              {questionsLabel}
             </Link>
           </>
         ) : null}
-        <OrganizedEventMoreToggle open={moreOpen} onToggle={onToggleMore} />
+        <OrganizedEventMoreToggle
+          open={moreOpen}
+          onToggle={onToggleMore}
+          compact={table}
+        />
       </div>
       {extra}
       {!event._localOnly ? (

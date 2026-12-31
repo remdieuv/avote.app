@@ -72,7 +72,7 @@ test("Mes événements : cartes repliées par défaut, régie + accès directs v
   assert.doesNotMatch(combined, /Voir les souvenirs/);
   const universeStart = shared.indexOf("event-card-universe-actions");
   assert.ok(universeStart > 0);
-  const universeBlock = shared.slice(universeStart, universeStart + 1200);
+  const universeBlock = shared.slice(universeStart, universeStart + 2200);
   assert.match(universeBlock, /\/admin\/events\/\$\{event\.id\}\/live/);
   assert.match(universeBlock, /\/admin\/events\/\$\{event\.id\}\/landing/);
   // Pas de duplication Salle live / Mini-site dans la partie dépliée
