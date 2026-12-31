@@ -69,6 +69,12 @@ import { landingQuestionEditorialChanged } from "@/lib/landingQuestionsSync";
 import { useLandingQuestionsSync } from "@/components/admin/LandingQuestionsSync";
 import { AdvancedQuizBlock } from "@/components/admin/AdvancedQuizBlock";
 import { AdvancedQuizEditor } from "@/components/admin/AdvancedQuizEditor";
+import { ContestBlock } from "@/components/admin/ContestBlock";
+import { ContestEditor } from "@/components/admin/ContestEditor";
+import {
+  CONTEST_MODULE_TYPE,
+  contestMatchesSearch,
+} from "@/lib/contestModule";
 import {
   ADVANCED_QUIZ_TYPE,
   applyLandingPlaylistPreview,
@@ -135,6 +141,7 @@ function readApiError(body, status) {
 export function LandingQuestionsWorkspace({
   polls = [],
   quizzes = [],
+  contests = [],
   event = null,
   eventId = null,
   loadError = null,
@@ -173,7 +180,19 @@ export function LandingQuestionsWorkspace({
   const [editMissing, setEditMissing] = useState(false);
   const [editConflictAck, setEditConflictAck] = useState(false);
   const [quizEditor, setQuizEditor] = useState(null);
+  const [contestEditor, setContestEditor] = useState(null);
   const quizList = Array.isArray(quizzes) ? quizzes : [];
+  const contestList = Array.isArray(contests) ? contests : [];
+  const visibleContests = contestList.filter((contest) => {
+    if (!contestMatchesSearch(contest, query)) return false;
+    if (
+      typeFilter !== LANDING_QUESTION_FILTER_ALL &&
+      typeFilter !== CONTEST_MODULE_TYPE
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   const ordered = useMemo(() => orderedLandingQuestions(polls), [polls]);
   const counters = useMemo(() => countLandingQuestions(ordered), [ordered]);
@@ -248,6 +267,35 @@ export function LandingQuestionsWorkspace({
     if (typeof onRefresh !== "function") return null;
     return onRefresh();
   }, [onRefresh]);
+
+  const contestAction = useCallback(
+    async (contestId, suffix, method) => {
+      if (!eventId || !contestId) return;
+      setBusy(true);
+      setActionError(null);
+      try {
+        const res = await adminFetch(
+          `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/contests/${encodeURIComponent(contestId)}${suffix}`,
+          {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: method === "DELETE" ? undefined : "{}",
+          },
+        );
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(readApiError(body, res.status));
+        await refresh();
+        if (typeof onNotice === "function") {
+          onNotice(method === "DELETE" ? "Concours supprimé" : "Concours dupliqué");
+        }
+      } catch (e) {
+        setActionError(e?.message || "Action concours impossible.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [eventId, refresh, onNotice],
+  );
 
   const quizAction = useCallback(
     async (quizId, suffix, method) => {
@@ -997,6 +1045,20 @@ export function LandingQuestionsWorkspace({
         >
           Créer un quiz
         </button>
+        <button
+          type="button"
+          className="landing-questions-create-quiz"
+          data-testid="landing-questions-create-contest"
+          disabled={!canCreate}
+          title={eventLocked ? LOCKED_CREATE_REASON : "Créer un concours"}
+          onClick={() => {
+            if (!canCreate || !eventId) return;
+            setActionError(null);
+            setContestEditor({ mode: "create" });
+          }}
+        >
+          Créer un concours
+        </button>
       </div>
 
       <div
@@ -1013,6 +1075,7 @@ export function LandingQuestionsWorkspace({
           >
             <option value={LANDING_QUESTION_FILTER_ALL}>Tous les types</option>
             <option value={ADVANCED_QUIZ_TYPE}>Quiz avancé</option>
+            <option value={CONTEST_MODULE_TYPE}>Concours</option>
             {typeCounts.map((row) => (
               <option key={row.type} value={row.type}>
                 {row.label}
@@ -1057,6 +1120,10 @@ export function LandingQuestionsWorkspace({
                   quizList.length
                     ? ` · ${quizList.length} quiz`
                     : ""
+                }${
+                  contestList.length
+                    ? ` · ${contestList.length} concours`
+                    : ""
                 }`}
           </p>
           {viewFiltered ? (
@@ -1080,7 +1147,7 @@ export function LandingQuestionsWorkspace({
         </p>
       ) : null}
 
-      {ordered.length === 0 && quizList.length === 0 ? (
+      {ordered.length === 0 && quizList.length === 0 && contestList.length === 0 ? (
         <div data-testid="landing-questions-empty" style={landingAdminCardStyle}>
           <p style={{ margin: 0, fontWeight: 750, color: "#0f172a" }}>
             Aucune question pour cet événement.
@@ -1095,6 +1162,11 @@ export function LandingQuestionsWorkspace({
           quizList.some((quiz) => quizMatchesSearch(quiz, query)) &&
           (typeFilter === LANDING_QUESTION_FILTER_ALL ||
             typeFilter === ADVANCED_QUIZ_TYPE)
+        ) &&
+        !(
+          visibleContests.length > 0 &&
+          (typeFilter === LANDING_QUESTION_FILTER_ALL ||
+            typeFilter === CONTEST_MODULE_TYPE)
         ) ? (
         <div
           data-testid="landing-questions-search-empty"
@@ -1117,10 +1189,12 @@ export function LandingQuestionsWorkspace({
         >
           {(mixedView
             ? renderedMixedPlaylist
-            : typeFilter === ADVANCED_QUIZ_TYPE
+              : typeFilter === ADVANCED_QUIZ_TYPE
               ? quizList
                   .filter((quiz) => quizMatchesSearch(quiz, query))
                   .map((quiz) => ({ kind: "quiz", id: quiz.id, quiz }))
+              : typeFilter === CONTEST_MODULE_TYPE
+              ? []
               : displayed.map((poll) => ({ kind: "poll", id: String(poll.id), poll }))
           ).map((item, index, playlist) => {
             const dropIndex = mixedView
@@ -1363,6 +1437,26 @@ export function LandingQuestionsWorkspace({
         </ol>
       )}
 
+      {visibleContests.length > 0 &&
+      typeFilter !== ADVANCED_QUIZ_TYPE ? (
+        <div
+          data-testid="landing-contests-list"
+          style={{ display: "grid", gap: "0.7rem" }}
+        >
+          {visibleContests.map((contest) => (
+            <ContestBlock
+              key={contest.id}
+              contest={contest}
+              locked={eventLocked}
+              busy={busy}
+              onOpen={(row) => setContestEditor({ mode: "edit", contest: row })}
+              onDuplicate={() => void contestAction(contest.id, "/duplicate", "POST")}
+              onDelete={() => void contestAction(contest.id, "", "DELETE")}
+            />
+          ))}
+        </div>
+      ) : null}
+
       {eventId ? (
         <AjouterQuestionLiveModal
           open={addOpen}
@@ -1416,6 +1510,30 @@ export function LandingQuestionsWorkspace({
           onCreated={(created) => {
             setQuizEditor({ mode: "edit", quiz: created });
             notify("Quiz créé");
+          }}
+          onChanged={async () => {
+            await refresh();
+          }}
+          onNotice={notify}
+        />
+      ) : null}
+
+      {eventId ? (
+        <ContestEditor
+          open={Boolean(contestEditor)}
+          creating={contestEditor?.mode === "create"}
+          eventId={eventId}
+          consultationMode={event?.consultationMode}
+          contest={
+            contestEditor?.mode === "edit"
+              ? contestList.find((row) => row.id === contestEditor.contest?.id) ||
+                contestEditor.contest
+              : null
+          }
+          onClose={() => setContestEditor(null)}
+          onCreated={(created) => {
+            setContestEditor({ mode: "edit", contest: created });
+            notify("Concours créé");
           }}
           onChanged={async () => {
             await refresh();

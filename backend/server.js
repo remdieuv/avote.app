@@ -36,6 +36,7 @@ const {
 } = require("./lib/publicIdentity");
 const { registerEventCommentRoutes } = require("./lib/eventCommentsRoutes");
 const { registerAdvancedQuizRoutes } = require("./lib/advancedQuizRoutes");
+const { registerContestRoutes } = require("./lib/contestRoutes");
 const {
   pollIsAdvancedQuizMember,
   resolveAdvancedQuizMember,
@@ -50,6 +51,10 @@ const {
   nextPlaylistOrder,
   listEventQuizzes,
 } = require("./lib/advancedQuizService");
+const {
+  listEventContests,
+  copyContestsForDuplicate,
+} = require("./lib/contestService");
 const { listParticipantQuizzes } = require("./lib/advancedQuizPlay");
 const {
   loadEventParticipationStatuses,
@@ -2887,6 +2892,11 @@ registerAdvancedQuizRoutes(app, {
   notifyEventLive: (eventId) => {
     if (liveIo && eventId) void emitEventLiveUpdated(liveIo, eventId);
   },
+});
+
+registerContestRoutes(app, {
+  prisma,
+  requireAuth,
 });
 
 app.use("/uploads", express.static(UPLOAD_ROOT));
@@ -7191,6 +7201,7 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
       }
 
       await copyAdvancedQuizzesForDuplicate(tx, source.id, event.id);
+      await copyContestsForDuplicate(tx, source.id, event.id);
 
       await tx.event.update({
         where: { id: event.id },
@@ -10031,6 +10042,9 @@ app.get("/events/:eventId", requireAuth, async (req, res) => {
       questionTimer: questionTimerSnapshot(event),
       advancedQuizzes: await listEventQuizzes(prisma, event.id, {
         includeQuestions: !scopeLive,
+      }),
+      contests: await listEventContests(prisma, event.id, {
+        includeDetails: true,
       }),
       advancedQuizPlayEnabled: false,
       // GQ.1.1 — mapRegieEventPollJson inclut description (sinon formulaire régie vide).

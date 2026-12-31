@@ -429,6 +429,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
     }),
   );
   const [landingQuizzes, setLandingQuizzes] = useState([]);
+  const [landingContests, setLandingContests] = useState([]);
   const [landingPolls, setLandingPolls] = useState(
     /** @type {Array<Record<string, unknown>>} */ ([]),
   );
@@ -1103,6 +1104,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
       const pollsRaw = Array.isArray(data.polls) ? data.polls : [];
       setLandingPolls(pollsRaw);
       setLandingQuizzes(Array.isArray(data.advancedQuizzes) ? data.advancedQuizzes : []);
+      setLandingContests(Array.isArray(data.contests) ? data.contests : []);
       setClosedLandingPolls(closedLandingPollsFromEventPolls(pollsRaw));
 
       setBaseline({
@@ -1185,6 +1187,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
         Array.isArray(data?.advancedQuizzes) ? data.advancedQuizzes : [],
       ),
     );
+    setLandingContests(Array.isArray(data?.contests) ? data.contests : []);
     setClosedLandingPolls(closedLandingPollsFromEventPolls(pollsRaw));
     setEventRecord((prev) => ({
       ...prev,
@@ -2274,6 +2277,7 @@ export function EventCustomizationEditor({ mode = "live" }) {
                     <LandingQuestionsWorkspace
                       polls={landingPolls}
                       quizzes={landingQuizzes}
+                      contests={landingContests}
                       event={eventRecord}
                       eventId={eventId}
                       loadError={loadError}
