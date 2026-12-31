@@ -70,8 +70,8 @@ await test("archive CGU JUR.2 intacte, version courante additive", async () => {
     CGU_DOCUMENT_CONTENT_2026_12_29,
     CGU_DOCUMENT_CONTENT_2026_12_30,
   } = require("../lib/cguAcceptance");
-  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31");
-  assert.match(CGU_DOCUMENT_CONTENT, /cgu-2026-12-31/);
+  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31-2");
+  assert.match(CGU_DOCUMENT_CONTENT, /cgu-2026-12-31-2/);
   assert.match(CGU_DOCUMENT_CONTENT, /article 28/);
   assert.match(CGU_DOCUMENT_CONTENT_2026_12_29, /cgu-2026-12-29/);
   assert.match(CGU_DOCUMENT_CONTENT_2026_12_29, /press@avote\.app/);

@@ -564,9 +564,9 @@ await test("orga settings exposent adminRestriction", () => {
   assert.equal(settings.exchangesGeneralMode, "OPEN");
 });
 
-await test("règles contribution restent provisoires", () => {
-  assert.equal(comments.CURRENT_CONTRIBUTION_RULES_VERSION, "ee1-v1-draft");
-  assert.equal(comments.CONTRIBUTION_RULES_LEGALLY_EFFECTIVE, false);
+await test("règles contribution alignées sur les CGU", () => {
+  assert.equal(comments.CURRENT_CONTRIBUTION_RULES_VERSION, "cgu-2026-12-31-2");
+  assert.equal(comments.CONTRIBUTION_RULES_LEGALLY_EFFECTIVE, true);
 });
 
 await test("export RGPD étendu EE.5", () => {
@@ -778,6 +778,7 @@ await test("signalement illicite sans compte + honeypot + ack", async () => {
     explanation: "Contenu potentiellement illicite détaillé ici.",
     declareGoodFaith: true,
     contactEmail: "reporter@example.com",
+    contactName: "Declarant Test",
     ip: "1.2.3.4",
   });
   assert.equal(ok.ok, true);
@@ -968,6 +969,8 @@ await test("EE.6 — illicite accepté sans verrou global", async () => {
     contentLocator: "https://example/x",
     explanation: "Contenu potentiellement illicite détaillé ici.",
     declareGoodFaith: true,
+    contactEmail: "ee6@example.com",
+    contactName: "Declarant EE6",
   });
   assert.equal(r.ok, true);
   assert.ok(r.reference);

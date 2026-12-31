@@ -608,10 +608,10 @@ async function run() {
         comments.CURRENT_CONTRIBUTION_RULES_VERSION,
     });
     assert.equal(ok.ok, true);
-    assert.equal(ok.legallyEffective, false);
-    assert.equal(ok.provisional, true);
-    assert.equal(comments.CURRENT_CONTRIBUTION_RULES_VERSION, "ee1-v1-draft");
-    assert.equal(comments.CONTRIBUTION_RULES_LEGALLY_EFFECTIVE, false);
+    assert.equal(ok.legallyEffective, true);
+    assert.equal(ok.provisional, false);
+    assert.equal(comments.CURRENT_CONTRIBUTION_RULES_VERSION, "cgu-2026-12-31-2");
+    assert.equal(comments.CONTRIBUTION_RULES_LEGALLY_EFFECTIVE, true);
   });
 
   await test("EE.6 — plus de verrou global AVOTE_EE1_EXCHANGES_ENABLED", () => {

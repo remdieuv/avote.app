@@ -79,26 +79,20 @@ const live = await prisma.event.create({
     status: "LIVE",
   },
 });
-let blocked = false;
-try {
-  await setAccountSuspended(prisma, {
-    userId: owner.id,
-    actorUserId: admin.id,
-    suspend: true,
-    reason: "suspension bloquée",
-  });
-} catch (error) {
-  blocked = error?.code === "ACTIVE_EVENT";
-}
-assert.equal(blocked, true);
-
-await prisma.event.update({ where: { id: live.id }, data: { status: "ENDED", liveState: "FINISHED" } });
 const suspended = await setAccountSuspended(prisma, {
   userId: owner.id,
   actorUserId: admin.id,
   suspend: true,
   reason: "suspension de test",
 });
+assert.equal(suspended.accountStatus, "SUSPENDED");
+const unpublishedLive = await prisma.event.findUnique({
+  where: { id: live.id },
+  select: { visibility: true, landingEnabled: true, status: true },
+});
+assert.equal(unpublishedLive.visibility, "PRIVATE");
+assert.equal(unpublishedLive.landingEnabled, false);
+assert.equal(unpublishedLive.status, "LIVE");
 assert.equal(suspended.accountStatus, "SUSPENDED");
 const suspendedUser = await prisma.user.findUnique({
   where: { id: owner.id },

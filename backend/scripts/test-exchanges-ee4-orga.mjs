@@ -805,9 +805,9 @@ await test("pas de rapprochement votes / packs", () => {
   assert.ok(comments.EE1_ISOLATION.forbids.includes("LeadCapture"));
 });
 
-await test("règles juridiques restent provisoires", () => {
-  assert.equal(comments.CURRENT_CONTRIBUTION_RULES_VERSION, "ee1-v1-draft");
-  assert.equal(comments.CONTRIBUTION_RULES_LEGALLY_EFFECTIVE, false);
+await test("règles juridiques alignées sur les CGU", () => {
+  assert.equal(comments.CURRENT_CONTRIBUTION_RULES_VERSION, "cgu-2026-12-31-2");
+  assert.equal(comments.CONTRIBUTION_RULES_LEGALLY_EFFECTIVE, true);
 });
 
 if (failed) {

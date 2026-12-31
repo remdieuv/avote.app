@@ -57,9 +57,9 @@ test("constantes verify : cooldown 60s + plafond 5/h (source + observabilité)",
   assert.deepEqual(EMAIL_VERIFY_OBSERVED.gapsVsBrief, []);
 });
 
-test("règles contribution restent provisoires (pas legallyEffective)", () => {
-  assert.equal(comments.CURRENT_CONTRIBUTION_RULES_VERSION, "ee1-v1-draft");
-  assert.equal(comments.CONTRIBUTION_RULES_LEGALLY_EFFECTIVE, false);
+test("règles contribution alignées sur les CGU", () => {
+  assert.equal(comments.CURRENT_CONTRIBUTION_RULES_VERSION, "cgu-2026-12-31-2");
+  assert.equal(comments.CONTRIBUTION_RULES_LEGALLY_EFFECTIVE, true);
   assert.match(routesSrc, /legallyEffective:\s*CONTRIBUTION_RULES_LEGALLY_EFFECTIVE/);
   assert.match(routesSrc, /provisional:\s*!CONTRIBUTION_RULES_LEGALLY_EFFECTIVE/);
 });

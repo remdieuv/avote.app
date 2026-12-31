@@ -16,6 +16,7 @@ const {
   CGU_DOCUMENT_CONTENT,
   CGU_DOCUMENT_CONTENT_2026_12_29,
   CGU_DOCUMENT_CONTENT_2026_12_30,
+  CGU_DOCUMENT_CONTENT_2026_12_31,
 } = require("../lib/cguAcceptance");
 
 let failed = 0;
@@ -30,14 +31,16 @@ async function test(name, fn) {
 }
 
 await test("version CGU additive et archives intactes", () => {
-  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31");
-  assert.match(CGU_DOCUMENT_CONTENT, /cgu-2026-12-31/);
+  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31-2");
+  assert.match(CGU_DOCUMENT_CONTENT, /cgu-2026-12-31-2/);
   assert.match(CGU_DOCUMENT_CONTENT, /articles 32 à 36/);
   assert.match(CGU_DOCUMENT_CONTENT, /sous-traitant ultérieur/);
   assert.match(CGU_DOCUMENT_CONTENT_2026_12_29, /cgu-2026-12-29/);
   assert.match(CGU_DOCUMENT_CONTENT_2026_12_29, /press@avote\.app/);
   assert.match(CGU_DOCUMENT_CONTENT_2026_12_30, /cgu-2026-12-30/);
   assert.match(CGU_DOCUMENT_CONTENT_2026_12_30, /n’est pas encore proposé/);
+  assert.match(CGU_DOCUMENT_CONTENT_2026_12_31, /cgu-2026-12-31/);
+  assert.doesNotMatch(CGU_DOCUMENT_CONTENT_2026_12_31, /Contenus, échanges et modération/);
   assert.doesNotMatch(CGU_DOCUMENT_CONTENT, /n’est pas encore proposé/);
 });
 

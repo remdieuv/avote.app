@@ -139,11 +139,12 @@ test("formulaire : compteur 500 + honeypot + pas HTML", () => {
   assert.doesNotMatch(compose, /dangerouslySetInnerHTML/);
 });
 
-test("parcours identification : étapes + pas de publication auto + règles provisoires", () => {
+test("parcours identification : étapes + pas de publication auto + règles publiées", () => {
   assert.match(gate, /data-step/);
   assert.match(gate, /email|pseudonym|rules|auth/);
   assert.match(panel, /aucune publication automatique/i);
-  assert.match(gate, /provisoire|non juridiquement/i);
+  assert.match(gate, /Conditions générales d’utilisation/);
+  assert.doesNotMatch(gate, /non juridiquement validée/);
   assert.match(gate, /rulesChecked/);
   assert.doesNotMatch(gate, /checked=\{true\}|defaultChecked/);
 });
