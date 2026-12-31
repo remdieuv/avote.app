@@ -271,7 +271,7 @@ async function buildMinisiteJournal(db, event, ctx) {
 
   if (shouldIncludeJournalMoments(event)) {
     const photoRows = await db.eventLandingPhoto.findMany({
-      where: { eventId: event.id },
+      where: { eventId: event.id, hidden: false },
       orderBy: { createdAt: "desc" },
       take: 100,
       select: {

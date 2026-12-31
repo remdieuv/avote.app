@@ -7,7 +7,9 @@ import {
   fetchModerationAvailability,
   fetchIllicitReports,
   updateIllicitReport,
+  unpublishEventAdmin,
 } from "@/lib/internalModerationApi";
+import { moderatePlatformComment } from "@/lib/internalModerationApi";
 import { illicitStatusLabel } from "@/lib/exchangesStatus";
 
 export default function AdminIllicitReportsPage() {
@@ -69,6 +71,50 @@ export default function AdminIllicitReportsPage() {
     }
   }
 
+  async function unpublishFromReport(report) {
+    const reason = window.prompt("Motif de dépublication");
+    if (!reason || reason.trim().length < 3) return;
+    if (!window.confirm("Dépublier cet événement (privé + mini-site désactivé) ?")) return;
+    setBusyId(report.id);
+    setError(null);
+    try {
+      const { res, body } = await unpublishEventAdmin(report.eventId, {
+        reason: reason.trim(),
+      });
+      if (!res.ok) {
+        setError(body?.error || `Erreur ${res.status}`);
+        return;
+      }
+      await load();
+    } catch (e) {
+      setError(e?.message || "Erreur");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function hideCommentFromReport(report) {
+    const reason = window.prompt("Motif de masquage");
+    if (!reason || reason.trim().length < 3) return;
+    if (!window.confirm("Masquer ce commentaire ?")) return;
+    setBusyId(report.id);
+    setError(null);
+    try {
+      const { res, body } = await moderatePlatformComment(report.comment.id, "HIDE", {
+        reason: reason.trim(),
+        notify: true,
+      });
+      if (!res.ok) {
+        setError(body?.error || `Erreur ${res.status}`);
+        return;
+      }
+      await load();
+    } catch (e) {
+      setError(e?.message || "Erreur");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
@@ -105,7 +151,7 @@ export default function AdminIllicitReportsPage() {
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "860px" }}>
             <thead>
               <tr style={{ background: "#f8fafc" }}>
-                {["Réf.", "Statut", "Reçu", "Explication", "Contact", "Actions"].map((h) => (
+                {["Réf.", "Statut", "Reçu", "Cible", "Explication", "Contact", "Actions"].map((h) => (
                   <th key={h} style={{ textAlign: "left", padding: "0.55rem", borderBottom: "1px solid #e2e8f0", fontSize: "0.75rem", color: "#475569" }}>{h}</th>
                 ))}
               </tr>
@@ -116,6 +162,26 @@ export default function AdminIllicitReportsPage() {
                   <td style={td}><code>{r.reference}</code></td>
                   <td style={td}>{illicitStatusLabel(r.status)}</td>
                   <td style={td}>{fmt(r.createdAt)}</td>
+                  <td style={{ ...td, maxWidth: "240px" }}>
+                    {r.contentLocator ? <div>Lieu : {r.contentLocator}</div> : null}
+                    {r.eventId ? (
+                      <div>
+                        Événement :{" "}
+                        <Link href={`/admin-internal/events/${encodeURIComponent(r.eventId)}`}>
+                          {r.eventId}
+                        </Link>
+                      </div>
+                    ) : null}
+                    {r.comment?.id || r.commentId ? (
+                      <div>
+                        Commentaire :{" "}
+                        <Link href={`/admin-internal/moderation/comments?eventId=${encodeURIComponent(r.eventId || r.comment?.eventId || "")}`}>
+                          {r.comment?.id || r.commentId}
+                        </Link>
+                      </div>
+                    ) : null}
+                    {!r.contentLocator && !r.eventId && !r.comment?.id ? "—" : null}
+                  </td>
                   <td style={{ ...td, maxWidth: "280px" }}>{String(r.explanation || "").slice(0, 180)}</td>
                   <td style={td}>{r.contact?.hint || (r.contact?.hasContact ? "oui" : "—")}</td>
                   <td style={td}>
@@ -123,6 +189,26 @@ export default function AdminIllicitReportsPage() {
                       <button type="button" disabled={busyId === r.id} onClick={() => void setReportStatus(r.id, "UNDER_REVIEW")} style={btn}>Examen</button>
                       <button type="button" disabled={busyId === r.id} onClick={() => void setReportStatus(r.id, "DECIDED")} style={btn}>Décision</button>
                       <button type="button" disabled={busyId === r.id} onClick={() => void setReportStatus(r.id, "CLOSED")} style={btn}>Clôturer</button>
+                      {r.eventId ? (
+                        <button
+                          type="button"
+                          disabled={busyId === r.id}
+                          onClick={() => void unpublishFromReport(r)}
+                          style={btn}
+                        >
+                          Dépublier
+                        </button>
+                      ) : null}
+                      {r.comment?.id ? (
+                        <button
+                          type="button"
+                          disabled={busyId === r.id}
+                          onClick={() => void hideCommentFromReport(r)}
+                          style={btn}
+                        >
+                          Masquer le commentaire
+                        </button>
+                      ) : null}
                     </div>
                   </td>
                 </tr>

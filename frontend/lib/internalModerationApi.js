@@ -207,6 +207,75 @@ export async function fetchRetentionSimulation() {
   return modFetch("/internal/moderation/retention-simulation");
 }
 
+export async function fetchEventModerationContents(eventId) {
+  return modFetch(
+    `/internal/moderation/events/${encodeURIComponent(eventId)}/contents`,
+  );
+}
+
+export async function unpublishEventAdmin(eventId, payload) {
+  return modFetch(
+    `/internal/moderation/events/${encodeURIComponent(eventId)}/unpublish`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function hideArticleAdmin(articleId, payload) {
+  return modFetch(
+    `/internal/moderation/articles/${encodeURIComponent(articleId)}/hide`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function hideMessageAdmin(messageId, payload) {
+  return modFetch(
+    `/internal/moderation/messages/${encodeURIComponent(messageId)}/hide`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function hidePhotoAdmin(photoId, payload) {
+  return modFetch(
+    `/internal/moderation/photos/${encodeURIComponent(photoId)}/hide`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function hideContributionAdmin(contributionId, payload) {
+  return modFetch(
+    `/internal/moderation/contributions/${encodeURIComponent(contributionId)}/hide`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function hideWordTermAdmin(payload) {
+  return modFetch("/internal/moderation/word-terms/hide", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 /**
  * Signalement illicite public (sans auth).
  * @param {Record<string, unknown>} payload

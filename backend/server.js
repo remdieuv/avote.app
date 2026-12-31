@@ -8388,6 +8388,8 @@ app.get(
           liveState: true,
           voteState: true,
           displayState: true,
+          visibility: true,
+          landingEnabled: true,
           createdAt: true,
           updatedAt: true,
           user: { select: { id: true, email: true } },
@@ -8417,6 +8419,8 @@ app.get(
           liveState: event.liveState,
           voteState: event.voteState,
           displayState: event.displayState,
+          visibility: event.visibility,
+          landingEnabled: Boolean(event.landingEnabled),
           createdAt: event.createdAt,
           updatedAt: event.updatedAt,
           ownerId: event.user?.id ?? null,
@@ -8853,7 +8857,7 @@ app.get("/events/slug/:slug/landing", optionalAuth, async (req, res) => {
     const event = await prisma.event.findUnique({
       where: { slug },
       include: {
-        landingPhotos: { orderBy: { createdAt: "desc" } },
+        landingPhotos: { where: { hidden: false }, orderBy: { createdAt: "desc" } },
         landingShowcasePhotos: {
           orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
         },
@@ -12359,7 +12363,7 @@ app.post(
         });
       }
       const photo = await prisma.eventLandingPhoto.findFirst({
-        where: { id: photoId, eventId: event.id },
+        where: { id: photoId, eventId: event.id, hidden: false },
         select: { id: true },
       });
       if (!photo) {
@@ -12421,7 +12425,7 @@ app.delete(
         });
       }
       const photo = await prisma.eventLandingPhoto.findFirst({
-        where: { id: photoId, eventId: event.id },
+        where: { id: photoId, eventId: event.id, hidden: false },
         select: { id: true },
       });
       if (!photo) {
@@ -17999,13 +18003,32 @@ app.get("/internal/moderation/contribution-reports", requireAuth, requireAdmin, 
       take: 50,
       include: {
         poll: { select: { question: true, openTextPublic: true, eventId: true } },
-        contribution: { select: { text: true, status: true } },
-        wordTerm: { select: { displayText: true, status: true } },
+        contribution: { select: { id: true, text: true, status: true } },
+        wordTerm: {
+          select: {
+            id: true,
+            displayText: true,
+            status: true,
+            normalizedTerm: true,
+          },
+        },
       },
     });
     const { publicReportJson } = require("./lib/contributionReports");
     return res.json({
-      reports: rows.map(publicReportJson).filter(Boolean),
+      reports: rows
+        .map((row) => {
+          const json = publicReportJson(row);
+          if (!json) return null;
+          return {
+            ...json,
+            eventId: row.poll?.eventId || null,
+            contributionId: row.contributionId || row.contribution?.id || null,
+            wordTermId: row.wordTermId || row.wordTerm?.id || null,
+            normalizedTerm: row.wordTerm?.normalizedTerm || null,
+          };
+        })
+        .filter(Boolean),
     });
   } catch (e) {
     console.error("GET internal contribution reports", e);
