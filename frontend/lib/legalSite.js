@@ -3,19 +3,22 @@
  * Source : données Lot 6.1 + coordonnées prestataires (sources officielles).
  */
 
-/** Date affichée « Dernière mise à jour » des mentions, confidentialité et CGV (Europe/Paris). */
+/** Date affichée « Dernière mise à jour » des mentions et CGV (Europe/Paris). */
 export const LEGAL_DOCUMENTS_UPDATED_AT = "30 décembre 2026";
 
+/** Date affichée de la politique de confidentialité. */
+export const PRIVACY_UPDATED_AT = "31 décembre 2026";
+
 /** Date affichée des CGU, indépendante des autres documents légaux. */
-export const CGU_UPDATED_AT = "30 décembre 2026";
+export const CGU_UPDATED_AT = "31 décembre 2026";
 
 /**
  * Identifiant stable de la version CGU publiée.
  * Doit rester aligné avec backend/lib/cguAcceptance.js.
- * JUR.4.1 ajoute l’accord de sous-traitance (art. 28 RGPD) : nouvelle
- * version additive cgu-2026-12-30. L’archive cgu-2026-12-29 est conservée.
+ * Version additive cgu-2026-12-31. Les archives cgu-2026-12-29 et
+ * cgu-2026-12-30 sont conservées.
  */
-export const CURRENT_CGU_VERSION = "cgu-2026-12-30";
+export const CURRENT_CGU_VERSION = "cgu-2026-12-31";
 
 /** Date affichée des CGV (JUR.3). */
 export const CGV_UPDATED_AT = "30 décembre 2026";

@@ -10,6 +10,7 @@ import {
   LEGAL_DOCUMENTS_UPDATED_AT,
   CGU_UPDATED_AT,
   CGV_UPDATED_AT,
+  PRIVACY_UPDATED_AT,
   CURRENT_CGU_VERSION,
   CURRENT_CGV_VERSION,
   LEGAL_NAV_ITEMS,
@@ -57,9 +58,10 @@ test("Identité exploitant fournie (pas inventée)", () => {
   assert.equal(LEGAL_OPERATOR.publicationDirector, "Rémi DUVAL");
   assert.match(LEGAL_OPERATOR.vatRegime, /franchise/i);
   assert.equal(LEGAL_DOCUMENTS_UPDATED_AT, "30 décembre 2026");
-  assert.equal(CGU_UPDATED_AT, "30 décembre 2026");
+  assert.equal(PRIVACY_UPDATED_AT, "31 décembre 2026");
+  assert.equal(CGU_UPDATED_AT, "31 décembre 2026");
   assert.equal(CGV_UPDATED_AT, "30 décembre 2026");
-  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-30");
+  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31");
   assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30-2");
   assert.equal(LEGAL_NAV_ITEMS.length, 4);
   assert.ok(LEGAL_TECH_PROCESSORS.length >= 5);
@@ -134,8 +136,13 @@ test("Politique confidentialité : traitements réels + pas de DPO inventé", ()
   assert.match(src, /pseudonymis/);
   assert.match(src, /90 jours/);
   assert.match(src, /10 ans/);
-  assert.match(src, /purge régulière/);
-  assert.match(src, /n’est pas encore opérationnelle|n'est pas encore opérationnelle/);
+  assert.match(src, /sessions déjà révoquées/);
+  assert.match(src, /jetons déjà expirés ou utilisés/);
+  assert.match(src, /un délai d’un mois|un délai d'un mois/);
+  assert.match(src, /prolongation/);
+  assert.match(src, /supprimer un contact/);
+  assert.doesNotMatch(src, /lot ultérieur/);
+  assert.doesNotMatch(src, /JUR\./);
   assert.match(src, /MFA/);
   assert.match(src, /sous-traitant/);
   assert.doesNotMatch(src, /Hostinger/);
@@ -177,6 +184,11 @@ test("CGU : comptes, événements, pseudonymisation, responsabilités conso", ()
   assert.match(src, /Violations de données/);
   assert.match(src, /Audits/);
   assert.match(src, /Restitution ou suppression/);
+  assert.match(src, /articles 32 à 36/);
+  assert.match(src, /sous-traitant ultérieur/);
+  assert.match(src, /supprimer unitairement un contact|supprimer un contact/);
+  assert.doesNotMatch(src, /n’est pas encore proposé|n'est pas encore proposé/);
+  assert.doesNotMatch(src, /JUR\./);
   assert.doesNotMatch(src, /Hostinger/);
   assert.doesNotMatch(
     src,

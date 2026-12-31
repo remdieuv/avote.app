@@ -125,7 +125,9 @@ test("fichiers L2 présents (FormRenderer + PollExperience branché)", () => {
     "utf8",
   );
   assert.ok(renderer.includes("FormRenderer"));
-  assert.ok(renderer.includes("FORM_RGPD_INFO_SHORT"));
+  assert.ok(renderer.includes("FORM_RGPD_INFO_TEXT"));
+  assert.ok(renderer.includes("FORM_RGPD_POLICY_HINT"));
+  assert.equal(renderer.includes("FORM_RGPD_INFO_SHORT"), false);
 
   const pollExp = readFileSync(
     join(root, "components/PollExperience.jsx"),

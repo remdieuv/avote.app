@@ -49,6 +49,8 @@ test("D7 — info texte présent et non vide", () => {
   assert.match(FORM_RGPD_INFO_TEXT, /organisateur/i);
   assert.match(FORM_RGPD_INFO_TEXT, /responsable/i);
   assert.match(FORM_RGPD_INFO_TEXT, /droits/i);
+  assert.match(FORM_RGPD_INFO_TEXT, /refus/i);
+  assert.match(FORM_RGPD_INFO_TEXT, /jamais précochée/);
 });
 
 test("D7 — consent defaults jamais précochés", () => {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { LegalDocumentShell } from "@/components/legal/LegalDocumentShell";
 import {
-  LEGAL_DOCUMENTS_UPDATED_AT,
+  PRIVACY_UPDATED_AT,
   LEGAL_OPERATOR,
   LEGAL_OTHER_PROCESSORS,
   LEGAL_TECH_PROCESSORS,
@@ -41,7 +41,7 @@ export default function PolitiqueConfidentialitePage() {
       title={TITLE}
       lead="Comment AVOTE traite les données personnelles dans le cadre du service de vote et d’interaction en direct."
       currentPath={PATH}
-      updatedAt={LEGAL_DOCUMENTS_UPDATED_AT}
+      updatedAt={PRIVACY_UPDATED_AT}
     >
       <h2>1. Responsables du traitement</h2>
       <p>
@@ -92,9 +92,11 @@ export default function PolitiqueConfidentialitePage() {
         L’organisateur détermine les finalités et les moyens de l’usage qu’il
         fait de ces données. AVOTE agit alors comme{" "}
         <strong>sous-traitant</strong> : collecte, stockage, affichage
-        authentifié et export pour le compte de l’organisateur. Le
-        consentement marketing éventuel porte sur des communications de
-        l’organisateur et n’est jamais précoché.
+        authentifié, export et suppression unitaire d’un contact pour le
+        compte de l’organisateur. Le consentement marketing éventuel porte
+        sur des communications de l’organisateur, n’est jamais précoché, et
+        peut être accepté ou refusé. Si la case n’est pas proposée, aucun
+        choix marketing n’est recueilli.
       </p>
       <p>
         L’organisateur est également responsable des contenus qu’il publie
@@ -176,7 +178,9 @@ export default function PolitiqueConfidentialitePage() {
         lien éventuel à la session de vote. Les gagnants de tirages au sort
         peuvent également être enregistrés avec les coordonnées fournies.
         L’affichage public d’un gagnant est limité, le cas échéant, au prénom
-        et à l’initiale du nom.
+        et à l’initiale du nom. Lorsque le consentement marketing est
+        proposé, la preuve distingue l’acceptation, le refus et, si la case
+        n’est pas proposée, l’absence de choix.
       </p>
 
       <h3>2.4. Commentaires, échanges, modération et signalements</h3>
@@ -381,18 +385,16 @@ export default function PolitiqueConfidentialitePage() {
 
       <h2>6. Durée de conservation</h2>
       <p>
-        Les orientations de conservation suivantes s’appliquent. Certaines
-        durées sont déjà observées dans le service ; d’autres constituent un
-        engagement dont la mise en œuvre technique complète n’est pas encore
-        en place.
+        Les règles de conservation suivantes s’appliquent. Aucune suppression
+        automatique des événements n’est mise en place.
       </p>
       <ul>
         <li>
           <strong>Comptes et profils</strong> : tant que le compte existe,
           sous réserve des obligations de conservation. La suppression de
-          compte n’est pas automatique : elle reste une demande manuelle,
-          formulée depuis l’espace « Mes données personnelles » ou auprès de{" "}
-          {o.email}.
+          compte n’est pas automatique : elle reste une demande, formulée
+          depuis l’espace « Mes données personnelles » ou auprès de{" "}
+          {o.email}, puis exécutée manuellement par un administrateur.
         </li>
         <li>
           <strong>Événements et résultats</strong> : conservation de
@@ -403,7 +405,8 @@ export default function PolitiqueConfidentialitePage() {
         <li>
           <strong>Contacts, formulaires et concours</strong> : selon les
           finalités et durées définies par l’organisateur, responsable de ces
-          traitements.
+          traitements. L’organisateur peut supprimer un contact depuis son
+          espace authentifié.
         </li>
         <li>
           <strong>Activations achetées</strong> : sans expiration.
@@ -416,10 +419,9 @@ export default function PolitiqueConfidentialitePage() {
           durée est déjà appliquée.
         </li>
         <li>
-          <strong>Sessions et jetons expirés</strong> : AVOTE s’engage à une
-          purge régulière. Cette purge n’est pas encore opérationnelle dans le
-          service à la date de cette politique ; sa mise en œuvre technique
-          relève d’un lot ultérieur.
+          <strong>Sessions et jetons</strong> : les sessions déjà révoquées
+          et les jetons déjà expirés ou utilisés sont purgés. Aucune durée
+          supplémentaire n’est fixée pour une session encore active.
         </li>
         <li>
           <strong>Demandes relatives aux données personnelles</strong> :
@@ -470,19 +472,31 @@ export default function PolitiqueConfidentialitePage() {
         Vous pouvez également y formuler une{" "}
         <strong>demande de suppression de compte</strong>, après confirmation
         d’identité. Cette demande est transmise à{" "}
-        <a href={`mailto:${o.email}`}>{o.email}</a> et traitée{" "}
-        <strong>manuellement</strong> : aucune suppression automatique n’est
-        déclenchée depuis l’interface. La clôture peut entraîner le retrait de
-        vos événements, mini-sites, profils organisateurs et activations non
-        utilisées. Les factures et données nécessaires aux obligations légales
-        comptables et fiscales sont conservées.
+        <a href={`mailto:${o.email}`}>{o.email}</a> et suivie dans la file
+        administrative des demandes. Elle est traitée{" "}
+        <strong>manuellement</strong> par un administrateur : aucune
+        suppression automatique n’est déclenchée depuis l’interface. AVOTE
+        répond dans un délai d’un mois à compter de la réception. Ce délai
+        peut être prolongé lorsque la demande le justifie ; la prolongation
+        est motivée et vous en êtes informé.
+      </p>
+      <p>
+        Lorsqu’une suppression de compte est exécutée, le compte est
+        anonymisé. Les événements et mini-sites associés sont dépubliés. Les
+        contacts, contributions identifiantes et médias personnels sont
+        supprimés. Des agrégats anonymes de résultats peuvent être conservés.
+        Les factures et données nécessaires aux obligations légales
+        comptables et fiscales sont conservées (factures : 10 ans). Les
+        activations non utilisées liées au compte peuvent être perdues.
       </p>
       <p>
         Pour exercer vos autres droits relatifs aux traitements AVOTE :{" "}
-        <a href={`mailto:${o.email}`}>{o.email}</a>. Pour les données
+        <a href={`mailto:${o.email}`}>{o.email}</a>. Le même délai d’un mois,
+        éventuellement prolongé de façon motivée, s’applique. Pour les données
         collectées via un formulaire, un contact ou un concours d’événement,
         contactez en priorité l’organisateur concerné, responsable de ce
-        traitement ; AVOTE peut assister techniquement l’organisateur dans la
+        traitement. L’organisateur peut supprimer un contact depuis son
+        espace. AVOTE peut assister techniquement l’organisateur dans la
         mesure du possible.
       </p>
       <p>

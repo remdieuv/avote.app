@@ -3,6 +3,7 @@
  */
 
 const { prisma } = require("./prisma");
+const { pruneExpiredAuthSecrets } = require("./authRetention");
 
 /** Rétention documentée (jours) — purge pratique à l’écriture / lecture. */
 const SECURITY_ACTIVITY_RETENTION_DAYS = 90;
@@ -45,6 +46,7 @@ async function pruneSecurityActivity(userId) {
       ],
     },
   });
+  await pruneExpiredAuthSecrets().catch(() => {});
 }
 
 /**

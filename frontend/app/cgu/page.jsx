@@ -112,10 +112,17 @@ export default function CguPage() {
         les écrans prévus à cet effet. Une demande de suppression de compte
         peut être formulée depuis l’espace authentifié{" "}
         <Link href="/admin/account/donnees">Mes données personnelles</Link>,
-        après confirmation d’identité. Cette demande est traitée{" "}
-        <strong>manuellement</strong> par l’équipe AVOTE : aucune suppression
-        automatique n’est déclenchée depuis l’interface. L’utilisateur peut
-        aussi écrire à <a href={`mailto:${o.email}`}>{o.email}</a>.
+        après confirmation d’identité. Cette demande est suivie dans la file
+        administrative des demandes et traitée <strong>manuellement</strong>{" "}
+        par un administrateur : aucune suppression automatique n’est
+        déclenchée depuis l’interface. AVOTE répond dans un délai d’un mois à
+        compter de la réception. Ce délai peut être prolongé lorsque la
+        demande le justifie ; la prolongation est motivée. Lorsqu’une
+        suppression est exécutée, les événements et mini-sites sont
+        dépubliés, les contacts, contributions identifiantes et médias
+        personnels sont supprimés, des agrégats anonymes de résultats peuvent
+        être conservés, et les factures sont conservées 10 ans. L’utilisateur
+        peut aussi écrire à <a href={`mailto:${o.email}`}>{o.email}</a>.
       </p>
 
       <h2>5. Événements publics et privés</h2>
@@ -169,7 +176,7 @@ export default function CguPage() {
         l’organisateur pour traiter la participation ou la demande ; elles ne
         sont pas affichées sur l’écran de diffusion ni dans la salle de vote.
         L’organisateur peut exporter ses contacts depuis son espace
-        authentifié.
+        authentifié et supprimer unitairement un contact, après confirmation.
       </p>
       <p>
         Pour ces collectes, l’organisateur est responsable du traitement.
@@ -177,7 +184,10 @@ export default function CguPage() {
         L’organisateur reste responsable du respect de la réglementation
         applicable (information des personnes, bases légales, conservation,
         communications marketing, etc.). AVOTE fournit l’outil et des mentions
-        ainsi que des cases de consentement dans le parcours produit.
+        ainsi que des cases de consentement dans le parcours produit. Lorsque
+        le consentement marketing est proposé, il n’est jamais précoché : le
+        participant peut l’accepter ou le refuser. Si la case n’est pas
+        proposée, aucun choix marketing n’est recueilli.
       </p>
 
       <h2>8. Contenu et responsabilités</h2>
@@ -369,9 +379,12 @@ export default function CguPage() {
         pour l’hébergement, la base de données, les médias, les paiements et
         l’envoi d’e-mails. AVOTE informe l’organisateur de tout changement
         prévu concernant l’ajout ou le remplacement de ces sous-traitants,
-        afin de permettre à l’organisateur d’émettre des objections. AVOTE
-        impose à ces prestataires, dans la mesure des contrats effectivement
-        conclus, des obligations de protection des données. Les contrats, les
+        afin de permettre à l’organisateur d’émettre des objections. Lorsque
+        AVOTE recrute un sous-traitant ultérieur, il lui impose, dans la
+        mesure des contrats effectivement conclus, les mêmes obligations de
+        protection des données que celles prévues au présent article. AVOTE
+        demeure responsable envers l’organisateur de l’exécution de ces
+        obligations par le sous-traitant ultérieur. Les contrats, les
         régions d’hébergement et les mécanismes de transfert avec ces
         prestataires restent à confirmer ; ils ne sont pas présentés ici
         comme déjà vérifiés.
@@ -382,19 +395,27 @@ export default function CguPage() {
         AVOTE aide l’organisateur, dans la mesure du possible et compte tenu
         de la nature du traitement, à répondre aux demandes d’exercice des
         droits des personnes. Les demandes relatives aux contacts d’un
-        événement sont d’abord adressées à l’organisateur. Un outil de
-        suppression unitaire d’un contact par l’organisateur n’est pas encore
-        proposé dans l’interface à la date des présentes CGU ; AVOTE peut
-        assister par intervention technique.
+        événement sont d’abord adressées à l’organisateur. L’organisateur
+        peut supprimer unitairement un contact depuis son espace
+        authentifié. AVOTE peut également assister par intervention
+        technique.
       </p>
 
-      <h3>12.8. Violations de données</h3>
+      <h3>12.8. Violations de données et assistance articles 32 à 36</h3>
       <p>
         AVOTE notifie à l’organisateur, dans les meilleurs délais après en
         avoir pris connaissance, toute violation de données personnelles
         affectant les traitements réalisés pour son compte, et lui communique
         les informations utiles dont il dispose pour permettre à
         l’organisateur de respecter ses propres obligations.
+      </p>
+      <p>
+        Compte tenu de la nature du traitement et des informations dont
+        AVOTE dispose, AVOTE aide l’organisateur à respecter les obligations
+        prévues aux articles 32 à 36 du RGPD : sécurité du traitement,
+        notification d’une violation, communication à la personne concernée,
+        analyse d’impact relative à la protection des données, et
+        consultation préalable de l’autorité de contrôle le cas échéant.
       </p>
 
       <h3>12.9. Audits</h3>
@@ -410,14 +431,19 @@ export default function CguPage() {
 
       <h3>12.10. Restitution ou suppression en fin de contrat</h3>
       <p>
-        Au terme de la sous-traitance, selon le choix de l’organisateur et
-        les fonctionnalités disponibles, AVOTE restitue ou supprime les
-        données traitées pour son compte, sauf obligation légale de
-        conservation. L’organisateur peut déjà exporter ses contacts depuis
-        son espace authentifié. La suppression d’un événement, lorsqu’elle
-        est possible, entraîne la suppression en cascade des données
-        associées en base. Aucune suppression automatique des événements
-        n’est mise en place à la date des présentes CGU.
+        Au terme de la sous-traitance, selon le choix de l’organisateur,
+        AVOTE restitue ou supprime les données traitées pour son compte,
+        sauf obligation légale de conservation. L’organisateur peut exporter
+        ses contacts depuis son espace authentifié et en supprimer un
+        unitairement. En cas de suppression du compte de l’organisateur, les
+        événements et mini-sites sont dépubliés, les contacts et médias
+        personnels liés sont supprimés, et des agrégats anonymes de
+        résultats peuvent être conservés. La suppression d’un événement,
+        lorsqu’elle est possible, entraîne la suppression en cascade des
+        données associées en base. Aucune suppression automatique des
+        événements n’est mise en place à la date des présentes CGU. Les
+        factures restent conservées 10 ans lorsqu’une obligation légale
+        l’impose à AVOTE.
       </p>
 
       <h3>12.11. Transferts</h3>
