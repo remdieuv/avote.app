@@ -309,7 +309,8 @@
   background: #c4b5fd;
 }
 
-.landing-questions-create-quiz {
+.landing-questions-create-quiz,
+.landing-questions-create-contest {
   min-height: 44px;
   padding: 0.65rem 1rem;
   border: 1px solid #6d28d9;
@@ -322,7 +323,8 @@
   cursor: pointer;
 }
 
-.landing-questions-create-quiz:disabled {
+.landing-questions-create-quiz:disabled,
+.landing-questions-create-contest:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }

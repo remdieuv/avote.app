@@ -1,0 +1,588 @@
+/**
+ * V1J.A — règles pures du module Concours.
+ * Aucune I/O. Le type historique CONTEST_ENTRY n’est pas modifié.
+ */
+
+const crypto = require("crypto");
+const {
+  FORM_DEFINITION_VERSION,
+  buildContestDefinition,
+  sanitizeClientFormDefinition,
+  validateClientFormDefinitionLimits,
+  definitionAllowsContestRules,
+} = require("./forms/formCapture");
+
+const DEFAULT_RETENTION_DAYS = 90;
+const MAX_RETENTION_DAYS = 3650;
+const MAX_PRIZES = 30;
+const MAX_QUESTIONS = 50;
+const RULES_DISCLAIMER =
+  "Ce modèle est une aide à la rédaction. Il n’est pas un règlement juridiquement certifié. L’organisateur reste responsable du texte publié.";
+
+const STATUS_LABELS = Object.freeze({
+  DRAFT: "Brouillon",
+  READY: "Prêt",
+});
+
+function fail(status, error) {
+  return { ok: false, status, error };
+}
+
+function cleanText(value, max) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  return text.slice(0, max);
+}
+
+function asInt(value, fallback = null) {
+  if (value == null || value === "") return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.trunc(n);
+}
+
+function parseEnum(raw, allowed, fallback) {
+  const value = String(raw || "")
+    .trim()
+    .toUpperCase();
+  if (allowed.includes(value)) return value;
+  return fallback;
+}
+
+function parseDate(raw) {
+  if (raw == null || raw === "") return null;
+  const date = raw instanceof Date ? raw : new Date(String(raw));
+  if (Number.isNaN(date.getTime())) return undefined;
+  return date;
+}
+
+function summarizePrizes(prizes) {
+  const list = Array.isArray(prizes) ? prizes : [];
+  let prizeCount = 0;
+  let valued = list.length > 0;
+  let totalValueCents = 0;
+  for (const prize of list) {
+    const quantity = Math.max(0, asInt(prize?.quantity, 0) || 0);
+    prizeCount += quantity;
+    if (prize?.valueCents == null || prize?.valueCents === "") {
+      valued = false;
+    } else {
+      const cents = asInt(prize.valueCents, null);
+      if (cents == null || cents < 0) valued = false;
+      else totalValueCents += cents * quantity;
+    }
+  }
+  return {
+    prizeCount,
+    prizeLotCount: list.length,
+    totalValueCents: valued ? totalValueCents : null,
+    totalValueComplete: valued,
+  };
+}
+
+function formatEurosFromCents(cents) {
+  if (cents == null) return null;
+  return (Number(cents) / 100).toLocaleString("fr-FR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function selectionLabel(mode) {
+  if (mode === "MIN_SCORE") return "tirage conditionné à un score minimum";
+  if (mode === "RANKING") return "classement";
+  return "tirage intégral";
+}
+
+function questionModeLabel(mode) {
+  return mode === "WITH_QUESTIONS"
+    ? "avec une ou plusieurs questions"
+    : "sans question";
+}
+
+/**
+ * Empreinte de la configuration qui alimente le règlement.
+ * Une modification invalide une validation précédente.
+ */
+function contestConfigHash(contest) {
+  const prizes = (Array.isArray(contest?.prizes) ? contest.prizes : [])
+    .slice()
+    .sort((a, b) => (a.attributionOrder || 0) - (b.attributionOrder || 0))
+    .map((prize) => ({
+      name: prize.name,
+      quantity: prize.quantity,
+      description: prize.description || null,
+      valueCents: prize.valueCents ?? null,
+      attributionOrder: prize.attributionOrder,
+      substituteCount: prize.substituteCount,
+    }));
+  const questions = (Array.isArray(contest?.questions) ? contest.questions : [])
+    .slice()
+    .sort((a, b) => (a.position || 0) - (b.position || 0))
+    .map((question) => ({
+      question: question.question,
+      points: question.points,
+      options: question.options,
+    }));
+  const payload = {
+    title: contest?.title || "",
+    questionMode: contest?.questionMode,
+    selectionMode: contest?.selectionMode,
+    minScore: contest?.minScore ?? null,
+    participationMode: contest?.participationMode,
+    maxParticipations: contest?.maxParticipations,
+    identityMode: contest?.identityMode,
+    collectContacts: Boolean(contest?.collectContacts),
+    scheduleMode: contest?.scheduleMode,
+    scheduledOpenAt: contest?.scheduledOpenAt
+      ? new Date(contest.scheduledOpenAt).toISOString()
+      : null,
+    scheduledCloseAt: contest?.scheduledCloseAt
+      ? new Date(contest.scheduledCloseAt).toISOString()
+      : null,
+    eligibilityText: contest?.eligibilityText || null,
+    eligibilityMinAge: contest?.eligibilityMinAge ?? null,
+    onePrizePerWinner: contest?.onePrizePerWinner !== false,
+    retentionDays: contest?.retentionDays,
+    rulesSource: contest?.rulesSource,
+    rulesText: contest?.rulesText || "",
+    formDefinition: contest?.formDefinition || null,
+    prizes,
+    questions,
+  };
+  return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+}
+
+function buildContestRulesTemplate(contest) {
+  const summary = summarizePrizes(contest?.prizes);
+  const prizes = (Array.isArray(contest?.prizes) ? contest.prizes : [])
+    .slice()
+    .sort((a, b) => (a.attributionOrder || 0) - (b.attributionOrder || 0));
+  const lines = [
+    `Règlement du concours « ${String(contest?.title || "Concours").trim() || "Concours"} »`,
+    "",
+    RULES_DISCLAIMER,
+    "",
+    "1. Organisateur",
+    "Le concours est organisé par l’organisateur de l’événement. AVOTE fournit l’outil technique et n’est pas l’organisateur du concours.",
+    "",
+    "2. Participation",
+    "La participation est gratuite et ne nécessite pas de compte AVOTE.",
+    contest?.participationMode === "MULTIPLE"
+      ? `Chaque participant peut participer jusqu’à ${Math.max(2, asInt(contest?.maxParticipations, 2) || 2)} fois.`
+      : "Chaque participant ne peut participer qu’une seule fois.",
+    contest?.identityMode === "ANONYMOUS"
+      ? "La participation est anonyme : l’identité n’est pas affichée publiquement."
+      : "La participation est nominative : les coordonnées demandées servent à identifier le participant et à remettre un lot.",
+    contest?.collectContacts
+      ? "Les coordonnées sont collectées via le formulaire de participation configuré par l’organisateur."
+      : "Aucune coordonnée n’est collectée pour ce concours.",
+    "",
+    "3. Déroulement",
+    `Le concours est ${questionModeLabel(contest?.questionMode)}.`,
+    `La sélection des gagnants se fait par ${selectionLabel(contest?.selectionMode)}.`,
+  ];
+  if (contest?.selectionMode === "MIN_SCORE") {
+    lines.push(
+      `Seuls les participants ayant atteint le score minimum de ${asInt(contest?.minScore, 0) || 0} peuvent être tirés au sort.`,
+    );
+  }
+  if (contest?.questionMode === "WITH_QUESTIONS") {
+    const count = Array.isArray(contest?.questions) ? contest.questions.length : 0;
+    lines.push(`Le concours comporte ${count} question${count > 1 ? "s" : ""}.`);
+  }
+  lines.push(
+    contest?.scheduleMode === "SCHEDULED"
+      ? "L’ouverture et la clôture sont programmées selon les dates indiquées par l’organisateur."
+      : "L’ouverture et la clôture sont déclenchées manuellement par l’organisateur, selon le mode de l’événement.",
+  );
+  lines.push("", "4. Conditions d’éligibilité");
+  if (contest?.eligibilityMinAge) {
+    lines.push(`Âge minimum : ${contest.eligibilityMinAge} ans.`);
+  }
+  lines.push(
+    contest?.eligibilityText
+      ? String(contest.eligibilityText)
+      : "Les conditions d’éligibilité sont celles indiquées par l’organisateur.",
+  );
+  lines.push("", "5. Lots");
+  if (!prizes.length) {
+    lines.push("Les lots seront précisés par l’organisateur.");
+  } else {
+    prizes.forEach((prize, index) => {
+      const value =
+        prize.valueCents != null
+          ? ` — valeur indicative ${formatEurosFromCents(prize.valueCents)} €`
+          : "";
+      lines.push(
+        `${index + 1}. ${prize.name} × ${prize.quantity}${value}${
+          prize.substituteCount
+            ? ` — ${prize.substituteCount} suppléant${prize.substituteCount > 1 ? "s" : ""}`
+            : ""
+        }`,
+      );
+      if (prize.description) lines.push(`   ${prize.description}`);
+    });
+    lines.push(`Nombre total de lots : ${summary.prizeCount}.`);
+    if (summary.totalValueComplete) {
+      lines.push(
+        `Valeur totale indicative : ${formatEurosFromCents(summary.totalValueCents)} €.`,
+      );
+    }
+  }
+  lines.push(
+    contest?.onePrizePerWinner !== false
+      ? "Un même gagnant ne peut recevoir qu’un seul lot."
+      : "Un même gagnant peut recevoir plusieurs lots, selon l’ordre d’attribution.",
+  );
+  lines.push(
+    "",
+    "6. Données personnelles",
+    "L’organisateur est responsable du traitement des données collectées. AVOTE agit comme sous-traitant.",
+    "L’acceptation du règlement est obligatoire pour participer. Elle est distincte de tout consentement commercial.",
+    "Le consentement à des communications commerciales, s’il est proposé, est facultatif et n’est jamais précoché.",
+    `Les données sont conservées ${asInt(contest?.retentionDays, DEFAULT_RETENTION_DAYS) || DEFAULT_RETENTION_DAYS} jours après la clôture, sous réserve des obligations légales applicables.`,
+    "",
+    "7. Acceptation",
+    "La participation vaut acceptation du présent règlement. L’acceptation est enregistrée.",
+  );
+  return lines.join("\n");
+}
+
+function normalizePrizeInput(raw, index) {
+  const name = cleanText(raw?.name, 160);
+  if (!name) return fail(400, "Chaque lot doit avoir un nom.");
+  const quantity = asInt(raw?.quantity, 1);
+  if (quantity == null || quantity < 1 || quantity > 10000) {
+    return fail(400, "La quantité d’un lot doit être comprise entre 1 et 10 000.");
+  }
+  const substituteCount = asInt(raw?.substituteCount, 0);
+  if (substituteCount == null || substituteCount < 0 || substituteCount > 1000) {
+    return fail(400, "Le nombre de suppléants doit être compris entre 0 et 1 000.");
+  }
+  let valueCents = null;
+  if (raw?.valueCents != null && raw.valueCents !== "") {
+    valueCents = asInt(raw.valueCents, null);
+    if (valueCents == null || valueCents < 0) {
+      return fail(400, "La valeur d’un lot est invalide.");
+    }
+  } else if (raw?.valueEuros != null && raw.valueEuros !== "") {
+    const euros = Number(String(raw.valueEuros).replace(",", "."));
+    if (!Number.isFinite(euros) || euros < 0) {
+      return fail(400, "La valeur d’un lot est invalide.");
+    }
+    valueCents = Math.round(euros * 100);
+  }
+  return {
+    ok: true,
+    prize: {
+      name,
+      quantity,
+      description: cleanText(raw?.description, 1000),
+      imageUrl: cleanText(raw?.imageUrl, 2048),
+      valueCents,
+      attributionOrder: asInt(raw?.attributionOrder, index) ?? index,
+      substituteCount,
+    },
+  };
+}
+
+function normalizeQuestionInput(raw) {
+  const question = cleanText(raw?.question, 500);
+  if (!question) return fail(400, "Le texte de la question est obligatoire.");
+  const optionsRaw = Array.isArray(raw?.options) ? raw.options : [];
+  if (optionsRaw.length < 2 || optionsRaw.length > 8) {
+    return fail(400, "Une question doit avoir entre 2 et 8 propositions.");
+  }
+  const options = [];
+  let correctCount = 0;
+  for (let i = 0; i < optionsRaw.length; i += 1) {
+    const option = optionsRaw[i];
+    const label =
+      typeof option === "string"
+        ? cleanText(option, 200)
+        : cleanText(option?.label, 200);
+    if (!label) return fail(400, "Chaque proposition doit avoir un libellé.");
+    const isCorrect = Boolean(
+      typeof option === "object" ? option?.isCorrect : false,
+    );
+    if (isCorrect) correctCount += 1;
+    options.push({
+      id:
+        typeof option === "object" && typeof option?.id === "string" && option.id.trim()
+          ? option.id.trim().slice(0, 64)
+          : `opt_${i + 1}`,
+      label,
+      isCorrect,
+    });
+  }
+  if (correctCount < 1) {
+    return fail(400, "Indiquez au moins une bonne réponse.");
+  }
+  const points = asInt(raw?.points, 1);
+  if (points == null || points < 1 || points > 1000) {
+    return fail(400, "Les points d’une question doivent être compris entre 1 et 1 000.");
+  }
+  return {
+    ok: true,
+    question: {
+      question,
+      description: cleanText(raw?.description, 1000),
+      options,
+      points,
+    },
+  };
+}
+
+function normalizeFormDefinition(contest, rawDefinition, templateKey) {
+  const collect = contest.collectContacts !== false;
+  const nominative = contest.identityMode !== "ANONYMOUS";
+  if (!collect && !nominative) {
+    return {
+      ok: true,
+      formDefinition: null,
+      formTemplateKey: null,
+      formSchemaVersion: FORM_DEFINITION_VERSION,
+    };
+  }
+  const limits = rawDefinition
+    ? validateClientFormDefinitionLimits(rawDefinition)
+    : { ok: true };
+  if (!limits.ok) return fail(400, limits.error);
+  const sanitized =
+    sanitizeClientFormDefinition(rawDefinition, "CONTEST_ENTRY") ||
+    buildContestDefinition();
+  if (nominative && !definitionAllowsContestRules(sanitized, "CONTEST_ENTRY")) {
+    return fail(
+      400,
+      "Participation nominative : le formulaire doit demander un prénom et un e-mail ou un téléphone.",
+    );
+  }
+  if (collect && !nominative) {
+    const fields = Array.isArray(sanitized.fields) ? sanitized.fields : [];
+    const hasContact = fields.some(
+      (field) =>
+        field.type === "email" ||
+        field.type === "phone" ||
+        field.slot === "email" ||
+        field.slot === "phone",
+    );
+    if (!hasContact) {
+      return fail(
+        400,
+        "Collecte des coordonnées : le formulaire doit contenir un e-mail ou un téléphone.",
+      );
+    }
+  }
+  const key =
+    typeof templateKey === "string" && templateKey.trim()
+      ? templateKey.trim().slice(0, 64)
+      : sanitized.templateKey || "contest";
+  return {
+    ok: true,
+    formDefinition: sanitized,
+    formTemplateKey: key,
+    formSchemaVersion: FORM_DEFINITION_VERSION,
+  };
+}
+
+function applyContestConfigPatch(current, body) {
+  const data = {};
+  if (body.title != null) {
+    const title = cleanText(body.title, 160);
+    if (!title) return fail(400, "Le titre du concours est obligatoire.");
+    data.title = title;
+  }
+  if (body.description !== undefined) data.description = cleanText(body.description, 1000);
+  if (body.questionMode != null) {
+    const mode = parseEnum(body.questionMode, ["NONE", "WITH_QUESTIONS"], null);
+    if (!mode) return fail(400, "Type de concours invalide.");
+    data.questionMode = mode;
+  }
+  if (body.selectionMode != null) {
+    const mode = parseEnum(body.selectionMode, ["FULL_DRAW", "MIN_SCORE", "RANKING"], null);
+    if (!mode) return fail(400, "Mode de sélection invalide.");
+    data.selectionMode = mode;
+  }
+  if (body.minScore !== undefined) {
+    if (body.minScore == null || body.minScore === "") data.minScore = null;
+    else {
+      const minScore = asInt(body.minScore, null);
+      if (minScore == null || minScore < 0 || minScore > 100000) {
+        return fail(400, "Le score minimum est invalide.");
+      }
+      data.minScore = minScore;
+    }
+  }
+  if (body.participationMode != null) {
+    const mode = parseEnum(body.participationMode, ["SINGLE", "MULTIPLE"], null);
+    if (!mode) return fail(400, "Modalité de participation invalide.");
+    data.participationMode = mode;
+    if (mode === "SINGLE") data.maxParticipations = 1;
+  }
+  if (body.maxParticipations !== undefined && (data.participationMode || current.participationMode) === "MULTIPLE") {
+    const maxParticipations = asInt(body.maxParticipations, 2);
+    if (maxParticipations == null || maxParticipations < 2 || maxParticipations > 50) {
+      return fail(400, "Le nombre de participations doit être compris entre 2 et 50.");
+    }
+    data.maxParticipations = maxParticipations;
+  }
+  if (body.identityMode != null) {
+    const mode = parseEnum(body.identityMode, ["ANONYMOUS", "NOMINATIVE"], null);
+    if (!mode) return fail(400, "Mode d’identité invalide.");
+    data.identityMode = mode;
+    if (mode === "NOMINATIVE") data.collectContacts = true;
+  }
+  if (body.collectContacts !== undefined) {
+    data.collectContacts = Boolean(body.collectContacts);
+    if ((data.identityMode || current.identityMode) === "NOMINATIVE") {
+      data.collectContacts = true;
+    }
+  }
+  if (body.scheduleMode != null) {
+    const mode = parseEnum(body.scheduleMode, ["MANUAL", "SCHEDULED"], null);
+    if (!mode) return fail(400, "Mode d’ouverture invalide.");
+    data.scheduleMode = mode;
+  }
+  if (body.scheduledOpenAt !== undefined) {
+    const date = parseDate(body.scheduledOpenAt);
+    if (date === undefined) return fail(400, "Date d’ouverture invalide.");
+    data.scheduledOpenAt = date;
+  }
+  if (body.scheduledCloseAt !== undefined) {
+    const date = parseDate(body.scheduledCloseAt);
+    if (date === undefined) return fail(400, "Date de clôture invalide.");
+    data.scheduledCloseAt = date;
+  }
+  if (body.eligibilityText !== undefined) {
+    data.eligibilityText = cleanText(body.eligibilityText, 2000);
+  }
+  if (body.eligibilityMinAge !== undefined) {
+    if (body.eligibilityMinAge == null || body.eligibilityMinAge === "") {
+      data.eligibilityMinAge = null;
+    } else {
+      const age = asInt(body.eligibilityMinAge, null);
+      if (age == null || age < 1 || age > 120) {
+        return fail(400, "L’âge minimum est invalide.");
+      }
+      data.eligibilityMinAge = age;
+    }
+  }
+  if (body.onePrizePerWinner !== undefined) {
+    data.onePrizePerWinner = Boolean(body.onePrizePerWinner);
+  }
+  if (body.retentionDays !== undefined) {
+    const days = asInt(body.retentionDays, DEFAULT_RETENTION_DAYS);
+    if (days == null || days < 1 || days > MAX_RETENTION_DAYS) {
+      return fail(400, "La durée de conservation est invalide.");
+    }
+    data.retentionDays = days;
+  }
+  if (body.rulesSource != null) {
+    const source = parseEnum(body.rulesSource, ["GENERATED", "CUSTOM"], null);
+    if (!source) return fail(400, "Source du règlement invalide.");
+    data.rulesSource = source;
+  }
+  if (body.rulesText !== undefined) {
+    data.rulesText = cleanText(body.rulesText, 20000);
+  }
+
+  const next = { ...current, ...data };
+  if (next.questionMode === "NONE") {
+    data.selectionMode = "FULL_DRAW";
+    data.minScore = null;
+    next.selectionMode = "FULL_DRAW";
+    next.minScore = null;
+  }
+  if (next.selectionMode === "MIN_SCORE" && next.questionMode !== "WITH_QUESTIONS") {
+    return fail(400, "Le score minimum nécessite un concours avec questions.");
+  }
+  if (next.selectionMode === "RANKING" && next.questionMode !== "WITH_QUESTIONS") {
+    return fail(400, "Le classement nécessite un concours avec questions.");
+  }
+  if (next.scheduleMode === "SCHEDULED") {
+    const openAt = data.scheduledOpenAt !== undefined ? data.scheduledOpenAt : current.scheduledOpenAt;
+    const closeAt = data.scheduledCloseAt !== undefined ? data.scheduledCloseAt : current.scheduledCloseAt;
+    if (openAt && closeAt && new Date(closeAt).getTime() <= new Date(openAt).getTime()) {
+      return fail(400, "La clôture doit être postérieure à l’ouverture.");
+    }
+  } else if (data.scheduleMode === "MANUAL") {
+    data.scheduledOpenAt = null;
+    data.scheduledCloseAt = null;
+  }
+
+  if (body.formDefinition !== undefined || body.formTemplateKey !== undefined || data.identityMode || data.collectContacts !== undefined) {
+    const form = normalizeFormDefinition(
+      next,
+      body.formDefinition !== undefined ? body.formDefinition : current.formDefinition,
+      body.formTemplateKey !== undefined ? body.formTemplateKey : current.formTemplateKey,
+    );
+    if (!form.ok) return form;
+    data.formDefinition = form.formDefinition;
+    data.formTemplateKey = form.formTemplateKey;
+    data.formSchemaVersion = form.formSchemaVersion;
+  }
+
+  data.freeParticipation = true;
+  data.accountRequired = false;
+  return { ok: true, data, next };
+}
+
+function contestReadiness(contest) {
+  const errors = [];
+  if (!cleanText(contest?.title, 160)) errors.push("Le titre du concours est obligatoire.");
+  const prizes = Array.isArray(contest?.prizes) ? contest.prizes : [];
+  if (!prizes.length) errors.push("Ajoutez au moins un lot.");
+  for (const prize of prizes) {
+    if (!cleanText(prize?.name, 160)) errors.push("Chaque lot doit avoir un nom.");
+    if ((asInt(prize?.quantity, 0) || 0) < 1) errors.push("Chaque lot doit avoir une quantité.");
+  }
+  if (contest?.questionMode === "WITH_QUESTIONS") {
+    const questions = Array.isArray(contest?.questions) ? contest.questions : [];
+    if (!questions.length) errors.push("Ajoutez au moins une question.");
+  }
+  if (contest?.selectionMode === "MIN_SCORE" && (contest?.minScore == null || contest.minScore < 0)) {
+    errors.push("Indiquez le score minimum.");
+  }
+  if (contest?.scheduleMode === "SCHEDULED") {
+    if (!contest?.scheduledOpenAt || !contest?.scheduledCloseAt) {
+      errors.push("Indiquez les dates d’ouverture et de clôture.");
+    }
+  }
+  if (contest?.identityMode === "NOMINATIVE" || contest?.collectContacts) {
+    if (!contest?.formDefinition) errors.push("Configurez le formulaire de participation.");
+  }
+  if (!cleanText(contest?.rulesText, 20000)) {
+    errors.push("Rédigez ou générez le règlement.");
+  }
+  const hash = contestConfigHash(contest);
+  if (!contest?.rulesValidatedAt || contest?.rulesValidatedHash !== hash) {
+    errors.push("Validez le règlement avant de marquer le concours comme prêt.");
+  }
+  return { ok: errors.length === 0, errors, hash };
+}
+
+function rulesAreValidated(contest) {
+  if (!contest?.rulesValidatedAt || !contest?.rulesValidatedHash) return false;
+  return contest.rulesValidatedHash === contestConfigHash(contest);
+}
+
+module.exports = {
+  DEFAULT_RETENTION_DAYS,
+  MAX_PRIZES,
+  MAX_QUESTIONS,
+  RULES_DISCLAIMER,
+  STATUS_LABELS,
+  fail,
+  cleanText,
+  summarizePrizes,
+  contestConfigHash,
+  buildContestRulesTemplate,
+  normalizePrizeInput,
+  normalizeQuestionInput,
+  normalizeFormDefinition,
+  applyContestConfigPatch,
+  contestReadiness,
+  rulesAreValidated,
+};

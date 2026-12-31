@@ -832,6 +832,7 @@ model Event {
   favorites EventFavorite[]
   participations EventParticipation[]
   advancedQuizzes AdvancedQuiz[]
+  contests Contest[]
   anonymizedPollResults AnonymizedPollResult[]
 }
 
@@ -2136,4 +2137,121 @@ model AdvancedQuizAnswer {
 
   @@unique([attemptId, questionId])
   @@index([pollId])
+}
+
+/**
+ * V1J.A — module Concours dédié, distinct du type historique CONTEST_ENTRY.
+ * Les concours existants restent des Poll CONTEST_ENTRY. Aucune réécriture.
+ */
+enum ContestStatus {
+  DRAFT
+  READY
+}
+
+enum ContestQuestionMode {
+  NONE
+  WITH_QUESTIONS
+}
+
+enum ContestSelectionMode {
+  FULL_DRAW
+  MIN_SCORE
+  RANKING
+}
+
+enum ContestParticipationMode {
+  SINGLE
+  MULTIPLE
+}
+
+enum ContestIdentityMode {
+  ANONYMOUS
+  NOMINATIVE
+}
+
+enum ContestScheduleMode {
+  MANUAL
+  SCHEDULED
+}
+
+enum ContestRulesSource {
+  GENERATED
+  CUSTOM
+}
+
+model Contest {
+  id                   String                    @id @default(cuid())
+  eventId              String
+  event                Event                     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  title                String
+  description          String?
+  status               ContestStatus             @default(DRAFT)
+  questionMode         ContestQuestionMode       @default(NONE)
+  selectionMode        ContestSelectionMode      @default(FULL_DRAW)
+  minScore             Int?
+  /** Participation gratuite, sans compte obligatoire. */
+  freeParticipation    Boolean                   @default(true)
+  accountRequired      Boolean                   @default(false)
+  participationMode    ContestParticipationMode  @default(SINGLE)
+  maxParticipations    Int                       @default(1)
+  identityMode         ContestIdentityMode       @default(NOMINATIVE)
+  collectContacts      Boolean                   @default(true)
+  scheduleMode         ContestScheduleMode       @default(MANUAL)
+  scheduledOpenAt      DateTime?
+  scheduledCloseAt     DateTime?
+  eligibilityText      String?
+  eligibilityMinAge    Int?
+  onePrizePerWinner    Boolean                   @default(true)
+  formDefinition       Json?
+  formTemplateKey      String?
+  formSchemaVersion    Int                       @default(1)
+  rulesSource          ContestRulesSource        @default(GENERATED)
+  rulesText            String?
+  rulesValidatedAt     DateTime?
+  rulesValidatedHash   String?
+  /** Durée proposée : 90 jours après clôture, sous réserve des obligations applicables. */
+  retentionDays        Int                       @default(90)
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+
+  prizes    ContestPrize[]
+  questions ContestQuestion[]
+
+  @@index([eventId, createdAt])
+  @@index([eventId, status])
+}
+
+model ContestPrize {
+  id                String   @id @default(cuid())
+  contestId         String
+  contest           Contest  @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  name              String
+  quantity          Int      @default(1)
+  description       String?
+  imageUrl          String?
+  /** Valeur facultative, en centimes. Null = non renseignée. */
+  valueCents        Int?
+  attributionOrder  Int      @default(0)
+  substituteCount   Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([contestId, attributionOrder])
+}
+
+model ContestQuestion {
+  id          String   @id @default(cuid())
+  contestId   String
+  contest     Contest  @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  position    Int
+  question    String
+  description String?
+  /** [{ id, label, isCorrect }] */
+  options     Json
+  points      Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([contestId, position])
+  @@index([contestId])
 }
