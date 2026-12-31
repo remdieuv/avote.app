@@ -305,7 +305,9 @@ test("source — trois éditeurs utilisent les composants communs", () => {
   const add = read("components/AjouterQuestionLiveModal.jsx");
   const edit = read("components/question-editor/RegieEditQuestionModal.jsx");
   const regie = read("app/admin/event/[eventId]/page.jsx");
-  assert.ok(create.includes("QuestionEditorFields"));
+  assert.equal(create.includes("QuestionEditorFields"), false);
+  const workspace = read("components/admin/LandingQuestionsWorkspace.jsx");
+  assert.ok(workspace.includes("AjouterQuestionLiveModal"));
   assert.ok(add.includes("QuestionEditorFields"));
   assert.ok(add.includes("QuestionEditorDialog"));
   assert.ok(edit.includes("QuestionEditorFields"));

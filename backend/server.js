@@ -13881,6 +13881,9 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
   }
 
   try {
+    const priorIndependentPollCount = await prisma.poll.count({
+      where: { eventId, advancedQuizQuestion: { is: null } },
+    });
     const nextOrder = await nextPlaylistOrder(prisma, eventId);
     const titreCourt =
       questionBrute.length > 120
@@ -13933,6 +13936,18 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
       });
     }
 
+    if (priorIndependentPollCount === 0 && !launchNow) {
+      created = await prisma.poll.update({
+        where: { id: created.id },
+        data: { status: "ACTIVE" },
+        include: { options: { orderBy: { order: "asc" } } },
+      });
+      await prisma.event.update({
+        where: { id: eventId },
+        data: { activePollId: created.id },
+      });
+    }
+
     if (launchNow) {
       await annulationAutoRevealProgrammee(eventId);
       const launched = await prisma.$transaction(async (tx) => {
@@ -13962,6 +13977,9 @@ app.post("/events/:eventId/polls/live", requireAuth, async (req, res) => {
               selfServiceSelectedPollIds: [
                 ...new Set([...prevSelected, created.id]),
               ],
+              ...(priorIndependentPollCount === 0
+                ? { activePollId: created.id }
+                : {}),
             },
           });
           return { ok: true };
@@ -14451,6 +14469,12 @@ app.post("/events/:eventId/consultation/open", requireAuth, async (req, res) => 
     });
     if (!decision.ok) {
       return res.status(decision.status).json({ error: decision.error });
+    }
+    if (!(await eventHasValidPlayableQuestion(eventId))) {
+      return res.status(409).json({
+        error:
+          "Ajoutez au moins une question valide avant d’ouvrir les votes.",
+      });
     }
     if (decision.unchanged) {
       return res.json({
@@ -15046,6 +15070,14 @@ app.post("/polls/:pollId/open", requireAuth, async (req, res) => {
           ok: false,
           status: 400,
           error: "Impossible d'ouvrir un sondage archivé.",
+        };
+      }
+      if (!pollHasValidQuestionText(fresh)) {
+        return {
+          ok: false,
+          status: 409,
+          error:
+            "Ajoutez au moins une question valide avant d’ouvrir les votes.",
         };
       }
 
@@ -15910,8 +15942,23 @@ function extraireTableauPolls(body) {
       return null;
     }
   }
-  if (!Array.isArray(src) || src.length === 0) return null;
+  if (!Array.isArray(src)) return null;
   return src;
+}
+
+/** Question jouable : texte non vide et non archivée. */
+function pollHasValidQuestionText(poll) {
+  const text = String(poll?.question || poll?.title || "").trim();
+  if (!text) return false;
+  return String(poll?.status || "").toUpperCase() !== "ARCHIVED";
+}
+
+async function eventHasValidPlayableQuestion(eventId) {
+  const polls = await prisma.poll.findMany({
+    where: { eventId },
+    select: { question: true, title: true, status: true },
+  });
+  return polls.some((poll) => pollHasValidQuestionText(poll));
 }
 
 /** Description optionnelle à la création d’événement (POST /polls). */
@@ -16059,7 +16106,7 @@ app.post("/polls", requireAuth, async (req, res) => {
     const userId = req.userId;
     const body = req.body ?? {};
 
-    /** --- Mode multi-questions : tableau `polls` (ou `questions`) non vide --- */
+    /** --- Mode multi-questions : tableau `polls` (ou `questions`), éventuellement vide --- */
     const pollsListe = extraireTableauPolls(body);
     if (pollsListe) {
       const eventTitle =
@@ -16067,7 +16114,7 @@ app.post("/polls", requireAuth, async (req, res) => {
       if (!eventTitle) {
         return res.status(400).json({
           error:
-            'Le champ "title" (titre de l’événement) est requis lorsque tu envoies plusieurs questions dans "polls".',
+            'Le champ "title" (titre de l’événement) est requis pour créer un événement.',
         });
       }
 
@@ -16257,7 +16304,7 @@ app.post("/polls", requireAuth, async (req, res) => {
 
       const slug = await slugEvenementUnique();
 
-      const firstPollId = await prisma.$transaction(async (tx) => {
+      const createdEvent = await prisma.$transaction(async (tx) => {
         const event = await tx.event.create({
           data: {
             userId,
@@ -16334,16 +16381,25 @@ app.post("/polls", requireAuth, async (req, res) => {
           data: { activePollId: premierId },
         });
 
-        return premierId;
+        return { eventId: event.id, firstPollId: premierId };
       });
 
-      const full = await loadPollFull(firstPollId);
+      if (!createdEvent.firstPollId) {
+        return res.status(201).json({
+          eventId: createdEvent.eventId,
+          eventSlug: slug,
+          activePollId: null,
+          polls: [],
+        });
+      }
+
+      const full = await loadPollFull(createdEvent.firstPollId);
       if (!full) {
         return res.status(500).json({ error: "Création incomplète." });
       }
       return res.status(201).json({
         ...pollToJson(full),
-        activePollId: firstPollId,
+        activePollId: createdEvent.firstPollId,
       });
     }
 

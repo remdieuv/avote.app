@@ -544,9 +544,6 @@ export function validateCreateEventForm(input) {
   }
 
   const questions = Array.isArray(input?.questions) ? input.questions : [];
-  if (questions.length < 1) {
-    formError = formError || "Ajoute au moins une question.";
-  }
 
   for (let i = 0; i < questions.length; i++) {
     const x = questions[i];
@@ -698,32 +695,34 @@ export function parseCreateEventDraft(raw) {
   const structuredInfo = normalizeStructuredInfoForm(
     data.structuredInfo || blankEventStructuredInfo(),
   );
-  if (!Array.isArray(data.questions) || data.questions.length < 1) return null;
+  const rawQuestions = Array.isArray(data.questions) ? data.questions : [];
 
   const questions = [];
-  for (let i = 0; i < data.questions.length; i++) {
-    const q = data.questions[i];
+  for (let i = 0; i < rawQuestions.length; i++) {
+    const q = rawQuestions[i];
     if (!q || typeof q !== "object") continue;
     const id =
       typeof q.id === "string" && q.id.trim() ? q.id.trim() : `q-${i + 1}`;
     const typeRaw = String(q.type || "SINGLE_CHOICE").toUpperCase();
-    const type =
-      typeRaw === "MULTIPLE_CHOICE" ||
-      typeRaw === "LEAD" ||
-      typeRaw === "CONTEST_ENTRY" ||
-      typeRaw === "QUIZ"
-        ? typeRaw
-        : "SINGLE_CHOICE";
+    const knownTypes = new Set(QUESTION_TYPE_META.map((t) => t.type));
+    const type = knownTypes.has(typeRaw) ? typeRaw : "SINGLE_CHOICE";
     const options = Array.isArray(q.options)
       ? q.options.map((o) => String(o ?? ""))
-      : ["", ""];
+      : type === "OPEN_TEXT" || type === "WORD_CLOUD"
+        ? []
+        : ["", ""];
     /** @type {CreateQuestion} */
     const base = {
       id,
       question: typeof q.question === "string" ? q.question : "",
       description: typeof q.description === "string" ? q.description : "",
       type,
-      options: options.length >= 2 ? options : ["", ""],
+      options:
+        type === "OPEN_TEXT" || type === "WORD_CLOUD"
+          ? []
+          : options.length >= 2
+            ? options
+            : ["", ""],
       leadTriggerOrder: Number(q.leadTriggerOrder ?? 0) || 0,
       quizCorrectOrder: Number(q.quizCorrectOrder ?? 0) || 0,
       contestPrize: typeof q.contestPrize === "string" ? q.contestPrize : "",
@@ -731,6 +730,13 @@ export function parseCreateEventDraft(raw) {
       contestQuestionCustomized: Boolean(q.contestQuestionCustomized),
       formTemplateKey: null,
       formDefinition: null,
+      ratingScale: typeof q.ratingScale === "string" ? q.ratingScale : "1_5",
+      ratingMinLabel:
+        typeof q.ratingMinLabel === "string" ? q.ratingMinLabel : "",
+      ratingMaxLabel:
+        typeof q.ratingMaxLabel === "string" ? q.ratingMaxLabel : "",
+      rankingShuffle: q.rankingShuffle !== false,
+      openTextPublic: q.openTextPublic === true,
     };
     if (type === "LEAD" || type === "CONTEST_ENTRY") {
       const cloned = cloneFormDefinition(q.formDefinition);
@@ -750,7 +756,6 @@ export function parseCreateEventDraft(raw) {
     }
     questions.push(base);
   }
-  if (questions.length < 1) return null;
   return {
     eventTitle,
     eventDescription,
@@ -847,14 +852,32 @@ export function isCreateEventDraftMeaningful(draft) {
   if (String(draft.eventTitle ?? "").trim()) return true;
   if (String(draft.eventDescription ?? "").trim()) return true;
   const qs = Array.isArray(draft.questions) ? draft.questions : [];
-  if (qs.length > 1) return true;
-  const q0 = qs[0];
-  if (!q0) return false;
-  if (String(q0.question ?? "").trim()) return true;
-  if ((q0.options || []).some((o) => String(o ?? "").trim())) return true;
-  if (q0.type && q0.type !== "SINGLE_CHOICE") return true;
-  if (String(q0.contestPrize ?? "").trim()) return true;
+  return qs.some((q) => isCreateQuestionPrepared(q));
+}
+
+/**
+ * Question de brouillon déjà commencée (hors carte vide par défaut).
+ * @param {CreateQuestion | null | undefined} q
+ */
+export function isCreateQuestionPrepared(q) {
+  if (!q) return false;
+  if (String(q.question ?? "").trim()) return true;
+  if ((q.options || []).some((o) => String(o ?? "").trim())) return true;
+  if (q.type && q.type !== "SINGLE_CHOICE") return true;
+  if (String(q.contestPrize ?? "").trim()) return true;
+  if (String(q.description ?? "").trim()) return true;
   return false;
+}
+
+/**
+ * Questions d’un brouillon à rattacher à l’événement créé.
+ * Les cartes vides héritées de l’ancien formulaire sont ignorées.
+ * @param {CreateQuestion[] | null | undefined} questions
+ * @returns {CreateQuestion[]}
+ */
+export function listPreparedCreateQuestions(questions) {
+  const list = Array.isArray(questions) ? questions : [];
+  return list.filter((q) => isCreateQuestionPrepared(q));
 }
 
 /**
@@ -912,14 +935,6 @@ export function summarizeQuestionTypes(questions) {
  */
 export function buildCreateEventPrepChecklist(args = {}) {
   const titleDone = String(args?.eventTitle ?? "").trim().length > 0;
-  const qs = Array.isArray(args?.questions) ? args.questions : [];
-  const questionDone = qs.some((q) => {
-    const text = String(q?.question ?? "").trim();
-    const opts = (Array.isArray(q?.options) ? q.options : []).filter((o) =>
-      String(o ?? "").trim(),
-    );
-    return Boolean(text) && opts.length >= 2;
-  });
   const intent = normalizeCreateVisibilityIntent(args?.visibilityIntent);
   const visibilityDone =
     intent === "private" || args?.publicConfirmed === true;
@@ -929,11 +944,6 @@ export function buildCreateEventPrepChecklist(args = {}) {
       id: "title",
       label: "Titre de l’événement",
       done: titleDone,
-    },
-    {
-      id: "questions",
-      label: "Au moins une question avec 2 réponses",
-      done: questionDone,
     },
     {
       id: "visibility",
@@ -946,7 +956,7 @@ export function buildCreateEventPrepChecklist(args = {}) {
     {
       id: "after",
       label:
-        "Après création : MODE TEST pour répéter, puis utilisation réelle gratuite jusqu’à 10 participants",
+        "Après création : préparez les questions, puis répétez en MODE TEST",
       done: false,
       optional: true,
     },

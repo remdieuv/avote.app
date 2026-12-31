@@ -85,7 +85,7 @@ test("source — les quatre contextes continuent d’utiliser l’éditeur commu
   const add = read("components/AjouterQuestionLiveModal.jsx");
   const edit = read("components/question-editor/RegieEditQuestionModal.jsx");
   const workspace = read("components/admin/LandingQuestionsWorkspace.jsx");
-  assert.match(create, /QuestionEditorFields/);
+  assert.doesNotMatch(create, /QuestionEditorFields/);
   assert.match(add, /QuestionEditorDialog/);
   assert.match(edit, /QuestionEditorDialog/);
   assert.match(workspace, /RegieEditQuestionModal/);

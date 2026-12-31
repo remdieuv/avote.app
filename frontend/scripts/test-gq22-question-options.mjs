@@ -280,8 +280,7 @@ test("source — ajout en masse et réorganisation dans l’éditeur commun", ()
   assert.match(bulk, /bulkAddButtonLabel/);
   assert.match(fields, /QuestionOptionsEditor/);
   assert.match(fields, /onOptionBindingsChange/);
-  assert.match(create, /QuestionEditorFields/);
-  assert.match(create, /onOptionBindingsChange/);
+  assert.doesNotMatch(create, /QuestionEditorFields/);
   assert.doesNotMatch(create, /importerOptionsEnMasse|importMasseTexte/);
   assert.match(add, /QuestionEditorFields/);
   assert.match(add, /onOptionBindingsChange/);

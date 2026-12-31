@@ -67,10 +67,11 @@ test("dates FR : format + parse roundtrip", () => {
 
 test("checklist non bloquante et progressive", () => {
   const empty = buildCreateEventPrepChecklist({});
-  assert.equal(empty.length, 4);
+  assert.equal(empty.length, 3);
   /** Sans intent passé : normalize → private (brouillon legacy), donc done. */
   assert.equal(empty.filter((i) => i.done).length, 1);
   assert.ok(empty.some((i) => i.id === "after" && i.optional === true && !i.done));
+  assert.equal(empty.some((i) => i.id === "questions"), false);
 
   const q = createBlankQuestion("q-1");
   q.question = "Priorité 2027 ?";
@@ -81,7 +82,6 @@ test("checklist non bloquante et progressive", () => {
     visibilityIntent: "private",
   });
   assert.equal(filled.find((i) => i.id === "title")?.done, true);
-  assert.equal(filled.find((i) => i.id === "questions")?.done, true);
   assert.equal(filled.find((i) => i.id === "visibility")?.done, true);
   assert.equal(filled.find((i) => i.id === "after")?.done, false);
   assert.match(
@@ -126,8 +126,8 @@ test("libellés Mini-site (plus de Landing UI clé)", () => {
   const createPage = read("app/admin/page.js");
   assert.match(createPage, /buildCreateEventPrepChecklist/);
   assert.match(createPage, /CreateEventPrepChecklist/);
-  assert.match(createPage, /create-event-questions/);
-  assert.match(createPage, /Essentiel pour la participation/);
+  assert.doesNotMatch(createPage, /create-event-questions/);
+  assert.match(createPage, /Gestion des questions/);
   assert.match(createPage, /EVENT_PAGE_ROLE_HINT/);
 
   const fields = read("components/admin/EventStructuredInfoFields.jsx");
@@ -145,7 +145,7 @@ test("libellés Mini-site (plus de Landing UI clé)", () => {
 
   // Routes/API inchangées
   assert.match(shared, /\/admin\/events\/\$\{event\.id\}\/landing/);
-  assert.match(createPage, /\/admin\/event\//);
+  assert.match(createPage, /landingAdminHref\(eventId, "questions"\)/);
 });
 
 test("FrDatetimeLocalField + checklist composants présents", () => {

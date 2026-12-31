@@ -6,38 +6,24 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AdminUserContext } from "@/components/admin/AdminUserContext";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { CreateEventPrepChecklist } from "@/components/admin/CreateEventPrepChecklist";
-import { EventLivePreview } from "@/components/admin/EventLivePreview";
 import { EventOrganizerTemplateFields } from "@/components/admin/EventOrganizerTemplateFields";
 import { EventStructuredInfoFields } from "@/components/admin/EventStructuredInfoFields";
-import { QuestionEditorFields } from "@/components/question-editor/QuestionEditorFields";
 import { buildQuestionWritePayload } from "@/lib/questionEditor";
-import { POLL_OPTIONS_MAX } from "@/lib/pollOptionsForm";
 import { adminFetch, apiBaseBrowser } from "@/lib/config";
 import {
   ADMIN_CONTENT_PADDING,
   adminContentMaxWidth,
 } from "@/lib/adminLayout";
 import {
-  QUESTION_TYPE_META,
-  applyQuestionType,
-} from "@/lib/createEventForm";
-import { lotATypeChangeWarning } from "@/lib/questionTypeTransition";
-import {
-  buildContestQuestion,
   buildCreateEventPrepChecklist,
   clearCreateEventDraft,
-  createBlankQuestion,
-  duplicateQuestion,
-  isContestEntryQuestion,
   isCreateEventDraftMeaningful,
   listCreatePublicDiscoverGaps,
+  listPreparedCreateQuestions,
   loadCreateEventDraft,
-  moveItem,
   DEFAULT_CREATE_VISIBILITY_INTENT,
-  normalizeContestWinnerCount,
   normalizeCreateVisibilityIntent,
   saveCreateEventDraft,
-  summarizeQuestionTypes,
   validateCreateEventForm,
   validateCreateVisibilityIntent,
 } from "@/lib/createEventForm";
@@ -47,6 +33,7 @@ import {
   hasAnyStructuredInfo,
 } from "@/lib/eventDiscoverMeta";
 import { EVENT_PAGE_ROLE_HINT } from "@/lib/eventPageLabels";
+import { landingAdminHref } from "@/lib/landingAdminSections";
 import { PUBLISH_PUBLIC_WARNING_LINES } from "@/lib/eventVisibility";
 import { formatDatetimeLocalFr } from "@/lib/frDateTime";
 import { rememberMyEvent } from "@/lib/myEventsStorage";
@@ -81,7 +68,6 @@ const btnGhost = {
   cursor: "pointer",
 };
 
-const QUESTION_INITIALE = createBlankQuestion("q-1");
 const AVOTE_ACCENT = "#7c3aed";
 
 export default function AdminPage() {
@@ -106,23 +92,18 @@ export default function AdminPage() {
   const [structuredInfo, setStructuredInfo] = useState(() =>
     blankEventStructuredInfo(),
   );
-  const [questions, setQuestions] = useState(() => [{ ...QUESTION_INITIALE }]);
-  const [openQuestionId, setOpenQuestionId] = useState(QUESTION_INITIALE.id);
+  /** Questions d’un brouillon existant — conservées, hors formulaire. */
+  const [questions, setQuestions] = useState(() => []);
   /** Bloc « Informations événement » — déplié par défaut */
   const [eventInfoOpen, setEventInfoOpen] = useState(true);
   const [formError, setFormError] = useState(null);
   /** @type {[Record<string, unknown>, Function]} */
-  const [fieldErrors, setFieldErrors] = useState({ questions: {} });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [draftBanner, setDraftBanner] = useState(false);
   const [draftHydrated, setDraftHydrated] = useState(false);
   const adminUserCtx = useContext(AdminUserContext);
-  const [mobilePanel, setMobilePanel] = useState(
-    /** @type {"form" | "preview"} */ ("form"),
-  );
 
   const createLockRef = useRef(false);
-  const nextQuestionIdRef = useRef(2);
-  const questionCardRefs = useRef(/** @type {Record<string, HTMLElement|null>} */ ({}));
   const titleInputRef = useRef(/** @type {HTMLInputElement|null} */ (null));
   const skipNextDraftSaveRef = useRef(false);
   const allowSavedProfileNavigationRef = useRef(false);
@@ -131,7 +112,7 @@ export default function AdminPage() {
     eventDescription: "",
     visibilityIntent: DEFAULT_CREATE_VISIBILITY_INTENT,
     structuredInfo: blankEventStructuredInfo(),
-    questions: [{ ...QUESTION_INITIALE }],
+    questions: [],
   });
   draftSnapshotRef.current = {
     eventTitle,
@@ -155,14 +136,7 @@ export default function AdminPage() {
       if (draft.structuredInfo) {
         setStructuredInfo(draft.structuredInfo);
       }
-      setQuestions(draft.questions);
-      setOpenQuestionId(draft.questions[draft.questions.length - 1]?.id || "q-1");
-      let maxN = 1;
-      for (const q of draft.questions) {
-        const m = /^q-(\d+)$/.exec(String(q.id || ""));
-        if (m) maxN = Math.max(maxN, Number(m[1]));
-      }
-      nextQuestionIdRef.current = maxN + 1;
+      setQuestions(Array.isArray(draft.questions) ? draft.questions : []);
       setDraftBanner(true);
     }
     setDraftHydrated(true);
@@ -323,228 +297,61 @@ export default function AdminPage() {
   }
 
   function resetFormToBlank() {
-    const blank = createBlankQuestion("q-1");
-    nextQuestionIdRef.current = 2;
     skipNextDraftSaveRef.current = true;
     setEventTitle("");
     setEventDescription("");
     setVisibilityIntent(DEFAULT_CREATE_VISIBILITY_INTENT);
     setPublicConfirmed(false);
     setStructuredInfo(blankEventStructuredInfo());
-    setQuestions([{ ...blank }]);
-    setOpenQuestionId(blank.id);
+    setQuestions([]);
     setFormError(null);
-    setFieldErrors({ questions: {} });
+    setFieldErrors({});
     setError(null);
-    setImportMasseQuestionId(null);
     setDraftBanner(false);
     if (typeof window !== "undefined") {
       clearCreateEventDraft(window.localStorage);
     }
   }
 
-  function ajouterQuestion() {
-    const nid = `q-${nextQuestionIdRef.current++}`;
-    setQuestions((q) => [...q, createBlankQuestion(nid)]);
-    setOpenQuestionId(nid);
-    setImportMasseQuestionId(null);
-    window.setTimeout(() => {
-      const el = questionCardRefs.current[nid];
-      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 50);
-  }
-
-  function retirerQuestion(id) {
-    if (questions.length <= 1) return;
-    const next = questions.filter((item) => item.id !== id);
-    setImportMasseQuestionId((ouvert) => (ouvert === id ? null : ouvert));
-    setQuestions(next);
-    setOpenQuestionId((cur) =>
-      cur === id ? next[next.length - 1]?.id || next[0]?.id || null : cur,
-    );
-    setFieldErrors((fe) => {
-      const qs = { ...(fe.questions || {}) };
-      delete qs[id];
-      return { ...fe, questions: qs };
-    });
-  }
-
-  function dupliquerQuestion(id) {
-    const nid = `q-${nextQuestionIdRef.current++}`;
-    setQuestions((q) => {
-      const idx = q.findIndex((item) => item.id === id);
-      if (idx < 0) return q;
-      const copy = duplicateQuestion(q[idx], nid);
-      const next = [...q];
-      next.splice(idx + 1, 0, copy);
-      return next;
-    });
-    setOpenQuestionId(nid);
-    window.setTimeout(() => {
-      questionCardRefs.current[nid]?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
-    }, 50);
-  }
-
-  function deplacerQuestion(id, direction) {
-    setQuestions((q) => {
-      const from = q.findIndex((item) => item.id === id);
-      if (from < 0) return q;
-      const to = direction === "up" ? from - 1 : from + 1;
-      return moveItem(q, from, to);
-    });
-  }
-
-  function majQuestion(id, patch) {
-    setQuestions((q) =>
-      q.map((item) => (item.id === id ? { ...item, ...patch } : item)),
-    );
-  }
-
-  function majTexteQuestion(id, texte) {
-    setQuestions((q) =>
-      q.map((item) => {
-        if (item.id !== id) return item;
-        if (!isContestEntryQuestion(item.type)) {
-          return { ...item, question: texte };
-        }
-        const autoQuestion = buildContestQuestion(item.contestPrize);
-        return {
-          ...item,
-          question: texte,
-          contestQuestionCustomized: texte.trim() !== autoQuestion,
-        };
-      }),
-    );
-  }
-
-  function majTypeQuestion(id, type) {
-    setQuestions((q) =>
-      q.map((item) => {
-        if (item.id !== id) return item;
-        const warning = lotATypeChangeWarning(item, type);
-        if (warning && !window.confirm(warning)) return item;
-        return applyQuestionType(item, type);
-      }),
-    );
-  }
-
-  function majContestPrize(id, contestPrize) {
-    setQuestions((q) =>
-      q.map((item) => {
-        if (item.id !== id) return item;
-        if (!isContestEntryQuestion(item.type)) {
-          return { ...item, contestPrize };
-        }
-        const prevAuto = buildContestQuestion(item.contestPrize);
-        const nextAuto = buildContestQuestion(contestPrize);
-        const questionTrim = item.question.trim();
-        const shouldAutoSync =
-          !item.contestQuestionCustomized ||
-          !questionTrim ||
-          questionTrim === prevAuto;
-        return {
-          ...item,
-          contestPrize,
-          question: shouldAutoSync ? nextAuto : item.question,
-        };
-      }),
-    );
-  }
-
-  function majContestWinnerCount(id, rawValue) {
-    const contestWinnerCount = normalizeContestWinnerCount(rawValue);
-    setQuestions((q) =>
-      q.map((item) =>
-        item.id === id ? { ...item, contestWinnerCount } : item,
-      ),
-    );
-  }
-
-  function ajouterOption(id) {
-    setQuestions((q) =>
-      q.map((item) =>
-        item.id === id
-          ? item.type === "CONTEST_ENTRY" || item.options.length >= POLL_OPTIONS_MAX
-            ? item
-            : { ...item, options: [...item.options, ""] }
-          : item,
-      ),
-    );
-  }
-
-  function retirerOption(qid, indexOption) {
-    setQuestions((q) =>
-      q.map((item) => {
-        if (item.id !== qid) return item;
-        if (item.type === "CONTEST_ENTRY") return item;
-        if (item.options.length <= 2) return item;
-        const options = item.options.filter((_, i) => i !== indexOption);
-        const shift = (order) => {
-          const n = Number(order) || 0;
-          if (n === indexOption) return 0;
-          if (n > indexOption) return n - 1;
-          return Math.min(n, Math.max(0, options.length - 1));
-        };
-        return {
-          ...item,
-          options,
-          quizCorrectOrder: shift(item.quizCorrectOrder),
-          leadTriggerOrder: shift(item.leadTriggerOrder),
-        };
-      }),
-    );
-  }
-
-  function majLeadTriggerOrder(qid, order) {
-    const n = Number(order);
-    if (!Number.isFinite(n) || n < 0) return;
-    majQuestion(qid, { leadTriggerOrder: Math.floor(n) });
-  }
-
-  function majFormBuilder(qid, next) {
-    majQuestion(qid, {
-      formTemplateKey: next.formTemplateKey,
-      formDefinition: next.formDefinition,
-    });
-    if (fieldErrors?.questions?.[qid]?.formDefinition) {
-      setFieldErrors((fe) => {
-        const questionsErr = { ...(fe.questions || {}) };
-        const qErr = { ...(questionsErr[qid] || {}) };
-        delete qErr.formDefinition;
-        if (Object.keys(qErr).length === 0) delete questionsErr[qid];
-        else questionsErr[qid] = qErr;
-        return { ...fe, questions: questionsErr };
-      });
-    }
-  }
-
   function focusValidationError(result) {
     setFormError(result.formError);
-    setFieldErrors(result.fieldErrors);
+    setFieldErrors(result.fieldErrors || {});
     if (result.fieldErrors?.eventTitle) {
-      setMobilePanel("form");
       window.setTimeout(() => titleInputRef.current?.focus(), 40);
-      return;
     }
-    const qid = result.firstErrorQuestionId;
-    if (qid) {
-      setOpenQuestionId(qid);
-      setMobilePanel("form");
-      window.setTimeout(() => {
-        questionCardRefs.current[qid]?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
-      }, 60);
+  }
+
+  async function attachPreparedDraftQuestions(eventId, prepared) {
+    for (let i = 0; i < prepared.length; i += 1) {
+      const built = buildQuestionWritePayload(prepared[i]);
+      if (!built.ok || !built.payload) {
+        throw new Error(
+          built.error ||
+            `Événement créé, mais la question ${i + 1} du brouillon est incomplète.`,
+        );
+      }
+      const res = await adminFetch(
+        `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/polls/live`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(built.payload),
+        },
+      );
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(
+          (typeof errBody?.message === "string" && errBody.message.trim()) ||
+            errBody?.error ||
+            `Événement créé, mais la question ${i + 1} du brouillon n’a pas pu être enregistrée.`,
+        );
+      }
     }
   }
 
   async function handleCreatePoll(e) {
     e.preventDefault();
-    const result = validateCreateEventForm({ eventTitle, questions });
+    const result = validateCreateEventForm({ eventTitle, questions: [] });
     if (!result.ok) {
       focusValidationError(result);
       return;
@@ -558,9 +365,7 @@ export default function AdminPage() {
       setFieldErrors((fe) => ({
         ...fe,
         ...visResult.fieldErrors,
-        questions: fe?.questions || {},
       }));
-      setMobilePanel("form");
       window.setTimeout(() => {
         const el = document.getElementById("create-public-confirm-block");
         el?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -570,25 +375,36 @@ export default function AdminPage() {
       return;
     }
     setFormError(null);
-    setFieldErrors({ questions: {} });
+    setFieldErrors({});
 
     if (createLockRef.current) return;
     createLockRef.current = true;
     setCreating(true);
     setError(null);
 
-    const preparedQuestions = [];
-    for (let i = 0; i < questions.length; i += 1) {
-      const built = buildQuestionWritePayload(questions[i]);
-      if (!built.ok || !built.payload) {
-        createLockRef.current = false;
-        setCreating(false);
-        setFormError(built.error || `Question ${i + 1} : données invalides.`);
-        return;
+    const preparedDraftQuestions = listPreparedCreateQuestions(questions);
+    const preparedPayloads = [];
+    let draftQuestionsReady = preparedDraftQuestions.length > 0;
+    if (draftQuestionsReady) {
+      const draftCheck = validateCreateEventForm({
+        eventTitle,
+        questions: preparedDraftQuestions,
+      });
+      if (!draftCheck.ok) {
+        draftQuestionsReady = false;
+      } else {
+        for (let i = 0; i < preparedDraftQuestions.length; i += 1) {
+          const built = buildQuestionWritePayload(preparedDraftQuestions[i]);
+          if (!built.ok || !built.payload) {
+            draftQuestionsReady = false;
+            preparedPayloads.length = 0;
+            break;
+          }
+          preparedPayloads.push({ ...built.payload, order: i });
+        }
       }
-      preparedQuestions.push({ ...built.payload, order: i });
     }
-    const premier = preparedQuestions[0];
+
     const descTrim = eventDescription.trim();
     const createOrganizerProfileId = String(
       structuredInfo?.organizerProfileId || "",
@@ -597,23 +413,13 @@ export default function AdminPage() {
     const payload = {
       title: eventTitle.trim(),
       ...(descTrim ? { description: descTrim } : {}),
-      /** Lot 2 — snapshot mini-site côté serveur à la création seulement. */
       ...(createOrganizerProfileId
         ? { organizerProfileId: createOrganizerProfileId }
         : {}),
-      /** Lot 3 — instantané modèle (salle / mini-site), indépendant ensuite. */
       ...(createEventTemplateId
         ? { eventTemplateId: createEventTemplateId }
         : {}),
-      /** Rétro-compat : anciens serveurs / legacy sans tableau `polls` */
-      question: premier.question,
-      type: premier.type,
-      contestPrize: premier.contestPrize ?? null,
-      contestWinnerCount: premier.contestWinnerCount ?? 1,
-      options: premier.options,
-      leadTriggerOrder: premier.leadTriggerOrder ?? 0,
-      quizCorrectOrder: premier.quizCorrectOrder ?? null,
-      polls: preparedQuestions,
+      polls: draftQuestionsReady ? preparedPayloads : [],
     };
 
     try {
@@ -639,7 +445,13 @@ export default function AdminPage() {
       const slug = created.eventSlug;
 
       if (eventId) {
-        /** Métas structurées via discover-meta (optionnelles si privé). */
+        if (
+          preparedDraftQuestions.length > 0 &&
+          (!draftQuestionsReady || preparedPayloads.length === 0)
+        ) {
+          await attachPreparedDraftQuestions(eventId, preparedDraftQuestions);
+        }
+
         if (hasAnyStructuredInfo(structuredInfo)) {
           const built = buildDiscoverMetaPatchBody(structuredInfo);
           if (!built.ok) {
@@ -665,7 +477,6 @@ export default function AdminPage() {
           }
         }
 
-        /** Création toujours privée côté API ; publication = PATCH confirmé. */
         if (visibilityIntent === "public" && publicConfirmed === true) {
           const visRes = await adminFetch(
             `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/visibility`,
@@ -699,11 +510,11 @@ export default function AdminPage() {
         if (slug) {
           rememberMyEvent({ id: eventId, title: titre, slug });
         }
-        router.replace(`/admin/event/${eventId}`);
+        router.replace(landingAdminHref(eventId, "questions"));
         return;
       }
     } catch (err) {
-      setError(err.message || "Échec de la création du sondage");
+      setError(err.message || "Échec de la création de l’événement");
     } finally {
       setCreating(false);
       createLockRef.current = false;
@@ -721,31 +532,18 @@ export default function AdminPage() {
     [organizerProfiles, structuredInfo],
   );
 
-  const stats = useMemo(() => summarizeQuestionTypes(questions), [questions]);
   const prepChecklist = useMemo(
     () =>
       buildCreateEventPrepChecklist({
         eventTitle,
-        questions,
         visibilityIntent,
         publicConfirmed,
       }),
-    [eventTitle, questions, visibilityIntent, publicConfirmed],
+    [eventTitle, visibilityIntent, publicConfirmed],
   );
   const eventTitlePreview = eventTitle.trim() || "Titre de l’événement";
-  const activeQuestionIndex = Math.max(
-    0,
-    questions.findIndex((q) => q.id === openQuestionId),
-  );
+  const preparedDraftCount = listPreparedCreateQuestions(questions).length;
   const titleHasError = Boolean(fieldErrors?.eventTitle);
-
-  function questionSummaryLine(item) {
-    const meta = QUESTION_TYPE_META.find((t) => t.type === item.type);
-    const filled = (item.options || []).filter((o) => String(o).trim()).length;
-    const label = meta?.label || item.type;
-    const qText = item.question.trim();
-    return `${label} · ${filled} réponse(s)${qText ? ` · ${qText.slice(0, 42)}${qText.length > 42 ? "…" : ""}` : ""}`;
-  }
 
   function eventInfoSummaryLine() {
     const title = eventTitle.trim() || "Sans titre";
@@ -763,7 +561,7 @@ export default function AdminPage() {
       <div className="admin-create-shell">
         <AdminPageHeader
           title="Créer un événement"
-          subtitle="Préparez votre événement, vos questions et le mode de participation. Vous pourrez tout répéter avant le jour J."
+          subtitle="Renseignez les informations de l’événement. Après création, vous préparerez les questions, puis vous pourrez tout répéter avant le jour J."
           breadcrumbs={
             <Link
               href="/admin/events"
@@ -779,6 +577,9 @@ export default function AdminPage() {
             <p>
               Brouillon récupéré automatiquement. Vous pouvez continuer ou
               repartir de zéro.
+              {preparedDraftCount > 0
+                ? ` ${preparedDraftCount} question${preparedDraftCount > 1 ? "s" : ""} déjà préparée${preparedDraftCount > 1 ? "s" : ""} ${preparedDraftCount > 1 ? "seront conservées" : "sera conservée"} à la création.`
+                : ""}
             </p>
             <div className="admin-draft-actions">
               <button
@@ -795,35 +596,7 @@ export default function AdminPage() {
           </div>
         ) : null}
 
-        <div
-          className="admin-mobile-tabs"
-          role="tablist"
-          aria-label="Formulaire ou aperçu"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobilePanel === "form"}
-            className={mobilePanel === "form" ? "active" : ""}
-            onClick={() => setMobilePanel("form")}
-          >
-            Formulaire
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobilePanel === "preview"}
-            className={mobilePanel === "preview" ? "active" : ""}
-            onClick={() => setMobilePanel("preview")}
-          >
-            Aperçu
-          </button>
-        </div>
-
-        <div
-          className="admin-create-grid"
-          data-mobile-panel={mobilePanel}
-        >
+        <div className="admin-create-grid">
           <form
             id="create-event-form"
             className="admin-create-form"
@@ -1346,212 +1119,6 @@ export default function AdminPage() {
             </section>
 
 
-            <section
-              className="admin-section-card admin-section-card--questions"
-              data-testid="create-event-questions"
-            >
-              <div className="admin-questions-head">
-                <div>
-                  <p className="admin-questions-essential">
-                    Essentiel pour la participation
-                  </p>
-                  <h2 className="admin-section-title">Questions</h2>
-                  <p className="admin-section-sub">
-                    Préparez au moins une question avec au moins deux réponses.
-                    En Live animé, vous pilotez les questions, les votes et les
-                    résultats depuis la régie, une question à la fois, dans
-                    l’ordre choisi. En Libre-service, les participants répondent
-                    aux questions disponibles à leur rythme, selon la
-                    configuration de l’événement. Le MODE TEST permet de
-                    préparer et de répéter gratuitement avant l’utilisation
-                    réelle.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={creating}
-                  onClick={ajouterQuestion}
-                  className="admin-add-question"
-                >
-                  + Ajouter une question
-                </button>
-              </div>
-
-              <div className="admin-question-list">
-                {questions.map((item, indexQ) => {
-                  const isOpen = openQuestionId === item.id;
-                  const qErr = fieldErrors?.questions?.[item.id] || {};
-                  const hasQErr = Object.keys(qErr).length > 0;
-                  return (
-                    <article
-                      key={item.id}
-                      ref={(el) => {
-                        questionCardRefs.current[item.id] = el;
-                      }}
-                      className={`admin-question-card ${isOpen ? "is-open" : "is-collapsed"} ${hasQErr ? "has-error" : ""}`}
-                      data-question-id={item.id}
-                    >
-                      <div className="admin-question-top">
-                        <button
-                          type="button"
-                          className="admin-question-toggle"
-                          aria-expanded={isOpen}
-                          disabled={creating}
-                          onClick={() =>
-                            setOpenQuestionId(isOpen ? null : item.id)
-                          }
-                        >
-                          <span className="admin-question-title">
-                            Question {indexQ + 1}
-                            {hasQErr ? (
-                              <span className="admin-q-error-dot" aria-hidden>
-                                !
-                              </span>
-                            ) : null}
-                          </span>
-                          {!isOpen ? (
-                            <span className="admin-question-summary">
-                              {questionSummaryLine(item)}
-                            </span>
-                          ) : null}
-                        </button>
-                        <div className="admin-question-toolbar">
-                          <button
-                            type="button"
-                            className="admin-q-tool"
-                            disabled={creating || indexQ === 0}
-                            onClick={() => deplacerQuestion(item.id, "up")}
-                            title="Monter"
-                            aria-label={`Monter la question ${indexQ + 1}`}
-                          >
-                            ↑
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-q-tool"
-                            disabled={
-                              creating || indexQ === questions.length - 1
-                            }
-                            onClick={() => deplacerQuestion(item.id, "down")}
-                            title="Descendre"
-                            aria-label={`Descendre la question ${indexQ + 1}`}
-                          >
-                            ↓
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-q-tool"
-                            disabled={creating}
-                            onClick={() => dupliquerQuestion(item.id)}
-                          >
-                            Dupliquer
-                          </button>
-                          <button
-                            type="button"
-                            disabled={creating || questions.length <= 1}
-                            onClick={() => retirerQuestion(item.id)}
-                            className="admin-remove-question"
-                          >
-                            Supprimer
-                          </button>
-                        </div>
-                      </div>
-
-                      {isOpen ? (
-                        <div className="admin-question-body">
-                          <QuestionEditorFields
-                            idPrefix={`q-${item.id}`}
-                            typeName={`pollType-${item.id}`}
-                            draft={{
-                              question: item.question,
-                              description:
-                                typeof item.description === "string"
-                                  ? item.description
-                                  : "",
-                              type: item.type,
-                              options: item.options,
-                              leadTriggerOrder: item.leadTriggerOrder,
-                              quizCorrectOrder: item.quizCorrectOrder,
-                              contestPrize: item.contestPrize || "",
-                              contestWinnerCount: item.contestWinnerCount,
-                              formTemplateKey: item.formTemplateKey,
-                              formDefinition: item.formDefinition,
-                              ratingScale: item.ratingScale || "1_5",
-                              ratingMinLabel: item.ratingMinLabel || "",
-                              ratingMaxLabel: item.ratingMaxLabel || "",
-                              rankingShuffle: item.rankingShuffle !== false,
-                              openTextPublic: item.openTextPublic === true,
-                            }}
-                            onQuestionChange={(value) =>
-                              majTexteQuestion(item.id, value)
-                            }
-                            onDescriptionChange={(description) =>
-                              majQuestion(item.id, { description })
-                            }
-                            onTypeChange={(type) =>
-                              majTypeQuestion(item.id, type)
-                            }
-                            onRatingChange={(patch) =>
-                              majQuestion(item.id, patch)
-                            }
-                            onOptionsChange={(options) =>
-                              majQuestion(item.id, { options })
-                            }
-                            onOptionBindingsChange={(next) =>
-                              majQuestion(item.id, {
-                                options: next.options,
-                                quizCorrectOrder: next.quizCorrectOrder,
-                                leadTriggerOrder: next.leadTriggerOrder,
-                              })
-                            }
-                            onOptionRemove={(indexOpt) =>
-                              retirerOption(item.id, indexOpt)
-                            }
-                            onLeadTriggerOrderChange={(order) =>
-                              majLeadTriggerOrder(item.id, order)
-                            }
-                            onQuizCorrectOrderChange={(quizCorrectOrder) =>
-                              majQuestion(item.id, { quizCorrectOrder })
-                            }
-                            onContestPrizeChange={(value) =>
-                              majContestPrize(item.id, value)
-                            }
-                            onContestWinnerCountChange={(value) =>
-                              majContestWinnerCount(item.id, value)
-                            }
-                            onFormChange={(next) =>
-                              majFormBuilder(item.id, next)
-                            }
-                            disabled={creating}
-                            errors={{
-                              question: qErr.question,
-                              description: qErr.description,
-                              options: qErr.options,
-                              contestPrize: qErr.contestPrize,
-                              quizCorrectOrder: qErr.quizCorrectOrder,
-                              formDefinition: qErr.formDefinition,
-                            }}
-                            showPreview={false}
-                          />
-
-                        </div>
-                      ) : null}
-                    </article>
-                  );
-                })}
-              </div>
-
-              <div className="admin-questions-footer">
-                <button
-                  type="button"
-                  disabled={creating}
-                  onClick={ajouterQuestion}
-                  className="admin-add-question"
-                >
-                  + Ajouter une question
-                </button>
-              </div>
-            </section>
 
             {formError ? (
               <p
@@ -1606,43 +1173,30 @@ export default function AdminPage() {
               <CreateEventPrepChecklist items={prepChecklist} />
 
               <section className="admin-side-card">
-                <p className="admin-side-kicker">Résumé</p>
+                <p className="admin-side-kicker">Événement</p>
                 <h3>{eventTitlePreview}</h3>
-                <ul>
-                  <li>{stats.totalQuestions} question(s)</li>
-                  <li>{stats.totalOptions} option(s) au total</li>
-                  <li>{stats.single} en choix unique</li>
-                  <li>{stats.multiple} en choix multiple</li>
-                  <li>{stats.quiz} quiz</li>
-                  <li>
-                    {stats.lead}{" "}
-                    {stats.lead > 1
-                      ? "formulaires de contact"
-                      : "formulaire de contact"}
-                  </li>
-                  <li>{stats.contest} concours</li>
-                </ul>
+                <p className="admin-side-text">{eventInfoSummaryLine()}</p>
               </section>
 
               <section className="admin-side-card">
-                <EventLivePreview
-                  title={eventTitle}
-                  questions={questions}
-                  activeQuestionIndex={
-                    activeQuestionIndex >= 0 ? activeQuestionIndex : 0
-                  }
-                />
+                <p className="admin-side-kicker">Prochaine étape</p>
+                <p className="admin-side-text">
+                  Après création, vous serez dirigé vers la Gestion des questions
+                  pour préparer les questions de participation. Les votes ne
+                  pourront démarrer qu’avec au moins une question valide.
+                </p>
               </section>
 
               <section className="admin-side-card">
                 <p className="admin-side-kicker">Ce qui sera créé</p>
                 <p className="admin-side-text">
                   Un événement en MODE TEST, pour préparer et répéter
-                  gratuitement, avec les questions, la salle et l’écran. Le
-                  MODE RÉEL correspond à l’utilisation réelle.{" "}
-                  {NEW_USER_FREE_LIVE_LINE} En Live animé, la régie pilote le
-                  direct. En Libre-service, les participants répondent de façon
-                  autonome. La page de l’événement reste optionnelle.
+                  gratuitement, avec la salle et l’écran. Les questions se
+                  préparent ensuite. Le MODE RÉEL correspond à l’utilisation
+                  réelle. {NEW_USER_FREE_LIVE_LINE} En Live animé, la régie
+                  pilote le direct. En Libre-service, les participants
+                  répondent de façon autonome. La page de l’événement reste
+                  optionnelle.
                 </p>
               </section>
               </div>
@@ -1773,11 +1327,8 @@ export default function AdminPage() {
           flex-direction: column;
           gap: 0.75rem;
         }
-        .admin-create-grid[data-mobile-panel="form"] .admin-side-panel {
-          display: none;
-        }
-        .admin-create-grid[data-mobile-panel="preview"] .admin-create-form {
-          display: none;
+        .admin-create-grid .admin-side-panel {
+          display: block;
         }
         .admin-section-card {
           border-radius: 16px;
@@ -2313,12 +1864,6 @@ export default function AdminPage() {
             grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
             align-items: start;
             gap: 1rem;
-          }
-          .admin-create-grid[data-mobile-panel="form"] .admin-side-panel {
-            display: block;
-          }
-          .admin-create-grid[data-mobile-panel="preview"] .admin-create-form {
-            display: flex;
           }
           .admin-create-form {
             gap: 1rem;

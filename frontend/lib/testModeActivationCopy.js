@@ -25,8 +25,8 @@ export const NEW_USER_TOPUP_LINE =
 export const NEW_USER_TOPUP_LINE_SHORT =
   "Besoin de plus ? Ajoutez des participants à tout moment.";
 
-/** Footnote création d’événement : MODE TEST + live gratuit + recharge. */
-export const CREATE_EVENT_AFTER_FOOTNOTE = `Après création : régie en MODE TEST (gratuit). ${NEW_USER_FREE_LIVE_LINE} ${NEW_USER_TOPUP_LINE_SHORT}`;
+/** Footnote création d’événement : questions ensuite, puis MODE TEST. */
+export const CREATE_EVENT_AFTER_FOOTNOTE = `Après création : préparez les questions, puis la régie en MODE TEST (gratuit). ${NEW_USER_FREE_LIVE_LINE} ${NEW_USER_TOPUP_LINE_SHORT}`;
 
 export const REGIE_NO_ACTIVATION_HINT =
   "Démarrez gratuitement (10 participants) ou achetez un pack pour plus de capacité.";

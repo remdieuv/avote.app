@@ -34,9 +34,7 @@ test("Création : Informations événement repliable, ouvert par défaut", () =>
   assert.match(src, /eventInfoSummaryLine/);
   assert.match(src, /formatDatetimeLocalFr/);
   assert.match(src, /hidden=\{!eventInfoOpen\}/);
-  // Questions toujours présentes (non régressées)
-  assert.match(src, /openQuestionId/);
-  assert.match(src, /admin-question-toggle/);
+  assert.doesNotMatch(src, /create-event-questions/);
 });
 
 test("Mes événements : cartes repliées par défaut, régie + accès directs visibles", () => {

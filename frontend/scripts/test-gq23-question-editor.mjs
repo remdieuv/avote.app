@@ -243,8 +243,7 @@ test("source — éditeur commun, bouton et trois contextes", () => {
   assert.match(bulk, /disabled=\{disabled \|\| !analysis\.canApply\}/);
   assert.match(fields, /QuestionOptionsEditor/);
   assert.match(fields, /onOptionBindingsChange/);
-  assert.match(create, /QuestionEditorFields/);
-  assert.match(create, /onOptionBindingsChange/);
+  assert.doesNotMatch(create, /QuestionEditorFields/);
   assert.match(add, /QuestionEditorFields/);
   assert.match(add, /onOptionBindingsChange/);
   assert.match(edit, /QuestionEditorFields/);
