@@ -12,6 +12,7 @@ import {
   CREATE_EVENT_AFTER_FOOTNOTE,
   ERR_NO_ACTIVATION_AVAILABLE,
   ERR_NO_EVENT_CREDIT,
+  ERR_NO_VALID_QUESTION,
   NEW_USER_FREE_LIVE_LINE,
   NEW_USER_TOPUP_LINE,
   NEW_USER_TOPUP_LINE_SHORT,
@@ -81,6 +82,12 @@ test("Codes API start-real mappés clairement", () => {
     messageForStartRealErrorCode("NO_ACTIVATION_AVAILABLE"),
     ERR_NO_ACTIVATION_AVAILABLE,
   );
+  assert.equal(
+    messageForStartRealErrorCode("NO_VALID_QUESTION"),
+    ERR_NO_VALID_QUESTION,
+  );
+  assert.match(ERR_NO_VALID_QUESTION, /question valide/i);
+  assert.match(ERR_NO_VALID_QUESTION, /MODE RÉEL/);
   assert.match(ERR_NO_EVENT_CREDIT, /MODE TEST/i);
   assert.match(ERR_NO_ACTIVATION_AVAILABLE, /MODE TEST/i);
 });

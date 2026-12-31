@@ -98,6 +98,9 @@ test("page /admin : plus de section Questions, redirection Gestion des questions
   assert.match(page, /eventTemplateId:\s*createEventTemplateId/);
   assert.match(page, /polls: draftQuestionsReady \? preparedPayloads : \[\]/);
   assert.match(page, /listPreparedCreateQuestions/);
+  assert.match(page, /incompleteDraftQuestions/);
+  assert.match(page, /splitDraftQuestionsForCreate/);
+  assert.doesNotMatch(page, /question \$\{i \+ 1\} du brouillon est incomplète/);
   assert.match(page, /landingAdminHref\(eventId, "questions"\)/);
   assert.doesNotMatch(page, /router\.replace\(`\/admin\/event\/\$\{eventId\}`\)/);
   assert.match(page, /admin-create-cta desktop/);

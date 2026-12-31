@@ -7022,13 +7022,6 @@ app.post("/events/:eventId/duplicate", requireAuth, async (req, res) => {
     const independentSourcePolls = (source.polls || []).filter(
       (poll) => !poll.advancedQuizQuestion,
     );
-    const sourceQuizCount = await prisma.advancedQuiz.count({
-      where: { eventId },
-    });
-    if (independentSourcePolls.length < 1 && sourceQuizCount < 1) {
-      return res.status(400).json({ error: "Aucune question à dupliquer." });
-    }
-
     const slug = await slugEvenementUnique();
     const duplicated = await prisma.$transaction(async (tx) => {
       const event = await tx.event.create({
@@ -14759,6 +14752,17 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
   }
   const planType = isFreeStart ? FREE_PLAN_TYPE : planTypeForPackSize(pack);
   try {
+    const owned = await assertEventOwnedBy(eventId, req.userId);
+    if (!owned.ok) {
+      return res.status(owned.status).json({ error: "Événement introuvable." });
+    }
+    if (!(await eventHasValidPlayableQuestion(eventId))) {
+      return res.status(409).json({
+        error: "NO_VALID_QUESTION",
+        message:
+          "Préparez au moins une question valide avant de passer en MODE RÉEL.",
+      });
+    }
     const result = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${req.userId} FOR UPDATE`;
       await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`;
@@ -14789,6 +14793,15 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
       if (event.isLiveConsumed) {
         const err = new Error("EVENT_ALREADY_CONSUMED");
         err.code = "EVENT_ALREADY_CONSUMED";
+        throw err;
+      }
+      const playablePolls = await tx.poll.findMany({
+        where: { eventId },
+        select: { question: true, title: true, status: true },
+      });
+      if (!playablePolls.some((poll) => pollHasValidQuestionText(poll))) {
+        const err = new Error("NO_VALID_QUESTION");
+        err.code = "NO_VALID_QUESTION";
         throw err;
       }
       // Garde pure : wipe uniquement false→true (déjà couvert ci-dessus).
@@ -15009,6 +15022,13 @@ app.post("/events/:eventId/start-real", requireAuth, async (req, res) => {
     }
     if (e?.code === "EVENT_ALREADY_CONSUMED") {
       return res.status(403).json({ error: "Mode réel déjà démarré pour cet événement." });
+    }
+    if (e?.code === "NO_VALID_QUESTION") {
+      return res.status(409).json({
+        error: "NO_VALID_QUESTION",
+        message:
+          "Préparez au moins une question valide avant de passer en MODE RÉEL.",
+      });
     }
     if (e?.code === "NO_ACTIVATION_AVAILABLE") {
       return res.status(402).json({

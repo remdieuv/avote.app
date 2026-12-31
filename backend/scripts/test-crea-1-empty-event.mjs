@@ -64,6 +64,29 @@ test("première question ajoutée à un événement vide devient active", () => 
   assert.match(server, /data: \{ activePollId: created\.id \}/);
 });
 
+test("duplication autorisée sans question", () => {
+  const dupIdx = server.indexOf('app.post("/events/:eventId/duplicate"');
+  const slice = server.slice(dupIdx, dupIdx + 9000);
+  assert.doesNotMatch(slice, /Aucune question à dupliquer/);
+  assert.match(slice, /let firstPollId = null/);
+});
+
+test("MODE RÉEL refusé sans question valide avant consommation", () => {
+  const idx = server.indexOf('app.post("/events/:eventId/start-real"');
+  const nextRoute = server.indexOf('app.post("/polls/:pollId/open"', idx + 1);
+  const block = server.slice(idx, nextRoute > idx ? nextRoute : idx + 14000);
+  assert.match(block, /NO_VALID_QUESTION/);
+  assert.match(
+    block,
+    /Préparez au moins une question valide avant de passer en MODE RÉEL/,
+  );
+  const guardIdx = block.indexOf("NO_VALID_QUESTION");
+  const consumeIdx = block.indexOf("eventActivation.update");
+  const wipeIdx = block.indexOf("wipeStartRealParticipationData");
+  assert.ok(guardIdx > 0 && consumeIdx > guardIdx, "garde avant consommation");
+  assert.ok(wipeIdx > guardIdx, "garde avant wipe");
+});
+
 if (failed > 0) {
   console.error(`\n${failed} test(s) failed`);
   process.exit(1);

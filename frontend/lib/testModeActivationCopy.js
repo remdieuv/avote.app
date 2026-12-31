@@ -62,6 +62,9 @@ export const ERR_NO_ACTIVATION_AVAILABLE =
 export const ERR_EVENT_ALREADY_CONSUMED =
   "Le mode réel est déjà activé pour cet événement.";
 
+export const ERR_NO_VALID_QUESTION =
+  "Préparez au moins une question valide avant de passer en MODE RÉEL.";
+
 /**
  * @param {string | null | undefined} message
  * @returns {boolean}
@@ -88,6 +91,7 @@ export function messageForStartRealErrorCode(code) {
   if (c === "NO_EVENT_CREDIT") return ERR_NO_EVENT_CREDIT;
   if (c === "NO_ACTIVATION_AVAILABLE") return ERR_NO_ACTIVATION_AVAILABLE;
   if (c === "EVENT_ALREADY_CONSUMED") return ERR_EVENT_ALREADY_CONSUMED;
+  if (c === "NO_VALID_QUESTION") return ERR_NO_VALID_QUESTION;
   return null;
 }
 

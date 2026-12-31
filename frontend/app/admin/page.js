@@ -321,32 +321,24 @@ export default function AdminPage() {
     }
   }
 
-  async function attachPreparedDraftQuestions(eventId, prepared) {
-    for (let i = 0; i < prepared.length; i += 1) {
-      const built = buildQuestionWritePayload(prepared[i]);
-      if (!built.ok || !built.payload) {
-        throw new Error(
-          built.error ||
-            `Événement créé, mais la question ${i + 1} du brouillon est incomplète.`,
-        );
-      }
-      const res = await adminFetch(
-        `${apiBaseBrowser()}/events/${encodeURIComponent(eventId)}/polls/live`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(built.payload),
-        },
-      );
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        throw new Error(
-          (typeof errBody?.message === "string" && errBody.message.trim()) ||
-            errBody?.error ||
-            `Événement créé, mais la question ${i + 1} du brouillon n’a pas pu être enregistrée.`,
-        );
+  function splitDraftQuestionsForCreate(prepared) {
+    const valid = [];
+    const incomplete = [];
+    const payloads = [];
+    for (const question of prepared) {
+      const built = buildQuestionWritePayload(question);
+      const check = validateCreateEventForm({
+        eventTitle: eventTitle.trim() || "x",
+        questions: [question],
+      });
+      if (built.ok && built.payload && check.ok) {
+        valid.push(question);
+        payloads.push({ ...built.payload, order: payloads.length });
+      } else {
+        incomplete.push(question);
       }
     }
+    return { valid, incomplete, payloads };
   }
 
   async function handleCreatePoll(e) {
@@ -383,27 +375,10 @@ export default function AdminPage() {
     setError(null);
 
     const preparedDraftQuestions = listPreparedCreateQuestions(questions);
-    const preparedPayloads = [];
-    let draftQuestionsReady = preparedDraftQuestions.length > 0;
-    if (draftQuestionsReady) {
-      const draftCheck = validateCreateEventForm({
-        eventTitle,
-        questions: preparedDraftQuestions,
-      });
-      if (!draftCheck.ok) {
-        draftQuestionsReady = false;
-      } else {
-        for (let i = 0; i < preparedDraftQuestions.length; i += 1) {
-          const built = buildQuestionWritePayload(preparedDraftQuestions[i]);
-          if (!built.ok || !built.payload) {
-            draftQuestionsReady = false;
-            preparedPayloads.length = 0;
-            break;
-          }
-          preparedPayloads.push({ ...built.payload, order: i });
-        }
-      }
-    }
+    const splitDraft = splitDraftQuestionsForCreate(preparedDraftQuestions);
+    const preparedPayloads = splitDraft.payloads;
+    const incompleteDraftQuestions = splitDraft.incomplete;
+    const draftQuestionsReady = preparedPayloads.length > 0;
 
     const descTrim = eventDescription.trim();
     const createOrganizerProfileId = String(
@@ -445,13 +420,6 @@ export default function AdminPage() {
       const slug = created.eventSlug;
 
       if (eventId) {
-        if (
-          preparedDraftQuestions.length > 0 &&
-          (!draftQuestionsReady || preparedPayloads.length === 0)
-        ) {
-          await attachPreparedDraftQuestions(eventId, preparedDraftQuestions);
-        }
-
         if (hasAnyStructuredInfo(structuredInfo)) {
           const built = buildDiscoverMetaPatchBody(structuredInfo);
           if (!built.ok) {
@@ -504,7 +472,17 @@ export default function AdminPage() {
           }
         }
         if (typeof window !== "undefined") {
-          clearCreateEventDraft(window.localStorage);
+          if (incompleteDraftQuestions.length > 0) {
+            saveCreateEventDraft(window.localStorage, {
+              eventTitle: "",
+              eventDescription: "",
+              visibilityIntent: DEFAULT_CREATE_VISIBILITY_INTENT,
+              structuredInfo: blankEventStructuredInfo(),
+              questions: incompleteDraftQuestions,
+            });
+          } else {
+            clearCreateEventDraft(window.localStorage);
+          }
         }
         const titre = eventTitle.trim();
         if (slug) {
