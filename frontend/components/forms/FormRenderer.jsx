@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { sortedFormFields } from "@/lib/forms/formTemplates";
 import {
-  FORM_RGPD_INFO_SHORT,
   FORM_RGPD_INFO_TEXT,
   FORM_RGPD_POLICY_HINT,
   formRgpdControllerLabel,
@@ -398,17 +397,8 @@ export function FormRenderer({
                 color: textColor,
               }}
             >
-              Responsable : {controllerLabel}. {FORM_RGPD_INFO_TEXT}
-            </p>
-            <p
-              style={{
-                margin: "0.35rem 0 0",
-                fontSize: "0.72rem",
-                lineHeight: 1.4,
-                color: mutedColor,
-              }}
-            >
-              {FORM_RGPD_INFO_SHORT} {FORM_RGPD_POLICY_HINT}{" "}
+              Responsable : {controllerLabel}. {FORM_RGPD_INFO_TEXT}{" "}
+              {FORM_RGPD_POLICY_HINT}{" "}
               <Link
                 href="/politique-de-confidentialite"
                 target="_blank"

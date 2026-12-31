@@ -20935,6 +20935,13 @@ server.listen(PORT, "0.0.0.0", () => {
         e?.code || e?.message || e,
       );
     });
+  const { pruneExpiredAuthSecrets } = require("./lib/authRetention");
+  pruneExpiredAuthSecrets({ force: true }).catch((e) => {
+    console.warn(
+      "Purge sessions/jetons au démarrage différée",
+      e?.code || e?.message || e,
+    );
+  });
 
   if (ENABLE_TIMERS) {
     setInterval(async () => {

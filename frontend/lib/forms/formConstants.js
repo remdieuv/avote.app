@@ -87,7 +87,7 @@ export const FORM_LIMITS = {
  * Aucune case précochée : le rendu devra toujours partir de `false`.
  */
 export const FORM_RGPD_INFO_TEXT =
-  "Les informations saisies sont destinées à l’organisateur de cet événement pour traiter votre participation ou votre demande. L’organisateur est responsable de ce traitement. Elles ne sont pas affichées publiquement sur l’écran de diffusion ni dans la salle. Vous pouvez exercer vos droits (accès, rectification, effacement, etc.) auprès de l’organisateur.";
+  "Les informations saisies sont destinées à l’organisateur de cet événement pour traiter votre participation ou votre demande. L’organisateur est responsable de ce traitement. AVOTE les héberge pour le compte de l’organisateur. Elles ne sont pas affichées sur l’écran de diffusion ni dans la salle. Vous pouvez exercer vos droits d’accès, de rectification, d’effacement, de limitation et d’opposition auprès de l’organisateur. Si une case de communications commerciales est proposée, elle est facultative et n’est jamais précochée : vous pouvez l’accepter ou la laisser décochée, ce qui est enregistré comme un refus. L’absence de cette case signifie que ce consentement n’est pas recueilli.";
 
 export const FORM_RGPD_INFO_SHORT =
   "Vos données sont transmises à l’organisateur et restent confidentielles (hors affichage public).";

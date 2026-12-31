@@ -10,6 +10,7 @@ const {
   LEGACY_ACCOUNT_JWT_MAX_AGE_SEC,
 } = require("./auth");
 const { parseUserAgent } = require("./userAgentParse");
+const { pruneExpiredAuthSecrets } = require("./authRetention");
 
 const LAST_ACTIVE_THROTTLE_MS = 5 * 60 * 1000;
 
@@ -131,6 +132,7 @@ async function revokeOtherAuthSessions(userId, currentSessionId) {
  * @param {string | null} currentSessionId
  */
 async function listAuthSessions(userId, currentSessionId) {
+  await pruneExpiredAuthSecrets().catch(() => {});
   const rows = await prisma.authSession.findMany({
     where: { userId, revokedAt: null },
     orderBy: { lastActiveAt: "desc" },
