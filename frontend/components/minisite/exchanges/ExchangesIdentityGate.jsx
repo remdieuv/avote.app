@@ -247,11 +247,16 @@ export function ExchangesIdentityGate({
         <form onSubmit={(e) => void acceptRules(e)} style={{ display: "grid", gap: "0.55rem" }}>
           <p style={titleStyle}>Règles de contribution</p>
           <p style={helpStyle}>
-            {rulesProvisional || !rulesLegallyEffective
-              ? "Version provisoire des règles de contribution — non juridiquement validée. L’acceptation technique est requise pour publier ; une future version définitive exigera une nouvelle acceptation explicite."
-              : "Acceptez les règles de contribution pour publier."}
+            {rulesNote ||
+              "Pour publier, acceptez les règles de contribution : respect des CGU, notamment l’interdiction des contenus illicites, haineux, diffamatoires ou portant atteinte aux mineurs."}
           </p>
-          {rulesNote ? <p style={{ ...helpStyle, fontStyle: "italic" }}>{rulesNote}</p> : null}
+          <p style={helpStyle}>
+            Le texte complet figure dans les{" "}
+            <Link href="/cgu" style={{ color: accent, fontWeight: 700 }}>
+              Conditions générales d’utilisation
+            </Link>
+            .
+          </p>
           <label
             style={{
               display: "flex",
@@ -274,7 +279,7 @@ export function ExchangesIdentityGate({
             <span>
               J’accepte la version {rulesVersion || "courante"} des règles de
               contribution
-              {rulesProvisional ? " (provisoire)" : ""}.
+              .
             </span>
           </label>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>

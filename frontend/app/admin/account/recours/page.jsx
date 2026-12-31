@@ -9,7 +9,7 @@ import { adminFetch, apiBaseBrowser } from "@/lib/config";
  * EE.5 — parcours minimal de recours (personne concernée authentifiée).
  * Accessible depuis l’espace participant et l’espace organisateur.
  * Déclarants externes sans compte : hors parcours
- * (limite documentée — validation juridique).
+ * Les déclarants sans compte ne disposent pas de ce parcours.
  */
 export default function AccountRecoursPage() {
   const [decisions, setDecisions] = useState([]);
@@ -88,8 +88,8 @@ export default function AccountRecoursPage() {
     >
       <div style={{ display: "grid", gap: "1rem", maxWidth: "720px" }}>
         <p style={{ margin: 0, fontSize: "0.88rem", color: "#64748b", lineHeight: 1.5 }}>
-          Les délais et conditions d’éligibilité exacts dépendent de la validation juridique.
           Un recours ne restaure pas automatiquement un commentaire ni ne lève une suspension.
+          Vous pouvez aussi écrire à contact@avote.app et exercer les recours légaux.
           Les déclarants externes sans compte AVOTE ne disposent pas de ce parcours compte
           (limite actuelle — hors messagerie généraliste / V1B).
         </p>

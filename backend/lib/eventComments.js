@@ -30,15 +30,25 @@ const ABUSE_MAX_PER_HOUR = 20;
 const EDIT_MIN_INTERVAL_MS = 5 * 1000;
 
 /**
- * Version courante des règles de contribution (mécanisme serveur).
- * `ee1-v1-draft` = provisoire : PAS une acceptation juridiquement effective
- * (pas de texte juridique validé). Une future version définitive devra porter
- * un nouvel identifiant → nouvelle acceptation explicite obligatoire.
- * Parcours UI / textes → EE.3.
+ * Version courante des règles de contribution.
+ * Alignée sur les CGU cgu-2026-12-31-2 (articles 9 et 10).
+ * Les acceptations `ee1-v1-draft` restent valides pour ne pas bloquer
+ * les comptes déjà passés par la case technique ; une nouvelle acceptation
+ * enregistre la version courante.
  */
-const CURRENT_CONTRIBUTION_RULES_VERSION = "ee1-v1-draft";
-/** false tant que le texte juridique n’est pas validé (EE.3+). */
-const CONTRIBUTION_RULES_LEGALLY_EFFECTIVE = false;
+const CURRENT_CONTRIBUTION_RULES_VERSION = "cgu-2026-12-31-2";
+const PREVIOUS_CONTRIBUTION_RULES_VERSION = "ee1-v1-draft";
+const CONTRIBUTION_RULES_LEGALLY_EFFECTIVE = true;
+const CONTRIBUTION_RULES_TEXT =
+  "Pour publier un commentaire ou une contribution, vous acceptez les CGU d’AVOTE, notamment les articles 9 et 10 : pas de contenu illicite, haineux, diffamatoire, frauduleux ou portant atteinte aux mineurs. L’organisateur peut modérer les échanges de son événement. AVOTE peut retirer ou masquer un contenu en cas de contenu illicite ou de manquement, après examen humain.";
+
+function isContributionRulesVersionAccepted(version) {
+  const accepted = typeof version === "string" ? version.trim() : "";
+  return (
+    accepted === CURRENT_CONTRIBUTION_RULES_VERSION ||
+    accepted === PREVIOUS_CONTRIBUTION_RULES_VERSION
+  );
+}
 
 const EXCHANGES_MODES = Object.freeze(["OFF", "OPEN", "CLOSED"]);
 const COMMENT_CONTEXTS = Object.freeze(["EVENT", "ARTICLE", "PHOTO"]);
@@ -284,7 +294,11 @@ function assertContributionRulesAccepted(user, opts = {}) {
     typeof user?.contributionRulesAcceptedVersion === "string"
       ? user.contributionRulesAcceptedVersion.trim()
       : "";
-  if (!accepted || accepted !== required) {
+  const acceptedOk =
+    opts.requiredVersion
+      ? accepted === required
+      : isContributionRulesVersionAccepted(accepted);
+  if (!accepted || !acceptedOk) {
     return {
       ok: false,
       status: 403,
@@ -347,9 +361,7 @@ async function acceptContributionRules(prisma, opts) {
         : updated.contributionRulesAcceptedAt,
     legallyEffective: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
     provisional: !CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
-    note: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE
-      ? null
-      : "Acceptation technique d’une version provisoire sans texte juridique validé — non juridiquement effective. Une version définitive ultérieure exigera une nouvelle acceptation explicite.",
+    note: CONTRIBUTION_RULES_TEXT,
   };
 }
 
@@ -576,9 +588,10 @@ async function resolveCommentTarget(prisma, opts) {
         id: true,
         eventId: true,
         commentsClosed: true,
+        hidden: true,
       },
     });
-    if (!photo || photo.eventId !== eventId) {
+    if (!photo || photo.eventId !== eventId || photo.hidden) {
       return {
         ok: false,
         status: 404,
@@ -1247,7 +1260,7 @@ async function getPublicCommentCounts(prisma, opts) {
       : Promise.resolve([]),
     journalVisible
       ? prisma.eventLandingPhoto.findMany({
-          where: { eventId: event.id },
+          where: { eventId: event.id, hidden: false },
           select: { id: true, commentsClosed: true },
         })
       : Promise.resolve([]),
@@ -3104,7 +3117,10 @@ module.exports = {
   ABUSE_MAX_PER_HOUR,
   EDIT_MIN_INTERVAL_MS,
   CURRENT_CONTRIBUTION_RULES_VERSION,
+  PREVIOUS_CONTRIBUTION_RULES_VERSION,
   CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+  CONTRIBUTION_RULES_TEXT,
+  isContributionRulesVersionAccepted,
   EXCHANGES_MODES,
   COMMENT_CONTEXTS,
   COMMENT_STATUSES,

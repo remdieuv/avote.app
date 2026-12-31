@@ -40,6 +40,7 @@ export default function MentionsLegalesPage() {
       title={TITLE}
       lead="Informations relatives à l’éditeur du site et du service AVOTE."
       currentPath={PATH}
+      updatedAt="31 décembre 2026"
     >
       <h2>1. Éditeur du site</h2>
       <p>
@@ -83,6 +84,13 @@ export default function MentionsLegalesPage() {
       </p>
 
       <h2>3. Contact</h2>
+      <p>
+        Point de contact pour les destinataires du service et pour les
+        autorités : <a href={`mailto:${o.email}`}>{o.email}</a>. La
+        communication se fait en français. Pour signaler un contenu
+        potentiellement illicite, vous pouvez aussi utiliser le{" "}
+        <Link href="/signaler-contenu-illicite">formulaire de signalement</Link>.
+      </p>
       <ul className="av-legal-meta-list">
         <li>
           <span>E-mail</span>{" "}
@@ -206,6 +214,11 @@ export default function MentionsLegalesPage() {
         </li>
         <li>
           <Link href="/cgv">Conditions générales de vente (CGV)</Link>
+        </li>
+        <li>
+          <Link href="/signaler-contenu-illicite">
+            Signaler un contenu potentiellement illicite
+          </Link>
         </li>
       </ul>
     </LegalDocumentShell>

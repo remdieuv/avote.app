@@ -192,9 +192,13 @@ export default function PolitiqueConfidentialitePage() {
       </p>
       <p>
         Un signalement de contenu potentiellement illicite peut être adressé
-        sans compte. Il peut alors comporter une explication, un e-mail et un
-        nom facultatifs, un condensé (hash) de l’adresse IP, et des
-        informations de navigateur. L’adresse IP n’est pas conservée en clair
+        sans compte, via le formulaire{" "}
+        <Link href="/signaler-contenu-illicite">/signaler-contenu-illicite</Link>{" "}
+        ou à contact@avote.app. Il comporte une explication. Hors signalement
+        d’un contenu d’abus sexuel sur mineur, le nom et l’e-mail sont
+        demandés pour l’accusé de réception et la décision. Un condensé
+        (hash) de l’adresse IP et des informations de navigateur peuvent
+        aussi être enregistrés. L’adresse IP n’est pas conservée en clair
         sur ce signalement. AVOTE est responsable du traitement de ces
         signalements.
       </p>

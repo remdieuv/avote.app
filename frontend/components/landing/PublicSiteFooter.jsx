@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { HELP_FOOTER_ITEM } from "@/lib/helpFaq";
-import { LEGAL_NAV_ITEMS } from "@/lib/legalSite";
+import { ILLICIT_REPORT_NAV_ITEM, LEGAL_NAV_ITEMS } from "@/lib/legalSite";
 
-const FOOTER_NAV_ITEMS = [HELP_FOOTER_ITEM, ...LEGAL_NAV_ITEMS];
+const FOOTER_NAV_ITEMS = [
+  HELP_FOOTER_ITEM,
+  ...LEGAL_NAV_ITEMS,
+  ILLICIT_REPORT_NAV_ITEM,
+];
 
 /**
  * Footer public marketing : copyright + Aide + documents légaux.

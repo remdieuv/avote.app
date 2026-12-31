@@ -6,6 +6,8 @@
 const {
   CURRENT_CONTRIBUTION_RULES_VERSION,
   CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
+  CONTRIBUTION_RULES_TEXT,
+  isContributionRulesVersionAccepted,
   acceptContributionRules,
   mapExchangesSettingsPublic,
   mapExchangesOrgaSettingsResponse,
@@ -34,6 +36,7 @@ const {
   reviewCommentReport,
 } = require("./eventComments");
 const adminMod = require("./eventCommentsAdmin");
+const contentMod = require("./adminContentModeration");
 const {
   assertEventOwnedBy,
   assertEventOwnedByOrPlatformAdmin,
@@ -156,16 +159,13 @@ function registerEventCommentRoutes(app, deps) {
           user.contributionRulesAcceptedAt instanceof Date
             ? user.contributionRulesAcceptedAt.toISOString()
             : user.contributionRulesAcceptedAt || null,
-        accepted:
-          user.contributionRulesAcceptedVersion ===
-          CURRENT_CONTRIBUTION_RULES_VERSION,
-        /** Pas de texte juridique définitif dans EE.1. */
-        legalText: null,
+        accepted: isContributionRulesVersionAccepted(
+          user.contributionRulesAcceptedVersion,
+        ),
+        legalText: CONTRIBUTION_RULES_TEXT,
         legallyEffective: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
         provisional: !CONTRIBUTION_RULES_LEGALLY_EFFECTIVE,
-        note: CONTRIBUTION_RULES_LEGALLY_EFFECTIVE
-          ? null
-          : "Version provisoire sans texte juridique validé — acceptation non juridiquement effective. Une version définitive ultérieure exigera une nouvelle acceptation explicite.",
+        note: CONTRIBUTION_RULES_TEXT,
       });
     } catch (e) {
       console.error("GET /me/contribution-rules", e);
@@ -1741,6 +1741,7 @@ function registerEventCommentRoutes(app, deps) {
         additionalInfo: body.additionalInfo,
         contactEmail: body.contactEmail,
         contactName: body.contactName,
+        minorAbuseException: body.minorAbuseException === true,
         declareGoodFaith: body.declareGoodFaith,
         honeypot: body.website || body.honeypot || body.company_url,
         ip: req.ip || req.headers["x-forwarded-for"] || null,
@@ -1819,6 +1820,158 @@ function registerEventCommentRoutes(app, deps) {
       return res.status(500).json({ error: "Erreur serveur." });
     }
   });
+
+  function sendModerationResult(res, result) {
+    if (!result.ok) {
+      return res.status(result.status || 400).json({
+        error: result.error,
+        code: result.code,
+      });
+    }
+    return res.json(result);
+  }
+
+  app.get(
+    "/internal/moderation/events/:eventId/contents",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const result = await contentMod.getEventModerationContents(
+          prisma,
+          String(req.params.eventId || ""),
+        );
+        return sendModerationResult(res, result);
+      } catch (e) {
+        console.error("GET moderation event contents", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/events/:eventId/unpublish",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await contentMod.unpublishEvent(prisma, {
+          eventId: String(req.params.eventId || ""),
+          actorUserId: req.userId,
+          reason: body.reason,
+        });
+        return sendModerationResult(res, result);
+      } catch (e) {
+        console.error("POST unpublish event", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/articles/:articleId/hide",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await contentMod.hideArticle(prisma, {
+          articleId: String(req.params.articleId || ""),
+          eventId: body.eventId,
+          actorUserId: req.userId,
+          reason: body.reason,
+        });
+        return sendModerationResult(res, result);
+      } catch (e) {
+        console.error("POST hide article", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/messages/:messageId/hide",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await contentMod.hideMessage(prisma, {
+          messageId: String(req.params.messageId || ""),
+          eventId: body.eventId,
+          actorUserId: req.userId,
+          reason: body.reason,
+        });
+        return sendModerationResult(res, result);
+      } catch (e) {
+        console.error("POST hide message", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/photos/:photoId/hide",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await contentMod.hidePhoto(prisma, {
+          photoId: String(req.params.photoId || ""),
+          eventId: body.eventId,
+          actorUserId: req.userId,
+          reason: body.reason,
+        });
+        return sendModerationResult(res, result);
+      } catch (e) {
+        console.error("POST hide photo", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/contributions/:contributionId/hide",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await contentMod.hideContribution(prisma, {
+          contributionId: String(req.params.contributionId || ""),
+          actorUserId: req.userId,
+          reason: body.reason,
+        });
+        return sendModerationResult(res, result);
+      } catch (e) {
+        console.error("POST hide contribution", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
+
+  app.post(
+    "/internal/moderation/word-terms/hide",
+    requireAuth,
+    requireAdmin,
+    async (req, res) => {
+      try {
+        const body = req.body ?? {};
+        const result = await contentMod.hideWordTerm(prisma, {
+          pollId: body.pollId,
+          term: body.term,
+          actorUserId: req.userId,
+          reason: body.reason,
+        });
+        return sendModerationResult(res, result);
+      } catch (e) {
+        console.error("POST hide word term", e);
+        return res.status(500).json({ error: "Erreur serveur." });
+      }
+    },
+  );
 }
 
 module.exports = {
