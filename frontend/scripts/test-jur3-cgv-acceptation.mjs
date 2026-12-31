@@ -42,7 +42,7 @@ test("libellé exact, version stable, e-mails", () => {
   );
   assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30-2");
   assert.equal(FE_VERSION, CURRENT_CGV_VERSION);
-  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31");
+  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31-2");
   assert.equal(LEGAL_OPERATOR.email, "contact@avote.app");
   assert.equal(LEGAL_OPERATOR.communicationEmail, "communication@avote.app");
 });

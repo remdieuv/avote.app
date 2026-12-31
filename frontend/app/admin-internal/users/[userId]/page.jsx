@@ -121,7 +121,10 @@ export default function AdminUserDetailPage() {
     if (!reason || reason.trim().length < 3) return;
     const password = window.prompt("Mot de passe administrateur pour confirmer");
     if (!password) return;
-    if (!window.confirm("Confirmer cette intervention critique ?")) return;
+    const suspendNotice = String(path).includes("/suspend")
+      ? " La suspension coupe aussi l’accès public aux événements et mini-sites du compte, y compris si un live est en cours. Les données ne sont pas supprimées."
+      : "";
+    if (!window.confirm(`Confirmer cette intervention critique ?${suspendNotice}`)) return;
     setError(null);
     const res = await adminFetch(`${apiBaseBrowser()}${path}`, {
       method: "POST",

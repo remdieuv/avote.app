@@ -6,8 +6,7 @@ import { Suspense, useMemo, useState } from "react";
 import { submitIllicitContentReport } from "@/lib/internalModerationApi";
 
 /**
- * EE.5 — signalement de contenu potentiellement illicite (sans compte obligatoire).
- * EE.6 — plus de verrou global ; l’API applique les contrôles métier existants.
+ * Signalement de contenu potentiellement illicite (sans compte obligatoire).
  */
 function IllicitReportForm() {
   const search = useSearchParams();
@@ -22,15 +21,26 @@ function IllicitReportForm() {
   const [additionalInfo, setAdditionalInfo] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactName, setContactName] = useState("");
+  const [minorAbuseException, setMinorAbuseException] = useState(false);
   const [goodFaith, setGoodFaith] = useState(false);
   const [honeypot, setHoneypot] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(/** @type {string | null} */ (null));
   const [result, setResult] = useState(/** @type {{ reference: string; message: string } | null} */ (null));
 
+  const hasContentRef = Boolean(commentId.trim() || contentLocator.trim());
+  const contactReady =
+    minorAbuseException ||
+    (contactName.trim().length > 0 && contactEmail.trim().length > 0);
+
   const canSubmit = useMemo(
-    () => explanation.trim().length >= 20 && goodFaith && !busy,
-    [explanation, goodFaith, busy],
+    () =>
+      explanation.trim().length >= 20 &&
+      goodFaith &&
+      hasContentRef &&
+      contactReady &&
+      !busy,
+    [explanation, goodFaith, hasContentRef, contactReady, busy],
   );
 
   async function onSubmit(e) {
@@ -47,6 +57,7 @@ function IllicitReportForm() {
         additionalInfo: additionalInfo.trim() || undefined,
         contactEmail: contactEmail.trim() || undefined,
         contactName: contactName.trim() || undefined,
+        minorAbuseException,
         declareGoodFaith: goodFaith,
         website: honeypot,
       });
@@ -89,7 +100,8 @@ function IllicitReportForm() {
       <h1 style={h1}>Signaler un contenu potentiellement illicite</h1>
       <p style={p}>
         Ce dispositif est distinct d’un désaccord ou d’un signalement ordinaire de commentaire.
-        Aucun compte AVOTE n’est obligatoire. Les coordonnées peuvent être demandées pour le suivi.
+        Aucun compte AVOTE n’est obligatoire. Indiquez le commentaire concerné ou une
+        localisation précise du contenu.
       </p>
       <p style={{ ...p, fontSize: "0.88rem" }}>
         AVOTE (DUVAL REMI ANDRE EI) est responsable du traitement de ce signalement.
@@ -123,6 +135,9 @@ function IllicitReportForm() {
             placeholder="URL ou description précise"
           />
         </label>
+        <p style={{ ...p, fontSize: "0.82rem", margin: 0 }}>
+          Obligatoire si vous n’indiquez pas d’identifiant de commentaire.
+        </p>
         <label style={label}>
           Explication du caractère potentiellement illicite
           <textarea
@@ -142,19 +157,39 @@ function IllicitReportForm() {
             style={input}
           />
         </label>
+        <label style={{ display: "flex", gap: "0.5rem", alignItems: "flex-start", fontSize: "0.88rem" }}>
+          <input
+            type="checkbox"
+            checked={minorAbuseException}
+            onChange={(e) => setMinorAbuseException(e.target.checked)}
+          />
+          <span>
+            Ce signalement concerne un contenu d’abus sexuel sur mineur.
+            Dans ce cas, le nom et l’e-mail ne sont pas exigés.
+          </span>
+        </label>
         <label style={label}>
-          E-mail de contact (recommandé pour l’accusé de réception)
+          {minorAbuseException
+            ? "E-mail de contact (facultatif)"
+            : "E-mail de contact (requis pour l’accusé de réception et la décision)"}
           <input
             type="email"
             value={contactEmail}
             onChange={(e) => setContactEmail(e.target.value)}
             style={input}
             autoComplete="email"
+            required={!minorAbuseException}
           />
         </label>
         <label style={label}>
-          Nom (facultatif)
-          <input value={contactName} onChange={(e) => setContactName(e.target.value)} style={input} />
+          {minorAbuseException ? "Nom (facultatif)" : "Nom (requis)"}
+          <input
+            value={contactName}
+            onChange={(e) => setContactName(e.target.value)}
+            style={input}
+            autoComplete="name"
+            required={!minorAbuseException}
+          />
         </label>
         {/* Honeypot anti-bots — masqué */}
         <label

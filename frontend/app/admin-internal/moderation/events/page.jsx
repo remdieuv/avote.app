@@ -7,6 +7,7 @@ import {
   fetchModerationAvailability,
   restrictEventExchanges,
   liftEventExchangesRestriction,
+  unpublishEventAdmin,
 } from "@/lib/internalModerationApi";
 import { useEffect } from "react";
 
@@ -62,6 +63,31 @@ export default function AdminEventRestrictionsPage() {
     }
   }
 
+  async function unpublish() {
+    if (!eventId.trim() || !reason.trim()) {
+      setError("Événement et motif requis.");
+      return;
+    }
+    if (!window.confirm("Dépublier cet événement (visibilité privée et mini-site désactivé) ? Les données sont conservées.")) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const { res, body } = await unpublishEventAdmin(eventId.trim(), {
+        reason: reason.trim(),
+      });
+      if (!res.ok) {
+        setError(body?.error || `Erreur ${res.status}`);
+        return;
+      }
+      setMessage("Événement dépublié. Visibilité privée, mini-site désactivé.");
+    } catch (e) {
+      setError(e?.message || "Erreur");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function lift() {
     if (!eventId.trim()) {
       setError("Événement requis.");
@@ -100,7 +126,7 @@ export default function AdminEventRestrictionsPage() {
         <h1 style={{ margin: 0, fontSize: "1.25rem" }}>Restrictions d’événements</h1>
       </div>
       <p style={{ margin: 0, fontSize: "0.85rem", color: "#64748b" }}>
-        Restriction administrative prioritaire des échanges. Ne ferme pas les votes, ne modifie pas packs, mini-site global ni annuaire.
+        Restriction administrative prioritaire des échanges. La dépublication coupe l’accès public (visibilité privée et mini-site désactivé) sans supprimer les données, y compris pendant un live.
       </p>
       {error ? <p style={{ margin: 0, color: "#b91c1c" }}>{error}</p> : null}
       {message ? <p style={{ margin: 0, color: "#065f46" }}>{message}</p> : null}
@@ -138,6 +164,14 @@ export default function AdminEventRestrictionsPage() {
         </button>
         <button type="button" disabled={busy} onClick={() => void lift()} style={btn}>
           Lever la restriction
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void unpublish()}
+          style={{ ...btn, borderColor: "#fecaca", color: "#b91c1c" }}
+        >
+          Dépublier l’événement
         </button>
       </div>
     </div>

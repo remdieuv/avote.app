@@ -16,7 +16,7 @@ function read(rel) {
   return readFileSync(join(root, rel), "utf8");
 }
 
-assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31");
+assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31-2");
 assert.equal(FE_CGU, CURRENT_CGU_VERSION);
 assert.equal(CGU_UPDATED_AT, "31 décembre 2026");
 assert.equal(PRIVACY_UPDATED_AT, "31 décembre 2026");

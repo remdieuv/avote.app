@@ -372,14 +372,14 @@ async function createModerationDecision(prisma, opts) {
       reason,
       foundationNote: opts.foundationNote
         ? String(opts.foundationNote).slice(0, 2000)
-        : "Fondement à confirmer lors de la validation juridique (règles provisoires).",
+        : "Manquement aux CGU et/ou contenu potentiellement illicite, selon le cas.",
       scope: opts.scope ? String(opts.scope).slice(0, 500) : null,
       durationNote: opts.durationNote
         ? String(opts.durationNote).slice(0, 500)
         : null,
       contestationNote:
         opts.contestationNote ||
-        "Les conditions de contestation dépendent de la validation juridique. Un recours technique peut être déposé lorsque applicable.",
+        "Vous pouvez écrire à contact@avote.app et exercer les recours légaux. Les titulaires de compte peuvent aussi utiliser le parcours de recours de leur espace.",
       meta: opts.meta || undefined,
     },
   });
@@ -880,6 +880,7 @@ async function liftEventExchangesAdminRestriction(prisma, opts) {
  *   additionalInfo?: unknown;
  *   contactEmail?: unknown;
  *   contactName?: unknown;
+ *   minorAbuseException?: unknown;
  *   declareGoodFaith?: unknown;
  *   honeypot?: unknown;
  *   ip?: string | null;
@@ -985,6 +986,26 @@ async function submitIllicitContentReport(prisma, opts) {
   const contactName = opts.contactName
     ? String(opts.contactName).trim().slice(0, ILLICIT_CONTACT_NAME_MAX)
     : null;
+  const minorAbuseException = opts.minorAbuseException === true;
+  if (!minorAbuseException) {
+    if (!contactName) {
+      return {
+        ok: false,
+        status: 400,
+        code: "CONTACT_NAME_REQUIRED",
+        error: "Indiquez votre nom pour permettre le suivi du signalement.",
+      };
+    }
+    if (!contactEmail) {
+      return {
+        ok: false,
+        status: 400,
+        code: "CONTACT_EMAIL_REQUIRED",
+        error:
+          "Indiquez votre e-mail pour recevoir l’accusé de réception et la décision.",
+      };
+    }
+  }
   const additionalInfo = opts.additionalInfo
     ? String(opts.additionalInfo).trim().slice(0, ILLICIT_ADDITIONAL_MAX)
     : null;
@@ -1384,9 +1405,9 @@ async function updateIllicitContentReport(prisma, opts) {
 async function communicateIllicitDecision(prisma, opts) {
   const subject = `[AVOTE] Décision — dossier ${opts.reference}`;
   const text = [
-    `Concernant votre signalement ${opts.reference}, une décision a été enregistrée (statut : ${opts.status}).`,
+    `Concernant votre signalement ${opts.reference}, une décision a été prise (statut : ${opts.status}).`,
     "Pour des raisons de confidentialité, les informations privées de l’auteur du contenu ne sont pas communiquées.",
-    "Ce message ne constitue pas une qualification juridique définitive.",
+    "Vous pouvez écrire à contact@avote.app et exercer les recours juridictionnels.",
   ].join("\n");
   const sent = await sendMail({
     to: opts.contactEmail,
@@ -1455,7 +1476,7 @@ async function communicateDecision(prisma, opts) {
     decision.contestationNote || "",
     "",
     "L’identité privée d’éventuels déclarants n’est pas communiquée.",
-    "Les règles de contribution restent provisoires (validation juridique en attente).",
+    "Vous pouvez écrire à contact@avote.app et exercer les recours légaux. Les titulaires de compte peuvent aussi utiliser le parcours de recours de leur espace.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -1835,7 +1856,7 @@ async function recordOrganizerRestrictiveDecision(prisma, opts) {
     nature: opts.nature,
     reason,
     foundationNote:
-      "Décision organisateur — fondement juridique définitif non affirmé (règles provisoires).",
+      "Manquement aux règles de contribution et aux CGU, selon le motif indiqué.",
   });
   let communication = null;
   if (opts.notify !== false && decision.ok && opts.subjectUserId) {

@@ -61,7 +61,7 @@ test("Identité exploitant fournie (pas inventée)", () => {
   assert.equal(PRIVACY_UPDATED_AT, "31 décembre 2026");
   assert.equal(CGU_UPDATED_AT, "31 décembre 2026");
   assert.equal(CGV_UPDATED_AT, "30 décembre 2026");
-  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31");
+  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31-2");
   assert.equal(CURRENT_CGV_VERSION, "cgv-2026-12-30-2");
   assert.equal(LEGAL_NAV_ITEMS.length, 4);
   assert.ok(LEGAL_TECH_PROCESSORS.length >= 5);
@@ -176,8 +176,9 @@ test("CGU : comptes, événements, pseudonymisation, responsabilités conso", ()
   assert.match(src, /Mes données personnelles/);
   assert.match(src, /manuellement/);
   assert.match(src, /article 28/);
-  assert.match(src, /conditions de l’article 12|conditions de l'article 12/);
-  assert.doesNotMatch(src, /conditions de l’article 13|conditions de l'article 13/);
+  assert.match(src, /conditions de l’article 13|conditions de l'article 13/);
+  assert.match(src, /Contenus, échanges et modération/);
+  assert.match(src, /signaler-contenu-illicite/);
   assert.match(src, /sous-traitant/);
   assert.match(src, /instructions documentées/);
   assert.match(src, /sous-traitants ultérieurs|Sous-traitants ultérieurs/);

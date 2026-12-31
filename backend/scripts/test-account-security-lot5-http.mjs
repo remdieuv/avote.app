@@ -451,7 +451,7 @@ await test("HTTP inscription + login", async () => {
       email: emailReg,
       password: "Register1!",
       cguAccepted: true,
-      cguVersion: "cgu-2026-12-31",
+      cguVersion: "cgu-2026-12-31-2",
     }),
   });
   const regBody = await reg.json().catch(() => ({}));

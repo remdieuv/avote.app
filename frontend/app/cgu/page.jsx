@@ -180,7 +180,7 @@ export default function CguPage() {
       </p>
       <p>
         Pour ces collectes, l’organisateur est responsable du traitement.
-        AVOTE agit comme sous-traitant, dans les conditions de l’article 12.
+        AVOTE agit comme sous-traitant, dans les conditions de l’article 13.
         L’organisateur reste responsable du respect de la réglementation
         applicable (information des personnes, bases légales, conservation,
         communications marketing, etc.). AVOTE fournit l’outil et des mentions
@@ -261,7 +261,56 @@ export default function CguPage() {
         préjudice des recours légaux.
       </p>
 
-      <h2>10. Propriété intellectuelle</h2>
+      <h2>10. Contenus, échanges et modération</h2>
+      <p>
+        Les contenus publiés sur AVOTE comprennent ceux de l’organisateur
+        (textes, images, articles, messages, photos, données de profil) et
+        ceux des participants (commentaires, réponses, textes libres, termes
+        de nuage de mots), lorsque ces espaces sont ouverts. Ces contenus
+        sont soumis aux interdictions de l’article 9.
+      </p>
+      <p>
+        L’organisateur reste responsable des contenus qu’il publie. Il peut
+        modérer les échanges de son événement. AVOTE héberge les contenus
+        fournis par les destinataires du service, sans surveillance générale
+        ni contrôle éditorial a priori.
+      </p>
+      <p>
+        En cas de contenu illicite ou de manquement aux présentes CGU, AVOTE
+        peut retirer, masquer, restreindre ou dépublier un contenu, suspendre
+        des contributions ou un accès. Toute mesure fait l’objet d’un examen
+        humain. Aucune décision n’est prise uniquement de façon automatique.
+      </p>
+      <p>
+        Pour publier un commentaire ou une contribution, l’auteur accepte ces
+        règles : respecter les présentes CGU, notamment les articles 9 et 10 ;
+        ne pas publier de contenu illicite, haineux, diffamatoire, frauduleux
+        ou portant atteinte aux mineurs.
+      </p>
+      <p>
+        Un signalement ordinaire (désaccord ou commentaire inapproprié) se
+        distingue d’un signalement de contenu potentiellement illicite. Pour
+        signaler un contenu potentiellement illicite, utilisez le{" "}
+        <Link href="/signaler-contenu-illicite">formulaire de signalement</Link>
+        {" "}ou écrivez à <a href={`mailto:${o.email}`}>{o.email}</a>. Aucun
+        compte n’est obligatoire.
+      </p>
+      <p>
+        Lorsqu’AVOTE prend une mesure concernant un contenu ou un accès, la
+        personne concernée en est informée lorsque ses coordonnées sont
+        connues, avec le motif. Elle peut écrire à{" "}
+        <a href={`mailto:${o.email}`}>{o.email}</a> et exercer les recours
+        légaux. Les titulaires de compte peuvent aussi utiliser le{" "}
+        <Link href="/admin/account/recours">parcours de recours</Link> prévu
+        dans leur espace.
+      </p>
+      <p>
+        Le point de contact pour les destinataires du service et pour les
+        autorités est <a href={`mailto:${o.email}`}>{o.email}</a>. La
+        communication se fait en français.
+      </p>
+
+      <h2>11. Propriété intellectuelle</h2>
       <p>
         AVOTE demeure propriétaire de ses éléments de plateforme. Les contenus
         fournis par l’organisateur restent sa propriété ; l’organisateur
@@ -269,7 +318,7 @@ export default function CguPage() {
         l’affichage et au fonctionnement du service.
       </p>
 
-      <h2>11. Évolution du service et des CGU</h2>
+      <h2>12. Évolution du service et des CGU</h2>
       <p>
         AVOTE peut faire évoluer le service et les présentes CGU. La date de
         mise à jour est indiquée en tête de page. Les titulaires de compte
@@ -280,7 +329,7 @@ export default function CguPage() {
         réserve des dispositions légales impératives.
       </p>
 
-      <h2>12. Accord de sous-traitance (article 28 du RGPD)</h2>
+      <h2>13. Accord de sous-traitance (article 28 du RGPD)</h2>
       <p>
         Lorsque AVOTE traite des données personnelles pour le compte d’un
         organisateur, les présentes clauses constituent l’accord de
@@ -296,7 +345,7 @@ export default function CguPage() {
         support AVOTE, signalements traités par AVOTE).
       </p>
 
-      <h3>12.1. Objet, durée, nature et finalité</h3>
+      <h3>13.1. Objet, durée, nature et finalité</h3>
       <p>
         <strong>Objet.</strong> Fourniture de la plateforme AVOTE pour
         collecter, héberger, afficher, exporter et, le cas échéant, modérer
@@ -319,7 +368,7 @@ export default function CguPage() {
         gérer les contacts et inscriptions qu’il collecte.
       </p>
 
-      <h3>12.2. Types de données et catégories de personnes</h3>
+      <h3>13.2. Types de données et catégories de personnes</h3>
       <p>Peuvent notamment être traités pour le compte de l’organisateur :</p>
       <ul>
         <li>
@@ -347,7 +396,7 @@ export default function CguPage() {
         personnes apparaissant dans les contenus de l’événement.
       </p>
 
-      <h3>12.3. Instructions documentées</h3>
+      <h3>13.3. Instructions documentées</h3>
       <p>
         AVOTE traite ces données uniquement sur instructions documentées de
         l’organisateur, y compris celles résultant de la configuration de
@@ -356,14 +405,14 @@ export default function CguPage() {
         constitue une violation du RGPD, il en informe l’organisateur.
       </p>
 
-      <h3>12.4. Confidentialité</h3>
+      <h3>13.4. Confidentialité</h3>
       <p>
         Les personnes autorisées par AVOTE à traiter ces données s’engagent à
         en respecter la confidentialité ou sont soumises à une obligation
         légale appropriée de confidentialité.
       </p>
 
-      <h3>12.5. Sécurité</h3>
+      <h3>13.5. Sécurité</h3>
       <p>
         AVOTE met en œuvre des mesures techniques et organisationnelles
         raisonnables adaptées au service (accès authentifié de l’organisateur,
@@ -372,7 +421,7 @@ export default function CguPage() {
         garantit une sécurité absolue.
       </p>
 
-      <h3>12.6. Sous-traitants ultérieurs</h3>
+      <h3>13.6. Sous-traitants ultérieurs</h3>
       <p>
         L’organisateur autorise AVOTE à recourir aux prestataires techniques
         listés dans la Politique de confidentialité et les mentions légales
@@ -390,7 +439,7 @@ export default function CguPage() {
         comme déjà vérifiés.
       </p>
 
-      <h3>12.7. Assistance pour les droits des personnes</h3>
+      <h3>13.7. Assistance pour les droits des personnes</h3>
       <p>
         AVOTE aide l’organisateur, dans la mesure du possible et compte tenu
         de la nature du traitement, à répondre aux demandes d’exercice des
@@ -401,7 +450,7 @@ export default function CguPage() {
         technique.
       </p>
 
-      <h3>12.8. Violations de données et assistance articles 32 à 36</h3>
+      <h3>13.8. Violations de données et assistance articles 32 à 36</h3>
       <p>
         AVOTE notifie à l’organisateur, dans les meilleurs délais après en
         avoir pris connaissance, toute violation de données personnelles
@@ -418,7 +467,7 @@ export default function CguPage() {
         consultation préalable de l’autorité de contrôle le cas échéant.
       </p>
 
-      <h3>12.9. Audits</h3>
+      <h3>13.9. Audits</h3>
       <p>
         AVOTE met à la disposition de l’organisateur les informations
         nécessaires pour démontrer le respect des présentes clauses, et
@@ -429,7 +478,7 @@ export default function CguPage() {
         organisateurs.
       </p>
 
-      <h3>12.10. Restitution ou suppression en fin de contrat</h3>
+      <h3>13.10. Restitution ou suppression en fin de contrat</h3>
       <p>
         Au terme de la sous-traitance, selon le choix de l’organisateur,
         AVOTE restitue ou supprime les données traitées pour son compte,
@@ -446,7 +495,7 @@ export default function CguPage() {
         l’impose à AVOTE.
       </p>
 
-      <h3>12.11. Transferts</h3>
+      <h3>13.11. Transferts</h3>
       <p>
         Certains prestataires d’AVOTE ont un siège publié hors de l’Espace
         économique européen. Les garanties de transfert, les régions
@@ -461,7 +510,7 @@ export default function CguPage() {
         distincte.
       </p>
 
-      <h2>13. Droit applicable et litiges</h2>
+      <h2>14. Droit applicable et litiges</h2>
       <p>
         Les présentes CGU sont régies par le droit français. Sous réserve des
         règles impératives applicables aux consommateurs, les tribunaux

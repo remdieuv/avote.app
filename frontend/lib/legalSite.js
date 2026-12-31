@@ -15,10 +15,10 @@ export const CGU_UPDATED_AT = "31 décembre 2026";
 /**
  * Identifiant stable de la version CGU publiée.
  * Doit rester aligné avec backend/lib/cguAcceptance.js.
- * Version additive cgu-2026-12-31. Les archives cgu-2026-12-29 et
- * cgu-2026-12-30 sont conservées.
+ * Version additive cgu-2026-12-31-2. Les archives cgu-2026-12-29,
+ * cgu-2026-12-30 et cgu-2026-12-31 sont conservées.
  */
-export const CURRENT_CGU_VERSION = "cgu-2026-12-31";
+export const CURRENT_CGU_VERSION = "cgu-2026-12-31-2";
 
 /** Date affichée des CGV (JUR.3). */
 export const CGV_UPDATED_AT = "30 décembre 2026";
@@ -66,6 +66,12 @@ export const LEGAL_NAV_ITEMS = Object.freeze([
   { href: "/cgu", label: "CGU" },
   { href: "/cgv", label: "CGV" },
 ]);
+
+/** Lien public stable du formulaire de signalement de contenu potentiellement illicite. */
+export const ILLICIT_REPORT_NAV_ITEM = Object.freeze({
+  href: "/signaler-contenu-illicite",
+  label: "Signaler un contenu illicite",
+});
 
 /**
  * Hébergeurs / sous-traitants techniques (code produit + sources officielles).

@@ -43,7 +43,7 @@ test("libellé exact et version stable", () => {
     CGU_ACCEPTANCE_LABEL,
     "J'ai lu et j'accepte les Conditions générales d'utilisation d'AVOTE.",
   );
-  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31");
+  assert.equal(CURRENT_CGU_VERSION, "cgu-2026-12-31-2");
   assert.equal(FE_VERSION, CURRENT_CGU_VERSION);
   assert.equal(CGU_UPDATED_AT, "31 décembre 2026");
   assert.equal(LEGAL_DOCUMENTS_UPDATED_AT, "30 décembre 2026");

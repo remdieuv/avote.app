@@ -6,6 +6,7 @@
 const { recordAdminJournal } = require("./adminJournal");
 const { isDataClassification } = require("./dataClassification");
 const { previewAccountDeletion } = require("./executeAccountDeletion");
+const { unpublishEventsForUser } = require("./adminContentModeration");
 
 const PAGE_SIZES = new Set([25, 50, 100]);
 
@@ -522,19 +523,8 @@ async function setAccountSuspended(prisma, input) {
         throw err;
       }
     }
-    if (suspend) {
-      const activeEvents = await countActiveOwnedEvents(tx, userId);
-      if (activeEvents > 0) {
-        const err = new Error(
-          "La suspension est refusée : un événement actif serait exposé à une interruption. Terminez ou mettez en pause cet événement avant de suspendre le compte.",
-        );
-        err.status = 409;
-        err.code = "ACTIVE_EVENT";
-        err.activeEvents = activeEvents;
-        throw err;
-      }
-    }
     const already = Boolean(user.accountSuspendedAt) === suspend;
+    let unpublishedEvents = 0;
     if (!already) {
       await tx.user.update({
         where: { id: userId },
@@ -548,6 +538,12 @@ async function setAccountSuspended(prisma, input) {
           where: { userId, revokedAt: null },
           data: { revokedAt: new Date() },
         });
+        const unpublished = await unpublishEventsForUser(tx, {
+          userId,
+          actorUserId: input.actorUserId,
+          reason: input.reason,
+        });
+        unpublishedEvents = unpublished.unpublishedCount;
       }
     }
     await recordAdminJournal(tx, {
@@ -560,7 +556,12 @@ async function setAccountSuspended(prisma, input) {
       reason: input.reason,
       result: "SUCCESS",
     });
-    return { ok: true, unchanged: already, accountStatus: suspend ? "SUSPENDED" : "ACTIVE" };
+    return {
+      ok: true,
+      unchanged: already,
+      accountStatus: suspend ? "SUSPENDED" : "ACTIVE",
+      unpublishedEvents,
+    };
   });
 }
 

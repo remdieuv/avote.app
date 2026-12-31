@@ -7,6 +7,8 @@ import {
   fetchModerationAvailability,
   fetchOrdinaryReports,
   fetchContributionReports,
+  hideContributionAdmin,
+  hideWordTermAdmin,
 } from "@/lib/internalModerationApi";
 import { commentStatusLabel, reportStatusLabel } from "@/lib/exchangesStatus";
 
@@ -16,6 +18,26 @@ export default function AdminModerationReportsPage() {
   const [contributionReports, setContributionReports] = useState([]);
   const [status, setStatus] = useState("OPEN");
   const [error, setError] = useState(/** @type {string | null} */ (null));
+
+  async function hideContribution(report) {
+    const reason = window.prompt("Motif de masquage");
+    if (!reason || reason.trim().length < 3) return;
+    const { res, body } = await hideContributionAdmin(report.contributionId, {
+      reason: reason.trim(),
+    });
+    if (!res.ok) setError(body?.error || `Erreur ${res.status}`);
+  }
+
+  async function hideTerm(report) {
+    const reason = window.prompt("Motif de masquage");
+    if (!reason || reason.trim().length < 3) return;
+    const { res, body } = await hideWordTermAdmin({
+      pollId: report.pollId,
+      term: report.normalizedTerm,
+      reason: reason.trim(),
+    });
+    if (!res.ok) setError(body?.error || `Erreur ${res.status}`);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -108,7 +130,30 @@ export default function AdminModerationReportsPage() {
         <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
           {contributionReports.map((report) => (
             <li key={report.id}>
-              {report.question} — {report.text} — {report.reason}
+              {report.question} — {report.text} — {report.reason}{" "}
+              {report.eventId ? (
+                <Link href={`/admin-internal/events/${encodeURIComponent(report.eventId)}`}>
+                  événement
+                </Link>
+              ) : null}{" "}
+              {report.contributionId ? (
+                <button
+                  type="button"
+                  onClick={() => void hideContribution(report)}
+                  style={{ marginLeft: "0.35rem" }}
+                >
+                  Masquer
+                </button>
+              ) : null}
+              {report.normalizedTerm && report.pollId ? (
+                <button
+                  type="button"
+                  onClick={() => void hideTerm(report)}
+                  style={{ marginLeft: "0.35rem" }}
+                >
+                  Masquer le terme
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

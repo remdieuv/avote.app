@@ -3,6 +3,7 @@ import { LandingHeader } from "@/components/landing/LandingHeader";
 import { PublicSiteFooter } from "@/components/landing/PublicSiteFooter";
 import { marketingContentShellStyle } from "@/lib/marketingLayout";
 import {
+  ILLICIT_REPORT_NAV_ITEM,
   LEGAL_DOCUMENTS_UPDATED_AT,
   LEGAL_NAV_ITEMS,
 } from "@/lib/legalSite";
@@ -53,7 +54,7 @@ export function LegalDocumentShell({
               Dernière mise à jour : {displayedUpdatedAt}
             </p>
             <nav className="av-legal-toc" aria-label="Autres documents légaux">
-              {LEGAL_NAV_ITEMS.map((item) => {
+              {[...LEGAL_NAV_ITEMS, ILLICIT_REPORT_NAV_ITEM].map((item) => {
                 const active = item.href === currentPath;
                 return (
                   <Link
